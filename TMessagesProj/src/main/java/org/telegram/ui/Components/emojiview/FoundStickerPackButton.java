@@ -43,12 +43,12 @@ public class FoundStickerPackButton extends ButtonWithCounterView implements Fac
 
     private boolean uiColorsApplied;
 
-    /** re-applies the blended theme colors in place after a theme color update (Theme.Colorable through the super class) */
+
     @Override
     public void updateColors() {
         super.updateColors();
         if (animatorIsPrimary == null || !uiColorsApplied) {
-            return; // called from the super constructor, or colors never set by checkUi_colors()
+            return;
         }
         try {
             final float factor = animatorIsPrimary.getFloatValue();

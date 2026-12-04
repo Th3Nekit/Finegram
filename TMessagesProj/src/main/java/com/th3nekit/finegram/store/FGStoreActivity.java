@@ -517,8 +517,21 @@ public class FGStoreActivity extends BaseCGPreferencesEntry {
         });
         FGStoreInstaller.onBypassClash = name -> {
             if (getContext() != null) {
-                BulletinFactory.of(this).createErrorBulletin(
-                        formatString(R.string.FG_Store_BypassClash, name)).show();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                        formatString(R.string.FG_Store_BypassClash, name),
+                        getString(R.string.FG_Plugins_BypassClash_TurnOff), () -> {
+                            com.th3nekit.finegram.net.bypass.FGBypassController.getInstance().setEnabled(false);
+                            com.th3nekit.finegram.plugins.FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
+                                for (com.th3nekit.finegram.plugins.FGPluginsController.Plugin plugin
+                                        : com.th3nekit.finegram.plugins.FGPluginsController.INSTANCE.installed()) {
+                                    if (plugin.getId().equals(item.getId())) {
+                                        com.th3nekit.finegram.plugins.FGPluginsController.INSTANCE.enable(plugin);
+                                        break;
+                                    }
+                                }
+                                AndroidUtilities.runOnUIThread(() -> updateRows(false));
+                            });
+                        }).show();
             }
         };
         FGStoreInstaller.Done done = ok -> {

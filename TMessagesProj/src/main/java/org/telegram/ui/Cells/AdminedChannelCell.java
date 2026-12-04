@@ -140,7 +140,7 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
-            // avatarDrawable.setInfo() rebuilds the initials: only when the avatar colors changed
+
             int hash = 0;
             for (int i = 0; i < Theme.keys_avatar_background.length; ++i) {
                 hash = hash * 31 + Theme.getColor(Theme.keys_avatar_background[i]);

@@ -64,7 +64,7 @@ public class FoundStickerPacksHeaderCell extends FrameLayout implements Theme.Co
         headerText.setTextColor(getGlassIconColor(0.6f));
         final int glassColor = getGlassIconColor(1f);
         if (glassColorsApplied && glassColor == lastGlassIconColor) {
-            return; // theme frames: nothing changed, no new filter / drawable
+            return;
         }
         glassColorsApplied = true;
         lastGlassIconColor = glassColor;

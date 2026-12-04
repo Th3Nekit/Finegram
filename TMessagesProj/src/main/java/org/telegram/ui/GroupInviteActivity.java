@@ -224,7 +224,7 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
-        
+
         private Context mContext;
 
         public ListAdapter(Context context) {
@@ -325,12 +325,7 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-
-
-
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
-
-
 
 
         return themeDescriptions;
@@ -346,7 +341,7 @@ public class GroupInviteActivity extends BaseFragment implements NotificationCen
         return true;
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

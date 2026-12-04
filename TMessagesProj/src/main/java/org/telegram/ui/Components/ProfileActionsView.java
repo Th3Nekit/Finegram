@@ -20,6 +20,8 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.Layout;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -102,6 +104,8 @@ public class ProfileActionsView extends View {
     public static final int KEY_EDIT_USERNAME = 15;
     public static final int KEY_EDIT_INFO = 16;
     public static final int KEY_SETTINGS = 17;
+    public static final int KEY_SEARCH = 18;
+    public static final int KEY_MORE = 19;
 
     private boolean isApplying;
     private boolean isNotificationsEnabled;
@@ -120,6 +124,8 @@ public class ProfileActionsView extends View {
 
     public boolean myProfile;
 
+    private final boolean modern = com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getProfileModern();
+
     public ProfileActionsView(Context context, int targetHeight) {
         super(context);
 
@@ -127,8 +133,8 @@ public class ProfileActionsView extends View {
         paint.setAlpha(40);
 
         xpadding = dpf2(14);
-        ypadding = dpf2(6);
-        top = dpf2(4);
+        ypadding = dpf2(modern ? 26 : 12);
+        top = modern ? 0 : dpf2(8);
         textPadding = dpf2(4);
 
         this.targetHeight = (int) (targetHeight - ypadding - top);
@@ -147,12 +153,20 @@ public class ProfileActionsView extends View {
 
     private void drawGlass(Canvas canvas, RectF rect, float radius, float alpha) {
         if (glassUsed == glass.size()) {
-            glass.add(glassFactory.create(this, ProfileButtonsGlass.NO_COLORS).setRadius(radius));
+            glass.add(glassFactory.create(this, modern ? ProfileButtonsGlass.RIM_COLORS : ProfileButtonsGlass.NO_COLORS).setRadius(radius));
         }
         final BlurredBackgroundDrawable drawable = glass.get(glassUsed++);
         drawable.setBounds((int) rect.left, (int) rect.top, (int) Math.ceil(rect.right), (int) Math.ceil(rect.bottom));
         drawable.setAlpha((int) (0xFF * alpha));
         drawable.draw(canvas);
+    }
+
+    private final com.th3nekit.finegram.profile.FGButtonGlass buttonGlass = new com.th3nekit.finegram.profile.FGButtonGlass();
+    private com.th3nekit.finegram.profile.FGButtonGlass.Backdrop backdrop;
+
+    public void setBackdrop(com.th3nekit.finegram.profile.FGButtonGlass.Backdrop backdrop) {
+        this.backdrop = backdrop;
+        invalidate();
     }
 
     private void hideUnusedGlass() {
@@ -185,7 +199,27 @@ public class ProfileActionsView extends View {
         }
     }
 
+    private boolean openedFromChat;
+    private boolean modernDarkIcons;
+
+    public void setOpenedFromChat(boolean value) {
+        if (openedFromChat == value) return;
+        openedFromChat = value;
+        applyVisibleActions();
+    }
+
+    public void setModernDarkIcons(boolean value) {
+        if (modernDarkIcons == value) return;
+        modernDarkIcons = value;
+        invalidate();
+    }
+
+    public boolean isModernMenu() {
+        return modern && (mode == MODE_USER || mode == MODE_BOT);
+    }
+
     private boolean isButtonColorLight() {
+        if (modern) return modernDarkIcons;
         return AndroidUtilities.computePerceivedBrightness(color) > 0.72f;
     }
 
@@ -231,14 +265,26 @@ public class ProfileActionsView extends View {
     }
 
     private float getCircleSize() {
-        final float gap = dpf2(14);
-        final float fit = (getMeasuredWidth() - xpadding * 2f - gap * Math.max(0, activeCount - 1)) / Math.max(1, activeCount);
-        return Math.max(dpf2(36), Math.min(targetHeight, fit));
+        final int n = Math.max(1, activeCount);
+        final float fit = (getMeasuredWidth() - dpf2(32)) / n;
+        return Math.max(dpf2(36), Math.min(Math.min(targetHeight, dpf2(54)), fit));
+    }
+
+    private float getCircleGap() {
+        final int n = Math.max(1, activeCount);
+        if (n < 2) return 0f;
+        final float size = getCircleSize();
+        float gap = dpf2(n <= 3 ? 42 : n == 4 ? 30 : 21);
+        final float available = getMeasuredWidth() - dpf2(32);
+        if (available < size * n + gap * (n - 1)) {
+            gap = Math.max(0f, (available - size * n) / (n - 1));
+        }
+        return gap;
     }
 
     private float getCircleRowLeft() {
         final float size = getCircleSize();
-        return (getMeasuredWidth() - size * activeCount - dpf2(14) * Math.max(0, activeCount - 1)) / 2f;
+        return (getMeasuredWidth() - size * activeCount - getCircleGap() * Math.max(0, activeCount - 1)) / 2f;
     }
 
     private float getItemWidth() {
@@ -266,11 +312,11 @@ public class ProfileActionsView extends View {
             return;
         }
 
-        final float betweenPadding = dpf2(14);
-        final float width = getCircleSize();
-        float left = getCircleRowLeft();
-        final float circleHeight = Math.min(width, height);
-        float r = circleHeight / 2f;
+        final float betweenPadding = modern ? getCircleGap() : xpadding / 2f;
+        final float width = modern ? getCircleSize() : getItemWidth();
+        float left = modern ? getCircleRowLeft() : xpadding;
+        final float circleHeight = modern ? Math.min(width, height) : height;
+        float r = modern ? circleHeight / 2f : getRoundRadius();
 
         Action newFirstAction = null, newLastAction = null;
         int c = actions.size();
@@ -300,6 +346,9 @@ public class ProfileActionsView extends View {
             return;
         }
 
+        if (modern) {
+            buttonGlass.begin(canvas, backdrop, getMeasuredWidth(), getY(), top, circleHeight);
+        }
         for (int i = 0; i < c; i++) {
             Action action = actions.get(i);
             if (action.isDeleted) {
@@ -310,6 +359,10 @@ public class ProfileActionsView extends View {
                 action.rect.width() / 2.0f * (1.0f - action.getScale()),
                 action.rect.height() / 2.0f * (1.0f - action.getScale())
             );
+            if (modern && parentExpanded <= 0f) {
+                buttonGlass.draw(canvas, AndroidUtilities.rectTmp, r, color, action.getAlpha() * alphaFraction1);
+                continue;
+            }
             if (glassFactory != null) {
                 drawGlass(canvas, AndroidUtilities.rectTmp, r, action.getAlpha() * alphaFraction1);
                 continue;
@@ -337,6 +390,35 @@ public class ProfileActionsView extends View {
             for (int i = 0; i < c; i++) {
                 drawAction(canvas, actions.get(i), fraction, alphaFraction2);
             }
+            if (modern && com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getProfileButtonLabels()) {
+                drawLabels(canvas, fraction, alphaFraction2);
+            }
+        }
+    }
+
+    private final TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+    private void drawLabels(Canvas canvas, float fraction, float alpha) {
+        final float white = !isButtonColorLight() ? 1 : MathUtils.clamp((parentExpanded - 0.75f) / 0.25f, 0, 1);
+        final int color = ColorUtils.blendARGB(Color.BLACK, Color.WHITE, white);
+        final float gap = getCircleGap();
+        labelPaint.setTextSize(dp(12));
+        for (int i = 0; i < actions.size(); i++) {
+            final Action action = actions.get(i);
+            if (action == null || action.isDeleted || action.text == null) continue;
+            final float maxWidth = Math.max(dp(24), action.rect.width() + gap - dp(6));
+            final CharSequence source = action.text.getText();
+            if (action.label == null || action.labelSource != source || action.labelWidth != maxWidth) {
+                action.labelSource = source;
+                action.labelWidth = maxWidth;
+                action.label = new Text(TextUtils.ellipsize(source.toString().replace('\n', ' '), labelPaint, maxWidth, TextUtils.TruncateAt.END), 12);
+            }
+            final float cx = action.rect.centerX();
+            final float scale = fraction * action.getScale();
+            canvas.save();
+            canvas.scale(scale, scale, cx, action.rect.centerY());
+            action.label.draw(canvas, cx - action.label.getCurrentWidth() / 2f, action.rect.bottom + dp(13), color, alpha * action.getAlpha());
+            canvas.restore();
         }
     }
 
@@ -355,12 +437,12 @@ public class ProfileActionsView extends View {
         final float cx = action.rect.centerX();
         final float cy = action.rect.centerY();
 
-        final int drawableSize = dp(24);
+        final int drawableSize = dp(action.iosIcon ? 40 : 24);
         final float drawableR = drawableSize * 0.5f;
 
         action.text.setMaxWidth(action.rect.width() - dp(2));
         action.textScale = action.text.getLineCount() >= 3 ? 0.75f : action.text.getLineCount() >= 2 ? 0.85f : 1.0f;
-        final float drawableTop = cy - drawableR;
+        final float drawableTop = modern ? cy - drawableR : Math.max(0, (targetHeight - action.text.getHeight() * action.textScale) / 3f + dpf2(1.33f));
         action.setBounds(
             (int) (cx - drawableR),
             (int) (drawableTop),
@@ -396,6 +478,13 @@ public class ProfileActionsView extends View {
 
         updateBounds(action);
 
+        if (!modern) {
+            final float textY = action.bounds.bottom + action.bounds.top - action.text.getHeight() * action.textScale / 2.0f - dp(4.66f);
+            canvas.save();
+            canvas.scale(action.textScale, action.textScale, cx, textY + action.text.getHeight() * action.textScale / 2.0f);
+            action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
+            canvas.restore();
+        }
 
         if (action.iconTranslationY != 0) {
             canvas.translate(0, action.iconTranslationY);
@@ -408,7 +497,7 @@ public class ProfileActionsView extends View {
             final float outlineAlpha = (1f - useFilledWhiteIcon) * alpha;
             final float filledAlpha = useFilledWhiteIcon * alpha;
             if (action.drawableAnimated != null) {
-                if (action.key == KEY_NOTIFICATION) {
+                if (action.key == KEY_NOTIFICATION && !action.iosIcon) {
                     drawActionDrawable(canvas, action.drawableOutline, outlineAlpha);
                     drawActionDrawable(canvas, action.drawableAnimated, filledAlpha);
                 } else {
@@ -636,6 +725,10 @@ public class ProfileActionsView extends View {
     }
 
     private void updateNotification(Action notificationAction, boolean animated) {
+        if (modern) {
+            notificationAction.updateBell(isNotificationsEnabled, animated);
+            return;
+        }
         if (animated) {
             if (isNotificationsEnabled) {
                 notificationAction.setText(getString(ActionButton.NOTIFICATION_MUTE.title));
@@ -670,6 +763,15 @@ public class ProfileActionsView extends View {
 
         switch (mode) {
             case MODE_USER:
+                if (modern) {
+                    if (!openedFromChat) insertIfAvailable(out, KEY_MESSAGE);
+                    insertIfAvailable(out, KEY_CALL);
+                    insertIfAvailable(out, KEY_VIDEO);
+                    insertIfAvailable(out, KEY_NOTIFICATION);
+                    if (openedFromChat) out.add(getOrCreate(KEY_SEARCH));
+                    out.add(getOrCreate(KEY_MORE));
+                    break;
+                }
                 insertIfAvailable(out, KEY_MESSAGE);
                 insertIfAvailable(out, KEY_NOTIFICATION);
                 insertIfAvailable(out, KEY_CALL);
@@ -719,6 +821,13 @@ public class ProfileActionsView extends View {
                 }
                 break;
             case MODE_BOT:
+                if (modern) {
+                    if (!openedFromChat) insertIfAvailable(out, KEY_MESSAGE);
+                    insertIfAvailable(out, KEY_NOTIFICATION);
+                    if (openedFromChat) out.add(getOrCreate(KEY_SEARCH));
+                    out.add(getOrCreate(KEY_MORE));
+                    break;
+                }
                 insertIfAvailable(out, KEY_MESSAGE);
                 insertIfAvailable(out, KEY_NOTIFICATION);
                 insertIfAvailable(out, KEY_SHARE);
@@ -855,6 +964,12 @@ public class ProfileActionsView extends View {
             case KEY_OPEN_CHANNEL:
                 newAction = new Action(ActionButton.OPEN_CHANNEL);
                 break;
+            case KEY_SEARCH:
+                newAction = new Action(ActionButton.SEARCH);
+                break;
+            case KEY_MORE:
+                newAction = new Action(ActionButton.MORE);
+                break;
         }
 
         if (newAction != null) {
@@ -900,15 +1015,15 @@ public class ProfileActionsView extends View {
         float callAnimateFromY = callView.getTop();
         if (isOpen) {
             int c = actions.size();
-            final float betweenPadding = dpf2(14);
-            final float width = getCircleSize();
-            float left = getCircleRowLeft();
+            final float betweenPadding = modern ? getCircleGap() : xpadding / 2f;
+            final float width = modern ? getCircleSize() : getItemWidth();
+            float left = modern ? getCircleRowLeft() : xpadding;
 
             for (int i = 0; i < c; i++) {
                 Action action = actions.get(i);
                 if (action.isDeleted) continue;
                 if (action.key == KEY_CALL) {
-                    callAction.rect.set(left, top, left + width, top + Math.min(width, targetHeight));
+                    callAction.rect.set(left, top, left + width, top + (modern ? Math.min(width, targetHeight) : targetHeight));
                     break;
                 }
                 left += width + betweenPadding;
@@ -969,6 +1084,9 @@ public class ProfileActionsView extends View {
         private RLottieDrawable drawableAnimated;
         private Text text;
         private float textScale = 1.0f;
+        private Text label;
+        private CharSequence labelSource;
+        private float labelWidth;
 
         public void setBounds(int l, int t, int r, int b) {
             bounds.set(l, t, r, b);
@@ -1157,8 +1275,54 @@ public class ProfileActionsView extends View {
         }
 
         public void update(ActionButton button) {
-            updateDrawable(0, button.filledIcon, button.outlineIcon);
+            final int icon = modern ? modernIcon(button) : 0;
+            if (icon != 0) {
+                updateDrawable(0, icon, icon);
+                iosIcon = true;
+                checkBounds();
+            } else {
+                iosIcon = false;
+                updateDrawable(0, button.filledIcon, button.outlineIcon);
+            }
             setText(getString(button.title));
+        }
+
+        boolean iosIcon;
+
+        private int modernIcon(ActionButton button) {
+            switch (button) {
+                case MESSAGE:
+                case DISCUSS:
+                    return R.drawable.fg_ios_message;
+                case CALL:
+                    return R.drawable.fg_ios_call;
+                case VIDEO:
+                    return R.drawable.fg_ios_video;
+                case SEARCH:
+                    return R.drawable.fg_ios_search;
+                case MORE:
+                    return R.drawable.fg_ios_more;
+                case STOP:
+                    return R.drawable.fg_ios_stop;
+            }
+            return 0;
+        }
+
+        void updateBell(boolean enabled, boolean animated) {
+            if (animated) {
+                final RLottieDrawable drawable = new RLottieDrawable(enabled ? R.raw.fg_ios_unmute : R.raw.fg_ios_mute, dp(40), dp(40));
+                drawable.setMasterParent(ProfileActionsView.this);
+                drawable.start();
+                drawableAnimated = drawable;
+                drawableFilled = null;
+                drawableOutline = null;
+            } else {
+                final int icon = enabled ? R.drawable.fg_ios_unmuted : R.drawable.fg_ios_muted;
+                updateDrawable(0, icon, icon);
+            }
+            iosIcon = true;
+            setText(getString((enabled ? ActionButton.NOTIFICATION_MUTE : ActionButton.NOTIFICATION_UNMUTE).title));
+            checkBounds();
         }
 
         @SuppressLint("UseCompatLoadingForDrawables")
@@ -1199,7 +1363,9 @@ public class ProfileActionsView extends View {
         EDIT_INFO(R.string.ProfileActionsEditInfo, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
         SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),
         OPEN_CHANNEL(R.string.ProfileChannel, R.drawable.msg_folders_channels, R.drawable.msg_folders_channels),
-        QR_BUTTON(R.string.QrCode, R.drawable.msg_qrcode, R.drawable.msg_qrcode);
+        QR_BUTTON(R.string.QrCode, R.drawable.msg_qrcode, R.drawable.msg_qrcode),
+        SEARCH(R.string.Search, R.drawable.fg_ios_search, R.drawable.fg_ios_search),
+        MORE(R.string.AccDescrMoreOptions, R.drawable.fg_ios_more, R.drawable.fg_ios_more);
 
         final @StringRes int title;
         final @DrawableRes int filledIcon;

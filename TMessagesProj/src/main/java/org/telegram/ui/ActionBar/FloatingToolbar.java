@@ -151,7 +151,7 @@ public final class FloatingToolbar {
     };
 
     private final Comparator<MenuItem> mMenuItemComparator = (menuItem1, menuItem2) -> menuItem1.getOrder() - menuItem2.getOrder();
-    
+
     private final Theme.ResourcesProvider resourcesProvider;
 
     BlurredBackgroundDrawableViewFactory blurredBackgroundDrawableViewFactory;
@@ -1570,7 +1570,7 @@ public final class FloatingToolbar {
                 shapeColorKey = Theme.key_windowBackgroundWhite;
             }
             if (shapeColorKey >= 0) {
-                // white shape tinted with SRC_IN gives exactly the key color, and the filter follows theme changes
+
                 shape.setColor(Color.WHITE);
             }
             contentContainer.setBackground(shape);

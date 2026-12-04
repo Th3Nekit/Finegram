@@ -13,6 +13,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -301,7 +302,7 @@ public final class FGClientUpdates {
                 }
                 setPending(update);
             } catch (Throwable e) {
-                error = ApplicationLoader.applicationContext.getString(org.telegram.messenger.R.string.FGUpdateErrorNetwork);
+                error = LocaleController.getString(org.telegram.messenger.R.string.FGUpdateErrorNetwork);
             }
             final Update result = update;
             final String resultError = error;

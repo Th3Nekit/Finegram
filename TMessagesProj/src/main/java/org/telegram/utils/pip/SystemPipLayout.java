@@ -12,11 +12,7 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
 
-/**
- * Full-window layer on top of the activity decor view. While the activity is entering
- * system PiP the render target sits exactly at the source rect hint; once the window
- * has shrunk to PiP size it fills the whole window.
- */
+
 @SuppressLint("ViewConstructor")
 final class SystemPipLayout extends ViewGroup {
     private final Activity activity;

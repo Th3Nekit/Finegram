@@ -6,33 +6,25 @@ import android.text.TextPaint;
 import java.text.BreakIterator;
 import java.util.List;
 
-/**
- * Picks table column widths that balance horizontal scrolling against vertical wrapping.
- *
- * Columns first try to keep every cell on one line; if the table doesn't fit the available
- * width, the allowed number of wrapped lines per cell grows (2, 3, ... up to {@link #MAX_LINES}).
- * The first line budget that fits wins, and leftover width is handed back to columns that
- * still wrap. If even {@link #MAX_LINES} lines don't fit, the table keeps those widths and
- * scrolls horizontally instead of becoming a tall stack of one-word lines.
- */
+
 public final class TableColumnBalancer {
 
     public static final int MAX_LINES = 4;
-    // Greedy line breaking wastes some space at line ends; estimate lines with this slack.
+
     private static final float WRAP_SLACK = 1.12f;
 
     public static final class Cell {
         public int column;
         public int span;
-        /** Total horizontal padding of the cell. */
+
         public int padding;
-        /** Widest unbreakable piece of content (without padding). */
+
         public int minWidth;
-        /** Width of the content laid out without forced wrapping (without padding). */
+
         public int maxWidth;
-        /** Desired single-line widths of each hard paragraph. */
+
         public float[] paragraphs;
-        /** Content that has a single possible width (e.g. emoji-only cells). */
+
         public boolean fixed;
 
         int widthFor(int lines) {
@@ -79,11 +71,7 @@ public final class TableColumnBalancer {
         return cell;
     }
 
-    /**
-     * @param maxContentWidth width the content is not allowed to exceed (without padding);
-     *                        {@code laidOutWidth} is clamped to it as well.
-     * @param laidOutWidth    actual width of the content laid out at {@code maxContentWidth}.
-     */
+
     public static Cell measure(CharSequence text, TextPaint paint, int column, int span, int padding, int maxContentWidth, int laidOutWidth) {
         final Cell cell = new Cell();
         cell.column = column;
@@ -133,10 +121,7 @@ public final class TableColumnBalancer {
         }
     }
 
-    /**
-     * @return width of every column, padding included. The sum may exceed {@code available},
-     * in which case the table is meant to scroll horizontally.
-     */
+
     public static int[] compute(List<Cell> cells, int columnCount, int available, int minColumnWidth) {
         int[] widths = null;
         for (int lines = 1; lines <= MAX_LINES; lines++) {
@@ -168,7 +153,7 @@ public final class TableColumnBalancer {
             if (cell.span != 1 || cell.column < 0 || cell.column >= columnCount) continue;
             widths[cell.column] = Math.max(widths[cell.column], cell.widthFor(lines));
         }
-        // Merged cells widen the columns they cover only after single cells set the natural widths.
+
         for (int i = 0, n = cells.size(); i < n; i++) {
             final Cell cell = cells.get(i);
             if (cell.span <= 1 || cell.column < 0 || cell.column >= columnCount) continue;

@@ -75,13 +75,13 @@ public class AutoDeletePopupWrapper {
             if (resourcesProvider == null) {
                 disableItem.setColorKeys(Theme.key_text_RedBold, Theme.key_text_RedBold);
             } else {
-                // global (not themed) red, as before: follows theme changes
+
                 ThemeBind.custom(disableItem, 100, Theme.key_text_RedBold, null, AutoDeletePopupWrapper::getSubItemTextColor, AutoDeletePopupWrapper::setSubItemColors);
             }
         }
 
         if (type != TYPE_GROUP_CREATE) {
-            // a gap of the popup: menus on glass recolor it (ItemOptions.setGapBackgroundColor)
+
             ActionBarPopupWindow.GapView gap = new ActionBarPopupWindow.GapView(context, resourcesProvider);
             ThemeBind.backgroundColor(gap, Theme.key_actionBarDefaultSubmenuSeparator, resourcesProvider);
             gap.setTag(R.id.fit_width_tag, 1);

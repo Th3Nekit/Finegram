@@ -182,6 +182,9 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
                         }
                         patternColor = MotionBackgroundDrawable.getPatternColor(wallPaper.color, wallPaper.gradientColor1, wallPaper.gradientColor2, wallPaper.gradientColor3);
                     } else {
+                        if (wallPaper.path == null) {
+                            imageView.setBackground(new MotionBackgroundDrawable(wallPaper.color, wallPaper.gradientColor1, 0, 0, true));
+                        }
                         patternColor = AndroidUtilities.getPatternColor(wallPaper.color);
                     }
                     if (Theme.DEFAULT_BACKGROUND_SLUG.equals(wallPaper.slug)) {
@@ -308,7 +311,7 @@ public class WallpaperCell extends FrameLayout implements Theme.Colorable {
         public void updateColors() {
             try {
                 final int color = Theme.getColor(Theme.key_checkbox), checkColor = Theme.getColor(Theme.key_checkboxCheck);
-                if (checkBox != null && (color != lastCheckBoxColor || checkColor != lastCheckBoxCheckColor)) { // setColor allocates a color filter
+                if (checkBox != null && (color != lastCheckBoxColor || checkColor != lastCheckBoxCheckColor)) {
                     lastCheckBoxColor = color;
                     lastCheckBoxCheckColor = checkColor;
                     checkBox.setColor(color, checkColor);

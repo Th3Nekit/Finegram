@@ -876,15 +876,12 @@ public class DataUsageActivity extends BaseFragment {
             arrayList.add(new ThemeDescription(viewPages[a].listView, ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
 
 
-
-
-
         }
 
         return arrayList;
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

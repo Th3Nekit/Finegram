@@ -40,7 +40,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.CubicBezierInterpolator;
-import org.telegram.ui.Components.InstantCameraView;
+import org.telegram.ui.Components.InstantCameraViewBase;
 import org.telegram.ui.LaunchActivity;
 
 import java.util.ArrayList;
@@ -346,10 +346,10 @@ public class FlashViews {
         foregroundView.invalidate();
     }
 
-    public void setCircleCutout(InstantCameraView instantCameraView) {
+    public void setCircleCutout(InstantCameraViewBase instantCameraView) {
         if (instantCameraView == null || instantCameraView.getCameraContainer() == null) return;
 
-        InstantCameraView.InstantViewCameraContainer container = instantCameraView.getCameraContainer();
+        InstantCameraViewBase.InstantViewCameraContainer container = instantCameraView.getCameraContainer();
 
         int left = container.getLeft();
         int top = container.getTop();

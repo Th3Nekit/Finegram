@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -7,15 +8,34 @@ import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
 
-import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.ImageReceiver;
-import org.telegram.messenger.UserConfig;
-import org.telegram.utils.settings.SharedSettings;
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 
+
 public abstract class InstantCameraViewBase extends FrameLayout {
+
+
+    public interface Delegate {
+
+        View getFragmentView();
+        void sendMedia(MediaController.PhotoEntry entry, VideoEditedInfo videoEditedInfo, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean b1, long stars);
+        Activity getParentActivity();
+        int getClassGuid();
+        long getDialogId();
+
+        default boolean isSecretChat() {
+            return false;
+        }
+
+        default boolean isInScheduleMode() {
+            return false;
+        }
+    }
+
 
     public interface AnimationCallback {
         void onAnimation(boolean open, boolean fromPaused);
@@ -39,23 +59,21 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         super(context);
     }
 
+
     public static InstantCameraViewBase create(
             Context context,
-            InstantCameraView.Delegate delegate,
+            Delegate delegate,
             Theme.ResourcesProvider resourcesProvider,
             boolean isNewDesign
     ) {
-        return isCamera2Enabled(UserConfig.selectedAccount)
-                ? new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign)
-                : new InstantCameraView(context, delegate, resourcesProvider, isNewDesign);
+        return new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign);
     }
 
     public static void setUseCamera2Implementation(boolean enabled) {
-        SharedSettings.roundVideoCamera2Enabled.set(enabled);
     }
 
     public static boolean isUsingCamera2Implementation() {
-        return isCamera2Enabled(UserConfig.selectedAccount);
+        return true;
     }
 
     public View getZoomControlView() {
@@ -66,14 +84,7 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         return null;
     }
 
-    /** Returns whether the Camera2 implementation is used: the local choice, else the server flag. */
-    public static boolean isCamera2Enabled(int account) {
-        return SharedSettings.roundVideoCamera2Enabled.isSet() ?
-            SharedSettings.roundVideoCamera2Enabled.get() :
-            !AppGlobalConfig.getInstance(account).roundVideoRecorderV2Disabled.get();
-    }
 
-    /** Sets the host animation callback. */
     public final void setAnimationCallback(AnimationCallback animationCallback) {
         this.animationCallback = animationCallback;
     }

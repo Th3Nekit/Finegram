@@ -195,7 +195,7 @@ public class CollectibleCell extends FrameLayout implements Theme.Colorable {
         }
         final int thumbColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
         if (thumbColor != thumbThemedColor) {
-            // follow theme changes
+
             thumbThemedColor = thumbColor;
             thumbIconDrawable.setColorFilter(new PorterDuffColorFilter(thumbColor, PorterDuff.Mode.SRC_IN));
             Theme.setDrawableColor(thumbBackgroundDrawable, Theme.multAlpha(thumbColor, 0.10f));

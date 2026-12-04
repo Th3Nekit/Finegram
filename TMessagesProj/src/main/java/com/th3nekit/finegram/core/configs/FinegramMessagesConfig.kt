@@ -36,7 +36,7 @@ object FinegramMessagesConfig {
 
     var hideBubbleTail by sharedPreferences.boolean("FG_HideBubbleTail", false)
 
-    var blurMessageMenuBackground by sharedPreferences.boolean("CP_BlurMessageMenuBackground", false)
+    var blurMessageMenuBackground by sharedPreferences.boolean("CP_BlurMessageMenuBackground", false) { !FinegramAppearanceConfig.classicAppearance }
     var messageMenuOnHold by sharedPreferences.boolean("FG_MessageMenuOnHold", false)
     var msgMenuUnifiedScroll by sharedPreferences.boolean("CP_MsgMenuUnifiedScrollForce", true)
     var msgMenuFixedHeight by sharedPreferences.boolean("CP_MsgMenuFixedHeightForce", true)

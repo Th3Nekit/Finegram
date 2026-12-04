@@ -322,7 +322,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         textView.setTextColor(color);
     }
 
-    // set by setColors: theme switches re-apply the tagged keys (through processColor) until a raw color replaces them
+
     private boolean textKeyColors, iconKeyColors;
 
     protected int processColor(int color) {
@@ -369,11 +369,11 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         applyColorKeys();
     }
 
-    /** theme switches (Theme.Colorable): only colors that came from setColors keys follow the theme */
+
     @Override
     public void updateColors() {
         if (!textKeyColors && !iconKeyColors) {
-            // explicit callers (peer color previews) rely on processColor overrides for the subtitle / value colors
+
             try {
                 final int subtitle = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
                 final int value = Theme.getColor(Theme.key_windowBackgroundWhiteValueText, resourcesProvider);

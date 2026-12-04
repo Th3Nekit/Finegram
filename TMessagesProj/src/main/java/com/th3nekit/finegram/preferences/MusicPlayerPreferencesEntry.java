@@ -16,6 +16,7 @@ import org.telegram.ui.Components.UniversalAdapter;
 import java.util.ArrayList;
 import java.util.Arrays;
 
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.configs.FinegramPlayerConfig;
 import com.th3nekit.finegram.helpers.ui.PopupHelper;
 import com.th3nekit.finegram.preferences.cells.PlayerPreviewCell;
@@ -37,6 +38,9 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
     private final int equalizerRow = 12;
     private final int miniCoverRow = 13;
     private final int miniNextRow = 14;
+    private final int lyricsLookupRow = 15;
+    private final int lyricsFillRow = 16;
+    private final int lyricsFollowRow = 17;
 
     private PlayerPreviewCell preview;
 
@@ -54,7 +58,7 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private static String[] accentNames() {
-        return new String[]{getString(R.string.FG_Player_Accent_Artwork), getString(R.string.FG_Player_Accent_Theme)};
+        return new String[]{getString(R.string.FG_Player_Accent_Artwork), getString(R.string.FG_Player_Accent_Theme), getString(R.string.FG_Player_Accent_ArtworkAll)};
     }
 
     private static String[] cardNames() {
@@ -92,19 +96,30 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
                 getString(R.string.FG_Player_Wave_Desc)).setChecked(config.getWavyProgress()));
         items.add(UItem.asShadow(null));
 
+        items.add(UItem.asHeader(getString(R.string.FG_Player_Lyrics)));
+        items.add(SettingsHelper.asSwitchCG(lyricsLookupRow, getString(R.string.FG_Player_LyricsLookup),
+                getString(R.string.FG_Player_LyricsLookupHint)).setChecked(config.getLyricsLookup()));
+        items.add(SettingsHelper.asSwitchCG(lyricsFillRow, getString(R.string.FG_Player_LyricsFill),
+                getString(R.string.FG_Player_LyricsFillHint)).setChecked(config.getLyricsWordFill()));
+        items.add(SettingsHelper.asSwitchCG(lyricsFollowRow, getString(R.string.FG_Player_LyricsAutoFollow),
+                getString(R.string.FG_Player_LyricsFollowHint)).setChecked(config.getLyricsFollow()));
+        items.add(UItem.asShadow(null));
+
         items.add(UItem.asHeader(getString(R.string.FG_Player_Mini)));
         items.add(SettingsHelper.asSwitchCG(miniCoverRow, getString(R.string.FG_Player_MiniCover),
                 getString(R.string.FG_Player_MiniCover_Desc)).setChecked(config.getMiniPlayerShowCover()));
         items.add(SettingsHelper.asSwitchCG(miniNextRow, getString(R.string.FG_Player_MiniNext),
                 getString(R.string.FG_Player_MiniNext_Desc)).setChecked(config.getMiniPlayerNextTrack()));
         items.add(SettingsHelper.asSwitchCG(miniGlassRow, getString(R.string.FG_Player_MiniGlass),
-                getString(R.string.FG_Player_MiniGlass_Desc)).setChecked(config.getMiniPlayerGlass()));
+                getString(R.string.FG_Player_MiniGlass_Desc)).setChecked(config.getMiniPlayerGlass())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()));
         items.add(SettingsHelper.asSwitchCG(miniTintRow, getString(R.string.FG_Player_MiniTint),
                 getString(R.string.FG_Player_MiniTint_Desc)).setChecked(config.getMiniPlayerArtworkTint()));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.FG_Player_Profile)));
-        items.add(UItem.asButton(cardRow, getString(R.string.FG_Player_ProfileCard), pick(cardNames(), config.getProfileCardStyle())));
+        items.add(UItem.asButton(cardRow, getString(R.string.FG_Player_ProfileCard), pick(cardNames(), config.getProfileCardStyle()))
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()));
         if (!FinegramPlayerConfig.stockProfileCard()) {
             items.add(UItem.asButton(progressRow, getString(R.string.FG_Player_ProfileProgress), pick(progressNames(), config.getProfileProgress())));
             if (!FinegramPlayerConfig.capsuleProfileCard()) {
@@ -127,8 +142,14 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id < fullscreenRow || item.id > miniNextRow) return;
+        if (item.id < fullscreenRow || item.id > lyricsFollowRow) return;
         FinegramPlayerConfig config = FinegramPlayerConfig.INSTANCE;
+        if (item.id >= lyricsLookupRow) {
+            if (item.id == lyricsLookupRow) { config.setLyricsLookup(!config.getLyricsLookup()); SettingsHelper.updateCheckState(view, config.getLyricsLookup()); }
+            else if (item.id == lyricsFillRow) { config.setLyricsWordFill(!config.getLyricsWordFill()); SettingsHelper.updateCheckState(view, config.getLyricsWordFill()); }
+            else if (item.id == lyricsFollowRow) { config.setLyricsFollow(!config.getLyricsFollow()); SettingsHelper.updateCheckState(view, config.getLyricsFollow()); }
+            return;
+        }
         if (preview != null) preview.showMode(item.id >= cardRow && item.id <= equalizerRow ? PlayerPreviewCell.PROFILE
                 : item.id == miniGlassRow || item.id == miniTintRow || item.id == miniCoverRow || item.id == miniNextRow
                 ? PlayerPreviewCell.MINI : PlayerPreviewCell.FULL);

@@ -11,12 +11,7 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 
-/**
- * Copies a presentation-time range of a writer-produced MP4. When the range does not start on a
- * sync sample, the frames up to the next sync sample are re-encoded with the recording encoder
- * configuration and the rest is copied, so the output holds no frame from before the range.
- * If the re-encoded frames cannot share the recorded SPS/PPS, the whole range is re-encoded.
- */
+
 final class RoundVideoRemuxer {
 
     static final class Result {
@@ -31,7 +26,7 @@ final class RoundVideoRemuxer {
         }
     }
 
-    /** Encoder configuration the source was recorded with. */
+
     static final class EncoderConfig {
         final int outputSize;
         final int videoBitrate;
@@ -122,8 +117,8 @@ final class RoundVideoRemuxer {
                 copyVideo(source, writer, nextSyncUs, startUs, endUs);
                 mode = "reencode-head";
             } else {
-                // A fresh encoder produced other parameter sets, which cannot share one track
-                // with the copied frames: re-encode everything instead.
+
+
                 RoundVideoTranscoder.transcode(
                         source,
                         previousSyncUs,
@@ -172,7 +167,7 @@ final class RoundVideoRemuxer {
         }
     }
 
-    /** Copies video samples presented in [fromUs, endUs); fromUs must be a sync sample. */
+
     private static void copyVideo(
             @NonNull File source,
             @NonNull RoundVideoMp4Writer writer,
@@ -237,10 +232,7 @@ final class RoundVideoRemuxer {
         }
     }
 
-    /**
-     * Returns the last video sync sample at or before startUs and the first one after it within
-     * the range ({@link Long#MAX_VALUE} when there is none).
-     */
+
     @NonNull
     private static long[] findSyncSamples(
             @NonNull File file,

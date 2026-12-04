@@ -45,6 +45,7 @@ import androidx.annotation.Keep;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.utils.wallpaper.WallpaperFiles;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
@@ -1165,6 +1166,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         if (catsWallpaper == null) {
             catsWallpaper = new ColorWallpaper(Theme.DEFAULT_BACKGROUND_SLUG, 0xffdbddbb, 0xff6ba587, 0xffd5d88d, 0xff88b884);
             catsWallpaper.intensity = 0.34f;
+
         } else {
             wallPapers.remove(catsWallpaper);
         }
@@ -1303,7 +1305,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         if (TextUtils.isEmpty(selectedBackgroundSlug) || !Theme.DEFAULT_BACKGROUND_SLUG.equals(selectedBackgroundSlug) && object == null) {
             if (!Theme.COLOR_BACKGROUND_SLUG.equals(selectedBackgroundSlug) && selectedColor != 0) {
                 if (themeInfo.overrideWallpaper != null) {
-                    addedColorWallpaper = new ColorWallpaper(selectedBackgroundSlug, selectedColor, selectedGradientColor1, selectedGradientColor2, selectedGradientColor3, selectedGradientRotation, selectedIntensity, selectedBackgroundMotion, new File(ApplicationLoader.getFilesDirFixed(), themeInfo.overrideWallpaper.fileName));
+                    addedColorWallpaper = new ColorWallpaper(selectedBackgroundSlug, selectedColor, selectedGradientColor1, selectedGradientColor2, selectedGradientColor3, selectedGradientRotation, selectedIntensity, selectedBackgroundMotion, null);
                     addedColorWallpaper.pattern = pattern;
                     wallPapers.add(0, addedColorWallpaper);
                 }
@@ -1317,7 +1319,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                 wallPapers.add(0, addedColorWallpaper);
             } else {
                 if (themeInfo.overrideWallpaper != null && !allWallPapersDict.containsKey(selectedBackgroundSlug)) {
-                    addedFileWallpaper = new FileWallpaper(selectedBackgroundSlug, new File(ApplicationLoader.getFilesDirFixed(), themeInfo.overrideWallpaper.fileName), new File(ApplicationLoader.getFilesDirFixed(), themeInfo.overrideWallpaper.originalFileName));
+                    addedFileWallpaper = new FileWallpaper(selectedBackgroundSlug, WallpaperFiles.userPicture(themeInfo.overrideWallpaper.fileName), WallpaperFiles.userPicture(themeInfo.overrideWallpaper.originalFileName));
                     wallPapers.add(themeWallpaper != null ? 1 : 0, addedFileWallpaper);
                 }
             }
@@ -1942,12 +1944,6 @@ public class WallpapersListActivity extends BaseFragment implements Notification
 
         themeDescriptions.add(new ThemeDescription(fragmentView, 0, null, null, null, null, Theme.key_windowBackgroundGray));
 
-//        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-
-
-
-
-
 
         themeDescriptions.add(new ThemeDescription(searchEmptyView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
         themeDescriptions.add(new ThemeDescription(searchEmptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
@@ -1961,7 +1957,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
         return true;
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

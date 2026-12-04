@@ -202,7 +202,7 @@ public class QRCodeBottomSheet extends BottomSheet {
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
         try {
-            // recolor in place (updateColors() recreates the button drawables); skip when nothing changed
+
             final int stateHash = getThemedColor(Theme.key_featuredStickers_buttonText) * 31 + getThemedColor(Theme.key_featuredStickers_addButton) * 17
                 + getThemedColor(Theme.key_featuredStickers_addButtonPressed) * 13 + getThemedColor(Theme.key_listSelector) * 7
                 + getThemedColor(Theme.key_windowBackgroundWhiteGrayText) * 5 + getThemedColor(Theme.key_windowBackgroundWhiteBlackText) * 3

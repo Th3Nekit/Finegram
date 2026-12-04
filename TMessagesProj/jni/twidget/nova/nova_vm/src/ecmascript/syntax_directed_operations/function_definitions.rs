@@ -1,0 +1,500 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use std::collections::VecDeque;
+
+use crate::{
+    ecmascript::{
+        Agent, ArgumentsList, AsyncGeneratorHeapData, AsyncGeneratorState, AwaitReactionRecord,
+        BUILTIN_STRING_MEMORY, ECMAScriptFunction, Environment, FunctionAstRef, FunctionTemplate,
+        GeneratorHeapData, GeneratorState, JsResult, OrdinaryFunctionCreateParams,
+        PrivateEnvironment, Promise, PromiseCapability, PromiseReactionHandler, PropertyDescriptor,
+        PropertyKey, ProtoIntrinsics, SourceCode, SuspendedGeneratorState, Value,
+        inner_promise_then, make_constructor, ordinary_function_create,
+        ordinary_object_create_with_intrinsics, ordinary_populate_from_constructor,
+        set_function_name, try_define_property_or_throw, unwrap_try,
+    },
+    engine::{Bindable, Executable, ExecutionResult, GcScope, NoGcScope, Scopable, Vm},
+    heap::CreateHeapData,
+};
+use oxc_ast::ast::{self};
+
+/// ### [15.1.2 Static Semantics: ContainsExpression](https://tc39.es/ecma262/#sec-static-semantics-containsexpression)
+/// The syntax-directed operation ContainsExpression takes no arguments and returns a Boolean.
+pub(crate) trait ContainsExpression {
+    fn contains_expression(&self) -> bool;
+}
+
+impl ContainsExpression for ast::FormalParameters<'_> {
+    fn contains_expression(&self) -> bool {
+        self.items.iter().any(|p| p.contains_expression())
+            || self
+                .rest
+                .as_ref()
+                .is_some_and(|rest| rest.contains_expression())
+    }
+}
+
+impl ContainsExpression for ast::FormalParameter<'_> {
+    fn contains_expression(&self) -> bool {
+        //  SingleNameBinding : BindingIdentifier Initializer
+        // 1. Return true.
+        self.initializer.is_some() ||
+        // Patterns
+        self.pattern.contains_expression()
+    }
+}
+
+impl ContainsExpression for ast::FormalParameterRest<'_> {
+    fn contains_expression(&self) -> bool {
+        self.rest.argument.contains_expression()
+    }
+}
+
+impl ContainsExpression for ast::BindingPattern<'_> {
+    fn contains_expression(&self) -> bool {
+        match &self {
+            ast::BindingPattern::BindingIdentifier(_) => false,
+            ast::BindingPattern::ObjectPattern(pattern) => pattern.contains_expression(),
+            ast::BindingPattern::ArrayPattern(pattern) => pattern.contains_expression(),
+            ast::BindingPattern::AssignmentPattern(_) => true,
+        }
+    }
+}
+
+impl ContainsExpression for ast::ObjectPattern<'_> {
+    fn contains_expression(&self) -> bool {
+        for property in &self.properties {
+            if property.computed || property.value.contains_expression() {
+                return true;
+            }
+        }
+
+        if let Some(rest) = &self.rest {
+            debug_assert!(!rest.argument.contains_expression());
+        }
+
+        false
+    }
+}
+
+impl ContainsExpression for ast::ArrayPattern<'_> {
+    fn contains_expression(&self) -> bool {
+        for pattern in self.elements.iter().flatten() {
+            if pattern.contains_expression() {
+                return true;
+            }
+        }
+        if let Some(rest) = &self.rest {
+            rest.argument.contains_expression()
+        } else {
+            false
+        }
+    }
+}
+
+/// ### [15.2.4 Runtime Semantics: InstantiateOrdinaryFunctionObject](https://tc39.es/ecma262/#sec-runtime-semantics-instantiateordinaryfunctionobject)
+///
+/// The syntax-directed operation InstantiateOrdinaryFunctionObject takes
+/// arguments env (an Environment Record) and privateEnv (a PrivateEnvironment
+/// Record or null) and returns an ECMAScript function object.
+pub(crate) fn instantiate_ordinary_function_object<'a, 's>(
+    agent: &mut Agent,
+    function: &'s ast::Function<'s>,
+    scoping: &'s oxc_semantic::Scoping,
+    nodes: &'s oxc_semantic::AstNodes<'s>,
+    env: Environment<'a>,
+    private_env: Option<PrivateEnvironment<'a>>,
+    gc: NoGcScope<'a, '_>,
+) -> ECMAScriptFunction<'a> {
+    // FunctionDeclaration : function BindingIdentifier ( FormalParameters ) { FunctionBody }
+    let pk_name = if let Some(id) = &function.id {
+        // 1. Let name be StringValue of BindingIdentifier.
+        let name = &id.name;
+        // 4. Perform SetFunctionName(F, name).
+        PropertyKey::from_str(agent, name, gc)
+    } else {
+        // 3. Perform SetFunctionName(F, "default").
+        PropertyKey::from(BUILTIN_STRING_MEMORY.default)
+    };
+
+    // 2. Let sourceText be the source text matched by FunctionDeclaration.
+    let ast = FunctionAstRef::from(function);
+    let source_code = agent.current_source_code(gc);
+    let is_strict =
+        agent.is_evaluating_strict_code() || ast.ecmascript_code().has_use_strict_directive();
+    let executable = Executable::compile_function_body(
+        agent,
+        CompileFunctionBodyData {
+            ast,
+            source_code,
+            scoping,
+            nodes,
+            is_strict,
+            is_lexical: false,
+        },
+        gc,
+    );
+    let template = FunctionTemplate::from_ast(ast, Some(executable));
+    instantiate_ordinary_function_object_from_template(
+        agent,
+        pk_name,
+        template,
+        env,
+        private_env,
+        gc,
+    )
+}
+
+/// InstantiateOrdinaryFunctionObject of a function declaration that was
+/// compiled together with its script.
+pub(crate) fn instantiate_ordinary_function_object_from_template<'a>(
+    agent: &mut Agent,
+    pk_name: PropertyKey<'a>,
+    template: FunctionTemplate<'a>,
+    env: Environment<'a>,
+    private_env: Option<PrivateEnvironment<'a>>,
+    gc: NoGcScope<'a, '_>,
+) -> ECMAScriptFunction<'a> {
+    let kind = template.kind;
+    // 3. Let F be OrdinaryFunctionCreate(%Function.prototype%, sourceText, FormalParameters, FunctionBody, NON-LEXICAL-THIS, env, privateEnv).
+    let params = OrdinaryFunctionCreateParams {
+        function_prototype: None,
+        source_code: None,
+        template,
+        lexical_this: false,
+        env,
+        private_env,
+    };
+    let f = ordinary_function_create(agent, params, gc);
+
+    // 4. Perform SetFunctionName(F, name).
+    set_function_name(agent, f, pk_name, None, gc);
+    // 5. Perform MakeConstructor(F).
+    if !kind.is_async() && !kind.is_generator() {
+        make_constructor(agent, f, None, None, gc);
+    }
+
+    if kind.is_generator() {
+        // InstantiateGeneratorFunctionObject
+        // 5. Let prototype be OrdinaryObjectCreate(%GeneratorFunction.prototype.prototype%).
+
+        // InstantiateAsyncGeneratorFunctionObject
+        // 5. Let prototype be OrdinaryObjectCreate(%AsyncGeneratorPrototype%).
+
+        // NOTE: Although `prototype` has the generator prototype, it doesn't have the generator
+        // internals slots, so it's created as an ordinary object.
+        let prototype = ordinary_object_create_with_intrinsics(
+            agent,
+            ProtoIntrinsics::Object,
+            Some(if kind.is_async() {
+                agent
+                    .current_realm_record()
+                    .intrinsics()
+                    .async_generator_prototype()
+                    .into()
+            } else {
+                agent
+                    .current_realm_record()
+                    .intrinsics()
+                    .generator_prototype()
+                    .into()
+            }),
+            gc,
+        );
+        // 6. Perform ! DefinePropertyOrThrow(F, "prototype", PropertyDescriptor {
+        unwrap_try(try_define_property_or_throw(
+            agent,
+            f,
+            BUILTIN_STRING_MEMORY.prototype.to_property_key(),
+            PropertyDescriptor {
+                // [[Value]]: prototype,
+                value: Some(prototype.unbind().into()),
+                // [[Writable]]: true,
+                writable: Some(true),
+                // [[Enumerable]]: false,
+                enumerable: Some(false),
+                // [[Configurable]]: false
+                configurable: Some(false),
+                ..Default::default()
+            },
+            None,
+            gc,
+        ));
+        // }).
+    }
+
+    // 6. Return F.
+    f
+    // NOTE
+    // An anonymous FunctionDeclaration can only occur as part of an export
+    // default declaration, and its function code is therefore always strict
+    // mode code.
+}
+
+pub(crate) struct CompileFunctionBodyData<'ast, 'gc> {
+    pub(crate) ast: FunctionAstRef<'ast>,
+    pub(crate) source_code: SourceCode<'gc>,
+    pub(crate) scoping: &'ast oxc_semantic::Scoping,
+    pub(crate) nodes: &'ast oxc_semantic::AstNodes<'ast>,
+    pub(crate) is_strict: bool,
+    pub(crate) is_lexical: bool,
+}
+
+/// ### [15.2.3 Runtime Semantics: EvaluateFunctionBody](https://tc39.es/ecma262/#sec-runtime-semantics-evaluatefunctionbody)
+/// The syntax-directed operation EvaluateFunctionBody takes arguments
+/// functionObject (an ECMAScript function object) and argumentsList (a List of
+/// ECMAScript language values) and returns either a normal completion
+/// containing an ECMAScript language value or an abrupt completion.
+pub(crate) fn evaluate_function_body<'gc>(
+    agent: &mut Agent,
+    function_object: ECMAScriptFunction,
+    arguments_list: ArgumentsList,
+    gc: GcScope<'gc, '_>,
+) -> JsResult<'gc, Value<'gc>> {
+    let arguments_list = arguments_list.bind(gc.nogc());
+    let function_object = function_object.bind(gc.nogc());
+    // 1. Perform ? FunctionDeclarationInstantiation(functionObject, argumentsList).
+    //function_declaration_instantiation(agent, function_object, arguments_list).unbind()?.bind(gc.nogc());
+    // 2. Return ? Evaluation of FunctionStatementList.
+    let exe = function_object.get_executable(agent).bind(gc.nogc());
+    let exe = exe.scope(agent, gc.nogc());
+    Vm::execute(agent, exe, Some(arguments_list.unbind().as_mut_slice()), gc).into_js_result()
+}
+
+/// ### [15.8.4 Runtime Semantics: EvaluateAsyncFunctionBody](https://tc39.es/ecma262/#sec-runtime-semantics-evaluateasyncfunctionbody)
+pub(crate) fn evaluate_async_function_body<'a>(
+    agent: &mut Agent,
+    function_object: ECMAScriptFunction,
+    arguments_list: ArgumentsList,
+    mut gc: GcScope<'a, '_>,
+) -> Promise<'a> {
+    let arguments_list = arguments_list.bind(gc.nogc());
+    let function_object = function_object.bind(gc.nogc());
+    let scoped_function_object = function_object.scope(agent, gc.nogc());
+    // 1. Let promiseCapability be ! NewPromiseCapability(%Promise%).
+    let PromiseCapability {
+        promise,
+        must_be_unresolved,
+    } = PromiseCapability::new(agent, gc.nogc());
+    let promise = promise.scope(agent, gc.nogc());
+    // 2. Let declResult be Completion(FunctionDeclarationInstantiation(functionObject, argumentsList)).
+    // 3. If declResult is an abrupt completion, then
+    // 4. Else,
+    // a. Perform AsyncFunctionStart(promiseCapability, FunctionBody).
+    // Note: FunctionDeclarationInstantiation is performed as the first part of
+    // the compiled function body; we do not need to run it and
+    // AsyncFunctionStart separately.
+    let exe = function_object.get_executable(agent).bind(gc.nogc());
+    let exe = exe.scope(agent, gc.nogc());
+
+    let result = Vm::execute(
+        agent,
+        exe,
+        Some(arguments_list.unbind().as_mut_slice()),
+        gc.reborrow(),
+    )
+    .unbind();
+    if let ExecutionResult::Return(result) = result {
+        let promise_capability =
+            PromiseCapability::from_promise(promise.get(agent), must_be_unresolved);
+        // [27.7.5.2 AsyncBlockStart ( promiseCapability, asyncBody, asyncContext )](https://tc39.es/ecma262/#sec-asyncblockstart)
+        // 2. e. If result is a normal completion, then
+        //       i. Perform ! Call(promiseCapability.[[Resolve]], undefined, « undefined »).
+        //    f. Else if result is a return completion, then
+        //       i. Perform ! Call(promiseCapability.[[Resolve]], undefined, « result.[[Value]] »).
+        // Note: reading "then" of the returned value can run JavaScript.
+        promise_capability.resolve(agent, result, gc.reborrow());
+        // 5. Return Completion Record { [[Type]]: return, [[Value]]: promiseCapability.[[Promise]], [[Target]]: empty }.
+        return promise.take(agent).bind(gc.into_nogc());
+    }
+    let gc = gc.into_nogc();
+    let result = result.bind(gc);
+    let promise = promise.take(agent).bind(gc);
+    // AsyncFunctionStart will run the function until it returns, throws or gets
+    // suspended with an await.
+    match result {
+        ExecutionResult::Return(_) => unreachable!(),
+        ExecutionResult::Throw(err) => {
+            let promise_capability = PromiseCapability::from_promise(promise, must_be_unresolved);
+            // [27.7.5.2 AsyncBlockStart ( promiseCapability, asyncBody, asyncContext )](https://tc39.es/ecma262/#sec-asyncblockstart)
+            // 2. g. i. Assert: result is a throw completion.
+            //       ii. Perform ! Call(promiseCapability.[[Reject]], undefined, « result.[[Value]] »).
+            promise_capability.reject(agent, err.value(), gc);
+        }
+        ExecutionResult::Await {
+            vm,
+            promise: resolve_promise,
+        } => {
+            // [27.7.5.3 Await ( value )](https://tc39.es/ecma262/#await)
+            // `handler` corresponds to the `fulfilledClosure` and `rejectedClosure` functions,
+            // which resume execution of the function.
+            // 2. Let promise be ? PromiseResolve(%Promise%, value).
+
+            let promise_capability = PromiseCapability::from_promise(promise, must_be_unresolved);
+
+            // NOTE: the execution context has to be cloned because it will be popped when we
+            // return to `ECMAScriptFunction::internal_call`. Popping it here rather than
+            // cloning it would mess up the execution context stack.
+            let handler = PromiseReactionHandler::Await(agent.heap.create(AwaitReactionRecord {
+                vm: Some(vm),
+                async_executable: Some(scoped_function_object.get(agent).into()),
+                execution_context: Some(agent.running_execution_context().clone()),
+                return_promise_capability: promise_capability,
+            }));
+
+            // 7. Perform PerformPromiseThen(promise, onFulfilled, onRejected).
+            inner_promise_then(agent, resolve_promise, handler, handler, None, gc);
+        }
+        ExecutionResult::Yield { .. } => unreachable!(),
+    }
+    //}
+
+    // 5. Return Completion Record { [[Type]]: return, [[Value]]: promiseCapability.[[Promise]], [[Target]]: empty }.
+    promise
+}
+
+/// ### [15.5.2 Runtime Semantics: EvaluateGeneratorBody](https://tc39.es/ecma262/#sec-runtime-semantics-evaluategeneratorbody)
+/// The syntax-directed operation EvaluateGeneratorBody takes arguments
+/// functionObject (an ECMAScript function object) and argumentsList (a List of
+/// ECMAScript language values) and returns a throw completion or a return
+/// completion.
+pub(crate) fn evaluate_generator_body<'gc>(
+    agent: &mut Agent,
+    function_object: ECMAScriptFunction,
+    arguments_list: ArgumentsList,
+    mut gc: GcScope<'gc, '_>,
+) -> JsResult<'gc, Value<'gc>> {
+    let arguments_list = arguments_list.bind(gc.nogc());
+    let function_object = function_object.bind(gc.nogc());
+
+    let exe = function_object
+        .get_executable(agent)
+        .bind(gc.nogc())
+        .scope(agent, gc.nogc());
+
+    let function_object = function_object.scope(agent, gc.nogc());
+
+    // 1. Perform ? FunctionDeclarationInstantiation(functionObject, argumentsList).
+    // Note: FunctionDeclarationInstantiation is done at the beginning of the
+    // bytecode, followed by a Yield.
+    let vm = match Vm::execute(
+        agent,
+        exe.clone(),
+        Some(arguments_list.unbind().as_mut_slice()),
+        gc.reborrow(),
+    ) {
+        ExecutionResult::Throw(err) => {
+            return Err(err.unbind().bind(gc.into_nogc()));
+        }
+        ExecutionResult::Yield {
+            vm, yielded_value, ..
+        } => {
+            debug_assert!(yielded_value.is_undefined());
+            vm
+        }
+        _ => unreachable!(),
+    };
+
+    // 2. Let G be ? OrdinaryCreateFromConstructor(functionObject,
+    // "%GeneratorFunction.prototype.prototype%", « [[GeneratorState]],
+    // [[GeneratorContext]], [[GeneratorBrand]] »).
+    // 3. Set G.[[GeneratorBrand]] to empty.
+    // 4. Perform GeneratorStart(G, FunctionBody).
+    // 5. Return Completion Record { [[Type]]: return, [[Value]]: G, [[Target]]: empty }.
+    let g = agent
+        .heap
+        .create(GeneratorHeapData {
+            object_index: None,
+            generator_state: Some(GeneratorState::SuspendedStart(Box::new(
+                SuspendedGeneratorState {
+                    vm,
+                    executable: exe.take(agent),
+                    execution_context: Some(agent.running_execution_context().clone()),
+                },
+            ))),
+        })
+        .bind(gc.nogc());
+    ordinary_populate_from_constructor(
+        agent,
+        g.unbind().into(),
+        function_object.take(agent).into(),
+        ProtoIntrinsics::Generator,
+        gc,
+    )
+    .map(Into::into)
+}
+
+/// ### [15.6.2 Runtime Semantics: EvaluateAsyncGeneratorBody](https://tc39.es/ecma262/#sec-runtime-semantics-evaluateasyncgeneratorbody)
+///
+/// The syntax-directed operation EvaluateAsyncGeneratorBody takes arguments
+/// functionObject (an ECMAScript function object) and argumentsList (a List of
+/// ECMAScript language values) and returns a throw completion or a return
+/// completion.
+pub(crate) fn evaluate_async_generator_body<'gc>(
+    agent: &mut Agent,
+    function_object: ECMAScriptFunction,
+    arguments_list: ArgumentsList,
+    mut gc: GcScope<'gc, '_>,
+) -> JsResult<'gc, Value<'gc>> {
+    let function_object = function_object.bind(gc.nogc());
+    let arguments_list = arguments_list.bind(gc.nogc());
+
+    let exe = function_object
+        .get_executable(agent)
+        .bind(gc.nogc())
+        .scope(agent, gc.nogc());
+
+    let function_object = function_object.scope(agent, gc.nogc());
+
+    // 1. Perform ? FunctionDeclarationInstantiation(functionObject, argumentsList).
+    // Note: FunctionDeclarationInstantiation is done at the beginning of the
+    // bytecode, followed by a Yield.
+    let vm = match Vm::execute(
+        agent,
+        exe.clone(),
+        Some(arguments_list.unbind().as_mut_slice()),
+        gc.reborrow(),
+    ) {
+        ExecutionResult::Throw(err) => {
+            return Err(err.unbind().bind(gc.into_nogc()));
+        }
+        ExecutionResult::Yield {
+            vm, yielded_value, ..
+        } => {
+            debug_assert!(yielded_value.is_undefined());
+            vm
+        }
+        _ => unreachable!(),
+    };
+
+    // 2. Let generator be ? OrdinaryCreateFromConstructor(functionObject,
+    //    "%AsyncGeneratorPrototype%", « [[AsyncGeneratorState]],
+    //    [[AsyncGeneratorContext]], [[AsyncGeneratorQueue]],
+    //    [[GeneratorBrand]] »).
+    // 3. Set generator.[[GeneratorBrand]] to empty.
+    // 4. Set generator.[[AsyncGeneratorState]] to suspended-start.
+    // 5. Perform AsyncGeneratorStart(generator, FunctionBody).
+    // 6. Return ReturnCompletion(generator).
+    let generator = agent
+        .heap
+        .create(AsyncGeneratorHeapData {
+            object_index: None,
+            executable: Some(exe.take(agent)),
+            async_generator_state: Some(AsyncGeneratorState::SuspendedStart {
+                vm,
+                execution_context: agent.running_execution_context().clone(),
+                queue: VecDeque::new(),
+            }),
+        })
+        .bind(gc.nogc());
+    ordinary_populate_from_constructor(
+        agent,
+        generator.unbind().into(),
+        function_object.take(agent).into(),
+        ProtoIntrinsics::AsyncGenerator,
+        gc,
+    )
+    .map(Into::into)
+}

@@ -120,7 +120,7 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
 
         checkBox = new Switch(context, resourcesProvider);
         checkBox.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked,
-                Theme.key_switchTrackBlueThumb, Theme.key_switchTrackBlueThumbChecked);
+                Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         addView(checkBox, LayoutHelper.createFrameRelatively(39, 40, Gravity.END | Gravity.CENTER_VERTICAL,
                 0, 0, SWITCH_RIGHT_DP, 0));
 

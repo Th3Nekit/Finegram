@@ -645,16 +645,8 @@ public class ThemeSetUrlActivity extends BaseFragment implements NotificationCen
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-
-
-
-
-
-
-
         themeDescriptions.add(new ThemeDescription(linkField, ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_windowBackgroundWhiteInputField));
         themeDescriptions.add(new ThemeDescription(linkField, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_windowBackgroundWhiteInputFieldActivated));
-
 
 
         themeDescriptions.add(new ThemeDescription(messagesCell, 0, null, null, null, null, Theme.key_chat_messageTextIn));
@@ -685,13 +677,13 @@ public class ThemeSetUrlActivity extends BaseFragment implements NotificationCen
             if (linkField != null) {
                 ThemeBind.cursorColor(linkField, Theme.key_windowBackgroundWhiteBlackText);
             }
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

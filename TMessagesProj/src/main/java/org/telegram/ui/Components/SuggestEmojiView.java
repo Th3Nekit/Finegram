@@ -76,6 +76,14 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         EditTextBoldCursor getEditField();
         CharSequence getFieldText();
         Editable getEditText();
+
+        default boolean isDictationListening() {
+            return false;
+        }
+
+        default float getEditFieldBottomOffset() {
+            return 0;
+        }
     }
 
     private ContentPreviewViewer.ContentPreviewViewerDelegate previewDelegate;
@@ -388,6 +396,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         if (gradientFilter == null || gradientFilterColor != gradientColor) {
             gradientFilter = new PorterDuffColorFilter(gradientFilterColor = gradientColor, PorterDuff.Mode.MULTIPLY);
         }
+
         if (Theme.chat_gradientLeftDrawable != null && Theme.chat_gradientLeftDrawable.getColorFilter() != gradientFilter) {
             Theme.chat_gradientLeftDrawable.setColorFilter(gradientFilter);
         }
@@ -429,6 +438,13 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
             }
             return;
         }
+        if (enterView.isDictationListening()) {
+            show = false;
+            if (containerView != null) {
+                containerView.invalidate();
+            }
+            return;
+        }
         int selectionStart = enterView.getEditField().getSelectionStart();
         int selectionEnd = enterView.getEditField().getSelectionEnd();
         if (selectionStart != selectionEnd) {
@@ -449,6 +465,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                     String emoji = text.toString().substring(emojiStart, emojiEnd);
                     show = true;
                     createListView();
+
                     arrowToSpan = lastEmoji;
                     arrowToStart = arrowToEnd = null;
                     searchAnimated(emoji);
@@ -463,6 +480,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
             if ((aspans == null || aspans.length == 0) && selectionEnd < 52) {
                 show = true;
                 createListView();
+
                 arrowToSpan = null;
                 searchKeywords(text.toString().substring(0, selectionEnd));
                 if (containerView != null) {
@@ -487,6 +505,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
     private String[] lastLang;
     private Runnable searchRunnable;
     private long lastLangChangedTime = 0;
+
 
     private String[] detectKeyboardLangThrottleFirstWithDelay() {
         long currentTime = System.currentTimeMillis();
@@ -532,6 +551,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         searchRunnable = () -> {
             final HashSet<String> addedToResult = new HashSet<>();
             final ArrayList<MediaDataController.KeywordResult> result = new ArrayList<>();
+
                 MediaDataController.getInstance(currentAccount).getEmojiSuggestions(lang, query, true, (param, alias) -> {
                     if (id != lastQueryId) return;
                     lastQueryType = 1;
@@ -567,6 +587,8 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                         forceClose();
                     }
                 }, SharedConfig.suggestAnimatedEmoji && UserConfig.getInstance(currentAccount).isPremium());
+
+
         };
         if (keywordResults == null || keywordResults.isEmpty()) {
             AndroidUtilities.runOnUIThread(searchRunnable, 600);
@@ -772,9 +794,9 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
 
         if (enterView != null && enterView.getEditField() != null) {
             if (direction == DIRECTION_TO_BOTTOM) {
-                containerView.setTranslationY(-enterView.getEditField().getHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(5));
+                containerView.setTranslationY(-enterView.getEditField().getHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(5) - enterView.getEditFieldBottomOffset());
             } else if (direction == DIRECTION_TO_TOP) {
-                containerView.setTranslationY(-getMeasuredHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(20) + containerView.getHeight());
+                containerView.setTranslationY(-getMeasuredHeight() - enterView.getEditField().getScrollY() + lastSpanY + AndroidUtilities.dp(20) + containerView.getHeight() - enterView.getEditFieldBottomOffset());
             }
         }
         int listViewPaddingLeft = (int) Math.max(this.arrowX - Math.max(width / 4f, Math.min(width / 2f, AndroidUtilities.dp(66))) - listView.getLeft(), 0);

@@ -198,24 +198,25 @@ object FGPluginUpdates {
                     AndroidUtilities.runOnUIThread { done(false) }
                     return@fetch
                 }
-                AndroidUtilities.runOnUIThread {
-                    val wasRunning = FGPluginsController.isRunning(plugin.id)
-                    if (wasRunning) FGPluginsController.disable(plugin)
-
-                    val temp = File.createTempFile("finegram-update", ".plugin",
-                        ApplicationLoader.applicationContext.cacheDir)
-                    temp.writeBytes(found.bytes)
-                    val installed = FGPluginsController.install(temp)
-                    temp.delete()
-
-                    if (installed == null) {
-                        if (wasRunning) FGPluginsController.enable(plugin)
-                        done(false)
-                        return@runOnUIThread
+                FGPluginsController.queue.postRunnable {
+                    var temp: File? = null
+                    val installed = try {
+                        val staged = File.createTempFile("finegram-update", ".plugin",
+                            ApplicationLoader.applicationContext.cacheDir)
+                        temp = staged
+                        staged.writeBytes(found.bytes)
+                        FGPluginsController.install(staged)
+                    } catch (e: Throwable) {
+                        FinegramLogger.e("FGPluginUpdates", { "обновление ${plugin.id} не установилось" }, e)
+                        null
+                    } finally {
+                        temp?.delete()
                     }
-                    rememberFound(plugin.id, "")
-                    if (wasRunning) FGPluginsController.enable(installed)
-                    done(true)
+                    if (installed != null) {
+                        remember(plugin.id, source)
+                        rememberFound(plugin.id, "")
+                    }
+                    AndroidUtilities.runOnUIThread { done(installed != null) }
                 }
             }
         }
@@ -314,13 +315,7 @@ object FGPluginUpdates {
             for (message in messages) {
                 val document = message.media?.document ?: continue
                 val name = FileLoader.getDocumentFileName(document).lowercase()
-                if (!name.endsWith(".plugin")) continue
-                val matches = if (wanted.isEmpty()) {
-                    name.contains(plugin.id.lowercase())
-                } else {
-                    name == wanted
-                }
-                if (!matches) continue
+                if (!matchesUpdateFile(name, wanted, plugin.id)) continue
                 if (best == null || message.date > best!!.date) best = message
             }
             val message = best
@@ -375,8 +370,33 @@ object FGPluginUpdates {
         }
     }
 
+    private fun matchesUpdateFile(name: String, wanted: String, pluginId: String): Boolean {
+        if (!isPluginFile(name)) return false
+        if (wanted.isEmpty()) return name.contains(pluginId.lowercase())
+        return name == wanted || (isPluginFile(wanted)
+            && name.substringBeforeLast('.') == wanted.substringBeforeLast('.'))
+    }
+
+    private fun isPluginFile(name: String): Boolean =
+        name.endsWith(".plugin") || name.endsWith(".eaf") || name.endsWith(".elyx")
+
     private fun describe(bytes: ByteArray, fromChannel: Boolean): Found? {
         if (bytes.isEmpty() || bytes.size > MAX_PLUGIN_BYTES) return null
+        if (FGPluginBundle.looksLikeBundle(bytes)) {
+            var temp: File? = null
+            return try {
+                val archive = File.createTempFile("finegram-update-preview", ".eaf",
+                    ApplicationLoader.applicationContext.cacheDir)
+                temp = archive
+                archive.writeBytes(bytes)
+                val meta = FGPluginBundle.readMeta(archive) ?: return null
+                Found(meta.id, meta.version, bytes, fromChannel)
+            } catch (e: Throwable) {
+                null
+            } finally {
+                temp?.delete()
+            }
+        }
         val head = String(bytes, 0, minOf(bytes.size, 8192), Charsets.UTF_8)
         val meta = Regex("""^__(\w+)__\s*=\s*["'](.*?)["']""", RegexOption.MULTILINE)
             .findAll(head)

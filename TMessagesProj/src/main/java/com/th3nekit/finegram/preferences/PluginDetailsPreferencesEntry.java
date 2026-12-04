@@ -20,6 +20,7 @@ import android.view.View;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -782,15 +783,38 @@ public class PluginDetailsPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private void confirmDelete() {
-        if (getParentActivity() == null) {
+        if (getParentActivity() == null || pluginBusy || isFinished) {
             return;
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
         builder.setTitle(plugin.name());
         builder.setMessage(getString(R.string.FG_Plugins_DeleteConfirm));
         builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
-            plugin.delete();
-            finishFragment();
+            if (pluginBusy || isFinished) return;
+            pluginBusy = true;
+            forgetSettings();
+            updateRows(false);
+            FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
+                boolean deleted;
+                try {
+                    plugin.delete();
+                    deleted = true;
+                } catch (Throwable error) {
+                    FileLog.e(error);
+                    deleted = false;
+                }
+                final boolean completed = deleted;
+                AndroidUtilities.runOnUIThread(() -> {
+                    pluginBusy = false;
+                    if (isFinished) return;
+                    if (completed) {
+                        finishFragment();
+                    } else {
+                        updateRows(false);
+                        BulletinFactory.of(this).createErrorBulletin(getString(R.string.UnknownError)).show();
+                    }
+                });
+            });
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
         showDialog(builder.create());

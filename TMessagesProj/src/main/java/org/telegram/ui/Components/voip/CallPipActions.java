@@ -23,18 +23,7 @@ import java.util.List;
 
 import static org.telegram.messenger.LocaleController.getString;
 
-/**
- * System PiP buttons of a call (one-to-one and group). The system shows only a few of them
- * (getMaxNumPictureInPictureActions, 3 on phones), so each has a priority and the most useful
- * ones stay:
- * <ol>
- *   <li>microphone (mute / unmute, or raise hand when muted by an admin);</li>
- *   <li>camera while it is on: turning one's own camera off quickly matters most;</li>
- *   <li>end the call (leave a group call);</li>
- *   <li>camera to turn it back on, only if it was on when the call went to PiP or is paused.</li>
- * </ol>
- * On screen they always go in the same order: microphone, camera, end.
- */
+
 final class CallPipActions {
     static final int ACTION_MIC = 1;
     static final int ACTION_CAMERA = 2;
@@ -45,7 +34,7 @@ final class CallPipActions {
     private static final int PRIORITY_END = 80;
     private static final int PRIORITY_CAMERA_OFF = 60;
 
-    /** Own camera was on (or paused) when the call went to system PiP: offer to turn it back on. */
+
     private static boolean cameraWasOn;
 
     private CallPipActions() {}
@@ -142,7 +131,7 @@ final class CallPipActions {
             }
         } else if (actionId == ACTION_END) {
             if (group) {
-                // an explicit action of the user, no dialog is possible in PiP
+
                 GroupCallActivity.onLeaveClick(ApplicationLoader.applicationContext, null, false, true);
             } else {
                 service.hangUp();
@@ -150,7 +139,7 @@ final class CallPipActions {
         }
     }
 
-    /** What the buttons depend on: refresh them when it changes. */
+
     static long stateKey() {
         final VoIPService service = VoIPService.getSharedInstance();
         if (service == null) {

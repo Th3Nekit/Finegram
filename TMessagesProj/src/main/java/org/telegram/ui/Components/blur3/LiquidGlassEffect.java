@@ -16,13 +16,13 @@ import java.util.Arrays;
 public class LiquidGlassEffect {
 
     private final RenderNode node;
-    // the arrow costs the shader a lot: a shape without it keeps the plain one
+
     private final RuntimeShader plainShader;
     private RuntimeShader arrowShader;
     private RuntimeShader shader;
     private RenderEffect effect;
 
-    /** The effects by the phase of the node on the grid of the downsample, they keep the uniforms they were made with. */
+
     private RenderEffect[] effectPool;
     private float[] effectPoolCenterX;
     private float[] effectPoolCenterY;
@@ -49,11 +49,7 @@ public class LiquidGlassEffect {
     private float arrowAxisX, arrowAxisY, arrowDirX, arrowDirY;
     private boolean arrowChanged;
 
-    /**
-     * An arrow on a side of the shape (a hint), see {@link org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable#setArrow}.
-     * In the pixels of the screen: the point of the edge on the arrow's axis from the shape's center, the direction out of
-     * it, the half width of the stripe of the edge the arrow changes.
-     */
+
     public void setArrow(float axisX, float axisY, float dirX, float dirY, float height, float tipRadius, float filletRadius, float stripe) {
         if (arrowAxisX != axisX || arrowAxisY != axisY || arrowDirX != dirX || arrowDirY != dirY
                 || arrowHeight != height || arrowTipRadius != tipRadius || arrowFilletRadius != filletRadius || arrowStripe != stripe) {
@@ -73,11 +69,7 @@ public class LiquidGlassEffect {
         setArrow(0, 0, 0, 0, 0, 0, 0, 0);
     }
 
-    /**
-     * Sizes are of the shape on the screen, its rect {@code bodyX, bodyY} from the shape's origin (the arrow is out of it).
-     * The node may be downsampled: {@code downsample} pixels of the screen in a pixel of it, its origin {@code nodeOffset}
-     * away from the shape's. The shader works in the pixels of the node.
-     */
+
     public void update(
         float width, float height,
         float bodyX, float bodyY,
@@ -153,7 +145,7 @@ public class LiquidGlassEffect {
                 shader.setFloatUniform("arrow_axis", arrowAxisX * scale, arrowAxisY * scale, arrowDirX, arrowDirY);
             }
 
-            // and the last one for a node off the grid of the screen, e.g. a view on its way
+
             final int poolSize = downsample * downsample + 1;
             if (effectPool == null || effectPool.length != poolSize) {
                 effectPool = new RenderEffect[poolSize];

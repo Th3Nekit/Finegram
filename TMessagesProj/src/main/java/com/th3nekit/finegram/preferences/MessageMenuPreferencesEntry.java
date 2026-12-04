@@ -22,6 +22,7 @@ import org.telegram.ui.Components.UniversalAdapter;
 import java.util.ArrayList;
 
 import com.th3nekit.finegram.chats.FGMessageMenuInjector;
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
@@ -50,6 +51,7 @@ public class MessageMenuPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
         items.add(SettingsHelper.asSwitchCG(enableNewMessageMenuRow, getString(R.string.CP_BlurMessageMenu), getString(R.string.CP_BlurMessageMenu_Desc))
                 .setChecked(FinegramMessagesConfig.INSTANCE.getBlurMessageMenuBackground())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
         .slug("iosMsgMenu"));
         if (FinegramMessagesConfig.INSTANCE.getBlurMessageMenuBackground()) {
             items.add(SettingsHelper.asSwitchCG(messageMenuOnHoldRow, getString(R.string.FG_MessageMenuOnHold), getString(R.string.FG_MessageMenuOnHold_Desc))

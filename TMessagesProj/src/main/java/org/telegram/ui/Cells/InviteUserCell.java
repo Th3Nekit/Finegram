@@ -153,7 +153,7 @@ public class InviteUserCell extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
-            // avatar colors: re-run update only when they changed (the status color is bound with ThemeBind)
+
             int hash = Theme.getColor(Theme.key_avatar_text);
             hash = hash * 31 + Theme.getColor(Theme.key_avatar_backgroundRed);
             hash = hash * 31 + Theme.getColor(Theme.key_avatar_backgroundOrange);
@@ -166,7 +166,7 @@ public class InviteUserCell extends FrameLayout implements Theme.Colorable {
                 return;
             }
             lastAvatarColorsHash = hash;
-            // the avatar drawable re-reads its theme colors on draw: no full update(0) re-bind
+
             if (avatarImageView != null) {
                 avatarImageView.invalidate();
             }

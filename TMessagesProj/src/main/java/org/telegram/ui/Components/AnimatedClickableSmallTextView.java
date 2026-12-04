@@ -14,18 +14,15 @@ import org.telegram.ui.ActionBar.Theme;
 
 import me.vkryl.android.animator.FactorAnimator;
 
-/**
- * {@link LinkSpanDrawable.ClickableSmallTextView} whose text can change animated: the old text moves
- * up and fades out while the new one comes from below.
- */
+
 public class AnimatedClickableSmallTextView extends LinkSpanDrawable.ClickableSmallTextView implements FactorAnimator.Target {
     private static final long DURATION = 320;
 
     private final FactorAnimator changeAnimator = new FactorAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, DURATION, 1f);
     private Picture outPicture;
-    /** Where the old text was: a parent may move the view to the new text (e.g. to centre it), the old one stays. */
+
     private float outTranslationX;
-    /** The layer the text view asks for (the gradient ellipsis); off while cross-fading, a layer would clip the old text. */
+
     private int requestedLayerType = LAYER_TYPE_NONE;
     private Paint requestedLayerPaint;
 
@@ -37,7 +34,7 @@ public class AnimatedClickableSmallTextView extends LinkSpanDrawable.ClickableSm
         super(context, resourcesProvider);
     }
 
-    /** Sets the text; when {@code animated} and the view is on screen with another text, cross-fades to it. */
+
     public boolean setTextAnimated(CharSequence text, boolean animated) {
         final CharSequence current = getText();
         if (TextUtils.equals(current, text)) {

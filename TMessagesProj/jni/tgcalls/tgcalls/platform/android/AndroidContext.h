@@ -21,8 +21,6 @@ public:
     void setJavaPeerInstance(JNIEnv *env, jobject instance);
     void setJavaGroupInstance(JNIEnv *env, jobject instance);
 
-    std::vector<std::shared_ptr<BroadcastPartTask>> audioStreamTasks;
-    std::vector<std::shared_ptr<BroadcastPartTask>> videoStreamTasks;
     std::vector<std::shared_ptr<RequestMediaChannelDescriptionTask>> descriptionTasks;
 
 private:

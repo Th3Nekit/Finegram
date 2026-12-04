@@ -1,0 +1,110 @@
+[package]
+name = "nova_vm"
+repository = "https://github.com/trynova/nova/tree/main/nova_vm"
+description = "Nova Virtual Machine"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+num-bigint = { workspace = true }
+num-traits = { workspace = true }
+oxc_allocator = { workspace = true }
+oxc_ast = { workspace = true }
+oxc_ast_visit = { workspace = true }
+oxc_diagnostics = { workspace = true }
+oxc_ecmascript = { workspace = true }
+oxc_parser = { workspace = true }
+oxc_regular_expression = { workspace = true }
+oxc_semantic = { workspace = true }
+oxc_span = { workspace = true }
+oxc_syntax = { workspace = true }
+regress = { workspace = true, optional = true }
+small_string = { path = "../small_string", version = "1.0.0" }
+nova_vm_derive = { path = "../nova_vm_derive", version = "1.0.0" }
+unicode-normalization = { workspace = true }
+usdt = { workspace = true, optional = true }
+wtf8 = { workspace = true }
+xsum = { workspace = true }
+temporal_rs = { workspace = true, optional = true }
+
+[features]
+default = [
+    "math",
+    "json",
+    "date",
+    "array-buffer",
+    "shared-array-buffer",
+    "weak-refs",
+    "atomics",
+    "regexp",
+    "set",
+    "annex-b",
+    "temporal",
+]
+# The widget engine: no Temporal, no SharedArrayBuffer and Atomics (widgets
+# have no workers to share memory with).
+widget = [
+    "math",
+    "json",
+    "date",
+    "array-buffer",
+    "weak-refs",
+    "regexp",
+    "set",
+    "annex-b",
+]
+array-buffer = []
+atomics = ["array-buffer", "shared-array-buffer"]
+date = []
+json = []
+math = []
+regexp = ["dep:regress"]
+shared-array-buffer = ["array-buffer"]
+weak-refs = []
+set = []
+typescript = []
+# DTrace / SystemTap USDT probes. The probe macros expand to `unsafe` code, so
+# a build with this feature cannot forbid `unsafe_code`.
+probes = ["dep:usdt"]
+temporal = ["dep:temporal_rs"]
+
+# Enables features defined by [Annex B](https://tc39.es/ecma262/#sec-additional-ecmascript-features-for-web-browsers)
+annex-b = ["annex-b-string", "annex-b-global", "annex-b-date", "annex-b-regexp"]
+# Adds the additional properties to the global object as defined by Annex B section [B.2.1](https://tc39.es/ecma262/#sec-additional-properties-of-the-global-object)
+annex-b-global = []
+# Adds the additional properties to the string prototype as defined by Annex B section [B.2.2](https://tc39.es/ecma262/#sec-additional-properties-of-the-string.prototype-object)
+annex-b-string = []
+# Adds the additional properties to the date prototype as defined by Annex B section [B.2.3](https://tc39.es/ecma262/#sec-additional-properties-of-the-date.prototype-object)
+annex-b-date = ["date"]
+# Adds the additional properties and syntax to regular expressions as defined by Annex B section:
+# - [B.1.2](https://tc39.es/ecma262/#sec-regular-expressions-patterns)
+# - [B.2.4](https://tc39.es/ecma262/#sec-additional-properties-of-the-regexp.prototype-object)
+annex-b-regexp = ["regexp"]
+
+# Enables all currently supported proposals
+proposals = [
+    "proposal-float16array",
+    "proposal-math-clamp",
+    "proposal-is-error",
+    "proposal-atomics-microwait",
+    "proposal-temporal",
+]
+# Enables the [Float16Array proposal](https://tc39.es/proposal-float16array/)
+proposal-float16array = ["array-buffer"]
+# Enables the [Math.clamp proposal](https://tc39.es/proposal-math-clamp/)
+proposal-math-clamp = ["math"]
+# Enables the [Error.isError proposal](https://tc39.es/proposal-is-error/)
+proposal-is-error = []
+# Enables the [Atomics.pause proposal](https://tc39.es/proposal-atomics-microwait/)
+proposal-atomics-microwait = ["atomics"]
+# Enable the [Temporal proposal](https://tc39.es/proposal-temporal/)
+proposal-temporal = ["temporal"]
+
+[build-dependencies]
+small_string = { path = "../small_string", version = "1.0.0" }

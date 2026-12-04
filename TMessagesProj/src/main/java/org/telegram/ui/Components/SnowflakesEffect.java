@@ -155,17 +155,22 @@ public class SnowflakesEffect {
                     particle.alpha = AndroidUtilities.decelerateInterpolator.getInterpolation((particle.lifeTime - particle.currentTime) / 2000);
                 }
             }
-            particle.x += particle.vx * particle.velocity * dt / 500.0f;
-            particle.y += particle.vy * particle.velocity * dt / 500.0f;
+            float storm = 1f;
+            if (viewType == 1 && com.th3nekit.finegram.newyear.NewYear.tiltSnow()) {
+                storm = 1f + 2.2f * com.th3nekit.finegram.newyear.FGTilt.gust();
+                particle.x += com.th3nekit.finegram.newyear.FGTilt.wind() * AndroidUtilities.dp(70) * storm * dt / 1000.0f;
+            }
+            particle.x += particle.vx * particle.velocity * storm * dt / 500.0f;
+            particle.y += particle.vy * particle.velocity * storm * dt / 500.0f;
             particle.currentTime += dt;
         }
     }
 
     public void onDraw(View parent, Canvas canvas) {
-        if (parent == null || canvas == null || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
+        if (parent == null || canvas == null || !LiteMode.isEnabled(LiteMode.FLAG_PARTICLES)) {
             return;
         }
-        updateColors(); // cheap (cached), follows theme switches: owners never call it
+        updateColors();
 
         if (batchParticlesBuffer != null) {
             final int count = Math.min(maxCount, particles.size());
@@ -194,6 +199,10 @@ public class SnowflakesEffect {
         }
 
         int createPerFrame = viewType == 0 ? 1 : 10;
+        if (viewType == 1 && com.th3nekit.finegram.newyear.NewYear.tiltSnow()) {
+            com.th3nekit.finegram.newyear.FGTilt.use();
+            if (com.th3nekit.finegram.newyear.FGTilt.gust() > 0f) createPerFrame = 24;
+        }
         if (particles.size() < maxCount) {
             for (int i = 0; i < createPerFrame; i++) {
                 if (particles.size() < maxCount && Utilities.random.nextFloat() > 0.7f) {

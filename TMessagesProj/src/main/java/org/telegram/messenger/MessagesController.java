@@ -52,7 +52,9 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.util.Consumer;
 
 import com.google.gson.Gson;
+import com.th3nekit.finegram.privacy.FinegramGhostPrefs;
 
+import org.telegram.utils.wallpaper.WallpaperFiles;
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLiteException;
@@ -122,6 +124,7 @@ import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.bots.WebViewRequestProps;
 import org.telegram.ui.community.CommunityChatType;
 import org.telegram.ui.community.CommunityUtils;
+import org.telegram.utils.twidget.WidgetMedia;
 
 import java.io.File;
 import java.io.IOException;
@@ -202,23 +205,12 @@ public class MessagesController extends BaseController implements NotificationCe
     private LongSparseIntArray pendingUnreadCounter = new LongSparseIntArray();
     private int lastPrintingStringCount;
     private SparseArray<ChatlistUpdatesStat> chatlistFoldersUpdates = new SparseArray<>();
-    public int largeQueueMaxActiveOperations = 2;
-    public int smallQueueMaxActiveOperations = 5;
-    public int stealthModeFuture;
-    public int stealthModePast;
-    public int stealthModeCooldown;
     public StoriesController storiesController;
     public SavedMessagesController savedMessagesController;
     public UnconfirmedAuthController unconfirmedAuthController;
     private boolean hasArchivedChats;
     private boolean hasStories;
-    public long storiesChangelogUserId = 777000;
     private ChannelBoostsController channelBoostsControler;
-    public long giveawayAddPeersMax = 10;
-    public long giveawayPeriodMax = 7;
-    public long giveawayCountriesMax = 10;
-    public long giveawayBoostsPerPremium = 4;
-    public long boostsPerSentGift = 3;
 
     public static TLRPC.Peer getPeerFromInputPeer(TLRPC.InputPeer peer) {
         if (peer.chat_id != 0) {
@@ -325,6 +317,9 @@ public class MessagesController extends BaseController implements NotificationCe
     private final LongSparseArray<TLRPC.PeerSettings> userPeerSettings = new LongSparseArray<>();
     private HashSet<Long> loadingFullUsers = new HashSet<>();
     private LongSparseLongArray loadedFullUsers = new LongSparseLongArray();
+
+    private final ConcurrentHashMap<Long, Integer> botInfoVersions = new ConcurrentHashMap<>();
+    private final int botInfoRefreshGuid = ConnectionsManager.generateClassGuid();
     private HashSet<Long> loadingFullChats = new HashSet<>();
     private HashSet<Long> loadingGroupCalls = new HashSet<>();
     private HashSet<Long> loadingFullParticipants = new HashSet<>();
@@ -588,204 +583,48 @@ public class MessagesController extends BaseController implements NotificationCe
     public int mapProvider;
     public int availableMapProviders;
     public int updateCheckDelay;
-    public int chatReadMarkSizeThreshold;
-    public int chatReadMarkExpirePeriod;
-    public int pmReadDateExpirePeriod;
     public String mapKey;
     public int maxMessageLength;
     public int getMaxMessageLength() {
         return getUserConfig().isPremium() ? config.messageLengthLimitPremium.get() : config.messageLengthLimitDefault.get();
     }
     public int maxCaptionLength;
-    public int roundVideoSize;
-    public int roundVideoBitrate;
-    public int roundAudioBitrate;
     public boolean blockedCountry;
     public boolean preloadFeaturedStickers;
-    public String youtubePipType;
-    public boolean keepAliveService;
-    public boolean backgroundConnection;
-    public float animatedEmojisZoom;
-    public boolean filtersEnabled;
-    public boolean getfileExperimentalParams;
-    public volatile boolean downloadImprovementKillswitch;
-    public boolean smsjobsStickyNotificationEnabled;
-    public boolean collectDeviceStats;
     public boolean showFiltersTooltip;
     public String gifSearchBot;
     public String imageSearchBot;
     public String dcDomainName;
     public int webFileDatacenterId;
     public String suggestedLangCode;
-    public boolean qrLoginCamera;
-    public boolean saveGifsWithStickers;
     private String installReferer;
     public Set<String> pendingSuggestions;
     public Set<String> dismissedSuggestions;
     public TLRPC.TL_pendingSuggestion customPendingSuggestion;
-    public Set<String> exportUri;
-    public Set<String> exportGroupUri;
-    public Set<String> exportPrivateUri;
-    public boolean autoarchiveAvailable;
-    public int groupCallVideoMaxParticipants;
-    public boolean suggestStickersApiOnly;
     public ArrayList<String> gifSearchEmojies = new ArrayList<>();
     public HashSet<String> diceEmojies;
-    public Set<String> autologinDomains;
-    public Set<String> authDomains;
     public String autologinToken;
     public HashMap<String, DiceFrameSuccess> diceSuccess = new HashMap<>();
     public HashMap<String, EmojiSound> emojiSounds = new HashMap<>();
     public HashMap<Long, ArrayList<TLRPC.TL_sendMessageEmojiInteraction>> emojiInteractions = new HashMap<>();
     public boolean remoteConfigLoaded;
     public boolean fpnvAllowed;
-    public int ringtoneDurationMax;
-    public int ringtoneSizeMax;
-    public boolean storiesExportNopublicLink;
-    public int authorizationAutoconfirmPeriod;
-    public int quoteLengthMax;
-    public boolean giveawayGiftsPurchaseAvailable;
     public PeerColors peerColors;
     public PeerColors profilePeerColors;
     public int transcribeAudioTrialWeeklyNumber;
-    public int transcribeAudioTrialDurationMax;
     public int transcribeAudioTrialCooldownUntil;
     public int transcribeAudioTrialCurrentNumber;
-    public int recommendedChannelsLimitDefault;
-    public int recommendedChannelsLimitPremium;
-    public int boostsChannelLevelMax;
-    public int channelRestrictSponsoredLevelMin;
-    public int channelAutotranslationLevelMin;
     public Set<String> webAppAllowedProtocols;
     public Set<String> ignoreRestrictionReasons;
-    public int channelsLimitDefault;
-    public int channelsLimitPremium;
-    public int savedGifsLimitDefault;
-    public int savedGifsLimitPremium;
-    public int stickersFavedLimitDefault;
-    public int stickersFavedLimitPremium;
-    public int maxPinnedDialogsCountDefault;
-    public int maxPinnedDialogsCountPremium;
-    public int dialogFiltersLimitDefault;
-    public int dialogFiltersLimitPremium;
-    public int dialogFiltersChatsLimitDefault;
-    public int dialogFiltersChatsLimitPremium;
-    public int dialogFiltersPinnedLimitDefault;
-    public int dialogFiltersPinnedLimitPremium;
-    public int publicLinksLimitDefault;
-    public int publicLinksLimitPremium;
-    public int captionLengthLimitDefault;
-    public int captionLengthLimitPremium;
-    public int storyCaptionLengthLimitDefault;
-    public int storyCaptionLengthLimitPremium;
-    public int aboutLengthLimitDefault;
-    public int aboutLengthLimitPremium;
-    public int reactionsUserMaxDefault;
-    public int reactionsUserMaxPremium;
-    public int reactionsInChatMax;
-    public int forumUpgradeParticipantsMin;
-    public int topicsPinnedLimit;
     public long telegramAntispamUserId;
-    public int telegramAntispamGroupSizeMin;
-    public int hiddenMembersGroupSizeMin;
-    private int chatlistUpdatePeriod;
-    public int storyExpiringLimitDefault;
-    public int storyExpiringLimitPremium;
-    public int storiesSentWeeklyLimitDefault;
-    public int storiesSentWeeklyLimitPremium;
-    public int storiesSentMonthlyLimitDefault;
-    public int storiesSentMonthlyLimitPremium;
-    public int storiesSuggestedReactionsLimitDefault;
-    public int storiesSuggestedReactionsLimitPremium;
-    public int channelBgIconLevelMin;
-    public int channelProfileIconLevelMin;
-    public int channelEmojiStatusLevelMin;
-    public int channelWallpaperLevelMin;
-    public int channelCustomWallpaperLevelMin;
-    public int groupProfileBgIconLevelMin;
-    public int groupEmojiStatusLevelMin;
-    public int groupEmojiStickersLevelMin;
-    public int groupWallpaperLevelMin;
-    public int groupCustomWallpaperLevelMin;
-    public int groupTranscribeLevelMin;
-    public int quickRepliesLimit;
-    public float uploadPremiumSpeedupUpload;
-    public float uploadPremiumSpeedupDownload;
-    public int uploadPremiumSpeedupNotifyPeriod;
-    public int introTitleLengthLimit;
-    public int introDescriptionLengthLimit;
-    public int businessChatLinksLimit;
-    public boolean channelRevenueWithdrawalEnabled;
-    public boolean newNoncontactPeersRequirePremiumWithoutOwnpremium;
-    public int reactionsUniqMax;
-    public String premiumManageSubscriptionUrl;
-    public boolean androidDisableRoundCamera2;
-    public int storiesPinnedToTopCountMax;
-    public boolean showAnnualPerMonth = false;
-    public boolean canEditFactcheck;
-    public int factcheckLengthLimit;
-    public long starsRevenueWithdrawalMin;
-    public long starsPaidPostAmountMax;
-    public int botPreviewMediasMax;
-    public String tonProxyAddress;
-    public String weatherSearchUsername;
-    public boolean storyWeatherPreload;
-    public boolean starsGiftsEnabled;
-    public boolean stargiftsBlocked;
-    public long starsPaidReactionAmountMax;
-    public long starsSubscriptionAmountMax;
-    public float starsUsdSellRate1000;
-    public float starsUsdWithdrawRate1000;
-    public boolean sponsoredLinksInappAllow;
     public Set<String> starrefStartParamPrefixes = new HashSet<>();
-    public boolean starrefProgramAllowed;
-    public boolean starrefConnectAllowed;
-    public int starrefMinCommissionPermille;
-    public int starrefMaxCommissionPermille;
-    public int botVerificationDescriptionLengthLimit;
     public long paidReactionsPrivacyTime;
     public Long paidReactionsPrivacy;
-    public int savedDialogsPinnedLimitDefault;
-    public int savedDialogsPinnedLimitPremium;
     public boolean savedViewAsChats;
     public boolean storyQualityFull;
-    public int uploadMaxFileParts;
-    public int uploadMaxFilePartsPremium;
-    public String premiumBotUsername;
-    public String premiumInvoiceSlug;
-    public String verifyAgeBotUsername;
-    public String verifyAgeCountry;
-    public int verifyAgeMin;
-    public int chatlistInvitesLimitDefault;
-    public int chatlistInvitesLimitPremium;
-    public int chatlistJoinedLimitDefault;
-    public int chatlistJoinedLimitPremium;
     public String storiesPosting;
-    public String storiesEntities;
-    public int stargiftsMessageLengthMax;
-    public int stargiftsConvertPeriodMax;
-    public boolean videoIgnoreAltDocuments;
-    public boolean disableBotFullscreenBlur;
-    public String tonBlockchainExplorerUrl;
-    public long starsPaidMessageAmountMax;
-    public int starsPaidMessageCommissionPermille;
-    public int stargiftsPinnedToTopLimit;
-    public boolean starsPaidMessagesAvailable;
-    public long freezeSinceDate;
-    public long freezeUntilDate;
-    public String freezeAppealUrl;
-    public int conferenceCallSizeLimit;
-    public boolean callRequestsDisabled;
-    public int todoItemsMax;
-    public int todoTitleLengthMax;
-    public int todoItemLengthMax;
-    public String translationsManualEnabled;
-    public String translationsAutoEnabled;
     public HashSet<Long> whitelistedBots;
     public int[] starsGroupcallMessageLimits;
-    public int starsGroupcallMessageAmountMax;
-    public long tonStakeddiceStakeAmountMin;
-    public long tonStakeddiceStakeAmountMax;
     public long[] tonStakediceStakeSuggestedAmounts;
     public int[][] stargiftsCraftAttributesPermilles;
 
@@ -794,21 +633,18 @@ public class MessagesController extends BaseController implements NotificationCe
     private final SharedPreferences emojiPreferences;
 
     public volatile boolean ignoreSetOnline;
-    public boolean premiumLocked;
     public int transcribeButtonPressed;
-    public boolean starsLocked;
 
     public boolean starsPurchaseAvailable() {
-        return !starsLocked;
+        return !config.starsLocked.get();
     }
     public boolean premiumFeaturesBlocked() {
-        return premiumLocked && !getUserConfig().isPremium();
+        return config.premiumLocked.get() && !getUserConfig().isPremium();
     }
     public boolean premiumPurchaseBlocked() {
-        return premiumLocked;
+        return config.premiumLocked.get();
     }
 
-    public List<String> directPaymentsCurrency = new ArrayList<>();
 
     public NewMessageCallback newMessageCallback;
 
@@ -819,22 +655,17 @@ public class MessagesController extends BaseController implements NotificationCe
     private CacheByChatsController cacheByChatsController;
     private TranslateController translateController;
     private AiTonesController tonesController;
-    public boolean uploadMarkupVideo;
-    public boolean giftAttachMenuIcon;
-    public boolean giftTextFieldIcon;
 
     public boolean isTranslationsManualEnabled() {
-        return !"disabled".equals(translationsManualEnabled);
+        return !"disabled".equals(config.translationsManualEnabled.get());
     }
     public boolean isTranslationsAutoEnabled() {
-        return !"disabled".equals(translationsAutoEnabled);
+        return !"disabled".equals(config.translationsAutoEnabled.get());
     }
 
-    public final AppGlobalConfig config = new AppGlobalConfig();
+    public final AppGlobalConfig config = new AppGlobalConfig(currentAccount);
 
-    public boolean enableGiftsInProfile;
 
-    public int checkResetLangpack;
     public boolean folderTags;
 
     public void getNextReactionMention(long dialogId, long topicId, int count, Consumer<Integer> callback) {
@@ -985,13 +816,22 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void lockFiltersInternal() {
         boolean changed = false;
-        int lockedCount = getUserConfig().isPremium() ? 0 : Math.max(0, dialogFilters.size() - 1 - dialogFiltersLimitDefault);
-        for (int i = 0; i < dialogFilters.size(); i++) {
-            DialogFilter filter = dialogFilters.get(dialogFilters.size() - 1 - i);
-            boolean locked = i < lockedCount;
-            if (filter.locked != locked) {
-                filter.locked = locked;
-                changed = true;
+        if (!getUserConfig().isPremium() && dialogFilters.size() - 1 > config.dialogFiltersLimitDefault.get()) {
+            int n = dialogFilters.size() - 1 - config.dialogFiltersLimitDefault.get();
+            ArrayList<DialogFilter> filtersSortedById = new ArrayList<>(dialogFilters);
+            Collections.reverse(filtersSortedById);
+            for (int i = 0; i < filtersSortedById.size(); i++) {
+                if (i < n) {
+                    if (!filtersSortedById.get(i).locked) {
+                        changed = true;
+                    }
+                    filtersSortedById.get(i).locked = true;
+                } else {
+                    if (filtersSortedById.get(i).locked) {
+                        changed = true;
+                    }
+                    filtersSortedById.get(i).locked = false;
+                }
             }
         }
         if (changed) {
@@ -1023,19 +863,19 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public int getCaptionMaxLengthLimit() {
-        return getUserConfig().isPremium() ? captionLengthLimitPremium : captionLengthLimitDefault;
+        return getUserConfig().isPremium() ? config.captionLengthLimitPremium.get() : config.captionLengthLimitDefault.get();
     }
 
     public int getAboutLimit() {
-        return getUserConfig().isPremium() ? aboutLengthLimitPremium : aboutLengthLimitDefault;
+        return getUserConfig().isPremium() ? config.aboutLengthLimitPremium.get() : config.aboutLengthLimitDefault.get();
     }
 
     public int getMaxUserReactionsCount() {
-        return getUserConfig().isPremium() ? reactionsUserMaxPremium : reactionsUserMaxDefault;
+        return getUserConfig().isPremium() ? config.reactionsUserMaxPremium.get() : config.reactionsUserMaxDefault.get();
     }
 
     public int getChatReactionsCount() {
-        return getUserConfig().isPremium() ? reactionsInChatMax : 1;
+        return getUserConfig().isPremium() ? config.reactionsInChatMax.get() : 1;
     }
 
     public int getChatMaxUniqReactions(long dialogId) {
@@ -1043,7 +883,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (chatFull != null && (chatFull instanceof TLRPC.TL_chatFull ? (chatFull.flags & 1048576) != 0 : (chatFull.flags2 & 8192) != 0)) {
             return chatFull.reactions_limit;
         }
-        return reactionsUniqMax;
+        return config.reactionsUniqMax.get();
     }
 
     public boolean isPremiumUser(TLRPC.User currentUser) {
@@ -1430,6 +1270,20 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         public boolean includesDialog(AccountInstance accountInstance, long dialogId, TLRPC.Dialog d) {
+            return includesDialog(accountInstance, dialogId, d, false);
+        }
+
+
+        private static boolean isReadForFilter(MessagesController messagesController, TLRPC.Dialog d) {
+            if (d instanceof TLRPC.TL_dialogCommunity) {
+                return messagesController.getDialogUnreadCount(d) == 0 && !d.unread_mark && d.unread_mentions_count == 0;
+            }
+            return !messagesController.isDialogUnreadForList(d);
+        }
+
+
+        public boolean includesDialog(AccountInstance accountInstance, long dialogId, TLRPC.Dialog d, boolean ignoreRead) {
+            if (accountInstance.getMessagesController().isNewsOnlyDialog(dialogId)) return false;
             if (neverShow.contains(dialogId)) {
                 return false;
             }
@@ -1444,7 +1298,7 @@ public class MessagesController extends BaseController implements NotificationCe
             boolean skip = false;
 
             if ((flags & DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 && messagesController.isDialogMuted(d.id, 0) && d.unread_mentions_count == 0 ||
-                    (flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0 && messagesController.getDialogUnreadCount(d) == 0 && !d.unread_mark && d.unread_mentions_count == 0) {
+                    !ignoreRead && (flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0 && isReadForFilter(messagesController, d)) {
                 return false;
             }
             if (dialogId > 0) {
@@ -1516,6 +1370,196 @@ public class MessagesController extends BaseController implements NotificationCe
         public boolean isMyChatlist() {
             return isChatlist() && (flags & DIALOG_FILTER_FLAG_CHATLIST_ADMIN) > 0;
         }
+    }
+
+
+    private final HashSet<Integer> unreadOnlyFilterIds = new HashSet<>();
+
+    private final HashMap<Long, Integer> keptReadDialogs = new HashMap<>();
+
+    public final ArrayList<TLRPC.Dialog> dialogsUnreadOnly = new ArrayList<>();
+
+    private void loadUnreadOnlyFilters() {
+        unreadOnlyFilterIds.clear();
+        final String ids = mainPreferences.getString("unreadOnlyFilters", null);
+        if (TextUtils.isEmpty(ids)) {
+            return;
+        }
+        for (String id : ids.split(",")) {
+            try {
+                unreadOnlyFilterIds.add(Integer.parseInt(id));
+            } catch (NumberFormatException ignore) {}
+        }
+    }
+
+    private void saveUnreadOnlyFilters() {
+        final StringBuilder sb = new StringBuilder();
+        for (Integer id : unreadOnlyFilterIds) {
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(id);
+        }
+        mainPreferences.edit().putString("unreadOnlyFilters", sb.toString()).apply();
+    }
+
+    private void pruneUnreadOnlyFilters() {
+        boolean changed = false;
+        for (Iterator<Integer> it = unreadOnlyFilterIds.iterator(); it.hasNext(); ) {
+            final int id = it.next();
+            if (id != 0 && dialogFiltersById.get(id) == null) {
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveUnreadOnlyFilters();
+        }
+    }
+
+
+    public boolean canFilterBeUnreadOnly(DialogFilter filter) {
+        return filter != null && (filter.flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) == 0;
+    }
+
+    public boolean isFilterUnreadOnly(DialogFilter filter) {
+        return canFilterBeUnreadOnly(filter) && unreadOnlyFilterIds.contains(filter.id);
+    }
+
+
+    public boolean isAllChatsUnreadOnly() {
+        return dialogFilters.size() > 1 && unreadOnlyFilterIds.contains(0);
+    }
+
+    public void setFilterUnreadOnly(DialogFilter filter, boolean unreadOnly) {
+        if (filter == null || unreadOnly == unreadOnlyFilterIds.contains(filter.id)) {
+            return;
+        }
+        if (unreadOnly) {
+            unreadOnlyFilterIds.add(filter.id);
+        } else {
+            unreadOnlyFilterIds.remove(filter.id);
+        }
+        saveUnreadOnlyFilters();
+        sortDialogs(null);
+
+        getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUnreadOnlyChanged, filter.id);
+    }
+
+
+    public boolean filterHidesRead(DialogFilter filter) {
+        return filter != null && ((filter.flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0 || unreadOnlyFilterIds.contains(filter.id));
+    }
+
+
+    public boolean dialogsListsHideRead() {
+        for (int b = 0; b < selectedDialogFilter.length; b++) {
+            if (filterHidesRead(selectedDialogFilter[b])) {
+                return true;
+            }
+        }
+        return isAllChatsUnreadOnly();
+    }
+
+
+    public boolean isDialogUnreadForList(TLRPC.Dialog d) {
+        if (d == null) {
+            return false;
+        }
+        if (d.unread_mark) {
+            return true;
+        }
+        if (d instanceof TLRPC.TL_dialogCommunity) {
+            final UnreadCounts counts = getCommunityUnreadCount(-d.id);
+            return counts.unreadCount > 0 || counts.mentionCount > 0;
+        }
+        final TLRPC.Chat chat = d.id < 0 ? getChat(-d.id) : null;
+        if (chat != null && (chat.forum || chat.monoforum && ChatObject.canManageMonoForum(currentAccount, chat))) {
+
+
+            if (topicsController.getTopics(chat.id) == null) {
+                return d.unread_count > 0 || d.unread_mentions_count > 0 && !chat.monoforum;
+            }
+            final int[] counts = topicsController.getForumUnreadCount(chat.id);
+            return counts[0] > 0 || counts[1] > 0 && !chat.monoforum;
+        }
+        return d.unread_count > 0 || d.unread_mentions_count > 0 && !ChatObject.isMonoForum(chat);
+    }
+
+
+    public boolean retainReadDialog(long dialogId) {
+        if (dialogId == 0 || !AndroidUtilities.isTablet()) {
+            return false;
+        }
+        final Integer count = keptReadDialogs.get(dialogId);
+        if (count != null) {
+            keptReadDialogs.put(dialogId, count + 1);
+            return true;
+        }
+        if (!isDialogUnreadForList(dialogs_dict.get(dialogId))) {
+            return false;
+        }
+        keptReadDialogs.put(dialogId, 1);
+        return true;
+    }
+
+
+    public void releaseReadDialog(long dialogId) {
+        final Integer count = keptReadDialogs.get(dialogId);
+        if (count == null) {
+            return;
+        }
+        if (count > 1) {
+            keptReadDialogs.put(dialogId, count - 1);
+            return;
+        }
+        keptReadDialogs.remove(dialogId);
+        if (!isDialogUnreadForList(dialogs_dict.get(dialogId)) && dialogsListsHideRead()) {
+            sortDialogs(null);
+
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogsReadKeptReleased, dialogId);
+        }
+    }
+
+    public boolean isReadDialogKept(long dialogId) {
+        return keptReadDialogs.containsKey(dialogId);
+    }
+
+    private boolean isKeptInUnreadList(TLRPC.Dialog d, long dialogId) {
+        if (keptReadDialogs.isEmpty()) {
+            return false;
+        }
+        if (keptReadDialogs.containsKey(d.id) || keptReadDialogs.containsKey(dialogId)) {
+            return true;
+        }
+        if (d instanceof TLRPC.TL_dialogCommunity) {
+
+            for (Long keptId : keptReadDialogs.keySet()) {
+                final long communityId;
+                if (keptId > 0) {
+                    final TLRPC.User user = getUser(keptId);
+                    communityId = user != null ? user.linked_community_id : 0;
+                } else {
+                    final TLRPC.Chat chat = getChat(-keptId);
+                    communityId = chat != null ? chat.linked_community_id : 0;
+                }
+                if (communityId != 0 && -communityId == d.id) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+
+    private long getUnreadListDialogId(TLRPC.Dialog d) {
+        if (DialogObject.isEncryptedDialog(d.id)) {
+            final TLRPC.EncryptedChat encryptedChat = getEncryptedChat(DialogObject.getEncryptedChatId(d.id));
+            if (encryptedChat != null) {
+                return encryptedChat.user_id;
+            }
+        }
+        return d.id;
     }
 
     private DialogFilter sortingDialogFilter;
@@ -1703,6 +1747,7 @@ public class MessagesController extends BaseController implements NotificationCe
         maxEditTime = mainPreferences.getInt("maxEditTime", 3600);
         ratingDecay = mainPreferences.getInt("ratingDecay", 2419200);
         linkPrefix = mainPreferences.getString("linkPrefix", "t.me");
+        loadUnreadOnlyFilters();
         callReceiveTimeout = mainPreferences.getInt("callReceiveTimeout", 20000);
         callRingTimeout = mainPreferences.getInt("callRingTimeout", 90000);
         callConnectTimeout = mainPreferences.getInt("callConnectTimeout", 30000);
@@ -1720,9 +1765,6 @@ public class MessagesController extends BaseController implements NotificationCe
         revokeTimePmLimit = mainPreferences.getInt("revokeTimePmLimit", 2147483647);
         canRevokePmInbox = mainPreferences.getBoolean("canRevokePmInbox", canRevokePmInbox);
         preloadFeaturedStickers = mainPreferences.getBoolean("preloadFeaturedStickers", false);
-        youtubePipType = mainPreferences.getString("youtubePipType", "disabled");
-        keepAliveService = mainPreferences.getBoolean("keepAliveService", false);
-        backgroundConnection = mainPreferences.getBoolean("backgroundConnection", false);
         promoDialogId = mainPreferences.getLong("proxy_dialog", 0);
         nextPromoInfoCheckTime = mainPreferences.getInt("nextPromoInfoCheckTime", 0);
         promoDialogType = mainPreferences.getInt("promo_dialog_type", 0);
@@ -1733,194 +1775,27 @@ public class MessagesController extends BaseController implements NotificationCe
         imageSearchBot = mainPreferences.getString("imageSearchBot", "pic");
         blockedCountry = mainPreferences.getBoolean("blockedCountry", false);
         suggestedLangCode = mainPreferences.getString("suggestedLangCode", "en");
-        animatedEmojisZoom = mainPreferences.getFloat("animatedEmojisZoom", 0.625f);
-        qrLoginCamera = mainPreferences.getBoolean("qrLoginCamera", true);
-        saveGifsWithStickers = mainPreferences.getBoolean("saveGifsWithStickers", false);
-        filtersEnabled = mainPreferences.getBoolean("filtersEnabled", false);
-        getfileExperimentalParams = mainPreferences.getBoolean("getfileExperimentalParams", false);
-        downloadImprovementKillswitch = mainPreferences.getBoolean("android_download_improvement_killswitch", false);
-        smsjobsStickyNotificationEnabled = mainPreferences.getBoolean("smsjobsStickyNotificationEnabled", false);
         showFiltersTooltip = mainPreferences.getBoolean("showFiltersTooltip", false);
-        autoarchiveAvailable = mainPreferences.getBoolean("autoarchiveAvailable", false);
-        groupCallVideoMaxParticipants = mainPreferences.getInt("groipCallVideoMaxParticipants", 30);
-        chatReadMarkSizeThreshold = mainPreferences.getInt("chatReadMarkSizeThreshold", 100);
-        chatReadMarkExpirePeriod = mainPreferences.getInt("chatReadMarkExpirePeriod", 7 * 86400);
-        ringtoneDurationMax = mainPreferences.getInt("ringtoneDurationMax", 5);
-        ringtoneSizeMax = mainPreferences.getInt("ringtoneSizeMax", 1024_00);
-        pmReadDateExpirePeriod = mainPreferences.getInt("pmReadDateExpirePeriod", 7 * 86400);
-        suggestStickersApiOnly = mainPreferences.getBoolean("suggestStickersApiOnly", false);
-        roundVideoSize = mainPreferences.getInt("roundVideoSize", FinegramCameraConfig.INSTANCE.getVideoMessagesResolution());
-        roundVideoBitrate = mainPreferences.getInt("roundVideoBitrate", FinegramCameraConfig.INSTANCE.getVideoMessagesBitrateKbps());
-        roundAudioBitrate = mainPreferences.getInt("roundAudioBitrate", FinegramCameraConfig.INSTANCE.getVideoMessagesAudioBitrateKbps());
         pendingSuggestions = mainPreferences.getStringSet("pendingSuggestions", null);
         dismissedSuggestions = mainPreferences.getStringSet("dismissedSuggestions", null);
-        channelsLimitDefault = mainPreferences.getInt("channelsLimitDefault", 500);
-        channelsLimitPremium = mainPreferences.getInt("channelsLimitPremium", 2 * channelsLimitDefault);
-        savedGifsLimitDefault = mainPreferences.getInt("savedGifsLimitDefault", 200);
-        savedGifsLimitPremium = mainPreferences.getInt("savedGifsLimitPremium", 400);
-        stickersFavedLimitDefault = mainPreferences.getInt("stickersFavedLimitDefault", 5);
-        stickersFavedLimitPremium = mainPreferences.getInt("stickersFavedLimitPremium", 200);
-        maxPinnedDialogsCountDefault = mainPreferences.getInt("maxPinnedDialogsCountDefault", 5);
-        maxPinnedDialogsCountPremium = mainPreferences.getInt("maxPinnedDialogsCountPremium", 5);
-        maxPinnedDialogsCountDefault = mainPreferences.getInt("maxPinnedDialogsCountDefault", 5);
-        maxPinnedDialogsCountPremium = mainPreferences.getInt("maxPinnedDialogsCountPremium", 5);
-        dialogFiltersLimitDefault = mainPreferences.getInt("dialogFiltersLimitDefault", 10);
-        dialogFiltersLimitPremium = mainPreferences.getInt("dialogFiltersLimitPremium", 20);
-        dialogFiltersChatsLimitDefault = mainPreferences.getInt("dialogFiltersChatsLimitDefault", 100);
-        dialogFiltersChatsLimitPremium = mainPreferences.getInt("dialogFiltersChatsLimitPremium", 200);
-        dialogFiltersPinnedLimitDefault = mainPreferences.getInt("dialogFiltersPinnedLimitDefault", 5);
-        dialogFiltersPinnedLimitPremium = mainPreferences.getInt("dialogFiltersPinnedLimitPremium", 10);
-        publicLinksLimitDefault = mainPreferences.getInt("publicLinksLimitDefault", 10);
-        publicLinksLimitPremium = mainPreferences.getInt("publicLinksLimitPremium", 20);
-        captionLengthLimitDefault = mainPreferences.getInt("captionLengthLimitDefault", 1024);
-        captionLengthLimitPremium = mainPreferences.getInt("captionLengthLimitPremium", 4096);
-        storyCaptionLengthLimitDefault = mainPreferences.getInt("storyCaptionLengthLimit", 200);
-        storyCaptionLengthLimitPremium = mainPreferences.getInt("storyCaptionLengthLimitPremium", 2048);
-        aboutLengthLimitDefault = mainPreferences.getInt("aboutLengthLimitDefault", 70);
-        aboutLengthLimitPremium = mainPreferences.getInt("aboutLengthLimitPremium", 140);
-        reactionsUserMaxDefault = mainPreferences.getInt("reactionsUserMaxDefault", 1);
-        reactionsUserMaxPremium = mainPreferences.getInt("reactionsUserMaxPremium", 3);
-        reactionsInChatMax = mainPreferences.getInt("reactionsInChatMax", 3);
-        uploadMaxFileParts = mainPreferences.getInt("uploadMaxFileParts", (int) (FileLoader.DEFAULT_MAX_FILE_SIZE / 1024L / 512L));
-        uploadMaxFilePartsPremium = mainPreferences.getInt("uploadMaxFilePartsPremium", uploadMaxFileParts * 2);
-        premiumInvoiceSlug = mainPreferences.getString("premiumInvoiceSlug", null);
-        verifyAgeBotUsername = mainPreferences.getString("verifyAgeBotUsername", null);
-        verifyAgeCountry = mainPreferences.getString("verifyAgeCountry", "GB");
-        verifyAgeMin = mainPreferences.getInt("verifyAgeMin", 18);
-        premiumBotUsername = mainPreferences.getString("premiumBotUsername", null);
-        premiumLocked = mainPreferences.getBoolean("premiumLocked", false);
-        starsLocked = mainPreferences.getBoolean("starsLocked", false);
         transcribeButtonPressed = mainPreferences.getInt("transcribeButtonPressed", 0);
-        forumUpgradeParticipantsMin = mainPreferences.getInt("forumUpgradeParticipantsMin", 200);
-        topicsPinnedLimit = mainPreferences.getInt("topicsPinnedLimit", 3);
         telegramAntispamUserId = mainPreferences.getLong("telegramAntispamUserId", -1);
-        telegramAntispamGroupSizeMin = mainPreferences.getInt("telegramAntispamGroupSizeMin", 100);
-        hiddenMembersGroupSizeMin = mainPreferences.getInt("hiddenMembersGroupSizeMin", 100);
-        chatlistUpdatePeriod = mainPreferences.getInt("chatlistUpdatePeriod", 3600);
-        uploadMarkupVideo = mainPreferences.getBoolean("uploadMarkupVideo", true);
-        giftAttachMenuIcon = mainPreferences.getBoolean("giftAttachMenuIcon", false);
-        giftTextFieldIcon = mainPreferences.getBoolean("giftTextFieldIcon", false);
-        checkResetLangpack = mainPreferences.getInt("checkResetLangpack", 0);
-        smallQueueMaxActiveOperations = mainPreferences.getInt("smallQueueMaxActiveOperations", 5);
-        largeQueueMaxActiveOperations = mainPreferences.getInt("largeQueueMaxActiveOperations", 2);
-        stealthModeFuture = mainPreferences.getInt("stories_stealth_future_period", 25 * 60);
-        storiesChangelogUserId = mainPreferences.getLong("stories_changelog_user_id", 777000);
-        giveawayAddPeersMax = mainPreferences.getLong("giveaway_add_peers_max", 10);
-        giveawayCountriesMax = mainPreferences.getLong("giveaway_countries_max", 10);
-        giveawayBoostsPerPremium = mainPreferences.getLong("giveaway_boosts_per_premium", 4);
-        boostsPerSentGift = mainPreferences.getLong("boosts_per_sent_gift", 3);
-        giveawayPeriodMax = mainPreferences.getLong("giveaway_period_max", 7);
-        stealthModePast = mainPreferences.getInt("stories_stealth_past_period", 5 * 60);
-        stealthModeCooldown = mainPreferences.getInt("stories_stealth_cooldown_period", 60 * 60);
         boolean isTest = ConnectionsManager.native_isTestBackend(currentAccount) != 0;
-        chatlistInvitesLimitDefault = mainPreferences.getInt("chatlistInvitesLimitDefault", 3);
-        storyExpiringLimitDefault = mainPreferences.getInt("storyExpiringLimitDefault", 50);
-        storyExpiringLimitPremium = mainPreferences.getInt("storyExpiringLimitPremium", 100);
-        storiesSentWeeklyLimitDefault = mainPreferences.getInt("storiesSentWeeklyLimitDefault", 7);
-        storiesSuggestedReactionsLimitDefault = mainPreferences.getInt("storiesSuggestedReactionsLimitDefault", 1);
-        storiesSuggestedReactionsLimitPremium = mainPreferences.getInt("storiesSuggestedReactionsLimitPremium", 5);
-        storiesSentWeeklyLimitPremium = mainPreferences.getInt("storiesSentWeeklyLimitPremium", 70);
-        storiesSentMonthlyLimitDefault = mainPreferences.getInt("storiesSentMonthlyLimitDefault", 30);
-        storiesSentMonthlyLimitPremium = mainPreferences.getInt("storiesSentMonthlyLimitPremium", 300);
-        channelBgIconLevelMin = mainPreferences.getInt("channelBgIconLevelMin", 1);
-        channelProfileIconLevelMin = mainPreferences.getInt("channelProfileIconLevelMin", 1);
-        channelEmojiStatusLevelMin = mainPreferences.getInt("channelEmojiStatusLevelMin", 1);
-        groupProfileBgIconLevelMin = mainPreferences.getInt("groupProfileBgIconLevelMin", 1);
-        groupEmojiStatusLevelMin = mainPreferences.getInt("groupEmojiStatusLevelMin", 1);
-        groupEmojiStickersLevelMin = mainPreferences.getInt("groupEmojiStickersLevelMin", 1);
-        groupWallpaperLevelMin = mainPreferences.getInt("groupWallpaperLevelMin", 1);
-        groupCustomWallpaperLevelMin = mainPreferences.getInt("groupCustomWallpaperLevelMin", 1);
-        groupTranscribeLevelMin = mainPreferences.getInt("groupTranscribeLevelMin", 1);
-        quickRepliesLimit = mainPreferences.getInt("quickRepliesLimit", 10);
-        channelWallpaperLevelMin = mainPreferences.getInt("channelWallpaperLevelMin", 1);
-        channelCustomWallpaperLevelMin = mainPreferences.getInt("channelCustomWallpaperLevelMin", 1);
-        chatlistInvitesLimitPremium = mainPreferences.getInt("chatlistInvitesLimitPremium",  isTest ? 5 : 20);
-        chatlistJoinedLimitDefault = mainPreferences.getInt("chatlistJoinedLimitDefault", 2);
-        chatlistJoinedLimitPremium = mainPreferences.getInt("chatlistJoinedLimitPremium",  isTest ? 5 : 20);
-        stargiftsMessageLengthMax = mainPreferences.getInt("stargiftsMessageLengthMax", 255);
-        stargiftsConvertPeriodMax = mainPreferences.getInt("stargiftsConvertPeriodMax", isTest ? 300 : 90 * 86400);
-        videoIgnoreAltDocuments = mainPreferences.getBoolean("videoIgnoreAltDocuments", false);
-        disableBotFullscreenBlur = mainPreferences.getBoolean("disableBotFullscreenBlur", false);
-        tonBlockchainExplorerUrl = mainPreferences.getString("tonBlockchainExplorerUrl", "https://tonviewer.com/");
-        starsPaidMessageAmountMax = mainPreferences.getLong("starsPaidMessageAmountMax", 10_000L);
-        starsPaidMessageCommissionPermille = mainPreferences.getInt("starsPaidMessageCommissionPermille", 850);
-        stargiftsPinnedToTopLimit = mainPreferences.getInt("stargiftsPinnedToTopLimit", 6);
-        starsPaidMessagesAvailable = mainPreferences.getBoolean("starsPaidMessagesAvailable", true);
-        freezeSinceDate = mainPreferences.getLong("freezeSinceDate", 0L);
-        freezeUntilDate = mainPreferences.getLong("freezeUntilDate", 0L);
-        conferenceCallSizeLimit = mainPreferences.getInt("conferenceCallSizeLimit", isTest ? 5 : 100);
-        callRequestsDisabled = mainPreferences.getBoolean("callRequestsDisabled", false);
-        todoItemsMax = mainPreferences.getInt("todoItemsMax", isTest ? 10 : 30);
-        todoTitleLengthMax = mainPreferences.getInt("todoTitleLengthMax", 32);
-        todoItemLengthMax = mainPreferences.getInt("todoItemLengthMax", 64);
-        translationsManualEnabled = mainPreferences.getString("translationsManualEnabled", "enabled");
-        translationsAutoEnabled = mainPreferences.getString("translationsAutoEnabled", "enabled");
         whitelistedBots = mainPreferences.getStringSet("whitelistedBots", new HashSet<>()).stream().map(s -> tryParseLong(s, 0)).collect(Collectors.toCollection(HashSet::new));
-        starsGroupcallMessageAmountMax = mainPreferences.getInt("starsGroupcallMessageAmountMax", 10_000);
         starsGroupcallMessageLimits = parseTiersString(mainPreferences.getString("starsGroupcallMessageLimits", null));
-        freezeAppealUrl = mainPreferences.getString("freezeAppealUrl", "t.me/spambot");
-        enableGiftsInProfile = mainPreferences.getBoolean("enableGiftsInProfile", true);
         storiesPosting = mainPreferences.getString("storiesPosting", "enabled");
-        storiesEntities = mainPreferences.getString("storiesEntities", "premium");
-        storiesExportNopublicLink = mainPreferences.getBoolean("storiesExportNopublicLink", false);
-        authorizationAutoconfirmPeriod = mainPreferences.getInt("authorization_autoconfirm_period", 604800);
-        quoteLengthMax = mainPreferences.getInt("quoteLengthMax", 1024);
-        giveawayGiftsPurchaseAvailable = mainPreferences.getBoolean("giveawayGiftsPurchaseAvailable", false);
         peerColors = PeerColors.fromString(PeerColors.TYPE_NAME, mainPreferences.getString("peerColors", ""));
         profilePeerColors = PeerColors.fromString(PeerColors.TYPE_PROFILE, mainPreferences.getString("profilePeerColors", ""));
         transcribeAudioTrialWeeklyNumber = mainPreferences.getInt("transcribeAudioTrialWeeklyNumber", BuildVars.DEBUG_PRIVATE_VERSION ? 2 : 0);
         transcribeAudioTrialCurrentNumber = mainPreferences.getInt("transcribeAudioTrialCurrentNumber", transcribeAudioTrialWeeklyNumber);
-        transcribeAudioTrialDurationMax = mainPreferences.getInt("transcribeAudioTrialDurationMax", 300);
         transcribeAudioTrialCooldownUntil = mainPreferences.getInt("transcribeAudioTrialCooldownUntil", 0);
-        recommendedChannelsLimitDefault = mainPreferences.getInt("recommendedChannelsLimitDefault", 10);
-        recommendedChannelsLimitPremium = mainPreferences.getInt("recommendedChannelsLimitPremium", 100);
-        boostsChannelLevelMax = mainPreferences.getInt("boostsChannelLevelMax", 100);
-        channelRestrictSponsoredLevelMin = mainPreferences.getInt("channelRestrictSponsoredLevelMin", 30);
-        channelAutotranslationLevelMin = mainPreferences.getInt("channelAutotranslationLevelMin", 3);
-        savedDialogsPinnedLimitDefault = mainPreferences.getInt("savedDialogsPinnedLimitDefault", 4);
-        savedDialogsPinnedLimitPremium = mainPreferences.getInt("savedDialogsPinnedLimitPremium", 6);
         storyQualityFull = mainPreferences.getBoolean("storyQualityFull", true);
         savedViewAsChats = mainPreferences.getBoolean("savedViewAsChats", false);
         folderTags = mainPreferences.getBoolean("folderTags", false);
-        uploadPremiumSpeedupUpload = mainPreferences.getFloat("uploadPremiumSpeedupUpload", 10.0f);
-        uploadPremiumSpeedupDownload = mainPreferences.getFloat("uploadPremiumSpeedupDownload", 10.0f);
-        uploadPremiumSpeedupNotifyPeriod = mainPreferences.getInt("uploadPremiumSpeedupNotifyPeriod2", 3600);
-        introTitleLengthLimit = mainPreferences.getInt("introTitleLengthLimit", 32);
-        introDescriptionLengthLimit = mainPreferences.getInt("introDescriptionLengthLimit", 72);
-        businessChatLinksLimit = mainPreferences.getInt("businessChatLinksLimit", 100);
-        channelRevenueWithdrawalEnabled = mainPreferences.getBoolean("channelRevenueWithdrawalEnabled", false);
-        newNoncontactPeersRequirePremiumWithoutOwnpremium = mainPreferences.getBoolean("newNoncontactPeersRequirePremiumWithoutOwnpremium", false);
-        reactionsUniqMax = mainPreferences.getInt("reactionsUniqMax", 11);
-        premiumManageSubscriptionUrl = mainPreferences.getString("premiumManageSubscriptionUrl", ApplicationLoader.isStandaloneBuild() ? "https://t.me/premiumbot?start=status" : "https://play.google.com/store/account/subscriptions?sku=telegram_premium&package=org.telegram.messenger");
-        androidDisableRoundCamera2 = mainPreferences.getBoolean("androidDisableRoundCamera2", true);
-        storiesPinnedToTopCountMax = mainPreferences.getInt("storiesPinnedToTopCountMax", 3);
-        showAnnualPerMonth = mainPreferences.getBoolean("showAnnualPerMonth", false);
-        canEditFactcheck = mainPreferences.getBoolean("canEditFactcheck", false);
-        factcheckLengthLimit = mainPreferences.getInt("factcheckLengthLimit", 1024);
-        starsRevenueWithdrawalMin = mainPreferences.getLong("starsRevenueWithdrawalMin", 1000);
-        starsPaidPostAmountMax = mainPreferences.getLong("starsPaidPostAmountMax", 10_000);
-        botPreviewMediasMax = mainPreferences.getInt("botPreviewMediasMax", 10);
         webAppAllowedProtocols = mainPreferences.getStringSet("webAppAllowedProtocols", new HashSet<>(Arrays.asList("http", "https")));
         ignoreRestrictionReasons = mainPreferences.getStringSet("ignoreRestrictionReasons", new HashSet<>(Arrays.asList()));
-        tonProxyAddress = mainPreferences.getString("tonProxyAddress", "magic.org");
-        weatherSearchUsername = mainPreferences.getString("weatherSearchUsername", "izweatherbot");
-        storyWeatherPreload = mainPreferences.getBoolean("storyWeatherPreload", true);
-        starsGiftsEnabled = mainPreferences.getBoolean("starsGiftsEnabled", true);
-        stargiftsBlocked = mainPreferences.getBoolean("stargiftsBlocked", true);
-        starsPaidReactionAmountMax = mainPreferences.getLong("starsPaidReactionAmountMax", 10_000L);
-        starsSubscriptionAmountMax = mainPreferences.getLong("starsSubscriptionAmountMax", 2500L);
-        starsUsdSellRate1000 = mainPreferences.getFloat("starsUsdSellRate1000", 2000);
-        starsUsdWithdrawRate1000 = mainPreferences.getFloat("starsUsdWithdrawRate1000", 1200);
-        sponsoredLinksInappAllow = mainPreferences.getBoolean("sponsoredLinksInappAllow", false);
-        starrefProgramAllowed = mainPreferences.getBoolean("starrefProgramAllowed", false);
-        starrefConnectAllowed = mainPreferences.getBoolean("starrefConnectAllowed", false);
         starrefStartParamPrefixes = mainPreferences.getStringSet("starrefStartParamPrefixes", new HashSet<>(Arrays.asList("_tgr_")));
-        starrefMinCommissionPermille = mainPreferences.getInt("starrefMinCommissionPermille", 1);
-        starrefMaxCommissionPermille = mainPreferences.getInt("starrefMaxCommissionPermille", 400);
-        botVerificationDescriptionLengthLimit = mainPreferences.getInt("botVerificationDescriptionLengthLimit", 70);
         paidReactionsPrivacyTime = mainPreferences.getLong("paidReactionsAnonymousTime", 0);
-        tonStakeddiceStakeAmountMin = mainPreferences.getLong("tonStakeddiceStakeAmountMin", 100000000L);
-        tonStakeddiceStakeAmountMax = mainPreferences.getLong("tonStakeddiceStakeAmountMax", 50000000000L);
         tonStakediceStakeSuggestedAmounts = Arrays.stream(mainPreferences.getString("tonStakediceStakeSuggestedAmounts", "100000000,1000000000,2000000000,5000000000,10000000000,20000000000").split(",")).mapToLong(Long::parseLong).toArray();
         stargiftsCraftAttributesPermilles = Arrays.stream(mainPreferences.getString("stargiftsCraftAttributesPermilles", "90,,80,200,,70,190,460,,60,180,450,1000").split(",,"))
                 .map(r -> Arrays.stream(r.split(","))
@@ -1928,6 +1803,27 @@ public class MessagesController extends BaseController implements NotificationCe
                     .toArray())
                 .toArray(int[][]::new);
         config.load(mainPreferences);
+        config.giftTextFieldIcon.addListener(() -> {
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.didUpdatePremiumGiftFieldIcon);
+        });
+        config.checkResetLangpack.addListener(() -> {
+            LocaleController.getInstance().checkPatchLangpack(currentAccount);
+        });
+
+        final Runnable pushServiceSettingsChanged = () -> {
+            ApplicationLoader.startPushService();
+            ConnectionsManager connectionsManager = getConnectionsManager();
+            connectionsManager.setPushConnectionEnabled(connectionsManager.isPushConnectionEnabled());
+        };
+        config.keepAliveService.addListener(pushServiceSettingsChanged);
+        config.backgroundConnection.addListener(pushServiceSettingsChanged);
+        config.directPaymentsCurrency.addListener(() ->
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.billingProductDetailsUpdated));
+        config.widgetsDisabled.addListener(() -> {
+            if (config.widgetsDisabled.get()) {
+                WidgetMedia.onKillSwitch();
+            }
+        });
 
         final boolean paidReactionsActual = (System.currentTimeMillis() - paidReactionsPrivacyTime) < 1000 * 60 * 60 * 2;
         paidReactionsPrivacy = null;
@@ -1951,12 +1847,6 @@ public class MessagesController extends BaseController implements NotificationCe
             webFileDatacenterId = isTest ? 2 : 4;
         }
 
-        Set<String> currencySet = mainPreferences.getStringSet("directPaymentsCurrency", null);
-        if (currencySet != null) {
-            directPaymentsCurrency.clear();
-            directPaymentsCurrency.addAll(currencySet);
-        }
-
         loadPremiumFeaturesPreviewOrder(premiumFeaturesTypesToPosition, mainPreferences.getString("premiumFeaturesTypesToPosition", null));
         loadPremiumFeaturesPreviewOrder(businessFeaturesTypesToPosition, mainPreferences.getString("businessFeaturesTypesToPosition", null));
         if (pendingSuggestions != null) {
@@ -1968,48 +1858,6 @@ public class MessagesController extends BaseController implements NotificationCe
             dismissedSuggestions = new HashSet<>(dismissedSuggestions);
         } else {
             dismissedSuggestions = new HashSet<>();
-        }
-
-        exportUri = mainPreferences.getStringSet("exportUri2", null);
-        if (exportUri != null) {
-            exportUri = new HashSet<>(exportUri);
-        } else {
-            exportUri = new HashSet<>();
-            exportUri.add("content://(\\d+@)?com\\.whatsapp\\.provider\\.media/export_chat/");
-            exportUri.add("content://(\\d+@)?com\\.whatsapp\\.w4b\\.provider\\.media/export_chat/");
-            exportUri.add("content://jp\\.naver\\.line\\.android\\.line\\.common\\.FileProvider/export-chat/");
-            exportUri.add(".*WhatsApp.*\\.txt$");
-            exportUri.add(".*WhatsApp.*\\.zip$");
-        }
-
-        exportGroupUri = mainPreferences.getStringSet("exportGroupUri", null);
-        if (exportGroupUri != null) {
-            exportGroupUri = new HashSet<>(exportGroupUri);
-        } else {
-            exportGroupUri = new HashSet<>();
-            exportGroupUri.add("@g.us/");
-        }
-
-        exportPrivateUri = mainPreferences.getStringSet("exportPrivateUri", null);
-        if (exportPrivateUri != null) {
-            exportPrivateUri = new HashSet<>(exportPrivateUri);
-        } else {
-            exportPrivateUri = new HashSet<>();
-            exportPrivateUri.add("@s.whatsapp.net/");
-        }
-
-        autologinDomains = mainPreferences.getStringSet("autologinDomains", null);
-        if (autologinDomains != null) {
-            autologinDomains = new HashSet<>(autologinDomains);
-        } else {
-            autologinDomains = new HashSet<>();
-        }
-
-        authDomains = mainPreferences.getStringSet("authDomains", null);
-        if (authDomains != null) {
-            authDomains = new HashSet<>(authDomains);
-        } else {
-            authDomains = new HashSet<>();
         }
 
         autologinToken = mainPreferences.getString("autologinToken", null);
@@ -2345,6 +2193,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         DialogFilter filter = dialogFilters.get(a);
                         dialogFiltersById.put(filter.id, filter);
                     }
+                    pruneUnreadOnlyFilters();
                     Collections.sort(dialogFilters, (o1, o2) -> {
                         if (o1.order > o2.order) {
                             return 1;
@@ -2381,6 +2230,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         TLRPC.Dialog currentDialog = dialogs_dict.get(key);
 
                         if (pinnedRemoteDialogs != null && pinnedRemoteDialogs.dialogs.contains(newDialog)) {
+                            getMediaDataController().processServerAiChatStyle(newDialog.id, 0, newDialog.draft);
                             if (newDialog.draft instanceof TLRPC.TL_draftMessage) {
                                 getMediaDataController().saveDraft(newDialog.id, 0, newDialog.draft, null, false);
                             }
@@ -2646,6 +2496,12 @@ public class MessagesController extends BaseController implements NotificationCe
             dialogFilters.add(filter);
         }
         dialogFiltersById.put(filter.id, filter);
+        if (filter.id != 0 && unreadOnlyFilterIds.remove(filter.id)) {
+            saveUnreadOnlyFilters();
+        }
+        if (unreadOnlyFilterIds.contains(0)) {
+            sortDialogs(null);
+        }
         if (dialogFilters.size() == 1 && SharedConfig.getChatSwipeAction(currentAccount) != SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS) {
             SharedConfig.updateChatListSwipeSetting(SwipeGestureSettingsView.SWIPE_GESTURE_FOLDERS);
         }
@@ -2738,6 +2594,12 @@ public class MessagesController extends BaseController implements NotificationCe
     public void removeFilter(DialogFilter filter) {
         dialogFilters.remove(filter);
         dialogFiltersById.remove(filter.id);
+        if (unreadOnlyFilterIds.remove(filter.id)) {
+            saveUnreadOnlyFilters();
+        }
+        if (unreadOnlyFilterIds.contains(0)) {
+            sortDialogs(null);
+        }
         getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
     }
 
@@ -2761,141 +2623,21 @@ public class MessagesController extends BaseController implements NotificationCe
         }));
     }
 
+
     private void applyAppConfig(TLRPC.TL_jsonObject object) {
         SharedPreferences.Editor editor = mainPreferences.edit();
         boolean changed = false;
         boolean storiesChanged = false;
-        boolean keelAliveChanged = false;
         resetAppConfig();
         TLRPC.TL_jsonObject liteAppOptions = null;
         int transcribeAudioTrialWeeklyNumber = 0;
         int transcribeAudioTrialCooldownUntil = 0;
-        boolean downloadImprovementKillswitch = false;
 
         changed = config.apply(editor, object);
 
         for (int a = 0, N = object.value.size(); a < N; a++) {
             TLRPC.TL_jsonObjectValue value = object.value.get(a);
             switch (value.key) {
-                case "boosts_per_sent_gift": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        long val = (long) ((TLRPC.TL_jsonNumber) value.value).value;
-                        if (val != boostsPerSentGift) {
-                            boostsPerSentGift = val;
-                            editor.putLong("boosts_per_sent_gift", boostsPerSentGift);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "giveaway_boosts_per_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        long val = (long) ((TLRPC.TL_jsonNumber) value.value).value;
-                        if (val != giveawayBoostsPerPremium) {
-                            giveawayBoostsPerPremium = val;
-                            editor.putLong("giveaway_boosts_per_premium", giveawayBoostsPerPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "giveaway_period_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        long val = (long) ((TLRPC.TL_jsonNumber) value.value).value;
-                        if (val != giveawayPeriodMax) {
-                            giveawayPeriodMax = val;
-                            editor.putLong("giveaway_period_max", giveawayPeriodMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "giveaway_add_peers_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        long val = (long) ((TLRPC.TL_jsonNumber) value.value).value;
-                        if (val != giveawayAddPeersMax) {
-                            giveawayAddPeersMax = val;
-                            editor.putLong("giveaway_add_peers_max", giveawayAddPeersMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "giveaway_countries_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        long val = (long) ((TLRPC.TL_jsonNumber) value.value).value;
-                        if (val != giveawayCountriesMax) {
-                            giveawayCountriesMax = val;
-                            editor.putLong("giveaway_countries_max", giveawayCountriesMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_changelog_user_id": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        storiesChangelogUserId = (long) ((TLRPC.TL_jsonNumber) value.value).value;
-                        editor.putLong("stories_changelog_user_id", storiesChangelogUserId);
-                    }
-                    break;
-                }
-                case "stories_stealth_future_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        stealthModeFuture = (int) ((TLRPC.TL_jsonNumber) value.value).value;
-                        editor.putInt("stories_stealth_future_period", stealthModeFuture);
-                    }
-                    break;
-                }
-                case "stories_stealth_past_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        stealthModePast = (int) ((TLRPC.TL_jsonNumber) value.value).value;
-                        editor.putInt("stories_stealth_past_period", stealthModePast);
-                    }
-                    break;
-                }
-                case "stories_stealth_cooldown_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        stealthModeCooldown = (int) ((TLRPC.TL_jsonNumber) value.value).value;
-                        editor.putInt("stories_stealth_cooldown_period", stealthModeCooldown);
-                    }
-                    break;
-                }
-                case "large_queue_max_active_operations_count": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        largeQueueMaxActiveOperations = (int) ((TLRPC.TL_jsonNumber) value.value).value;
-                        editor.putInt("largeQueueMaxActiveOperations", largeQueueMaxActiveOperations);
-                    }
-                    break;
-                }
-                case "small_queue_max_active_operations_count": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        smallQueueMaxActiveOperations = (int) ((TLRPC.TL_jsonNumber) value.value).value;
-                        editor.putInt("smallQueueMaxActiveOperations", smallQueueMaxActiveOperations);
-                    }
-                    break;
-                }
-                case "premium_gift_text_field_icon": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (giftTextFieldIcon != ((TLRPC.TL_jsonBool) value.value).value) {
-                            giftTextFieldIcon = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("giftTextFieldIcon", giftTextFieldIcon);
-                            changed = true;
-
-                            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.didUpdatePremiumGiftFieldIcon);
-                        }
-                    }
-                    break;
-                }
-                case "premium_gift_attach_menu_icon": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (giftAttachMenuIcon != ((TLRPC.TL_jsonBool) value.value).value) {
-                            giftAttachMenuIcon = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("giftAttachMenuIcon", giftAttachMenuIcon);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "lite_app_options": {
                     if (value.value instanceof TLRPC.TL_jsonObject) {
                         liteAppOptions = (TLRPC.TL_jsonObject) value.value;
@@ -2911,16 +2653,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "upload_markup_video": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (uploadMarkupVideo != ((TLRPC.TL_jsonBool) value.value).value) {
-                            uploadMarkupVideo = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("uploadMarkupVideo", uploadMarkupVideo);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "login_google_oauth_client_id": {
                     if (value.value instanceof TLRPC.TL_jsonString) {
                         String str = ((TLRPC.TL_jsonString) value.value).value;
@@ -2932,164 +2664,17 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "premium_playmarket_direct_currency_list": {
-                    if (value.value instanceof TLRPC.TL_jsonArray) {
-                        TLRPC.TL_jsonArray arr = (TLRPC.TL_jsonArray) value.value;
-                        HashSet<String> currencySet = new HashSet<>();
-                        for (TLRPC.JSONValue el : arr.value) {
-                            if (el instanceof TLRPC.TL_jsonString) {
-                                TLRPC.TL_jsonString currencyEl = (TLRPC.TL_jsonString) el;
-                                String currency = currencyEl.value;
-                                currencySet.add(currency);
-                            }
-                        }
-
-                        if (!(directPaymentsCurrency.containsAll(currencySet) && currencySet.containsAll(directPaymentsCurrency))) {
-                            directPaymentsCurrency.clear();
-                            directPaymentsCurrency.addAll(currencySet);
-                            editor.putStringSet("directPaymentsCurrency", currencySet);
-                            changed = true;
-
-                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.billingProductDetailsUpdated);
-                        }
-                    }
-                    break;
-                }
-                case "premium_purchase_blocked": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (premiumLocked != ((TLRPC.TL_jsonBool) value.value).value) {
-                            premiumLocked = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("premiumLocked", premiumLocked);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_purchase_blocked": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (starsLocked != ((TLRPC.TL_jsonBool) value.value).value) {
-                            starsLocked = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("starsLocked", starsLocked);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "premium_bot_username": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        String string = ((TLRPC.TL_jsonString) value.value).value;
-                        if (!string.equals(premiumBotUsername)) {
-                            premiumBotUsername = string;
-                            editor.putString("premiumBotUsername", premiumBotUsername);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "verify_age_bot_username": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        String string = ((TLRPC.TL_jsonString) value.value).value;
-                        if (!string.equals(verifyAgeBotUsername)) {
-                            verifyAgeBotUsername = string;
-                            editor.putString("verifyAgeBotUsername", verifyAgeBotUsername);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "verify_age_country": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        String string = ((TLRPC.TL_jsonString) value.value).value;
-                        if (!string.equals(verifyAgeCountry)) {
-                            verifyAgeCountry = string;
-                            editor.putString("verifyAgeCountry", verifyAgeCountry);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "verify_age_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        int num = (int) ((TLRPC.TL_jsonNumber) value.value).value;
-                        if (num != verifyAgeMin) {
-                            editor.putInt("verifyAgeMin", verifyAgeMin = num);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "premium_invoice_slug": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        String string = ((TLRPC.TL_jsonString) value.value).value;
-                        if (!string.equals(premiumInvoiceSlug)) {
-                            premiumInvoiceSlug = string;
-                            editor.putString("premiumInvoiceSlug", premiumInvoiceSlug);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "premium_promo_order": {
                     if (value.value instanceof TLRPC.TL_jsonArray) {
                         TLRPC.TL_jsonArray order = (TLRPC.TL_jsonArray) value.value;
-                        changed = savePremiumFeaturesPreviewOrder("premiumFeaturesTypesToPosition", premiumFeaturesTypesToPosition, editor, order.value);
+                        changed |= savePremiumFeaturesPreviewOrder("premiumFeaturesTypesToPosition", premiumFeaturesTypesToPosition, editor, order.value);
                     }
                     break;
                 }
                 case "business_promo_order": {
                     if (value.value instanceof TLRPC.TL_jsonArray) {
                         TLRPC.TL_jsonArray order = (TLRPC.TL_jsonArray) value.value;
-                        changed = savePremiumFeaturesPreviewOrder("businessFeaturesTypesToPosition", businessFeaturesTypesToPosition, editor, order.value);
-                    }
-                    break;
-                }
-                case "emojies_animated_zoom": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (animatedEmojisZoom != number.value) {
-                            animatedEmojisZoom = (float) number.value;
-                            editor.putFloat("animatedEmojisZoom", animatedEmojisZoom);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "getfile_experimental_params": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != getfileExperimentalParams) {
-                            getfileExperimentalParams = bool.value;
-                            editor.putBoolean("getfileExperimentalParams", getfileExperimentalParams);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "android_download_improvement_killswitch": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        downloadImprovementKillswitch = ((TLRPC.TL_jsonBool) value.value).value;
-                    }
-                    break;
-                }
-                case "smsjobs_sticky_notification_enabled": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != smsjobsStickyNotificationEnabled) {
-                            smsjobsStickyNotificationEnabled = bool.value;
-                            editor.putBoolean("smsjobsStickyNotificationEnabled", smsjobsStickyNotificationEnabled);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "dialog_filters_enabled": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != filtersEnabled) {
-                            filtersEnabled = bool.value;
-                            editor.putBoolean("filtersEnabled", filtersEnabled);
-                            changed = true;
-                        }
+                        changed |= savePremiumFeaturesPreviewOrder("businessFeaturesTypesToPosition", businessFeaturesTypesToPosition, editor, order.value);
                     }
                     break;
                 }
@@ -3102,101 +2687,6 @@ public class MessagesController extends BaseController implements NotificationCe
                             changed = true;
                             getNotificationCenter().postNotificationName(NotificationCenter.filterSettingsUpdated);
                         }
-                    }
-                    break;
-                }
-                case "youtube_pip": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString string = (TLRPC.TL_jsonString) value.value;
-                        if (!string.value.equals(youtubePipType)) {
-                            youtubePipType = string.value;
-                            editor.putString("youtubePipType", youtubePipType);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "background_connection": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != backgroundConnection) {
-                            backgroundConnection = bool.value;
-                            editor.putBoolean("backgroundConnection", backgroundConnection);
-                            changed = true;
-                            keelAliveChanged = true;
-                        }
-                    }
-                    break;
-                }
-                case "keep_alive_service": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != keepAliveService) {
-                            keepAliveService = bool.value;
-                            editor.putBoolean("keepAliveService", keepAliveService);
-                            changed = true;
-                            keelAliveChanged = true;
-                        }
-                    }
-                    break;
-                }
-                case "qr_login_camera": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != qrLoginCamera) {
-                            qrLoginCamera = bool.value;
-                            editor.putBoolean("qrLoginCamera", qrLoginCamera);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "save_gifs_with_stickers": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != saveGifsWithStickers) {
-                            saveGifsWithStickers = bool.value;
-                            editor.putBoolean("saveGifsWithStickers", saveGifsWithStickers);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "url_auth_domains": {
-                    HashSet<String> newDomains = new HashSet<>();
-                    if (value.value instanceof TLRPC.TL_jsonArray) {
-                        TLRPC.TL_jsonArray array = (TLRPC.TL_jsonArray) value.value;
-                        for (int b = 0, N2 = array.value.size(); b < N2; b++) {
-                            TLRPC.JSONValue val = array.value.get(b);
-                            if (val instanceof TLRPC.TL_jsonString) {
-                                TLRPC.TL_jsonString string = (TLRPC.TL_jsonString) val;
-                                newDomains.add(string.value);
-                            }
-                        }
-                    }
-                    if (!authDomains.equals(newDomains)) {
-                        authDomains = newDomains;
-                        editor.putStringSet("authDomains", authDomains);
-                        changed = true;
-                    }
-                    break;
-                }
-                case "autologin_domains": {
-                    HashSet<String> newDomains = new HashSet<>();
-                    if (value.value instanceof TLRPC.TL_jsonArray) {
-                        TLRPC.TL_jsonArray array = (TLRPC.TL_jsonArray) value.value;
-                        for (int b = 0, N2 = array.value.size(); b < N2; b++) {
-                            TLRPC.JSONValue val = array.value.get(b);
-                            if (val instanceof TLRPC.TL_jsonString) {
-                                TLRPC.TL_jsonString string = (TLRPC.TL_jsonString) val;
-                                newDomains.add(string.value);
-                            }
-                        }
-                    }
-                    if (!autologinDomains.equals(newDomains)) {
-                        autologinDomains = newDomains;
-                        editor.putStringSet("autologinDomains", autologinDomains);
-                        changed = true;
                     }
                     break;
                 }
@@ -3290,61 +2780,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "autoarchive_setting_available": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != autoarchiveAvailable) {
-                            autoarchiveAvailable = bool.value;
-                            editor.putBoolean("autoarchiveAvailable", autoarchiveAvailable);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "groupcall_video_participants_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != groupCallVideoMaxParticipants) {
-                            groupCallVideoMaxParticipants = (int) number.value;
-                            editor.putInt("groipCallVideoMaxParticipants", groupCallVideoMaxParticipants);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "chat_read_mark_size_threshold": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != chatReadMarkSizeThreshold) {
-                            chatReadMarkSizeThreshold = (int) number.value;
-                            editor.putInt("chatReadMarkSizeThreshold", chatReadMarkSizeThreshold);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "chat_read_mark_expire_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != chatReadMarkExpirePeriod) {
-                            chatReadMarkExpirePeriod = (int) number.value;
-                            editor.putInt("chatReadMarkExpirePeriod", chatReadMarkExpirePeriod);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "pm_read_date_expire_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != pmReadDateExpirePeriod) {
-                            pmReadDateExpirePeriod = (int) number.value;
-                            editor.putInt("pmReadDateExpirePeriod", pmReadDateExpirePeriod);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "inapp_update_check_delay": {
                     if (value.value instanceof TLRPC.TL_jsonNumber) {
                         TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
@@ -3361,118 +2796,6 @@ public class MessagesController extends BaseController implements NotificationCe
                             editor.putInt("updateCheckDelay", updateCheckDelay);
                             changed = true;
                         }
-                    }
-                    break;
-                }
-                case "round_video_encoding": {
-                    if (value.value instanceof TLRPC.TL_jsonObject) {
-                        TLRPC.TL_jsonObject jsonObject = (TLRPC.TL_jsonObject) value.value;
-                        for (int b = 0, N2 = jsonObject.value.size(); b < N2; b++) {
-                            TLRPC.TL_jsonObjectValue value2 = jsonObject.value.get(b);
-                            switch (value2.key) {
-                                case "diameter": {
-                                    if (value2.value instanceof TLRPC.TL_jsonNumber) {
-                                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value2.value;
-                                        if (number.value != roundVideoSize) {
-                                            roundVideoSize = (int) number.value;
-                                            editor.putInt("roundVideoSize", roundVideoSize);
-                                            changed = true;
-                                        }
-                                    }
-                                    break;
-                                }
-                                case "video_bitrate": {
-                                    if (value2.value instanceof TLRPC.TL_jsonNumber) {
-                                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value2.value;
-                                        if (number.value != roundVideoBitrate) {
-                                            roundVideoBitrate = (int) number.value;
-                                            editor.putInt("roundVideoBitrate", roundVideoBitrate);
-                                            changed = true;
-                                        }
-                                    }
-                                    break;
-                                }
-                                case "audio_bitrate": {
-                                    if (value2.value instanceof TLRPC.TL_jsonNumber) {
-                                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value2.value;
-                                        if (number.value != roundAudioBitrate) {
-                                            roundAudioBitrate = (int) number.value;
-                                            editor.putInt("roundAudioBitrate", roundAudioBitrate);
-                                            changed = true;
-                                        }
-                                    }
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-                case "stickers_emoji_suggest_only_api": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != suggestStickersApiOnly) {
-                            suggestStickersApiOnly = bool.value;
-                            editor.putBoolean("suggestStickersApiOnly", suggestStickersApiOnly);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "export_regex": {
-                    HashSet<String> newExport = new HashSet<>();
-                    if (value.value instanceof TLRPC.TL_jsonArray) {
-                        TLRPC.TL_jsonArray array = (TLRPC.TL_jsonArray) value.value;
-                        for (int b = 0, N2 = array.value.size(); b < N2; b++) {
-                            TLRPC.JSONValue val = array.value.get(b);
-                            if (val instanceof TLRPC.TL_jsonString) {
-                                TLRPC.TL_jsonString string = (TLRPC.TL_jsonString) val;
-                                newExport.add(string.value);
-                            }
-                        }
-                    }
-                    if (!exportUri.equals(newExport)) {
-                        exportUri = newExport;
-                        editor.putStringSet("exportUri2", exportUri);
-                        changed = true;
-                    }
-                    break;
-                }
-                case "export_group_urls": {
-                    HashSet<String> newExport = new HashSet<>();
-                    if (value.value instanceof TLRPC.TL_jsonArray) {
-                        TLRPC.TL_jsonArray array = (TLRPC.TL_jsonArray) value.value;
-                        for (int b = 0, N2 = array.value.size(); b < N2; b++) {
-                            TLRPC.JSONValue val = array.value.get(b);
-                            if (val instanceof TLRPC.TL_jsonString) {
-                                TLRPC.TL_jsonString string = (TLRPC.TL_jsonString) val;
-                                newExport.add(string.value);
-                            }
-                        }
-                    }
-                    if (!exportGroupUri.equals(newExport)) {
-                        exportGroupUri = newExport;
-                        editor.putStringSet("exportGroupUri", exportGroupUri);
-                        changed = true;
-                    }
-                    break;
-                }
-                case "export_private_urls": {
-                    HashSet<String> newExport = new HashSet<>();
-                    if (value.value instanceof TLRPC.TL_jsonArray) {
-                        TLRPC.TL_jsonArray array = (TLRPC.TL_jsonArray) value.value;
-                        for (int b = 0, N2 = array.value.size(); b < N2; b++) {
-                            TLRPC.JSONValue val = array.value.get(b);
-                            if (val instanceof TLRPC.TL_jsonString) {
-                                TLRPC.TL_jsonString string = (TLRPC.TL_jsonString) val;
-                                newExport.add(string.value);
-                            }
-                        }
-                    }
-                    if (!exportPrivateUri.equals(newExport)) {
-                        exportPrivateUri = newExport;
-                        editor.putStringSet("exportPrivateUri", exportPrivateUri);
-                        changed = true;
                     }
                     break;
                 }
@@ -3526,347 +2849,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "ringtone_size_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != ringtoneSizeMax) {
-                            ringtoneSizeMax = (int) number.value;
-                            editor.putInt("ringtoneSizeMax", ringtoneSizeMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "ringtone_duration_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != ringtoneDurationMax) {
-                            ringtoneDurationMax = (int) number.value;
-                            editor.putInt("ringtoneDurationMax", ringtoneDurationMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channels_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != channelsLimitDefault) {
-                            channelsLimitDefault = (int) number.value;
-                            editor.putInt("channelsLimitDefault", channelsLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channels_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != channelsLimitPremium) {
-                            channelsLimitPremium = (int) number.value;
-                            editor.putInt("channelsLimitPremium", channelsLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "saved_gifs_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != savedGifsLimitDefault) {
-                            savedGifsLimitDefault = (int) number.value;
-                            editor.putInt("savedGifsLimitDefault", savedGifsLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "saved_gifs_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != savedGifsLimitPremium) {
-                            savedGifsLimitPremium = (int) number.value;
-                            editor.putInt("savedGifsLimitPremium", savedGifsLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stickers_faved_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != stickersFavedLimitDefault) {
-                            stickersFavedLimitDefault = (int) number.value;
-                            editor.putInt("stickersFavedLimitDefault", stickersFavedLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stickers_faved_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != stickersFavedLimitPremium) {
-                            stickersFavedLimitPremium = (int) number.value;
-                            editor.putInt("stickersFavedLimitPremium", stickersFavedLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "pinned_dialogs_count_max_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != maxPinnedDialogsCountDefault) {
-                            maxPinnedDialogsCountDefault = (int) number.value;
-                            editor.putInt("maxPinnedDialogsCountDefault", maxPinnedDialogsCountDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "pinned_dialogs_count_max_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != maxPinnedDialogsCountPremium) {
-                            maxPinnedDialogsCountPremium = (int) number.value;
-                            editor.putInt("maxPinnedDialogsCountPremium", maxPinnedDialogsCountPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "dialog_filters_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != dialogFiltersLimitDefault) {
-                            dialogFiltersLimitDefault = (int) number.value;
-                            editor.putInt("dialogFiltersLimitDefault", dialogFiltersLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "dialog_filters_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != dialogFiltersLimitPremium) {
-                            dialogFiltersLimitPremium = (int) number.value;
-                            editor.putInt("dialogFiltersLimitPremium", dialogFiltersLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "dialog_filters_chats_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != dialogFiltersChatsLimitDefault) {
-                            dialogFiltersChatsLimitDefault = (int) number.value;
-                            editor.putInt("dialogFiltersChatsLimitDefault", dialogFiltersChatsLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "dialog_filters_chats_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != dialogFiltersChatsLimitPremium) {
-                            dialogFiltersChatsLimitPremium = (int) number.value;
-                            editor.putInt("dialogFiltersChatsLimitPremium", dialogFiltersChatsLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "dialog_filters_pinned_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != dialogFiltersPinnedLimitDefault) {
-                            dialogFiltersPinnedLimitDefault = (int) number.value;
-                            editor.putInt("dialogFiltersPinnedLimitDefault", dialogFiltersPinnedLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "dialog_filters_pinned_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != dialogFiltersPinnedLimitPremium) {
-                            dialogFiltersPinnedLimitPremium = (int) number.value;
-                            editor.putInt("dialogFiltersPinnedLimitPremium", dialogFiltersPinnedLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "upload_max_fileparts_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != uploadMaxFileParts) {
-                            uploadMaxFileParts = (int) number.value;
-                            editor.putInt("uploadMaxFileParts", uploadMaxFileParts);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "upload_max_fileparts_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != uploadMaxFilePartsPremium) {
-                            uploadMaxFilePartsPremium = (int) number.value;
-                            editor.putInt("uploadMaxFilePartsPremium", uploadMaxFilePartsPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channels_public_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != publicLinksLimitDefault) {
-                            publicLinksLimitDefault = (int) number.value;
-                            editor.putInt("publicLinksLimit", publicLinksLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channels_public_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != publicLinksLimitPremium) {
-                            publicLinksLimitPremium = (int) number.value;
-                            editor.putInt("publicLinksLimitPremium", publicLinksLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "caption_length_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != captionLengthLimitDefault) {
-                            captionLengthLimitDefault = (int) number.value;
-                            editor.putInt("captionLengthLimitDefault", captionLengthLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "caption_length_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != captionLengthLimitPremium) {
-                            captionLengthLimitPremium = (int) number.value;
-                            editor.putInt("captionLengthLimitPremium", captionLengthLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "story_caption_length_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != storyCaptionLengthLimitDefault) {
-                            storyCaptionLengthLimitDefault = (int) number.value;
-                            editor.putInt("storyCaptionLengthLimit", storyCaptionLengthLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "story_caption_length_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != storyCaptionLengthLimitPremium) {
-                            storyCaptionLengthLimitPremium = (int) number.value;
-                            editor.putInt("storyCaptionLengthLimitPremium", storyCaptionLengthLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "about_length_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != aboutLengthLimitDefault) {
-                            aboutLengthLimitDefault = (int) number.value;
-                            editor.putInt("aboutLengthLimitDefault", aboutLengthLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "about_length_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != aboutLengthLimitPremium) {
-                            aboutLengthLimitPremium = (int) number.value;
-                            editor.putInt("aboutLengthLimitPremium", aboutLengthLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "reactions_user_max_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != reactionsUserMaxDefault) {
-                            reactionsUserMaxDefault = (int) number.value;
-                            editor.putInt("reactionsUserMaxDefault", reactionsUserMaxDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "reactions_user_max_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != reactionsUserMaxPremium) {
-                            reactionsUserMaxPremium = (int) number.value;
-                            editor.putInt("reactionsUserMaxPremium", reactionsUserMaxPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "reactions_in_chat_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != reactionsInChatMax) {
-                            reactionsInChatMax = (int) number.value;
-                            editor.putInt("reactionsInChatMax", reactionsInChatMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "forum_upgrade_participants_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != forumUpgradeParticipantsMin) {
-                            forumUpgradeParticipantsMin = (int) number.value;
-                            editor.putInt("forumUpgradeParticipantsMin", forumUpgradeParticipantsMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "topics_pinned_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != topicsPinnedLimit) {
-                            topicsPinnedLimit = (int) number.value;
-                            editor.putInt("topicsPinnedLimit", topicsPinnedLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "telegram_antispam_user_id": {
                     if (value.value instanceof TLRPC.TL_jsonString) {
                         TLRPC.TL_jsonString string = (TLRPC.TL_jsonString) value.value;
@@ -3883,303 +2865,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "telegram_antispam_group_size_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != telegramAntispamGroupSizeMin) {
-                            telegramAntispamGroupSizeMin = (int) number.value;
-                            editor.putInt("telegramAntispamGroupSizeMin", telegramAntispamGroupSizeMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "hidden_members_group_size_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != hiddenMembersGroupSizeMin) {
-                            hiddenMembersGroupSizeMin = (int) number.value;
-                            editor.putInt("hiddenMembersGroupSizeMin", hiddenMembersGroupSizeMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "chatlist_update_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber number = (TLRPC.TL_jsonNumber) value.value;
-                        if (number.value != chatlistUpdatePeriod) {
-                            chatlistUpdatePeriod = (int) number.value;
-                            editor.putInt("chatlistUpdatePeriod", chatlistUpdatePeriod);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "android_collect_device_stats": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != collectDeviceStats) {
-                            collectDeviceStats = bool.value;
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "android_check_reset_langpack": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != checkResetLangpack) {
-                            checkResetLangpack = (int) num.value;
-                            editor.putInt("checkResetLangpack", checkResetLangpack);
-                            LocaleController.getInstance().checkPatchLangpack(currentAccount);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "chatlist_invites_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != chatlistInvitesLimitDefault) {
-                            chatlistInvitesLimitDefault = (int) num.value;
-                            editor.putInt("chatlistInvitesLimitDefault", chatlistInvitesLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "story_expiring_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storyExpiringLimitDefault) {
-                            storyExpiringLimitDefault = (int) num.value;
-                            editor.putInt("storyExpiringLimitDefault", storyExpiringLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "story_expiring_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storyExpiringLimitPremium) {
-                            storyExpiringLimitPremium = (int) num.value;
-                            editor.putInt("storyExpiringLimitPremium", storyExpiringLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_suggested_reactions_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storiesSuggestedReactionsLimitDefault) {
-                            storiesSuggestedReactionsLimitDefault = (int) num.value;
-                            editor.putInt("storiesSuggestedReactionsLimitDefault", storiesSuggestedReactionsLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_suggested_reactions_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storiesSuggestedReactionsLimitPremium) {
-                            storiesSuggestedReactionsLimitPremium = (int) num.value;
-                            editor.putInt("storiesSuggestedReactionsLimitPremium", storiesSuggestedReactionsLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_sent_weekly_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storiesSentWeeklyLimitDefault) {
-                            storiesSentWeeklyLimitDefault = (int) num.value;
-                            editor.putInt("storiesSentWeeklyLimitDefault", storiesSentWeeklyLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_sent_weekly_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storiesSentWeeklyLimitPremium) {
-                            storiesSentWeeklyLimitPremium = (int) num.value;
-                            editor.putInt("storiesSentWeeklyLimitPremium", storiesSentWeeklyLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_sent_monthly_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storiesSentMonthlyLimitDefault) {
-                            storiesSentMonthlyLimitDefault = (int) num.value;
-                            editor.putInt("storiesSentMonthlyLimitDefault", storiesSentMonthlyLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_sent_monthly_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storiesSentMonthlyLimitPremium) {
-                            storiesSentMonthlyLimitPremium = (int) num.value;
-                            editor.putInt("storiesSentMonthlyLimitPremium", storiesSentMonthlyLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "chatlist_invites_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != chatlistInvitesLimitPremium) {
-                            chatlistInvitesLimitPremium = (int) num.value;
-                            editor.putInt("chatlistInvitesLimitPremium", chatlistInvitesLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "chatlists_joined_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != chatlistJoinedLimitDefault) {
-                            chatlistJoinedLimitDefault = (int) num.value;
-                            editor.putInt("chatlistJoinedLimitDefault", chatlistJoinedLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "chatlists_joined_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != chatlistJoinedLimitPremium) {
-                            chatlistJoinedLimitPremium = (int) num.value;
-                            editor.putInt("chatlistJoinedLimitPremium", chatlistJoinedLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stargifts_message_length_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != stargiftsMessageLengthMax) {
-                            stargiftsMessageLengthMax = (int) num.value;
-                            editor.putInt("stargiftsMessageLengthMax", stargiftsMessageLengthMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stargifts_convert_period_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != stargiftsConvertPeriodMax) {
-                            stargiftsConvertPeriodMax = (int) num.value;
-                            editor.putInt("stargiftsConvertPeriodMax", stargiftsConvertPeriodMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "video_ignore_alt_documents": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != videoIgnoreAltDocuments) {
-                            videoIgnoreAltDocuments = bool.value;
-                            editor.putBoolean("videoIgnoreAltDocuments", videoIgnoreAltDocuments);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "bot_fullscreen_blur_disable": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != disableBotFullscreenBlur) {
-                            disableBotFullscreenBlur = bool.value;
-                            editor.putBoolean("disableBotFullscreenBlur", disableBotFullscreenBlur);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "ton_blockchain_explorer_url": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(str.value, tonBlockchainExplorerUrl)) {
-                            tonBlockchainExplorerUrl = str.value;
-                            editor.putString("tonBlockchainExplorerUrl", tonBlockchainExplorerUrl);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_paid_message_amount_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (starsPaidMessageAmountMax != (long) num.value) {
-                            starsPaidMessageAmountMax = (long) num.value;
-                            editor.putLong("starsPaidMessageAmountMax", starsPaidMessageAmountMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_paid_message_commission_permille": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (starsPaidMessageCommissionPermille != (int) num.value) {
-                            starsPaidMessageCommissionPermille = (int) num.value;
-                            editor.putInt("starsPaidMessageCommissionPermille", starsPaidMessageCommissionPermille);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stargifts_pinned_to_top_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (stargiftsPinnedToTopLimit != (int) num.value) {
-                            stargiftsPinnedToTopLimit = (int) num.value;
-                            editor.putInt("stargiftsPinnedToTopLimit", stargiftsPinnedToTopLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_paid_messages_available": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool num = (TLRPC.TL_jsonBool) value.value;
-                        if (starsPaidMessagesAvailable != num.value) {
-                            starsPaidMessagesAvailable = num.value;
-                            editor.putBoolean("starsPaidMessagesAvailable", starsPaidMessagesAvailable);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "enable_gifts_in_profile": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool num = (TLRPC.TL_jsonBool) value.value;
-                        if (enableGiftsInProfile != num.value) {
-                            enableGiftsInProfile = num.value;
-                            editor.putBoolean("enableGiftsInProfile", enableGiftsInProfile);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "stories_posting": {
                     if (value.value instanceof TLRPC.TL_jsonString) {
                         TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
@@ -4191,60 +2876,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "stories_entities": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(str.value, storiesEntities)) {
-                            storiesEntities = str.value;
-                            editor.putString("storiesEntities", storiesEntities);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_export_nopublic_link": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (storiesExportNopublicLink != bool.value) {
-                            storiesExportNopublicLink = bool.value;
-                            editor.putBoolean("storiesExportNopublicLink", storiesExportNopublicLink);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "authorization_autoconfirm_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (authorizationAutoconfirmPeriod != num.value) {
-                            authorizationAutoconfirmPeriod = (int) num.value;
-                            editor.putInt("authorizationAutoconfirmPeriod", authorizationAutoconfirmPeriod);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "quote_length_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (quoteLengthMax != num.value) {
-                            quoteLengthMax = (int) num.value;
-                            editor.putInt("quoteLengthMax", quoteLengthMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "giveaway_gifts_purchase_available": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (giveawayGiftsPurchaseAvailable != ((TLRPC.TL_jsonBool) value.value).value) {
-                            giveawayGiftsPurchaseAvailable = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("giveawayGiftsPurchaseAvailable", giveawayGiftsPurchaseAvailable);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "transcribe_audio_trial_weekly_number": {
                     if (value.value instanceof TLRPC.TL_jsonNumber) {
                         TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
@@ -4252,439 +2883,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "transcribe_audio_trial_duration_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (transcribeAudioTrialDurationMax != num.value) {
-                            transcribeAudioTrialDurationMax = (int) num.value;
-                            editor.putInt("transcribeAudioTrialDurationMax", transcribeAudioTrialDurationMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "transcribe_audio_trial_cooldown_until": {
                     if (value.value instanceof TLRPC.TL_jsonNumber) {
                         TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
                         transcribeAudioTrialCooldownUntil = (int) num.value;
-                    }
-                    break;
-                }
-                case "recommended_channels_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (recommendedChannelsLimitDefault != num.value) {
-                            recommendedChannelsLimitDefault = (int) num.value;
-                            editor.putInt("recommendedChannelsLimitDefault", recommendedChannelsLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "recommended_channels_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (recommendedChannelsLimitPremium != num.value) {
-                            recommendedChannelsLimitPremium = (int) num.value;
-                            editor.putInt("recommendedChannelsLimitPremium", recommendedChannelsLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "boosts_channel_level_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (boostsChannelLevelMax != num.value) {
-                            boostsChannelLevelMax = (int) num.value;
-                            editor.putInt("boostsChannelLevelMax", boostsChannelLevelMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_restrict_sponsored_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (channelRestrictSponsoredLevelMin != num.value) {
-                            channelRestrictSponsoredLevelMin = (int) num.value;
-                            editor.putInt("channelRestrictSponsoredLevelMin", channelRestrictSponsoredLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_autotranslation_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (channelAutotranslationLevelMin != num.value) {
-                            channelAutotranslationLevelMin = (int) num.value;
-                            editor.putInt("channelAutotranslationLevelMin", channelAutotranslationLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_bg_icon_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != channelBgIconLevelMin) {
-                            channelBgIconLevelMin = (int) num.value;
-                            editor.putInt("channelBgIconLevelMin", channelBgIconLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_profile_bg_icon_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != channelProfileIconLevelMin) {
-                            channelProfileIconLevelMin = (int) num.value;
-                            editor.putInt("channelProfileIconLevelMin", channelProfileIconLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_emoji_status_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != channelEmojiStatusLevelMin) {
-                            channelEmojiStatusLevelMin = (int) num.value;
-                            editor.putInt("channelEmojiStatusLevelMin", channelEmojiStatusLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "group_custom_wallpaper_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != groupCustomWallpaperLevelMin) {
-                            groupCustomWallpaperLevelMin = (int) num.value;
-                            editor.putInt("groupCustomWallpaperLevelMin", groupCustomWallpaperLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "group_transcribe_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != groupTranscribeLevelMin) {
-                            groupTranscribeLevelMin = (int) num.value;
-                            editor.putInt("groupTranscribeLevelMin", groupTranscribeLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "quick_replies_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != quickRepliesLimit) {
-                            quickRepliesLimit = (int) num.value;
-                            editor.putInt("quickRepliesLimit", quickRepliesLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "group_wallpaper_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != groupWallpaperLevelMin) {
-                            groupWallpaperLevelMin = (int) num.value;
-                            editor.putInt("groupWallpaperLevelMin", groupWallpaperLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "group_emoji_status_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != groupEmojiStatusLevelMin) {
-                            groupEmojiStatusLevelMin = (int) num.value;
-                            editor.putInt("groupEmojiStatusLevelMin", groupEmojiStatusLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "group_emoji_stickers_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != groupEmojiStickersLevelMin) {
-                            groupEmojiStickersLevelMin = (int) num.value;
-                            editor.putInt("groupEmojiStickersLevelMin", groupEmojiStickersLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "group_profile_bg_icon_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != groupProfileBgIconLevelMin) {
-                            groupProfileBgIconLevelMin = (int) num.value;
-                            editor.putInt("groupProfileBgIconLevelMin", groupProfileBgIconLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_wallpaper_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != channelWallpaperLevelMin) {
-                            channelWallpaperLevelMin = (int) num.value;
-                            editor.putInt("channelWallpaperLevelMin", channelWallpaperLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_custom_wallpaper_level_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != channelCustomWallpaperLevelMin) {
-                            channelCustomWallpaperLevelMin = (int) num.value;
-                            editor.putInt("channelCustomWallpaperLevelMin", channelCustomWallpaperLevelMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "saved_dialogs_pinned_limit_default": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != savedDialogsPinnedLimitDefault) {
-                            savedDialogsPinnedLimitDefault = (int) num.value;
-                            editor.putInt("savedDialogsPinnedLimitDefault", savedDialogsPinnedLimitDefault);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "saved_dialogs_pinned_limit_premium": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != savedDialogsPinnedLimitPremium) {
-                            savedDialogsPinnedLimitPremium = (int) num.value;
-                            editor.putInt("savedDialogsPinnedLimitPremium", savedDialogsPinnedLimitPremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "upload_premium_speedup_upload": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (Math.abs(num.value - uploadPremiumSpeedupUpload) >= 0.01f) {
-                            uploadPremiumSpeedupUpload = (float) num.value;
-                            editor.putFloat("uploadPremiumSpeedupUpload", uploadPremiumSpeedupUpload);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "upload_premium_speedup_download": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (Math.abs(num.value - uploadPremiumSpeedupDownload) >= 0.01f) {
-                            uploadPremiumSpeedupDownload = (float) num.value;
-                            editor.putFloat("uploadPremiumSpeedupDownload", uploadPremiumSpeedupDownload);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "upload_premium_speedup_notify_period": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != uploadPremiumSpeedupNotifyPeriod) {
-                            uploadPremiumSpeedupNotifyPeriod = (int) num.value;
-                            editor.putInt("uploadPremiumSpeedupNotifyPeriod2", uploadPremiumSpeedupNotifyPeriod);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "intro_title_length_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != introTitleLengthLimit) {
-                            introTitleLengthLimit = (int) num.value;
-                            editor.putInt("introTitleLengthLimit", introTitleLengthLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "intro_description_length_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != introDescriptionLengthLimit) {
-                            introDescriptionLengthLimit = (int) num.value;
-                            editor.putInt("introDescriptionLengthLimit", introDescriptionLengthLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "business_chat_links_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != businessChatLinksLimit) {
-                            businessChatLinksLimit = (int) num.value;
-                            editor.putInt("businessChatLinksLimit", businessChatLinksLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "channel_revenue_withdrawal_enabled": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool num = (TLRPC.TL_jsonBool) value.value;
-                        if (num.value != channelRevenueWithdrawalEnabled) {
-                            channelRevenueWithdrawalEnabled = num.value;
-                            editor.putBoolean("channelRevenueWithdrawalEnabled", channelRevenueWithdrawalEnabled);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "new_noncontact_peers_require_premium_without_ownpremium": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool num = (TLRPC.TL_jsonBool) value.value;
-                        if (num.value != newNoncontactPeersRequirePremiumWithoutOwnpremium) {
-                            newNoncontactPeersRequirePremiumWithoutOwnpremium = num.value;
-                            editor.putBoolean("newNoncontactPeersRequirePremiumWithoutOwnpremium", newNoncontactPeersRequirePremiumWithoutOwnpremium);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "reactions_uniq_max": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != reactionsUniqMax) {
-                            reactionsUniqMax = (int) num.value;
-                            editor.putInt("reactionsUniqMax", reactionsUniqMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "premium_manage_subscription_url": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(str.value, premiumManageSubscriptionUrl)) {
-                            premiumManageSubscriptionUrl = str.value;
-                            editor.putString("premiumManageSubscriptionUrl", premiumManageSubscriptionUrl);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "android_disable_round_camera2": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != androidDisableRoundCamera2) {
-                            androidDisableRoundCamera2 = bool.value;
-                            editor.putBoolean("androidDisableRoundCamera2", androidDisableRoundCamera2);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stories_pinned_to_top_count_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != storiesPinnedToTopCountMax) {
-                            storiesPinnedToTopCountMax = (int) num.value;
-                            editor.putInt("storiesPinnedToTopCountMax", storiesPinnedToTopCountMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "show_annual_per_month": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != showAnnualPerMonth) {
-                            showAnnualPerMonth = bool.value;
-                            editor.putBoolean("showAnnualPerMonth", showAnnualPerMonth);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "can_edit_factcheck": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != canEditFactcheck) {
-                            canEditFactcheck = bool.value;
-                            editor.putBoolean("canEditFactcheck", canEditFactcheck);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "factcheck_length_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if ((int) num.value != factcheckLengthLimit) {
-                            factcheckLengthLimit = (int) num.value;
-                            editor.putInt("factcheckLengthLimit", factcheckLengthLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_revenue_withdrawal_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if ((long) num.value != starsRevenueWithdrawalMin) {
-                            starsRevenueWithdrawalMin = (long) num.value;
-                            editor.putLong("starsRevenueWithdrawalMin", starsRevenueWithdrawalMin);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_paid_post_amount_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if ((long) num.value != starsPaidPostAmountMax) {
-                            starsPaidPostAmountMax = (long) num.value;
-                            editor.putLong("starsPaidPostAmountMax", starsPaidPostAmountMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "bot_preview_medias_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if ((int) num.value != botPreviewMediasMax) {
-                            botPreviewMediasMax = (int) num.value;
-                            editor.putInt("botPreviewMediasMax", botPreviewMediasMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "ton_proxy_address": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(str.value, tonProxyAddress)) {
-                            tonProxyAddress = str.value;
-                            editor.putString("tonProxyAddress", tonProxyAddress);
-                            changed = true;
-                        }
                     }
                     break;
                 }
@@ -4726,105 +2928,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "weather_search_username": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(str.value, weatherSearchUsername)) {
-                            weatherSearchUsername = str.value;
-                            editor.putString("weatherSearchUsername", weatherSearchUsername);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "story_weather_preload": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != storyWeatherPreload) {
-                            storyWeatherPreload = bool.value;
-                            editor.putBoolean("storyWeatherPreload", storyWeatherPreload);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_gifts_enabled": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != starsGiftsEnabled) {
-                            starsGiftsEnabled = bool.value;
-                            editor.putBoolean("starsGiftsEnabled", starsGiftsEnabled);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stargifts_blocked": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != stargiftsBlocked) {
-                            stargiftsBlocked = bool.value;
-                            editor.putBoolean("stargiftsBlocked", stargiftsBlocked);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_paid_reaction_amount_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if ((long) num.value != starsPaidReactionAmountMax) {
-                            starsPaidReactionAmountMax = (long) num.value;
-                            editor.putLong("starsPaidReactionAmountMax", starsPaidReactionAmountMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_subscription_amount_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if ((long) num.value != starsSubscriptionAmountMax) {
-                            starsSubscriptionAmountMax = (long) num.value;
-                            editor.putLong("starsSubscriptionAmountMax", starsSubscriptionAmountMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_usd_sell_rate_x1000": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (Math.abs(num.value - starsUsdSellRate1000) > 0.001f) {
-                            starsUsdSellRate1000 = (float) num.value;
-                            editor.putFloat("starsUsdSellRate1000", starsUsdSellRate1000);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_usd_withdraw_rate_x1000": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (Math.abs(num.value - starsUsdWithdrawRate1000) > 0.001f) {
-                            starsUsdWithdrawRate1000 = (float) num.value;
-                            editor.putFloat("starsUsdWithdrawRate1000", starsUsdWithdrawRate1000);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "sponsored_links_inapp_allow": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != sponsoredLinksInappAllow) {
-                            sponsoredLinksInappAllow = bool.value;
-                            editor.putBoolean("sponsoredLinksInappAllow", sponsoredLinksInappAllow);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "ignore_restriction_reasons": {
                     HashSet<String> newReasons = new HashSet<>();
                     if (value.value instanceof TLRPC.TL_jsonArray) {
@@ -4841,171 +2944,6 @@ public class MessagesController extends BaseController implements NotificationCe
                         ignoreRestrictionReasons = newReasons;
                         editor.putStringSet("ignoreRestrictionReasons", ignoreRestrictionReasons);
                         changed = true;
-                    }
-                    break;
-                }
-                case "starref_program_allowed": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != starrefProgramAllowed) {
-                            starrefProgramAllowed = bool.value;
-                            editor.putBoolean("starrefProgramAllowed", starrefProgramAllowed);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "starref_connect_allowed": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != starrefConnectAllowed) {
-                            starrefConnectAllowed = bool.value;
-                            editor.putBoolean("starrefConnectAllowed", starrefConnectAllowed);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "starref_min_commission_permille": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != starrefMinCommissionPermille) {
-                            starrefMinCommissionPermille = (int) num.value;
-                            editor.putInt("starrefMinCommissionPermille", starrefMinCommissionPermille);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "starref_max_commission_permille": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != starrefMaxCommissionPermille) {
-                            starrefMaxCommissionPermille = (int) num.value;
-                            editor.putInt("starrefMaxCommissionPermille", starrefMaxCommissionPermille);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "bot_verification_description_length_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != botVerificationDescriptionLengthLimit) {
-                            botVerificationDescriptionLengthLimit = (int) num.value;
-                            editor.putInt("botVerificationDescriptionLengthLimit", botVerificationDescriptionLengthLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "freeze_since_date": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != freezeSinceDate) {
-                            freezeSinceDate = (long) num.value;
-                            editor.putLong("freezeSinceDate", freezeSinceDate);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "freeze_until_date": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != freezeUntilDate) {
-                            freezeUntilDate = (long) num.value;
-                            editor.putLong("freezeUntilDate", freezeUntilDate);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "freeze_appeal_url": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString num = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(num.value, freezeAppealUrl)) {
-                            freezeAppealUrl = num.value;
-                            editor.putString("freezeAppealUrl", freezeAppealUrl);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "conference_call_size_limit": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != conferenceCallSizeLimit) {
-                            conferenceCallSizeLimit = (int) num.value;
-                            editor.putInt("conferenceCallSizeLimit", conferenceCallSizeLimit);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "call_requests_disabled": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
-                        if (bool.value != callRequestsDisabled) {
-                            callRequestsDisabled = bool.value;
-                            editor.putBoolean("callRequestsDisabled", callRequestsDisabled);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "todo_items_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != todoItemsMax) {
-                            todoItemsMax = (int) num.value;
-                            editor.putInt("todoItemsMax", todoItemsMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "todo_title_length_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != todoTitleLengthMax) {
-                            todoTitleLengthMax = (int) num.value;
-                            editor.putInt("todoTitleLengthMax", todoTitleLengthMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "todo_item_length_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (num.value != todoItemLengthMax) {
-                            todoItemLengthMax = (int) num.value;
-                            editor.putInt("todoItemLengthMax", todoItemLengthMax);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "translations_manual_enabled": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(translationsManualEnabled, str.value)) {
-                            translationsManualEnabled = str.value;
-                            editor.putString("translationsManualEnabled", translationsManualEnabled);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "translations_auto_enabled": {
-                    if (value.value instanceof TLRPC.TL_jsonString) {
-                        TLRPC.TL_jsonString str = (TLRPC.TL_jsonString) value.value;
-                        if (!TextUtils.equals(translationsAutoEnabled, str.value)) {
-                            translationsAutoEnabled = str.value;
-                            editor.putString("translationsAutoEnabled", translationsAutoEnabled);
-                            changed = true;
-                        }
                     }
                     break;
                 }
@@ -5026,41 +2964,11 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     break;
                 }
-                case "stars_groupcall_message_amount_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        final TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (starsGroupcallMessageAmountMax != (int) num.value) {
-                            editor.putInt("starsGroupcallMessageAmountMax", starsGroupcallMessageAmountMax = (int) num.value);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
                 case "stars_groupcall_message_limits": {
                     if (value.value instanceof TLRPC.TL_jsonArray) {
                         final int[] tiers = parseTiers((TLRPC.TL_jsonArray) value.value);
                         if (!tiersEqual(tiers, starsGroupcallMessageLimits)) {
                             editor.putString("starsGroupcallMessageLimits", tiersToString(starsGroupcallMessageLimits = tiers));
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "ton_stakedice_stake_amount_min": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        final TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (tonStakeddiceStakeAmountMin != (long) num.value) {
-                            editor.putLong("tonStakeddiceStakeAmountMin", tonStakeddiceStakeAmountMin = (long) num.value);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "ton_stakedice_stake_amount_max": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        final TLRPC.TL_jsonNumber num = (TLRPC.TL_jsonNumber) value.value;
-                        if (tonStakeddiceStakeAmountMax != (long) num.value) {
-                            editor.putLong("tonStakeddiceStakeAmountMax", tonStakeddiceStakeAmountMax = (long) num.value);
                             changed = true;
                         }
                     }
@@ -5076,7 +2984,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                         }
                         if (!Arrays.equals(values, tonStakediceStakeSuggestedAmounts)) {
-                            editor.putString("tonStakeddiceStakeSuggestedAmounts", Arrays.stream(tonStakediceStakeSuggestedAmounts = values).mapToObj(String::valueOf).collect(Collectors.joining(",")));
+                            editor.putString("tonStakediceStakeSuggestedAmounts", Arrays.stream(tonStakediceStakeSuggestedAmounts = values).mapToObj(String::valueOf).collect(Collectors.joining(",")));
                             changed = true;
                         }
                     }
@@ -5124,12 +3032,6 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             changed = true;
         }
-
-        if (downloadImprovementKillswitch != this.downloadImprovementKillswitch) {
-            this.downloadImprovementKillswitch = downloadImprovementKillswitch;
-            editor.putBoolean("android_download_improvement_killswitch", downloadImprovementKillswitch);
-            changed = true;
-        }
         if (transcribeAudioTrialCooldownUntil != this.transcribeAudioTrialCooldownUntil) {
             this.transcribeAudioTrialCooldownUntil = transcribeAudioTrialCooldownUntil;
             editor.putInt("transcribeAudioTrialCooldownUntil", transcribeAudioTrialCooldownUntil);
@@ -5146,11 +3048,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (liteAppOptions != null) {
             LiteMode.updatePresets(liteAppOptions);
         }
-        if (keelAliveChanged) {
-            ApplicationLoader.startPushService();
-            ConnectionsManager connectionsManager = getConnectionsManager();
-            connectionsManager.setPushConnectionEnabled(connectionsManager.isPushConnectionEnabled());
-        }
+        config.dispatchChanges();
         if (storiesChanged) {
             AndroidUtilities.runOnUIThread(() -> {
                 getNotificationCenter().postNotificationName(NotificationCenter.storiesEnabledUpdate);
@@ -5674,38 +3572,12 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void resetAppConfig() {
-        getfileExperimentalParams = false;
-        channelRevenueWithdrawalEnabled = false;
-        collectDeviceStats = false;
-        smsjobsStickyNotificationEnabled = false;
-        showAnnualPerMonth = false;
-        canEditFactcheck = false;
-        starsLocked = true;
-        factcheckLengthLimit = 1024;
-        videoIgnoreAltDocuments = false;
-        freezeSinceDate = 0L;
-        freezeUntilDate = 0L;
-        freezeAppealUrl = "t.me/spambot";
-        verifyAgeBotUsername = null;
-        verifyAgeCountry = "GB";
         ignoreRestrictionReasons = new HashSet<String>();
         mainPreferences.edit()
-            .remove("starsLocked")
-            .remove("getfileExperimentalParams")
-            .remove("smsjobsStickyNotificationEnabled")
-            .remove("channelRevenueWithdrawalEnabled")
-            .remove("showAnnualPerMonth")
-            .remove("canEditFactcheck")
-            .remove("factcheckLengthLimit")
-            .remove("videoIgnoreAltDocuments")
-            .remove("freezeSinceDate")
-            .remove("freezeUntilDate")
-            .remove("freezeAppealUrl")
-            .remove("verifyAgeBotUsername")
-            .remove("verifyAgeCountry")
             .remove("ignoreRestrictionReasons")
             .apply();
     }
+
 
     private boolean savePremiumFeaturesPreviewOrder(String key, SparseIntArray array, SharedPreferences.Editor editor, ArrayList<TLRPC.JSONValue> value) {
         StringBuilder stringBuilder = new StringBuilder();
@@ -6260,7 +4132,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 uploadingWallpaperInfo.requestIds = new ArrayList<>();
                 uploadingWallpaperInfo.requestIds.add(getConnectionsManager().sendRequest(req, (response, error) -> {
                     TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) response;
-                    File path = new File(ApplicationLoader.getFilesDirFixed(), overrideWallpaperInfo.originalFileName);
+                    File path = WallpaperFiles.userPicture(overrideWallpaperInfo.originalFileName);
                     if (wallPaper != null) {
                         try {
                             AndroidUtilities.copyFile(path, getFileLoader().getPathToAttach(wallPaper.document, true));
@@ -6553,6 +4425,8 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void cleanup() {
+        visibleDialogOwners.clear();
+        createdDialogOwners.clear();
         getContactsController().cleanup();
         MediaController.getInstance().cleanup();
         getNotificationsController().cleanup();
@@ -6665,6 +4539,8 @@ public class MessagesController extends BaseController implements NotificationCe
         pollsToCheckSize = 0;
         dialogsServerOnly.clear();
         dialogsForward.clear();
+        dialogsUnreadOnly.clear();
+        keptReadDialogs.clear();
         allDialogs.clear();
         dialogsLoadedTillDate = Integer.MAX_VALUE;
         dialogsCanAddUsers.clear();
@@ -6734,6 +4610,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         loadingFullUsers.clear();
         loadedFullUsers.clear();
+        botInfoVersions.clear();
         reloadingMessages.clear();
         loadingFullChats.clear();
         loadingFullParticipants.clear();
@@ -6911,7 +4788,15 @@ public class MessagesController extends BaseController implements NotificationCe
         return scheduled ? visibleScheduledDialogMainThreadIds.contains(dialogId) : visibleDialogMainThreadIds.contains(dialogId);
     }
 
+    private final com.th3nekit.finegram.multichat.ChatModesMembership visibleDialogOwners = new com.th3nekit.finegram.multichat.ChatModesMembership();
+    private final com.th3nekit.finegram.multichat.ChatModesMembership createdDialogOwners = new com.th3nekit.finegram.multichat.ChatModesMembership();
+
     public void setLastVisibleDialogId(final long dialogId, boolean scheduled, boolean set) {
+        setLastVisibleDialogId(dialogId, scheduled, set, 0);
+    }
+
+    public void setLastVisibleDialogId(final long dialogId, boolean scheduled, boolean set, int classGuid) {
+        if (visibleDialogOwners.set(dialogId, scheduled, set, classGuid) == 0) return;
         ArrayList<Long> arrayList = scheduled ? visibleScheduledDialogMainThreadIds : visibleDialogMainThreadIds;
         if (set) {
             if (arrayList.contains(dialogId)) {
@@ -6924,6 +4809,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void setLastCreatedDialogId(final long dialogId, boolean scheduled, boolean set) {
+        setLastCreatedDialogId(dialogId, scheduled, set, 0);
+    }
+
+    public void setLastCreatedDialogId(final long dialogId, boolean scheduled, boolean set, int classGuid) {
+        if (createdDialogOwners.set(dialogId, scheduled, set, classGuid) == 0) return;
         if (!scheduled) {
             ArrayList<Long> arrayList = createdDialogMainThreadIds;
             if (set) {
@@ -7036,6 +4926,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     getUserConfig().saveConfig(true);
                 }
                 getUserNameResolver().update(oldUser, user);
+                if (user.bot) {
+                    checkBotInfoVersion(user);
+                }
                 if (oldUser != null && user.status != null && oldUser.status != null && user.status.expires != oldUser.status.expires) {
                     return true;
                 }
@@ -7064,6 +4957,23 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         return false;
+    }
+
+
+    private void checkBotInfoVersion(TLRPC.User user) {
+        final Integer loadedVersion = botInfoVersions.get(user.id);
+        if (loadedVersion == null || user.bot_info_version <= loadedVersion) {
+            return;
+        }
+        botInfoVersions.put(user.id, user.bot_info_version);
+        AndroidUtilities.runOnUIThread(() -> loadFullUser(user, botInfoRefreshGuid, true));
+    }
+
+    public void reloadFullUserIfOutdated(TLRPC.User user, int classGuid, long maxAge) {
+        if (user == null || System.currentTimeMillis() - loadedFullUsers.get(user.id, 0) <= maxAge) {
+            return;
+        }
+        loadFullUser(user, classGuid, true);
     }
 
     public void reloadUser(long userId) {
@@ -7915,6 +5825,16 @@ public class MessagesController extends BaseController implements NotificationCe
             if (error == null) {
                 TLRPC.TL_users_userFull res = (TLRPC.TL_users_userFull) response;
                 TLRPC.UserFull userFull = res.full_user;
+                for (int a = 0, N = res.users.size(); a < N; a++) {
+                    final TLRPC.User u = res.users.get(a);
+                    if (u != null && u.id == user.id && u.bot && !u.min) {
+                        final Integer loadedVersion = botInfoVersions.get(u.id);
+                        if (loadedVersion == null || u.bot_info_version > loadedVersion) {
+                            botInfoVersions.put(u.id, u.bot_info_version);
+                        }
+                        break;
+                    }
+                }
                 putUsers(res.users, false);
                 putChats(res.chats, false);
                 res.full_user.user = getUser(res.full_user.id);
@@ -7965,7 +5885,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     if (userFull.bot_info instanceof TL_bots.TL_botInfo) {
                         userFull.bot_info.user_id = userFull.id;
-                        getNotificationCenter().postNotificationName(NotificationCenter.botInfoDidLoad, userFull.bot_info, classGuid);
+                        getNotificationCenter().postNotificationName(NotificationCenter.botInfoDidLoad, userFull.bot_info, classGuid, user.id);
                     }
                     getNotificationCenter().postNotificationName(NotificationCenter.userInfoDidLoad, user.id, userFull);
                     if (contactBlockedChanged) {
@@ -8108,6 +6028,11 @@ public class MessagesController extends BaseController implements NotificationCe
         });
     }
 
+
+    public boolean isSuspiciousPeer(long dialogId) {
+        return notificationsPreferences.getInt("dialog_bar_vis3" + dialogId, 0) == 2 && (notificationsPreferences.getBoolean("dialog_bar_report" + dialogId, false) || notificationsPreferences.getBoolean("dialog_bar_block" + dialogId, false));
+    }
+
     public void hidePeerSettingsBar(final long dialogId, TLRPC.User currentUser, TLRPC.Chat currentChat) {
         if (currentUser == null && currentChat == null) {
             return;
@@ -8187,8 +6112,15 @@ public class MessagesController extends BaseController implements NotificationCe
             editor.remove("dialog_botid" + dialogId).remove("dialog_boturl" + dialogId).remove("dialog_botflags" + dialogId);
         }
         editor.putLong("dialog_bar_paying_" + dialogId, settings.charge_paid_message_stars);
-        if (notificationsPreferences.getInt("dialog_bar_vis3" + dialogId, 0) == 3) {
+
+        final boolean spamMarked = settings.spam && dialogId > 0 && !isDialogSpam(dialogId);
+        final boolean spamChanged = putDialogSpam(editor, dialogId, settings.spam);
+
+        if (!spamMarked && notificationsPreferences.getInt("dialog_bar_vis3" + dialogId, 0) == 3) {
             editor.apply();
+            if (spamChanged) {
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+            }
             getNotificationCenter().postNotificationName(NotificationCenter.peerSettingsDidLoad, dialogId);
             return;
         }
@@ -8221,8 +6153,95 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         editor.apply();
         userPeerSettings.put(dialogId, settings);
+        if (spamChanged) {
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+        }
         getNotificationCenter().postNotificationName(NotificationCenter.peerSettingsDidLoad, dialogId);
     }
+
+    public boolean isDialogSpam(long dialogId) {
+        return dialogId > 0 && notificationsPreferences.getBoolean("dialog_bar_spam" + dialogId, false);
+    }
+
+    private boolean putDialogSpam(SharedPreferences.Editor editor, long dialogId, boolean spam) {
+        if (dialogId <= 0 || isDialogSpam(dialogId) == spam) {
+            return false;
+        }
+        if (spam) {
+            editor.putBoolean("dialog_bar_spam" + dialogId, true);
+        } else {
+            editor.remove("dialog_bar_spam" + dialogId);
+        }
+        return true;
+    }
+
+    private void applyDialogsSpam(ArrayList<TLRPC.Dialog> dialogs) {
+        if (dialogs == null || dialogs.isEmpty()) {
+            return;
+        }
+        SharedPreferences.Editor editor = null;
+        ArrayList<Long> changed = null;
+        for (int a = 0, N = dialogs.size(); a < N; a++) {
+            final TLRPC.Dialog dialog = dialogs.get(a);
+            if (!(dialog instanceof TLRPC.TL_dialog) || !(dialog.peer instanceof TLRPC.TL_peerUser)) {
+                continue;
+            }
+            final long dialogId = dialog.peer.user_id;
+            if (isDialogSpam(dialogId) != dialog.spam) {
+                if (editor == null) {
+                    editor = notificationsPreferences.edit();
+                }
+                putDialogSpam(editor, dialogId, dialog.spam);
+                if (dialog.spam) {
+
+                    editor.remove("dialog_bar_vis3" + dialogId);
+                }
+                if (changed == null) {
+                    changed = new ArrayList<>();
+                }
+                changed.add(dialogId);
+            }
+        }
+        if (editor != null) {
+            editor.apply();
+        }
+        if (changed != null) {
+            final ArrayList<Long> changedFinal = changed;
+            AndroidUtilities.runOnUIThread(() -> {
+                for (int a = 0, N = changedFinal.size(); a < N; a++) {
+                    getNotificationCenter().postNotificationName(NotificationCenter.peerSettingsDidLoad, changedFinal.get(a));
+                }
+            });
+        }
+    }
+
+    public void reportNotSpam(long dialogId, Utilities.Callback2<Boolean, TLRPC.TL_error> done) {
+        final TLRPC.TL_messages_reportNotSpam req = new TLRPC.TL_messages_reportNotSpam();
+        req.peer = getInputPeer(dialogId);
+        if (req.peer == null || req.peer instanceof TLRPC.TL_inputPeerEmpty) {
+            if (done != null) {
+                done.run(false, null);
+            }
+            return;
+        }
+        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+
+            final boolean ok = error == null && response instanceof TLRPC.Bool;
+            if (ok) {
+                final SharedPreferences.Editor editor = notificationsPreferences.edit();
+                putDialogSpam(editor, dialogId, false);
+                editor.putBoolean("dialog_bar_archived" + dialogId, false);
+                editor.apply();
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+                getNotificationCenter().postNotificationName(NotificationCenter.peerSettingsDidLoad, dialogId);
+                loadPeerSettings(getUser(dialogId), null, true);
+            }
+            if (done != null) {
+                done.run(ok, error);
+            }
+        }));
+    }
+
 
     public boolean isUntrustedDialog(long dialogId) {
         if (dialogId == 0 || DialogObject.isEncryptedDialog(dialogId) || dialogId == getUserConfig().getClientUserId()) {
@@ -9268,13 +7287,10 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
         String key;
-        File pathToWallpaper;
         if (accent != null) {
             key = accent.saveToFile().getAbsolutePath();
-            pathToWallpaper = accent.getPathToWallpaper();
         } else {
             key = themeInfo.pathToFile;
-            pathToWallpaper = null;
         }
         if (key == null) {
             return;
@@ -9284,7 +7300,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         uploadingThemes.put(key, accent != null ? accent : themeInfo);
         Utilities.globalQueue.postRunnable(() -> {
-            String thumbPath = Theme.createThemePreviewImage(key, pathToWallpaper != null ? pathToWallpaper.getAbsolutePath() : null, accent);
+            String thumbPath = Theme.createThemePreviewImage(key, accent);
             AndroidUtilities.runOnUIThread(() -> {
                 if (thumbPath == null) {
                     uploadingThemes.remove(key);
@@ -9306,7 +7322,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void saveWallpaperToServer(File path, Theme.OverrideWallpaperInfo info, boolean install, long taskId) {
         if (uploadingWallpaper != null) {
-            File finalPath = new File(ApplicationLoader.getFilesDirFixed(), info.originalFileName);
+            File finalPath = WallpaperFiles.userPicture(info.originalFileName);
             if (path != null && (path.getAbsolutePath().equals(uploadingWallpaper) || path.equals(finalPath))) {
                 uploadingWallpaperInfo = info;
                 return;
@@ -9505,6 +7521,55 @@ public class MessagesController extends BaseController implements NotificationCe
                 markDialogMessageAsDeleted(dialogId, ids);
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted,
                         ids, channelId, false, false, false, 0, null, true, dialogId);
+            });
+        });
+    }
+
+    public void purgeSavedDeleted(long dialogId, long before, Utilities.Callback<Integer> done) {
+        final int account = currentAccount;
+        final long ownerId = getUserConfig().getClientUserId();
+        if (ownerId <= 0) {
+            if (done != null) done.run(0);
+            return;
+        }
+        final MessagesStorage storage = getMessagesStorage();
+        storage.getStorageQueue().postRunnable(() -> {
+            int total = 0;
+            final java.util.HashMap<Long, ArrayList<Integer>> found =
+                    com.th3nekit.finegram.privacy.FGDeletedStore.olderThan(account, dialogId, before);
+            final ArrayList<Runnable> notify = new ArrayList<>();
+            for (java.util.Map.Entry<Long, ArrayList<Integer>> entry : found.entrySet()) {
+                final long did = entry.getKey();
+                final ArrayList<Integer> ids = entry.getValue();
+                if (did == 0 || ids.isEmpty() || DialogObject.isEncryptedDialog(did)
+                        || getUserConfig().getClientUserId() != ownerId) continue;
+                final TLRPC.Chat chat = did < 0 ? getChat(-did) : null;
+                final long channelId = ChatObject.isChannel(chat) ? chat.id : 0;
+                final boolean removed = com.th3nekit.finegram.privacy.FGDeletedStore.forgetMessages(
+                        account, ownerId, did, ids,
+                        () -> getUserConfig().getClientUserId() == ownerId
+                                && storage.markMessagesAsDeleted(did, ids, false, false, ChatActivity.MODE_DEFAULT, 0, false) != null);
+                if (!removed) continue;
+                storage.updateDialogsWithDeletedMessages(did, channelId, ids, null);
+                total += ids.size();
+                notify.add(() -> {
+                    if (channelId == 0) {
+                        for (Integer id : ids) {
+                            final MessageObject message = dialogMessagesByIds.get(id);
+                            if (message != null && message.getDialogId() == did) message.deleted = true;
+                        }
+                    }
+                    markDialogMessageAsDeleted(did, ids);
+                    getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted,
+                            ids, channelId, false, false, false, 0, null, true, did);
+                });
+            }
+            final int purged = total;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getUserConfig().getClientUserId() == ownerId) {
+                    for (Runnable r : notify) r.run();
+                }
+                if (done != null) done.run(purged);
             });
         });
     }
@@ -10191,6 +8256,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 selectedDialogFilter[a].dialogsForward.remove(dialog);
             }
         }
+        dialogsUnreadOnly.remove(dialog);
         dialogs_dict.remove(did);
 
         ArrayList<TLRPC.Dialog> dialogs = dialogsByFolder.get(dialog.folder_id);
@@ -10354,6 +8420,10 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             if (onlyHistory == 0) {
                 getMediaDataController().cleanDraft(did, 0, false);
+
+                if (isDialogSpam(did)) {
+                    notificationsPreferences.edit().remove("dialog_bar_spam" + did).apply();
+                }
             }
             if (dialog != null) {
                 if (first == 2) {
@@ -10731,7 +8801,8 @@ public class MessagesController extends BaseController implements NotificationCe
         AndroidUtilities.runOnUIThread(() -> {
             if (fromCache) {
                 long lastLoadedTime = loadedFullUsers.get(user.id, 0);
-                if (System.currentTimeMillis() - lastLoadedTime > 60 * 1000) {
+
+                if (System.currentTimeMillis() - lastLoadedTime > (user.bot ? 5 * 1000 : 60 * 1000)) {
                     loadFullUser(user, classGuid, force);
                 }
             }
@@ -11137,6 +9208,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 TLRPC.TL_help_promoDataEmpty res = (TLRPC.TL_help_promoDataEmpty) response;
                 nextPromoInfoCheckTime = res.expires;
                 noDialog = true;
+                AndroidUtilities.runOnUIThread(() -> applyServerSuggestions(null, null, null));
             } else if (response instanceof TLRPC.TL_help_promoData) {
                 TLRPC.TL_help_promoData res = (TLRPC.TL_help_promoData) response;
 
@@ -11200,6 +9272,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 editor.putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime);
                 editor.apply();
 
+                AndroidUtilities.runOnUIThread(() -> applyServerSuggestions(res.pending_suggestions, res.dismissed_suggestions, res.custom_pending_suggestion));
                 if (!noDialog) {
                     AndroidUtilities.runOnUIThread(() -> {
                         lastCheckPromoInfoTime = getConnectionsManager().getCurrentTime();
@@ -11208,15 +9281,6 @@ public class MessagesController extends BaseController implements NotificationCe
                             removePromoDialog();
                         }
                         promoDialog = dialogs_dict.get(did);
-                        pendingSuggestions = new HashSet<>(res.pending_suggestions);
-                        dismissedSuggestions = new HashSet<>(res.dismissed_suggestions);
-                        customPendingSuggestion = res.custom_pending_suggestion;
-                        getNotificationCenter().postNotificationName(NotificationCenter.newSuggestionsAvailable);
-
-                        SharedPreferences.Editor editor1 = mainPreferences.edit();
-                        editor1.putStringSet("pendingSuggestions", pendingSuggestions);
-                        editor1.putStringSet("dismissedSuggestions", dismissedSuggestions);
-                        editor1.commit();
 
                         if (promoDialog != null) {
                             checkingPromoInfo = false;
@@ -11393,6 +9457,21 @@ public class MessagesController extends BaseController implements NotificationCe
             getGlobalMainSettings().edit().putLong("proxy_dialog", promoDialogId).remove("proxyDialogAddress").putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime).apply();
             AndroidUtilities.runOnUIThread(this::removePromoDialog);
         }
+    }
+
+
+    private void applyServerSuggestions(ArrayList<String> pending, ArrayList<String> dismissed, TLRPC.TL_pendingSuggestion custom) {
+        pendingSuggestions = pending != null ? new HashSet<>(pending) : new HashSet<>();
+        if (dismissed != null) {
+            dismissedSuggestions = new HashSet<>(dismissed);
+        }
+        customPendingSuggestion = custom;
+        getNotificationCenter().postNotificationName(NotificationCenter.newSuggestionsAvailable);
+
+        SharedPreferences.Editor editor = mainPreferences.edit();
+        editor.putStringSet("pendingSuggestions", pendingSuggestions);
+        editor.putStringSet("dismissedSuggestions", dismissedSuggestions);
+        editor.apply();
     }
 
     private void removePromoDialog() {
@@ -11778,6 +9857,17 @@ public class MessagesController extends BaseController implements NotificationCe
     public final static int LOAD_AROUND_MESSAGE = 3;
     public final static int LOAD_AROUND_DATE = 4;
 
+
+    private final Set<Integer> skipPeerDialogOnLoadGuids = Collections.synchronizedSet(new HashSet<>());
+
+    public void setSkipPeerDialogOnLoad(int classGuid, boolean skip) {
+        if (skip) {
+            skipPeerDialogOnLoadGuids.add(classGuid);
+        } else {
+            skipPeerDialogOnLoadGuids.remove(classGuid);
+        }
+    }
+
     public void loadMessages(long dialogId, long mergeDialogId, boolean loadInfo, int count, int max_id, int offset_date, boolean fromCache, int midDate, int classGuid, int load_type, int last_message_id, int mode, long threadMessageId, int replyFirstUnread, int loadIndex, boolean isTopic) {
         loadMessages(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, fromCache, midDate, classGuid, load_type, last_message_id, mode, threadMessageId, loadIndex, threadMessageId != 0 ? replyFirstUnread : 0, 0, 0, false, 0, isTopic);
     }
@@ -11983,7 +10073,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 });
                 getConnectionsManager().bindRequestToGuid(reqId, classGuid);
             } else {
-                if (!ChatObject.isMonoForum(chat) && loadDialog && (load_type == LOAD_AROUND_MESSAGE || load_type == LOAD_FROM_UNREAD) && last_message_id == 0) {
+                final boolean skipPeerDialog = skipPeerDialogOnLoadGuids.contains(classGuid) && dialogs_dict.get(dialogId) == null;
+                if (!ChatObject.isMonoForum(chat) && loadDialog && !skipPeerDialog && (load_type == LOAD_AROUND_MESSAGE || load_type == LOAD_FROM_UNREAD) && last_message_id == 0) {
                     TLRPC.TL_messages_getPeerDialogs req = new TLRPC.TL_messages_getPeerDialogs();
                     TLRPC.InputPeer inputPeer = getInputPeer(dialogId);
                     TLRPC.TL_inputDialogPeer inputDialogPeer = new TLRPC.TL_inputDialogPeer();
@@ -11995,6 +10086,16 @@ public class MessagesController extends BaseController implements NotificationCe
                             TLRPC.TL_messages_peerDialogs res = (TLRPC.TL_messages_peerDialogs) response;
                             if (!res.dialogs.isEmpty()) {
                                 TLRPC.Dialog dialog = res.dialogs.get(0);
+                                boolean localRead = ChatObject.isChannelAndNotMegaGroup(chat)
+                                        && FinegramGhostPrefs.getInstance(currentAccount).applyChannelHistory(dialog, dialogId);
+                                boolean fromLocalUnread = localRead && load_type == LOAD_FROM_UNREAD;
+                                boolean fullyRead = fromLocalUnread && dialog.unread_count == 0;
+                                int offsetId = max_id;
+                                int firstUnread = first_unread;
+                                if (fromLocalUnread) {
+                                    offsetId = fullyRead ? 0 : Math.max(max_id, dialog.read_inbox_max_id);
+                                    firstUnread = fullyRead ? 0 : Math.max(first_unread, dialog.read_inbox_max_id);
+                                }
 
                                 if (dialog.top_message != 0) {
                                     TLRPC.TL_messages_dialogs dialogs = new TLRPC.TL_messages_dialogs();
@@ -12005,7 +10106,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                     getMessagesStorage().putDialogs(dialogs, 2);
                                 }
 
-                                loadMessagesInternal(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, false, minDate, classGuid, load_type, dialog.top_message, 0, threadMessageId, loadIndex, first_unread, dialog.unread_count, last_date, queryFromServer, dialog.unread_mentions_count, false, processMessages, isTopic, null, 0L);
+                                loadMessagesInternal(dialogId, mergeDialogId, loadInfo, count, offsetId, offset_date, false, minDate, classGuid, load_type, dialog.top_message, 0, threadMessageId, loadIndex, firstUnread, dialog.unread_count, last_date, queryFromServer && !fullyRead, dialog.unread_mentions_count, false, processMessages, isTopic, null, 0L);
                             }
                         } else {
                             AndroidUtilities.runOnUIThread(() -> {
@@ -13313,6 +11414,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 for (int a = 0; a < new_dialogs_dict.size(); a++) {
                     long key = new_dialogs_dict.keyAt(a);
                     TLRPC.Dialog value = new_dialogs_dict.valueAt(a);
+                    mediaDataController.processServerAiChatStyle(value.id, 0, value.draft);
                     if (value.draft instanceof TLRPC.TL_draftMessage) {
                         mediaDataController.saveDraft(value.id, 0, value.draft, null, false);
                     }
@@ -13581,6 +11683,9 @@ public class MessagesController extends BaseController implements NotificationCe
 
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("loaded folderId " + folderId + " loadType " + loadType + " count " + dialogsRes.dialogs.size());
+            }
+            if (loadType != DIALOGS_LOAD_TYPE_CACHE && !fromCache) {
+                applyDialogsSpam(dialogsRes.dialogs);
             }
             long[] dialogsLoadOffset = getUserConfig().getDialogLoadOffsets(folderId);
             if (loadType == DIALOGS_LOAD_TYPE_CACHE && dialogsRes.dialogs.size() == 0) {
@@ -13880,6 +11985,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (migrate && lastDialogDate != 0 && value.last_message_date < lastDialogDate) {
                         continue;
                     }
+                    if (loadType != DIALOGS_LOAD_TYPE_CACHE) {
+                        getMediaDataController().processServerAiChatStyle(value.id, 0, value.draft);
+                    }
                     if (loadType != DIALOGS_LOAD_TYPE_CACHE && value.draft instanceof TLRPC.TL_draftMessage) {
                         getMediaDataController().saveDraft(value.id, 0, value.draft, null, false);
                     }
@@ -14161,24 +12269,14 @@ public class MessagesController extends BaseController implements NotificationCe
                                 unreadUnmutedDialogs--;
                             }
                             if (!filterDialogsChanged) {
-                                for (int b = 0; b < selectedDialogFilter.length; b++) {
-                                    if (selectedDialogFilter[b] != null && (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) {
-                                        filterDialogsChanged = true;
-                                        break;
-                                    }
-                                }
+                                filterDialogsChanged = dialogsListsHideRead();
                             }
                         } else if (prevCount == 0 && !currentDialog.unread_mark && currentDialog.unread_count != 0) {
                             if (!isDialogMuted(dialogId, 0)) {
                                 unreadUnmutedDialogs++;
                             }
                             if (!filterDialogsChanged) {
-                                for (int b = 0; b < selectedDialogFilter.length; b++) {
-                                    if (selectedDialogFilter[b] != null && (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) {
-                                        filterDialogsChanged = true;
-                                        break;
-                                    }
-                                }
+                                filterDialogsChanged = dialogsListsHideRead();
                             }
                         }
                     }
@@ -14195,10 +12293,13 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                         if (!filterDialogsChanged) {
                             for (int b = 0; b < selectedDialogFilter.length; b++) {
-                                if (selectedDialogFilter[b] != null && ((selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0 || (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0)) {
+                                if (selectedDialogFilter[b] != null && (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_MUTED) != 0) {
                                     filterDialogsChanged = true;
                                     break;
                                 }
+                            }
+                            if (!filterDialogsChanged) {
+                                filterDialogsChanged = dialogsListsHideRead();
                             }
                         }
                     }
@@ -14284,6 +12385,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     newDialog.pinned = dialog.pinned;
                     newDialog.pinnedNum = dialog.pinnedNum;
                     newDialog.folder_id = dialog.folder_id;
+                    newDialog.spam = isDialogSpam(dialog.id);
                     newMessage.dialog_id = newDialog.id = dialog.id;
                     dialogs.users.addAll(res.users);
                     dialogs.chats.addAll(res.chats);
@@ -14329,6 +12431,9 @@ public class MessagesController extends BaseController implements NotificationCe
             for (TLRPC.Dialog dialog : dialogsRes.dialogs) com.th3nekit.finegram.privacy.FinegramGhostPrefs.getInstance(currentAccount).applyDialog(dialog, true);
         }
         Utilities.stageQueue.postRunnable(() -> {
+            if (!fromCache) {
+                applyDialogsSpam(dialogsRes.dialogs);
+            }
             LongSparseArray<TLRPC.Dialog> new_dialogs_dict = new LongSparseArray<>();
             LongSparseArray<ArrayList<MessageObject>> new_dialogMessage = new LongSparseArray<>();
             LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>(dialogsRes.users.size());
@@ -15001,6 +13106,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     value = 0;
                 }
                 dialogs_read_inbox_max.put(dialogId, Math.max(value, maxPositiveId));
+                if (dialogId < 0 && FinegramGhostPrefs.isLocalRead(dialogId)
+                        && ChatObject.isChannelAndNotMegaGroup(getChat(-dialogId))) {
+                    FinegramGhostPrefs.getInstance(currentAccount).readChannelHistory(dialogId, maxPositiveId);
+                }
 
                 getMessagesStorage().processPendingRead(dialogId, maxPositiveId, maxNegativeId, scheduledCount);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
@@ -15025,12 +13134,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             if (!isDialogMuted(dialogId, 0)) {
                                 unreadUnmutedDialogs--;
                             }
-                            for (int b = 0; b < selectedDialogFilter.length; b++) {
-                                if (selectedDialogFilter[b] != null && (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) {
-                                    sortDialogs(null);
-                                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
-                                    break;
-                                }
+                            if (dialogsListsHideRead()) {
+                                sortDialogs(null);
+                                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                             }
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_READ_DIALOG_MESSAGE);
@@ -15079,12 +13185,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             if (!isDialogMuted(dialogId, 0)) {
                                 unreadUnmutedDialogs--;
                             }
-                            for (int b = 0; b < selectedDialogFilter.length; b++) {
-                                if (selectedDialogFilter[b] != null && (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) {
-                                    sortDialogs(null);
-                                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
-                                    break;
-                                }
+                            if (dialogsListsHideRead()) {
+                                sortDialogs(null);
+                                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                             }
                         }
                         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_READ_DIALOG_MESSAGE);
@@ -15839,10 +13942,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 });
             } else {
-                AlertsCreator.processError(UserConfig.selectedAccount, error, fragment, req);
-                if (onError != null) {
-                    onError.run();
-                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    AlertsCreator.processError(currentAccount, error, fragment, req);
+                    if (onError != null) {
+                        onError.run();
+                    }
+                });
             }
         }, ConnectionsManager.RequestFlagInvokeAfter);
     }
@@ -15939,6 +14044,15 @@ public class MessagesController extends BaseController implements NotificationCe
         ErrorDelegate onError,
         Utilities.Callback<TLRPC.TL_messages_invitedUsers> processInvitedUsers
     ) {
+        addUserToChat(chatId, user, forwardCount, botHash, fragment, ignoreIfAlreadyExists,
+                onFinishRunnable, onError, processInvitedUsers, false);
+    }
+
+    public void addUserToChat(
+        long chatId, TLRPC.User user, int forwardCount, String botHash, BaseFragment fragment,
+        boolean ignoreIfAlreadyExists, Runnable onFinishRunnable, ErrorDelegate onError,
+        Utilities.Callback<TLRPC.TL_messages_invitedUsers> processInvitedUsers, boolean forNews
+    ) {
         if (user == null) {
             if (onError != null) {
                 onError.run(null);
@@ -15965,6 +14079,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     TLRPC.TL_channels_joinChannel req = new TLRPC.TL_channels_joinChannel();
                     req.channel = getInputChannel(chatId);
+                    req.for_news = forNews && isOfficialNewsFeedAllowed();
                     request = req;
                     joiningToChannels.add(chatId);
                 } else {
@@ -16110,16 +14225,22 @@ public class MessagesController extends BaseController implements NotificationCe
                 return;
             }
             if (isChannel) {
-                if (!hasJoinMessage && inputUser instanceof TLRPC.TL_inputUserSelf) {
+                if (!forNews && !hasJoinMessage && inputUser instanceof TLRPC.TL_inputUserSelf) {
                     generateJoinMessage(chatId, true);
                 }
                 AndroidUtilities.runOnUIThread(() -> loadFullChat(chatId, 0, true), 1000);
             }
             if (isChannel && inputUser instanceof TLRPC.TL_inputUserSelf) {
+                AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(NotificationCenter.channelNewsUpdated, chatId));
                 getMessagesStorage().updateDialogsWithDeletedMessages(-chatId, chatId, new ArrayList<>(), null);
             }
             if (onFinishRunnable != null) {
-                AndroidUtilities.runOnUIThread(onFinishRunnable);
+                AndroidUtilities.runOnUIThread(() -> {
+
+                    putUsers(updates.users, false);
+                    putChats(updates.chats, false);
+                    onFinishRunnable.run();
+                });
             }
             if (processInvitedUsers != null) {
                 AndroidUtilities.runOnUIThread(() -> processInvitedUsers.run(null));
@@ -16466,6 +14587,7 @@ public class MessagesController extends BaseController implements NotificationCe
             getConnectionsManager().cleanup(type == 2);
         }
         getUserConfig().clearConfig();
+        FeedReports.loggedOut(currentAccount);
         SharedPrefsHelper.cleanupAccount(currentAccount);
 
         boolean shouldHandle = true;
@@ -17452,12 +15574,9 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_READ_DIALOG_MESSAGE);
             getMessagesStorage().setDialogUnread(dialogId, true);
-            for (int b = 0; b < selectedDialogFilter.length; b++) {
-                if (selectedDialogFilter[b] != null && (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) {
-                    sortDialogs(null);
-                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
-                    break;
-                }
+            if (dialogsListsHideRead()) {
+                sortDialogs(null);
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
             }
         }
         if (!DialogObject.isEncryptedDialog(dialogId)) {
@@ -17692,6 +15811,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (response != null) {
                 TLRPC.TL_messages_peerDialogs res = (TLRPC.TL_messages_peerDialogs) response;
                 ArrayList<TLRPC.Dialog> newPinnedDialogs = new ArrayList<>(res.dialogs);
+                applyDialogsSpam(res.dialogs);
                 fetchFolderInLoadedPinnedDialogs(res);
                 TLRPC.TL_messages_dialogs toCache = new TLRPC.TL_messages_dialogs();
                 toCache.users.addAll(res.users);
@@ -19543,6 +17663,7 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (baseUpdate instanceof TL_update.TL_updateConfig) {
                 getConnectionsManager().updateDcSettings();
                 loadAppConfig(true);
+                checkPromoInfo(true);
             } else if (baseUpdate instanceof TL_update.TL_updateEncryption) {
                 getSecretChatHelper().processUpdateEncryption((TL_update.TL_updateEncryption) baseUpdate, usersDict);
             } else if (baseUpdate instanceof TL_update.TL_updatePeerBlocked) {
@@ -20054,6 +18175,14 @@ public class MessagesController extends BaseController implements NotificationCe
                     updatesOnMainThread = new ArrayList<>();
                 }
                 updatesOnMainThread.add(baseUpdate);
+            } else if (baseUpdate instanceof TL_update.TL_updatePhoneCallSignalingData) {
+
+
+                VoIPService svc = VoIPService.getSharedInstance();
+                if (svc != null) {
+                    svc.onSignalingData((TL_update.TL_updatePhoneCallSignalingData) baseUpdate);
+                }
+
 
             } else {
                 if (updatesOnMainThread == null) {
@@ -20159,6 +18288,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         if (editingMessages != null) {
+            com.th3nekit.finegram.privacy.FGEditHistory.rememberEdits(getMessagesStorage(), editingMessages);
             for (int b = 0, size = editingMessages.size(); b < size; b++) {
                 TLRPC.TL_messages_messages messagesRes = new TLRPC.TL_messages_messages();
                 ArrayList<MessageObject> messageObjects = editingMessages.valueAt(b);
@@ -20583,7 +18713,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (chat != null) {
                             if (dialog == null && chat instanceof TLRPC.TL_channel && !chat.left) {
                                 Utilities.stageQueue.postRunnable(() -> getChannelDifference(update.channel_id, 1, 0, null));
-                            } else if (ChatObject.isNotInChat(chat) && dialog != null && (promoDialog == null || promoDialog.id != dialog.id)) {
+                            } else if (ChatObject.isNotInChat(chat) && dialog != null && !isNewsOnlyDialog(dialog.id) && (promoDialog == null || promoDialog.id != dialog.id)) {
                                 deleteDialog(dialog.id, 0);
                             }
                             if (chat instanceof TLRPC.TL_channelForbidden || chat.kicked) {
@@ -20700,6 +18830,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         long threadId = update.saved_peer_id != null ?
                             DialogObject.getPeerDialogId(update.saved_peer_id): update.top_msg_id;
 
+                        getMediaDataController().processServerAiChatStyle(did, threadId, update.draft);
                         getMediaDataController().saveDraft(did, threadId, update.draft, null, true);
                     } else if (baseUpdate instanceof TL_stories.TL_updateStoriesStealthMode) {
                         TL_stories.TL_updateStoriesStealthMode storiesStealthModeUpdate = (TL_stories.TL_updateStoriesStealthMode) baseUpdate;
@@ -20732,12 +18863,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     } else if (baseUpdate instanceof TL_update.TL_updateEditForumTopic) {
                         TL_update.TL_updateEditForumTopic update = (TL_update.TL_updateEditForumTopic) baseUpdate;
                         getTopicsController().onTopicEditedServerSide(DialogObject.getPeerDialogId(update.peer), update);
-                    } else if (baseUpdate instanceof TL_update.TL_updatePhoneCallSignalingData) {
-                        TL_update.TL_updatePhoneCallSignalingData data = (TL_update.TL_updatePhoneCallSignalingData) baseUpdate;
-                        VoIPService svc = VoIPService.getSharedInstance();
-                        if (svc != null) {
-                            svc.onSignalingData(data);
-                        }
                     } else if (baseUpdate instanceof TL_update.TL_updateGroupCallParticipants) {
                         TL_update.TL_updateGroupCallParticipants update = (TL_update.TL_updateGroupCallParticipants) baseUpdate;
                         ChatObject.Call call = groupCalls.get(update.call.id);
@@ -20960,6 +19085,26 @@ public class MessagesController extends BaseController implements NotificationCe
                     } else if (baseUpdate instanceof TL_bots.TL_updateBotMenuButton) {
                         TL_bots.TL_updateBotMenuButton updateBotMenuButton = (TL_bots.TL_updateBotMenuButton) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.updateBotMenuButton, updateBotMenuButton.bot_id, updateBotMenuButton.button);
+                    } else if (baseUpdate instanceof TL_update.TL_updateBotProfileWidget) {
+
+
+                        TL_update.TL_updateBotProfileWidget update = (TL_update.TL_updateBotProfileWidget) baseUpdate;
+                        TLRPC.UserFull full = getUserFull(update.bot_id);
+                        if (full != null) {
+                            full.bot_profile_widget = update.widget;
+                            getMessagesStorage().updateUserInfo(full, true);
+                            getNotificationCenter().postNotificationName(NotificationCenter.userInfoDidLoad, update.bot_id, full);
+                        }
+                    } else if (baseUpdate instanceof TL_update.TL_updateBotProfileWidgetData) {
+
+
+                        TL_update.TL_updateBotProfileWidgetData update = (TL_update.TL_updateBotProfileWidgetData) baseUpdate;
+                        TLRPC.UserFull full = getUserFull(update.bot_id);
+                        if (full != null && full.bot_profile_widget != null) {
+                            full.bot_profile_widget.chat_data = update.chat_data;
+                            getMessagesStorage().updateUserInfo(full, true);
+                        }
+                        org.telegram.utils.twidget.WidgetMedia.onProfileDataEdited(currentAccount, update.bot_id, update.chat_data);
                     } else if (baseUpdate instanceof TL_update.TL_updateReadChannelDiscussionInbox) {
                         TL_update.TL_updateReadChannelDiscussionInbox update = (TL_update.TL_updateReadChannelDiscussionInbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, -update.channel_id, update.top_msg_id, update.read_max_id, 0);
@@ -21212,6 +19357,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         forceDialogsUpdate = true;
                         break;
                     }
+                }
+                if (!forceDialogsUpdate && (updateDialogFiltersFlags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0 && dialogsListsHideRead()) {
+                    forceDialogsUpdate = true;
                 }
             }
 
@@ -22260,7 +20408,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (message.isNewGif()) {
                         boolean save;
                         if (MessageObject.isDocumentHasAttachedStickers(message.messageOwner.media.document)) {
-                            save = getMessagesController().saveGifsWithStickers;
+                            save = getMessagesController().config.saveGifsWithStickers.get();
                         } else {
                             save = true;
                         }
@@ -22314,6 +20462,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         selectedDialogFilter[a].dialogsForward.remove(dialog);
                     }
                 }
+                dialogsUnreadOnly.remove(dialog);
                 dialogsUsersOnly.remove(dialog);
                 dialogsForBlock.remove(dialog);
                 dialogsForward.remove(dialog);
@@ -22376,11 +20525,8 @@ public class MessagesController extends BaseController implements NotificationCe
                     unreadUnmutedDialogs++;
                 }
 
-                for (int b = 0; b < selectedDialogFilter.length; b++) {
-                    if (selectedDialogFilter[b] != null && (selectedDialogFilter[b].flags & DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) {
-                        filterDialogsChanged = true;
-                        break;
-                    }
+                if (dialogsListsHideRead()) {
+                    filterDialogsChanged = true;
                 }
 
             }
@@ -22725,6 +20871,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 ArrayList<TLRPC.Dialog> dialogsForward = sortingDialogFilter.dialogsForward;
                 dialogs.clear();
                 dialogsForward.clear();
+                final boolean hidesRead = filterHidesRead(sortingDialogFilter);
                 try {
                     Collections.sort(allDialogs, dialogDateComparator);
                 } catch (Exception e) {
@@ -22753,10 +20900,12 @@ public class MessagesController extends BaseController implements NotificationCe
                                 dialogId = encryptedChat.user_id;
                             }
                         }
-                        if (sortingDialogFilter.includesDialog(getAccountInstance(), dialogId, d)) {
+                        final boolean kept = hidesRead && isKeptInUnreadList(d, dialogId);
+                        if (sortingDialogFilter.includesDialog(getAccountInstance(), dialogId, d, kept)) {
                             if (canAddToForward(d)) {
                                 dialogsForward.add(d);
                             }
+
                             dialogs.add(d);
                         }
                     }
@@ -22860,7 +21009,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 dialogsForward.add(d);
             }
-            if ((getDialogUnreadCount(d) != 0 || d.unread_mark) && !isDialogMuted(d.id, 0)) {
+            if (!isNewsOnlyDialog(d.id) && (getDialogUnreadCount(d) != 0 || d.unread_mark) && !isDialogMuted(d.id, 0)) {
                 unreadUnmutedDialogs++;
             }
             if (promoDialog != null && d.id == promoDialog.id && isLeftPromoChannel) {
@@ -22913,6 +21062,32 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         hasArchivedChats = dialogsByFolder.get(1, null) != null;
+
+        for (int b = 0; b < selectedDialogFilter.length; b++) {
+            final DialogFilter filter = selectedDialogFilter[b];
+            if (isFilterUnreadOnly(filter)) {
+                final ArrayList<TLRPC.Dialog> filterDialogs = filter.dialogs;
+                for (int a = filterDialogs.size() - 1; a >= 0; a--) {
+                    final TLRPC.Dialog d = filterDialogs.get(a);
+                    if (!isDialogUnreadForList(d) && !isKeptInUnreadList(d, getUnreadListDialogId(d))) {
+                        filterDialogs.remove(a);
+                    }
+                }
+            }
+        }
+
+        dialogsUnreadOnly.clear();
+        if (isAllChatsUnreadOnly()) {
+            final ArrayList<TLRPC.Dialog> mainDialogs = dialogsByFolder.get(0);
+            if (mainDialogs != null) {
+                for (int a = 0, N = mainDialogs.size(); a < N; a++) {
+                    final TLRPC.Dialog d = mainDialogs.get(a);
+                    if (d instanceof TLRPC.TL_dialogFolder || isDialogUnreadForList(d) || isKeptInUnreadList(d, d.id)) {
+                        dialogsUnreadOnly.add(d);
+                    }
+                }
+            }
+        }
     }
 
     private boolean addDialogToItsCommunity(TLRPC.Dialog dialog) {
@@ -22943,7 +21118,14 @@ public class MessagesController extends BaseController implements NotificationCe
         return true;
     }
 
+    public boolean isNewsOnlyDialog(long dialogId) {
+        TLRPC.Chat chat = dialogId < 0 ? getChat(-dialogId) : null;
+        return ChatObject.isChannelAndNotMegaGroup(chat)
+                && (chat.in_news || com.th3nekit.finegram.news.FGNewsManager.isLocalNewsOnly(currentAccount, chat.id));
+    }
+
     private void addDialogToItsFolder(int index, TLRPC.Dialog dialog) {
+        if (isNewsOnlyDialog(dialog.id)) return;
         int folderId;
         if (dialog instanceof TLRPC.TL_dialogFolder) {
             folderId = 0;
@@ -23043,7 +21225,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
             final boolean[] always = new boolean[1];
             final FrameLayout frameLayout = new FrameLayout(context);
-            final boolean needsVerification = config.needAgeVideoVerification.get() && !TextUtils.isEmpty(verifyAgeBotUsername);
+            final boolean needsVerification = config.needAgeVideoVerification.get() && !TextUtils.isEmpty(config.verifyAgeBotUsername.get());
             final boolean cannotView = !(settings != null && settings.sensitive_can_change) && needsVerification;
             if (needsVerification) {
                 always[0] = true;
@@ -23928,7 +22110,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         ChatlistUpdatesStat stat = chatlistFoldersUpdates.get(filterId);
-        if (stat == null || !stat.loading && (System.currentTimeMillis() - stat.lastRequestTime > 1000L * chatlistUpdatePeriod || invalidate)) {
+        if (stat == null || !stat.loading && (System.currentTimeMillis() - stat.lastRequestTime > 1000L * config.chatlistUpdatePeriod.get() || invalidate)) {
             if (stat == null) {
                 stat = new ChatlistUpdatesStat();
                 chatlistFoldersUpdates.put(filterId, stat);
@@ -24110,8 +22292,48 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     }
 
+
+    public boolean isOfficialNewsFeedAllowed() {
+        final String v = config.newsFeed.get();
+        if (v == null) return false;
+        switch (v) {
+            case "premium":
+                return getUserConfig().isPremium();
+            case "enabled":
+                return true;
+            default:
+            case "disabled":
+                return false;
+        }
+    }
+
+
+    public boolean newsFeedAllowed() {
+        return true;
+    }
+
+
+    public boolean callsTabShown() {
+        return getUserConfig().showCallsTab && !isOfficialNewsFeedAllowed();
+    }
+
+
+    public boolean speechToTextAllowed() {
+        final String v = config.speechToText.get();
+        if (v == null) return false;
+        switch (v) {
+            case "premium":
+                return getUserConfig().isPremium();
+            case "enabled":
+                return true;
+            default:
+            case "disabled":
+                return false;
+        }
+    }
+
     public boolean storyEntitiesAllowed() {
-        switch (storiesEntities) {
+        switch (config.storiesEntities.get()) {
             case "premium":
                 return getUserConfig().isPremium();
             case "enabled":
@@ -24123,10 +22345,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean storyEntitiesAllowed(TLRPC.User user) {
-        if (user != null && user.id == storiesChangelogUserId) {
+        if (user != null && user.id == config.storiesChangelogUserId.get()) {
             return true;
         }
-        switch (storiesEntities) {
+        switch (config.storiesEntities.get()) {
             case "premium":
                 return user != null && user.premium;
             case "enabled":
@@ -25149,13 +23371,16 @@ public class MessagesController extends BaseController implements NotificationCe
     };
 
     public void reportMessageDelivery(long dialogId, int messageId, boolean push) {
+        if (Thread.currentThread() != Utilities.stageQueue) {
+            Utilities.stageQueue.postRunnable(() -> reportMessageDelivery(dialogId, messageId, push));
+            return;
+        }
         final StarsController.MessageId key = StarsController.MessageId.from(dialogId, messageId);
-        if (reportedMessageDelivery.contains(key)) return;
-        reportedMessageDelivery.add(key);
+        if (!reportedMessageDelivery.add(key)) return;
         pendingReportMessageDelivery.add(new Pair<>(key, new AtomicBoolean(push)));
 
-        AndroidUtilities.cancelRunOnUIThread(this.sendReportMessageDeliver);
-        AndroidUtilities.runOnUIThread(this.sendReportMessageDeliver);
+        Utilities.stageQueue.cancelRunnable(this.sendReportMessageDeliver);
+        Utilities.stageQueue.postRunnable(this.sendReportMessageDeliver);
     }
 
     public final android.util.LongSparseArray<CommonChatsList> commonChats = new android.util.LongSparseArray<>();
@@ -25248,7 +23473,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean isFrozen() {
-        return freezeSinceDate != 0 && freezeUntilDate != 0;
+        return config.freezeSinceDate.get() != 0 && config.freezeUntilDate.get() != 0;
     }
 
     @Nullable

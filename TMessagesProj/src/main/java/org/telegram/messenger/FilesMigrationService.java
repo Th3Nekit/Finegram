@@ -83,7 +83,7 @@ public class FilesMigrationService extends Service {
         try {
             startForeground(301, notification);
         } catch (Throwable e) {
-            // ForegroundServiceStartNotAllowedException, e.g. when the dataSync time limit is exhausted
+
             FileLog.e(e);
         }
 
@@ -320,7 +320,7 @@ public class FilesMigrationService extends Service {
 
     @Override
     public void onTimeout(int startId, int fgsType) {
-        // dataSync time limit is exhausted (6 hours a day in background since Android 15), the service must stop now
+
         FileLog.d("FilesMigrationService timeout, type = " + fgsType);
         try {
             stopForeground(true);

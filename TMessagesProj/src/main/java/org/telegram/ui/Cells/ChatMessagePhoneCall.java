@@ -102,9 +102,9 @@ class ChatMessagePhoneCall {
                 }
             }
             final HashSet<Long> dialogIds = new HashSet();
-//                    if (!currentMessageObject.isOutOwner()) {
+
                 dialogIds.add(cell.currentMessageObject.getDialogId());
-//                    }
+
             if (cell.currentMessageObject.isOutOwner()) {
                 dialogIds.add(UserConfig.getInstance(cell.currentAccount).getClientUserId());
             }

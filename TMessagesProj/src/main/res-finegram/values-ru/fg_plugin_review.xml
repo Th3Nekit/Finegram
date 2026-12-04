@@ -1,6 +1,6 @@
 <resources>
-    <string name="FG_Plugins_CheckOnInstall">Проверять плагины перед установкой</string>
-    <string name="FG_Plugins_CheckOnInstallInfo">При отключённой проверке установка требует вашего подтверждения. Проверка архивов и разрешение на запуск кода сохраняются.</string>
+    <string name="FG_Plugins_CheckOnInstall">Проверять код плагинов</string>
+    <string name="FG_Plugins_CheckOnInstallInfo">Когда проверка выключена, плагины устанавливаются и запускаются без проверки кода. Включайте только плагины от авторов, которым доверяете.</string>
     <string name="FG_Plugins_CheckUnavailable">Автоматическая проверка кода не выполнена. Устанавливайте плагин только если доверяете автору и источнику.</string>
     <string name="FG_Plugins_Security_Checking">Проверка…</string>
     <string name="FG_Plugins_Security_RiskTitle">Плагин требует внимания</string>

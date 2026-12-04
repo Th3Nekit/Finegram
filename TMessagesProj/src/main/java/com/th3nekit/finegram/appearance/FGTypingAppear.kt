@@ -12,6 +12,7 @@ import android.text.TextPaint
 import android.text.style.CharacterStyle
 import android.widget.EditText
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig
+import com.th3nekit.finegram.newyear.NewYear
 import org.telegram.messenger.AndroidUtilities
 import java.util.WeakHashMap
 
@@ -21,16 +22,31 @@ object FGTypingAppear {
 
     private const val SHARP_TEXT_START = 0.2f
 
+    private const val ICE = 0xFFBFE9FF.toInt()
+
+    private fun enabled(): Boolean = FinegramAppearanceConfig.composerAppear || NewYear.frostLetters()
+
     private class Mark : CharacterStyle() {
         var progress = 0f
 
         override fun updateDrawState(tp: TextPaint) {
             val eased = easeOutQuint(progress)
+            val frost = NewYear.frostLetters()
 
             val sharp = ((eased - SHARP_TEXT_START) / (1f - SHARP_TEXT_START)).coerceIn(0f, 1f)
-            tp.alpha = (tp.alpha * sharp.coerceAtLeast(0.05f)).toInt().coerceIn(0, 255)
+            if (frost) {
+                val alpha = tp.alpha
+                tp.color = androidx.core.graphics.ColorUtils.blendARGB(ICE, tp.color, eased)
+                tp.alpha = (alpha * (0.35f + 0.65f * eased)).toInt().coerceIn(0, 255)
+                val glow = AndroidUtilities.dp(6f) * (1f - eased)
+                if (glow > 0.5f) {
+                    tp.setShadowLayer(glow, 0f, 0f, androidx.core.graphics.ColorUtils.setAlphaComponent(ICE, (220 * (1f - eased)).toInt()))
+                }
+            } else {
+                tp.alpha = (tp.alpha * sharp.coerceAtLeast(0.05f)).toInt().coerceIn(0, 255)
+            }
 
-            val slide = FinegramAppearanceConfig.composerAppearSlide
+            val slide = if (frost && FinegramAppearanceConfig.composerAppearSlide == 0) 5 else FinegramAppearanceConfig.composerAppearSlide
             if (slide > 0) {
                 tp.baselineShift -= (AndroidUtilities.dp(slide.toFloat()) * (1f - eased)).toInt()
             }
@@ -60,7 +76,7 @@ object FGTypingAppear {
     @JvmStatic
     fun beforeTextChanged(editText: EditText, start: Int, count: Int, after: Int) {
         changes.remove(editText)
-        if (!FinegramAppearanceConfig.composerAppear || count > 4096) return
+        if (!enabled() || count > 4096) return
         val text = editText.text ?: return
         if (start < 0 || count < 0 || start > text.length - count) return
         changes[editText] = Change(start, count, text.subSequence(start, start + count).toString())
@@ -70,7 +86,7 @@ object FGTypingAppear {
     fun onTextChanged(editText: EditText?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         if (editText == null) return
         val change = changes.remove(editText)
-        if (!FinegramAppearanceConfig.composerAppear) {
+        if (!enabled()) {
             release(editText)
             return
         }
@@ -112,7 +128,7 @@ object FGTypingAppear {
     @JvmStatic
     fun beforeDraw(editText: EditText?) {
         if (editText == null) return
-        if (!FinegramAppearanceConfig.composerAppear) {
+        if (!enabled()) {
             release(editText)
             return
         }
@@ -121,7 +137,7 @@ object FGTypingAppear {
 
         val editable = editText.text as? Editable
         val now = System.currentTimeMillis()
-        val duration = FinegramAppearanceConfig.composerAppearDuration.coerceAtLeast(60).toFloat()
+        val duration = (if (FinegramAppearanceConfig.composerAppear) FinegramAppearanceConfig.composerAppearDuration.coerceAtLeast(60) else 520).toFloat()
         val iterator = list.iterator()
         var alive = false
         var finished: MutableList<Mark>? = null
@@ -138,6 +154,16 @@ object FGTypingAppear {
             }
             item.mark.progress = progress
             alive = true
+            if (editable != null) {
+                val start = editable.getSpanStart(item.mark)
+                val end = editable.getSpanEnd(item.mark)
+                if (start >= 0 && end > start) {
+                    try {
+                        editable.setSpan(item.mark, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    } catch (e: Throwable) {
+                    }
+                }
+            }
         }
         finished?.let { marks ->
             AndroidUtilities.runOnUIThread {

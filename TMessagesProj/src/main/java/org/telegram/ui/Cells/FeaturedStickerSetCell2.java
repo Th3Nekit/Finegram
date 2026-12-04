@@ -432,7 +432,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
 
     private Drawable addButtonBackground;
 
-    // recolors the existing AdaptiveRipple background in place (same result as recreating it, without allocating a new one)
+
     private boolean recolorAddButtonBackground() {
         try {
             final Drawable background = addButton.getBackground();
@@ -446,7 +446,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
             final int color = Theme.getColor(Theme.key_featuredStickers_addButton);
             final android.graphics.drawable.ShapeDrawable content = (android.graphics.drawable.ShapeDrawable) ripple.getDrawable(0);
             if (content.getPaint().getColor() != color || rippleDark != Theme.isCurrentThemeDark()) {
-                rippleDark = Theme.isCurrentThemeDark(); // the ripple shade depends on dark / light
+                rippleDark = Theme.isCurrentThemeDark();
                 content.getPaint().setColor(color);
                 ripple.setColor(android.content.res.ColorStateList.valueOf(Theme.AdaptiveRipple.calcRippleColor(color)));
                 ripple.invalidateSelf();

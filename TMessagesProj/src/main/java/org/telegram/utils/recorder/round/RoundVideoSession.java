@@ -470,6 +470,8 @@ public final class RoundVideoSession {
     private boolean pauseAfterRecordingStarts;
     private boolean cameraStopPending;
     private boolean cleanupStarted;
+
+    private boolean releaseAfterCompletion;
     private volatile boolean cancelRequested;
     private long recordedDurationMs;
     private long recordingStartedAtRealtimeMs;
@@ -732,8 +734,8 @@ public final class RoundVideoSession {
         requireMainThread();
         if (state == State.RELEASED || state == State.COMPLETED) return false;
         diagnostics.log("cancel requested: state=" + state);
-        // A generation completed on the output thread is still cancellable until its result is
-        // delivered on the main thread, which happens together with the COMPLETED state.
+
+
         cancelOutput(OutputInvalidationReason.CANCELLED, true);
         disableCameraEffects();
         releasePlayer();
@@ -747,11 +749,20 @@ public final class RoundVideoSession {
         return true;
     }
 
+
     @MainThread
     public void release() {
         requireMainThread();
         if (state == State.RELEASED) {
             if (!cleanupStarted && !cameraStopPending) finishCancellation();
+            return;
+        }
+        if (state == State.FINISHING) {
+            if (releaseAfterCompletion) return;
+            releaseAfterCompletion = true;
+            diagnostics.log("release deferred: output is still finishing");
+            disableCameraEffects();
+            releasePlayer();
             return;
         }
         if (state != State.COMPLETED) {
@@ -871,7 +882,6 @@ public final class RoundVideoSession {
         notifyCapabilities();
         diagnostics.log("camera configured: facing=" + info.facing
                 + ", mode=" + info.cameraResolution
-                + ", preview=" + info.previewSize
                 + ", recording=" + info.recordingSize
                 + ", fps=" + info.frameRate.getValue()
                 + ", maxZoom=" + maximumZoomRatio
@@ -900,7 +910,7 @@ public final class RoundVideoSession {
         }
     }
 
-    /** Ends the active segment early and previews what was recorded instead of failing. */
+
     private void handleSegmentInterrupted(@NonNull Exception error) {
         diagnostics.error("recording segment interrupted in state=" + state, error);
         if (state == State.RECORDING) {
@@ -1204,7 +1214,7 @@ public final class RoundVideoSession {
         return encoderConfig(sourceWriter.getEncoderFrameRate());
     }
 
-    /** Trimming re-encodes with the configuration the source was recorded with. */
+
     @NonNull
     private RoundVideoRemuxer.EncoderConfig encoderConfig(int sourceEncoderFrameRate) {
         return new RoundVideoRemuxer.EncoderConfig(
@@ -1249,6 +1259,7 @@ public final class RoundVideoSession {
                         hasAudio,
                         activeFrameRate == null ? FrameRate.FPS_30 : activeFrameRate
                 ));
+                if (releaseAfterCompletion) release();
             });
         });
     }

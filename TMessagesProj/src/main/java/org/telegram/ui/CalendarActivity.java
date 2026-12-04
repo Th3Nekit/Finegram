@@ -426,7 +426,7 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                             .setHideByTouch(true)
                             .useScale(true)
                             .setInnerPadding(11, 6, 11, 7)
-                            // the arrow into the pill of the bottom bar, as the old hint was
+
                             .setAnchorGap(-dp(10));
                         selectDaysHint.setPadding(dp(8), 0, dp(8), 0);
                         selectDaysHint.setGlass(getBaseSimpleGlass().factory);
@@ -483,16 +483,13 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         checkUi_insets(mSystemInsets.top, mSystemInsets.bottom);
     }
 
-    // the size of the blue button of the profile gifts (ProfileGiftsContainer)
+
     private static final int BOTTOM_BUTTON_HEIGHT = 38;
     private static final int BOTTOM_BUTTON_TEXT_PADDING = 16;
     private static final int BOTTOM_BUTTON_MARGIN = 12;
     private static final int BOTTOM_BUTTON_GLASS_PADDING = 6;
 
-    /**
-     * Liquid glass pill floating above the navigation bar: as wide as the text of its visible button, the width animates
-     * when the text changes ("Select Days" / "Clear History for these days").
-     */
+
     private class BottomButton extends FrameLayout implements FactorAnimator.Target {
         private final BlurredBackgroundDrawable glass;
         private final FactorAnimator widthAnimator = new FactorAnimator(0, this, CubicBezierInterpolator.EASE_OUT_QUINT, 350, 0);
@@ -508,7 +505,7 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                 .setRadius(dp(BOTTOM_BUTTON_HEIGHT / 2f));
         }
 
-        /** The button whose text sets the width of the pill. */
+
         public void setButton(TextView button, boolean animated) {
             this.button = button;
             final CharSequence text = button.getText();
@@ -545,13 +542,13 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
             if (ev.getAction() == MotionEvent.ACTION_DOWN && !rect.contains(ev.getX(), ev.getY())) {
-                return false; // around the pill the calendar gets the touch
+                return false;
             }
             return super.dispatchTouchEvent(ev);
         }
     }
 
-    /** The list scrolls under the header and under the bottom button, the button floats above the navigation bar. */
+
     private void checkUi_insets(int top, int bottom) {
         final int buttonSpace = bottomBar != null ? dp(BOTTOM_BUTTON_HEIGHT + BOTTOM_BUTTON_MARGIN) : 0;
         BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + dp(42), buttonSpace);
@@ -1806,7 +1803,7 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         if (actionBar == null || backDrawable == null || textPaint == null || textPaint2 == null || activeTextPaint == null) {
             return;
         }
-        // every theme frame: the action bar setters allocate (selectors, filters), so only when a color changed
+
         final int c1 = Theme.getColor(Theme.key_windowBackgroundWhite), c2 = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), c3 = Theme.getColor(Theme.key_listSelector);
         if (c1 == themedColor1 && c2 == themedColor2 && c3 == themedColor3) {
             return;

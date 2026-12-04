@@ -100,6 +100,10 @@ public final class FGDeletedStore {
         return store(account).inDialog(dialogId, limit);
     }
 
+    public static java.util.HashMap<Long, ArrayList<Integer>> olderThan(int account, long dialogId, long before) {
+        return store(account).olderThan(dialogId, before);
+    }
+
     public static ArrayList<long[]> dialogs() {
         return dialogs(org.telegram.messenger.UserConfig.selectedAccount);
     }
@@ -370,6 +374,28 @@ public final class FGDeletedStore {
                 }
             } catch (Throwable t) {
                 FinegramLogger.e("FGDeleted", () -> "не прочиталось", t);
+            }
+            return out;
+        }
+
+        public java.util.HashMap<Long, ArrayList<Integer>> olderThan(long dialogId, long before) {
+            final java.util.HashMap<Long, ArrayList<Integer>> out = new java.util.HashMap<>();
+            if (ownerId <= 0) return out;
+            final String where = dialogId != 0
+                    ? " WHERE owner_id = ? AND at < ? AND dialog_id = ?"
+                    : " WHERE owner_id = ? AND at < ?";
+            final String[] args = dialogId != 0
+                    ? new String[]{String.valueOf(ownerId), String.valueOf(before), String.valueOf(dialogId)}
+                    : new String[]{String.valueOf(ownerId), String.valueOf(before)};
+            try (Cursor cursor = helper().getReadableDatabase().rawQuery(
+                    "SELECT dialog_id, message_id FROM " + TABLE + where, args)) {
+                while (cursor.moveToNext()) {
+                    ArrayList<Integer> ids = out.get(cursor.getLong(0));
+                    if (ids == null) out.put(cursor.getLong(0), ids = new ArrayList<>());
+                    ids.add(cursor.getInt(1));
+                }
+            } catch (Throwable t) {
+                FinegramLogger.e("FGDeleted", () -> "старые удалённые не прочитались", t);
             }
             return out;
         }

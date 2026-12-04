@@ -84,7 +84,6 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
     }
 
 
-
     public void noClip() {
         this.noClip = true;
     }
@@ -158,7 +157,6 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
         canvas.restore();
     }
 
-    /* Downsampled, for the lens */
 
     @Nullable
     private GlassFadeBlurredDrawable.GlassFadeDownsampledSource getDownsampledCapture() {
@@ -203,7 +201,7 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
             canvas.scale(1f / targetDownsample, 1f / targetDownsample);
             canvas.translate(-targetOriginX, -targetOriginY);
             if (underSource != null) {
-                // the node goes beyond the bounds by its padding
+
                 final int outset = targetDownsample * 2;
                 underSource.draw(canvas, boundsRelativeRoot.left - outset, boundsRelativeRoot.top - outset, boundsRelativeRoot.right + outset, boundsRelativeRoot.bottom + outset);
             }
@@ -223,14 +221,14 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
 
     private final ReferenceList<BlurredBackgroundDrawable> drawables = new ReferenceList<>();
 
-    /** Re-records the drawables of this source, e.g. when what is behind them changed without a scroll (wallpaper, theme). */
+
     public void invalidateDisplayListForDrawables() {
         for (BlurredBackgroundDrawable d : drawables) {
             d.invalidateDisplayList();
         }
     }
 
-    /** A glass drawable over this source: it draws the node itself, so it can show the liquid glass effect. */
+
     @Override
     public BlurredBackgroundDrawable createDrawable() {
         final BlurredBackgroundDrawable d = new BlurredBackgroundDrawable(this);

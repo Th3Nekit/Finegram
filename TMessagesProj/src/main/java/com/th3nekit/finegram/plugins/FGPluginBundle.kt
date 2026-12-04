@@ -20,11 +20,16 @@ object FGPluginBundle {
 
     const val EXTENSION = "eaf"
 
-    private const val REFMAP = "refmap.json"
+    const val ELYX_VERSION = "1.4.6.5"
 
-    private const val REFMAP_YAML = "refmap.yml"
+    @JvmField
+    val EXTENSIONS = listOf(EXTENSION, "elyx")
 
-    private val METADATA_NAMES = listOf("metainfo.json", "metainfo.yml", "meta.yml")
+    private val REFMAPS = listOf("refmap.json", "refmap.yml", "refmap.yaml")
+
+    private val METADATA_NAMES = listOf("metainfo.json", "metainfo.yml", "metainfo.yaml", "meta.yml", "meta.yaml")
+
+    private val DATA_EXTENSIONS = listOf("json", "yml", "yaml")
 
     private const val MAX_UNPACKED_BYTES = 64L * 1024 * 1024
     private const val MAX_ENTRIES = 4000
@@ -52,18 +57,17 @@ object FGPluginBundle {
 
     @JvmStatic
     fun isUnpacked(dir: File): Boolean =
-        dir.isDirectory && (File(dir, REFMAP).exists() || File(dir, REFMAP_YAML).exists()
-            || findMain(dir) != null)
+        dir.isDirectory && (REFMAPS.any { File(dir, it).exists() } || findMain(dir) != null)
 
     @JvmStatic
     fun readMeta(archive: File): FGPluginsController.Plugin? {
         if (archive.isDirectory) return readMeta(archive, true)
         return try {
             ZipFile(archive).use { zip ->
-                val refmap = zip.getEntry(REFMAP)?.let { entry ->
-                    JSONObject(zip.getInputStream(entry).use { readMetadata(it) })
-                } ?: zip.getEntry(REFMAP_YAML)?.let { entry ->
-                    flatYaml(zip.getInputStream(entry).use { readMetadata(it) })
+                val refmap = REFMAPS.firstNotNullOfOrNull { name ->
+                    zip.getEntry(name)?.let { entry ->
+                        parse(name, zip.getInputStream(entry).use { readMetadata(it) }, REFMAP_KEYS)
+                    }
                 }
                 val metaName = refmap?.optString("metainfo")?.takeIf { it.isNotEmpty() }
                     ?: METADATA_NAMES.firstNotNullOfOrNull { name ->
@@ -72,11 +76,11 @@ object FGPluginBundle {
                     ?: return null
                 val entry = zip.getEntry(metaName) ?: return null
                 val text = zip.getInputStream(entry).use { readMetadata(it) }
-                val meta = if (metaName.endsWith(".yml")) flatYaml(text) else JSONObject(text)
+                val meta = parse(metaName, text, META_KEYS)
                 pluginOf(localizedMetadata(meta, refmap) { name ->
                     try {
                         zip.getEntry(name)?.takeUnless { it.isDirectory }?.let { value ->
-                            JSONObject(zip.getInputStream(value).use { readMetadata(it) })
+                            parse(name, zip.getInputStream(value).use { readMetadata(it) })
                         }
                     } catch (e: Exception) {
                         null
@@ -91,17 +95,13 @@ object FGPluginBundle {
 
     @JvmStatic
     fun readMeta(dir: File, unused: Boolean = true): FGPluginsController.Plugin? {
-        val refmap = File(dir, REFMAP).takeIf { it.exists() }?.let {
-            try {
-                JSONObject(it.inputStream().use { input -> readMetadata(input) })
-            } catch (e: Throwable) {
-                null
-            }
-        } ?: File(dir, REFMAP_YAML).takeIf { it.exists() }?.let {
-            try {
-                flatYaml(it.inputStream().use { input -> readMetadata(input) })
-            } catch (e: Throwable) {
-                null
+        val refmap = REFMAPS.firstNotNullOfOrNull { name ->
+            File(dir, name).takeIf { it.exists() }?.let { file ->
+                try {
+                    parse(name, file.inputStream().use { readMetadata(it) }, REFMAP_KEYS)
+                } catch (e: Throwable) {
+                    null
+                }
             }
         }
         val metaName = refmap?.optString("metainfo")?.takeIf { it.isNotEmpty() }
@@ -109,11 +109,11 @@ object FGPluginBundle {
         if (metaFile == null) return null
         return try {
             val text = metaFile.inputStream().use { readMetadata(it) }
-            val meta = if (metaFile.name.endsWith(".yml")) flatYaml(text) else JSONObject(text)
+            val meta = parse(metaFile.name, text, META_KEYS)
             pluginOf(localizedMetadata(meta, refmap) { name ->
                 try {
                     containedFile(dir, name)?.let { value ->
-                        JSONObject(value.inputStream().use { readMetadata(it) })
+                        parse(name, value.inputStream().use { readMetadata(it) })
                     }
                 } catch (e: Exception) {
                     null
@@ -142,6 +142,20 @@ object FGPluginBundle {
         file.takeIf { it.isFile && it.path.startsWith(root.path + File.separator) }
     } catch (e: IOException) {
         null
+    }
+
+    private val META_KEYS = listOf("id")
+
+    private val REFMAP_KEYS = listOf("main", "entry", "metainfo", "assets", "strings")
+
+    private fun parse(name: String, text: String, expected: List<String> = emptyList()): JSONObject {
+        if (!name.endsWith(".yml") && !name.endsWith(".yaml")) return JSONObject(text)
+        val parsed = try {
+            FGYamlScalars.parse(text)
+        } catch (e: IllegalArgumentException) {
+            return flatYaml(text)
+        }
+        return if (expected.isEmpty() || expected.any { parsed.has(it) }) parsed else flatYaml(text)
     }
 
     private fun flatYaml(text: String): JSONObject {
@@ -192,7 +206,7 @@ object FGPluginBundle {
         val strings = HashMap<String, String>()
         for (folder in folders) {
             for (locale in listOf("en", language).distinct()) {
-                val table = readTable("$folder/strings_$locale.json") ?: continue
+                val table = DATA_EXTENSIONS.firstNotNullOfOrNull { readTable("$folder/strings_$locale.$it") } ?: continue
                 for (key in table.keys()) {
                     (table.opt(key) as? String)?.let { strings[key] = it }
                 }

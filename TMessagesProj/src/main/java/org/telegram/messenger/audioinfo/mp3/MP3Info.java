@@ -55,6 +55,7 @@ public class MP3Info extends AudioInfo {
 			genre = info.getGenre();
 			grouping = info.getGrouping();
 			lyrics = info.getLyrics();
+			synchronizedLyrics = info.getSynchronizedLyrics();
 			title = info.getTitle();
 			track = info.getTrack();
 			tracks = info.getTracks();

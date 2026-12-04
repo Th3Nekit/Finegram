@@ -31,10 +31,13 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.util.Locale;
 
 import com.th3nekit.finegram.core.FinegramLogger;
 import com.th3nekit.finegram.core.configs.FinegramCameraConfig;
 import com.th3nekit.finegram.core.helpers.FGResourcesHelper;
+import com.th3nekit.finegram.plugins.FGPluginsController;
+import com.th3nekit.finegram.plugins.FGSafeMode;
 import com.th3nekit.finegram.preferences.CameraPreferencesEntry;
 
 public class CrashLogs implements Thread.UncaughtExceptionHandler {
@@ -140,13 +143,131 @@ public class CrashLogs implements Thread.UncaughtExceptionHandler {
         return file;
     }
 
+    private static final int MAX_CRASH_CAPTION_LENGTH = 960;
+    private static final int MAX_CRASH_SUMMARY_LENGTH = 180;
+    private static final int MAX_PLUGINS_LENGTH = 120;
+
     private static String getPerformanceClassString() {
         return switch (SharedConfig.getDevicePerformanceClass()) {
-            case SharedConfig.PERFORMANCE_CLASS_LOW -> "LOW";
-            case SharedConfig.PERFORMANCE_CLASS_AVERAGE -> "AVERAGE";
-            case SharedConfig.PERFORMANCE_CLASS_HIGH -> "HIGH";
-            default -> "UNKNOWN";
+            case SharedConfig.PERFORMANCE_CLASS_LOW -> LocaleController.getString(org.telegram.messenger.R.string.FG_Report_PerfLow);
+            case SharedConfig.PERFORMANCE_CLASS_AVERAGE -> LocaleController.getString(org.telegram.messenger.R.string.FG_Report_PerfAverage);
+            case SharedConfig.PERFORMANCE_CLASS_HIGH -> LocaleController.getString(org.telegram.messenger.R.string.FG_Report_PerfHigh);
+            default -> LocaleController.getString(org.telegram.messenger.R.string.FG_Report_PerfUnknown);
         };
+    }
+
+    private static String yesNo(boolean value) {
+        return LocaleController.getString(value ? org.telegram.messenger.R.string.FG_Report_Yes : org.telegram.messenger.R.string.FG_Report_No);
+    }
+
+    private static String clampText(String text, int maxLength) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        if (trimmed.length() <= maxLength) {
+            return trimmed;
+        }
+        return trimmed.substring(0, Math.max(0, maxLength - 1)) + "…";
+    }
+
+    private static String buildDeviceString() {
+        String manufacturer = Build.MANUFACTURER != null ? FGResourcesHelper.INSTANCE.capitalize(Build.MANUFACTURER.trim()) : "";
+        String model = Build.MODEL != null ? Build.MODEL.trim() : "";
+        if (manufacturer.isEmpty()) {
+            return model;
+        }
+        if (model.isEmpty()) {
+            return manufacturer;
+        }
+        if (model.toLowerCase(Locale.US).startsWith(manufacturer.toLowerCase(Locale.US))) {
+            return model;
+        }
+        return manufacturer + " " + model;
+    }
+
+    private static String readCrashSummary() {
+        File file = getLogFile();
+        if (!file.isFile() || !file.canRead()) {
+            return "";
+        }
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (!trimmed.isEmpty()) {
+                    return clampText(trimmed, MAX_CRASH_SUMMARY_LENGTH);
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return "";
+    }
+
+    private static String buildPluginsLine() {
+        String plugins = "";
+        try {
+            plugins = FGPluginsController.enabledPluginsForReport();
+        } catch (Throwable ignored) {
+        }
+        boolean safeMode = false;
+        try {
+            safeMode = FGSafeMode.isActive();
+        } catch (Throwable ignored) {
+        }
+        String trimmed = plugins != null ? plugins.trim() : "";
+        boolean hasPlugins = !trimmed.isEmpty()
+                && !"нет".equalsIgnoreCase(trimmed)
+                && !"none".equalsIgnoreCase(trimmed);
+        if (!hasPlugins && !safeMode) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (hasPlugins) {
+            sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Plugins))
+                    .append(": ").append(clampText(trimmed, MAX_PLUGINS_LENGTH));
+            if (safeMode) {
+                sb.append(" (").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_SafeMode)).append(")");
+            }
+        } else {
+            sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Plugins))
+                    .append(": ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_SafeMode));
+        }
+        return sb.toString();
+    }
+
+    private static String buildDetailsBlock() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_App))
+                .append(": ").append(FGResourcesHelper.getAppName()).append(" ")
+                .append(FGResourcesHelper.getFinegramVersion())
+                .append(" (").append(FGResourcesHelper.getAbiCode()).append(") • ")
+                .append(FGResourcesHelper.getBuildType()).append(" (").append(FGResourcesHelper.getBuildDate()).append(")\n");
+        sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_TelegramBase))
+                .append(": ").append(BuildVars.BUILD_VERSION_STRING)
+                .append(" (").append(FGResourcesHelper.getSourceCodeVersion()).append(")\n");
+        sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Device))
+                .append(": ").append(buildDeviceString()).append("\n");
+        sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_System))
+                .append(": Android ").append(Build.VERSION.RELEASE)
+                .append(" (SDK ").append(Build.VERSION.SDK_INT).append(") • ")
+                .append(AndroidUtilities.displaySize.x).append("×").append(AndroidUtilities.displaySize.y)
+                .append(" (").append(AndroidUtilities.densityDpi).append(" dpi)\n");
+        sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Performance))
+                .append(": ").append(getPerformanceClassString())
+                .append(" • ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_GooglePlay))
+                .append(": ").append(yesNo(ApplicationLoader.hasPlayServices)).append("\n");
+        sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Camera))
+                .append(": ").append(CameraPreferencesEntry.getCameraName())
+                .append(" • ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_DualCamera))
+                .append(": ").append(yesNo(FinegramCameraConfig.INSTANCE.getUseDualCamera())).append("\n");
+        sb.append("• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Locale))
+                .append(": ").append(LocaleController.getSystemLocaleStringIso639());
+        String pluginsLine = buildPluginsLine();
+        if (!pluginsLine.isEmpty()) {
+            sb.append("\n").append(pluginsLine);
+        }
+        return sb.toString();
     }
 
     private static long crashTime() {
@@ -155,26 +276,34 @@ public class CrashLogs implements Thread.UncaughtExceptionHandler {
     }
 
     private static String getCrashReportMessage() {
-        return getReportMessage() + "\n\n" +
-                "Crash Date: " + LocaleController.getInstance().getFormatterStats().format(crashTime()) +
-                "\n\n#crash";
+        StringBuilder sb = new StringBuilder();
+        sb.append(LocaleController.getString(org.telegram.messenger.R.string.FG_CrashReport_Title));
+        String summary = readCrashSummary();
+        if (!summary.isEmpty()) {
+            sb.append("\n\n").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Error))
+                    .append(": ").append(summary);
+        }
+        sb.append("\n\n").append(buildDetailsBlock());
+        sb.append("\n• ").append(LocaleController.getString(org.telegram.messenger.R.string.FG_Report_CrashTime))
+                .append(": ").append(LocaleController.getInstance().getFormatterStats().format(crashTime()));
+
+        String tail = "\n\n#crash";
+        String nav = NavigationDiagnostics.latest();
+        if (!nav.isEmpty()) {
+            int allowed = MAX_CRASH_CAPTION_LENGTH - sb.length() - tail.length();
+            if (allowed > 24) {
+                sb.append(nav.length() <= allowed ? nav : clampText(nav, allowed));
+            }
+        }
+        sb.append(tail);
+        return sb.toString();
     }
 
     public static String getReportMessage() {
-        return  "Steps to reproduce:\n" +
-                "Write here the steps to reproduce\n\n" +
-                "Details:\n"+
-                "• Finegram Version: " + FGResourcesHelper.getFinegramVersion() + " (" + FGResourcesHelper.getAbiCode() + ")\n" +
-                "• Telegram Version: " + BuildVars.BUILD_VERSION_STRING + " (" + FGResourcesHelper.getSourceCodeVersion() + ")\n" +
-                "• Build Type: " + FGResourcesHelper.getBuildType() + "\n" +
-                "• Build Date: " + FGResourcesHelper.getBuildDate() + "\n" +
-                "• Device: " + FGResourcesHelper.INSTANCE.capitalize(Build.MANUFACTURER) + " " + Build.MODEL + "\n" +
-                "• OS Version: " + Build.VERSION.RELEASE + " • SDK: " + Build.VERSION.SDK_INT + "\n" +
-                "• Screen: " + AndroidUtilities.displaySize.x + "x" + AndroidUtilities.displaySize.y + " • DPI: " + AndroidUtilities.densityDpi + "\n" +
-                "• Camera: " + CameraPreferencesEntry.getCameraName() + " • Dual: " + FinegramCameraConfig.INSTANCE.getUseDualCamera() + "\n" +
-                "• Performance Class: " + getPerformanceClassString() + "\n" +
-                "• Google Play Services: " + ApplicationLoader.hasPlayServices + "\n" +
-                "• Locale: " + LocaleController.getSystemLocaleStringIso639() + NavigationDiagnostics.latest();
+        return LocaleController.getString(org.telegram.messenger.R.string.FG_BugReport_Title) + "\n\n" +
+                LocaleController.getString(org.telegram.messenger.R.string.FG_Report_Description) + "\n—\n\n" +
+                buildDetailsBlock() +
+                NavigationDiagnostics.latest();
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")

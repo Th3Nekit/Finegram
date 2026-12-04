@@ -73,8 +73,16 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
 
-
     public boolean drawInputBackground = true;
+
+
+    public interface IslandDrawer {
+        void draw(Canvas canvas, Rect island);
+    }
+
+    public IslandDrawer dictationDrawer;
+    public IslandDrawer voiceRimDrawer;
+    public IslandDrawer aiGlowDrawer;
     public BlurredBackgroundDrawable blurredBackgroundDrawable;
     private BlurredBackgroundDrawable underKeyboardBackgroundDrawable;
     public void setInputIslandBubbleDrawable(BlurredBackgroundDrawable drawable) {
@@ -91,7 +99,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         underKeyboardBackgroundDrawable.setIntensity(0.4f);
     }
 
-    /** also called on every theme update (Theme.Colorable) */
+
     @Override
     public void updateColors() {
         if (blurredBackgroundDrawable != null) {
@@ -120,7 +128,6 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         checkViewsPositions();
         checkInAppKeyboardChild();
     }
-
 
 
     private void checkInAppKeyboardViewHeight() {
@@ -209,8 +216,6 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
 
-
-
     private float inputBubbleOffsetLeft;
     private float inputBubbleOffsetRight;
 
@@ -276,6 +281,15 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         blurredBackgroundDrawable.setBounds(tmpRect);
         if (drawInputBackground)
             blurredBackgroundDrawable.draw(canvas);
+        if (dictationDrawer != null && drawInputBackground) {
+            dictationDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+        }
+        if (voiceRimDrawer != null && drawInputBackground) {
+            voiceRimDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+        }
+        if (aiGlowDrawer != null && drawInputBackground) {
+            aiGlowDrawer.draw(canvas, blurredBackgroundDrawable.getPaddedBounds());
+        }
 
 
         if (leftBubbleDrawable != null && leftBubbleSet) {
@@ -317,9 +331,6 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
 
-
-
-
     private BlurredBackgroundWithFadeDrawable backgroundWithFadeDrawable;
 
     public void setBackgroundWithFadeDrawable(BlurredBackgroundWithFadeDrawable backgroundWithFadeDrawable) {
@@ -340,9 +351,24 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         invalidate();
     }
 
+    private int inputBubbleBaseAlpha = 255;
+    private float inputBubbleExtraAlpha = 1f;
+
+
+    public void setInputBubbleExtraAlpha(float extraAlpha) {
+        if (inputBubbleExtraAlpha != extraAlpha) {
+            inputBubbleExtraAlpha = extraAlpha;
+            if (blurredBackgroundDrawable != null) {
+                blurredBackgroundDrawable.setAlpha((int) (inputBubbleBaseAlpha * inputBubbleExtraAlpha));
+            }
+            invalidate();
+        }
+    }
+
     public void setInputBubbleAlpha(int alpha) {
+        inputBubbleBaseAlpha = alpha;
         if (blurredBackgroundDrawable != null) {
-            blurredBackgroundDrawable.setAlpha(alpha);
+            blurredBackgroundDrawable.setAlpha((int) (alpha * inputBubbleExtraAlpha));
         }
 
     }

@@ -60,7 +60,7 @@ public class StoriesViewPager extends ViewPager {
 
     private final ArrayList<PeerStoriesView> cachedViews = new ArrayList<>();
 
-    /** The pager is dropped when the story viewer window closes: release what its pages registered globally */
+
     public void onDestroy() {
         for (int i = 0; i < getChildCount(); i++) {
             final View child = getChildAt(i);

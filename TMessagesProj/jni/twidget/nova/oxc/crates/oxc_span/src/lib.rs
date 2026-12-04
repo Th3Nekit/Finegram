@@ -1,0 +1,63 @@
+//! Source positions and related helper functions.
+//!
+//! <https://doc.rust-lang.org/beta/nightly-rustc/rustc_span>
+
+#![forbid(unsafe_code)]
+mod cmp;
+mod edit_distance;
+mod source_type;
+mod span;
+
+pub use cmp::ContentEq;
+pub use edit_distance::{best_match, min_edit_distance};
+pub use oxc_str::ident;
+pub use oxc_str::{
+    ArenaIdentHashMap, CompactStr, Ident, IdentHashMap, IdentHashSet,
+    MAX_INLINE_LEN as STR_MAX_INLINE_LEN, Str, format_compact_str, format_ident, format_str,
+};
+pub use source_type::{
+    FileExtension, Language, LanguageVariant, ModuleKind, SourceType, UnknownExtension,
+    VALID_EXTENSIONS,
+};
+pub use span::{GetSpan, GetSpanMut, SPAN, Span};
+
+mod generated {
+    // 64-bit only: the recorded 32-bit layouts are upstream's, for its own arena `Vec` (four words). Ours wraps
+    // std's (three words), so they do not hold on a 32-bit target, and nothing here depends on a layout.
+    #[cfg(all(debug_assertions, target_pointer_width = "64"))]
+    mod assert_layouts;
+    mod derive_dummy;
+    #[cfg(feature = "serialize")]
+    mod derive_estree;
+}
+
+#[doc(hidden)]
+pub mod __internal {
+    // Used by `format_str!` and `format_ident!` macros defined in `oxc_str`
+    pub use oxc_allocator::StringBuilder as ArenaStringBuilder;
+}
+
+// Additional trait implementations for types re-exported from oxc_str
+use std::ops::Index;
+
+impl ContentEq for Str<'_> {
+    #[inline]
+    fn content_eq(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl ContentEq for Ident<'_> {
+    #[inline]
+    fn content_eq(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl Index<Span> for CompactStr {
+    type Output = str;
+
+    fn index(&self, index: Span) -> &Self::Output {
+        &self.as_str()[index.start as usize..index.end as usize]
+    }
+}

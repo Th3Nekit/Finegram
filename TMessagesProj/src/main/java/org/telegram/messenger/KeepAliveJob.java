@@ -13,6 +13,7 @@ import android.content.Intent;
 import org.telegram.messenger.support.JobIntentService;
 
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class KeepAliveJob extends JobIntentService {
 
@@ -34,7 +35,7 @@ public class KeepAliveJob extends JobIntentService {
                 }
                 enqueueWork(ApplicationLoader.applicationContext, KeepAliveJob.class, 1000, new Intent());
             } catch (Exception ignore) {
-
+                finishJobInternal();
             }
         });
     }
@@ -64,24 +65,29 @@ public class KeepAliveJob extends JobIntentService {
 
     @Override
     protected void onHandleWork(Intent intent) {
+        final CountDownLatch jobLatch;
         synchronized (sync) {
             if (!startingJob) {
                 return;
             }
-            countDownLatch = new CountDownLatch(1);
+            countDownLatch = jobLatch = new CountDownLatch(1);
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("started keep-alive job");
         }
         Utilities.globalQueue.postRunnable(finishJobByTimeoutRunnable, 60 * 1000);
         try {
-            countDownLatch.await();
-        } catch (Throwable ignore) {
-
-        }
-        Utilities.globalQueue.cancelRunnable(finishJobByTimeoutRunnable);
-        synchronized (sync) {
-            countDownLatch = null;
+            jobLatch.await(60, TimeUnit.SECONDS);
+        } catch (InterruptedException ignore) {
+            Thread.currentThread().interrupt();
+        } finally {
+            Utilities.globalQueue.cancelRunnable(finishJobByTimeoutRunnable);
+            synchronized (sync) {
+                if (countDownLatch == jobLatch) {
+                    countDownLatch = null;
+                    startingJob = false;
+                }
+            }
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("ended keep-alive job");

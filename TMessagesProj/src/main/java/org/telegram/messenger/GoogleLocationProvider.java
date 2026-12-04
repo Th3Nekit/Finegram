@@ -27,7 +27,7 @@ import java.util.HashMap;
 public class GoogleLocationProvider implements ILocationServiceProvider {
     private FusedLocationProviderClient locationProviderClient;
     private SettingsClient settingsClient;
-    // the client removes updates by the callback instance, so keep the one registered for each listener
+
     private final HashMap<ILocationListener, LocationCallback> callbacks = new HashMap<>();
 
     @Override

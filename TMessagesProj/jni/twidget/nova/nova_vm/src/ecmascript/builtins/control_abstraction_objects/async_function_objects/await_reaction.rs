@@ -1,0 +1,228 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use crate::{
+    ecmascript::{
+        Agent, ECMAScriptFunction, ExecutionContext, PromiseCapability, PromiseReactionHandler,
+        PromiseReactionType, SourceTextModule, Value, inner_promise_then,
+    },
+    engine::{Bindable, Executable, ExecutionResult, GcScope, Scopable, SuspendedVm},
+    heap::{
+        ArenaAccess, ArenaAccessMut, CompactionLists, CreateHeapData, Heap, HeapMarkAndSweep,
+        WorkQueues, arena_vec_access, {BaseIndex, index_handle},
+    },
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(transparent)]
+pub(crate) struct AwaitReaction<'a>(BaseIndex<'a, AwaitReactionRecord<'static>>);
+index_handle!(AwaitReaction);
+arena_vec_access!(AwaitReaction, 'a, AwaitReactionRecord, await_reactions);
+
+impl AwaitReaction<'_> {
+    pub(crate) fn resume(
+        self,
+        agent: &mut Agent,
+        reaction_type: PromiseReactionType,
+        value: Value,
+        mut gc: GcScope,
+    ) {
+        let reaction = self.bind(gc.nogc());
+        let value = value.bind(gc.nogc());
+        // [27.7.5.3 Await ( value )](https://tc39.es/ecma262/#await)
+        // 3. c. Push asyncContext onto the execution context stack;
+        //       asyncContext is now the running execution context.
+        let record = reaction.get_mut(agent);
+        let execution_context = record.execution_context.take().unwrap();
+        let vm = record.vm.take().unwrap();
+        let async_function = record.async_executable.unwrap().bind(gc.nogc());
+        agent.push_execution_context(execution_context);
+
+        let reaction = reaction.scope(agent, gc.nogc());
+        // 3. d. Resume the suspended evaluation of asyncContext using
+        //       NormalCompletion(v) as the result of the operation that
+        //       suspended it.
+        // 5. d. Resume the suspended evaluation of asyncContext using
+        //       ThrowCompletion(reason) as the result of the operation that
+        //       suspended it.
+        let execution_result = match reaction_type {
+            PromiseReactionType::Fulfill => {
+                let executable = async_function.get_executable(agent).scope(agent, gc.nogc());
+                vm.resume(agent, executable, value.unbind(), gc.reborrow())
+                    .unbind()
+                    .bind(gc.nogc())
+            }
+            PromiseReactionType::Reject => {
+                let executable = async_function.get_executable(agent).scope(agent, gc.nogc());
+                vm.resume_throw(agent, executable, value.unbind(), gc.reborrow())
+                    .unbind()
+                    .bind(gc.nogc())
+            }
+        };
+
+        match execution_result {
+            ExecutionResult::Return(result) => {
+                let reaction = reaction.take(agent).bind(gc.nogc());
+
+                // [27.7.5.2 AsyncBlockStart ( promiseCapability, asyncBody, asyncContext )](https://tc39.es/ecma262/#sec-asyncblockstart)
+                //
+                // 2. d. Remove acAsyncContext from the execution context stack
+                //       and restore the execution context that is at the top of
+                //       the execution context stack as the running execution
+                //       context.
+                agent.pop_execution_context();
+                // 2. e. If result is a normal completion, then
+                //       i. Perform ! Call(promiseCapability.[[Resolve]], undefined, « undefined »).
+                //    f. Else if result is a return completion, then
+                //       i. Perform ! Call(promiseCapability.[[Resolve]], undefined, « result.[[Value]] »).
+                reaction
+                    .get(agent)
+                    .return_promise_capability
+                    .clone()
+                    .unbind()
+                    .resolve(agent, result.unbind(), gc);
+            }
+            ExecutionResult::Throw(err) => {
+                let reaction = reaction.take(agent).bind(gc.nogc());
+
+                // [27.7.5.2 AsyncBlockStart ( promiseCapability, asyncBody, asyncContext )](https://tc39.es/ecma262/#sec-asyncblockstart)
+                //
+                // 2. d. Remove acAsyncContext from the execution context stack
+                //       and restore the execution context that is at the top of
+                //       the execution context stack as the running execution
+                //       context.
+                agent.pop_execution_context();
+                // 2. g. i. Assert: result is a throw completion.
+                //       ii. Perform ! Call(promiseCapability.[[Reject]], undefined, « result.[[Value]] »).
+                reaction
+                    .get(agent)
+                    .return_promise_capability
+                    .clone()
+                    .reject(agent, err.value().unbind(), gc.nogc());
+            }
+            ExecutionResult::Await { vm, promise } => {
+                let promise = promise.unbind();
+                let gc = gc.into_nogc();
+                let promise = promise.bind(gc);
+                // [27.7.5.3 Await ( value )](https://tc39.es/ecma262/#await)
+                // 8. Remove asyncContext from the execution context stack and
+                //    restore the execution context that is at the top of the
+                //    execution context stack as the running execution context.
+                let execution_context = agent.pop_execution_context().unwrap();
+                let data = reaction.get(agent).bind(gc).get_mut(agent);
+                data.vm = Some(vm);
+                data.execution_context = Some(execution_context);
+
+                // 2. Let promise be ? PromiseResolve(%Promise%, value).
+
+                let reaction = reaction.take(agent).bind(gc);
+
+                // `handler` corresponds to the `fulfilledClosure` and
+                // `rejectedClosure` functions, which resume execution of the
+                // function.
+                let handler = PromiseReactionHandler::Await(reaction);
+                // 7. Perform PerformPromiseThen(promise, onFulfilled, onRejected).
+                inner_promise_then(agent, promise, handler, handler, None, gc);
+            }
+            ExecutionResult::Yield { .. } => unreachable!(),
+        }
+    }
+}
+
+impl HeapMarkAndSweep for AwaitReaction<'static> {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        queues.await_reactions.push(*self);
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        compactions.await_reactions.shift_index(&mut self.0);
+    }
+}
+
+#[derive(Debug, Clone, Copy, Bindable)]
+pub(crate) enum AsyncExecutable<'a> {
+    AsyncFunction(ECMAScriptFunction<'a>),
+    AsyncModule(SourceTextModule<'a>),
+}
+
+impl<'a> AsyncExecutable<'a> {
+    fn get_executable(self, agent: &Agent) -> Executable<'a> {
+        match self {
+            AsyncExecutable::AsyncFunction(f) => f.get_executable(agent),
+            AsyncExecutable::AsyncModule(m) => m.get_executable(agent),
+        }
+    }
+}
+
+impl<'a> From<ECMAScriptFunction<'a>> for AsyncExecutable<'a> {
+    fn from(value: ECMAScriptFunction<'a>) -> Self {
+        Self::AsyncFunction(value)
+    }
+}
+
+impl<'a> From<SourceTextModule<'a>> for AsyncExecutable<'a> {
+    fn from(value: SourceTextModule<'a>) -> Self {
+        Self::AsyncModule(value)
+    }
+}
+
+#[derive(Debug, Bindable)]
+pub(crate) struct AwaitReactionRecord<'a> {
+    pub(crate) vm: Option<SuspendedVm>,
+    pub(crate) async_executable: Option<AsyncExecutable<'a>>,
+    pub(crate) execution_context: Option<ExecutionContext>,
+    pub(crate) return_promise_capability: PromiseCapability<'a>,
+}
+
+impl<'a> CreateHeapData<AwaitReactionRecord<'a>, AwaitReaction<'a>> for Heap {
+    fn create(&mut self, data: AwaitReactionRecord<'a>) -> AwaitReaction<'a> {
+        self.await_reactions.push(data.unbind());
+        self.alloc_counter += core::mem::size_of::<AwaitReactionRecord<'static>>();
+        AwaitReaction(BaseIndex::last(&self.await_reactions))
+    }
+}
+
+impl HeapMarkAndSweep for AsyncExecutable<'static> {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        match self {
+            AsyncExecutable::AsyncFunction(f) => f.mark_values(queues),
+            AsyncExecutable::AsyncModule(m) => m.mark_values(queues),
+        }
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        match self {
+            AsyncExecutable::AsyncFunction(f) => f.sweep_values(compactions),
+            AsyncExecutable::AsyncModule(m) => m.sweep_values(compactions),
+        }
+    }
+}
+
+impl HeapMarkAndSweep for AwaitReactionRecord<'static> {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        let Self {
+            vm,
+            async_executable: async_function,
+            execution_context,
+            return_promise_capability,
+        } = self;
+        vm.mark_values(queues);
+        async_function.mark_values(queues);
+        execution_context.mark_values(queues);
+        return_promise_capability.mark_values(queues);
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        let Self {
+            vm,
+            async_executable: async_function,
+            execution_context,
+            return_promise_capability,
+        } = self;
+        vm.sweep_values(compactions);
+        async_function.sweep_values(compactions);
+        execution_context.sweep_values(compactions);
+        return_promise_capability.sweep_values(compactions);
+    }
+}

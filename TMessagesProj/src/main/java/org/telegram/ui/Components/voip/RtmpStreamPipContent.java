@@ -29,6 +29,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.GroupCallActivity;
+import org.telegram.ui.RtmpStreamActivity;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.utils.pip.PipContent;
 import org.telegram.utils.pip.PipCoordinator;
@@ -44,43 +45,27 @@ import org.webrtc.VideoSink;
 
 import java.nio.ByteBuffer;
 
-/**
- * RTMP live stream (a group call with {@code rtmp_stream}) in utils.pip, like a video:
- * <ul>
- *   <li>the PiP button of the stream sheet opens the host's floating window (an overlay with the
- *   permission, an in-app window without it); leaving the app with the overlay permission does
- *   the same, without it the floating window or the open sheet go to system PiP;</li>
- *   <li>the floating window gets the stream frames through its own receiver
- *   ({@link VoIPService#addExtraRemoteSink}), drawn into the window's texture, so the same texture
- *   moves into system PiP and back;</li>
- *   <li>system PiP from the open sheet shows its own view (the stream, or the chat's avatar while
- *   no frames come), without a source rect hint, like calls.</li>
- * </ul>
- * Closing the window never leaves the stream (the sheet or the call bar stay).
- */
+
 public class RtmpStreamPipContent implements PipContent, NotificationCenter.NotificationCenterDelegate {
     private static final int PRIORITY = 10;
-    /**
-     * A live stream comes in parts of about a second: a gap of a couple of seconds is normal and
-     * keeps the last frame. Only no frames for this long means the stream stopped (the avatar).
-     */
+
     private static final long STALL_MS = 5000;
-    /** A renderer that has not had a frame yet shows the avatar after this (not broadcasting yet). */
+
     private static final long NO_FRAMES_MS = 700;
 
     private static @Nullable RtmpStreamPipContent instance;
 
     private @Nullable PipSession session;
 
-    /** All renderers of this content get the frames from here. */
+
     private final FrameFanout fanout = new FrameFanout();
     private @Nullable TLRPC.GroupCallParticipant boundParticipant;
     private boolean boundPresentation;
 
-    /** Draws into the floating window's texture (the same texture goes to system PiP and back). */
+
     private @Nullable PipEglRenderer floatingRenderer;
     private @Nullable StreamSystemView systemView;
-    /** The chat's avatar drawn into the floating texture while the stream has no frames. */
+
     private @Nullable StallPlaceholder stallPlaceholder;
     private final Runnable stallTick = new Runnable() {
         @Override
@@ -99,7 +84,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
     };
 
-    /** The account whose call updates rebind the stream (the participant appears when it starts). */
+
     private final int account;
 
     private RtmpStreamPipContent(int account) {
@@ -119,7 +104,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.groupCallUpdated || id == NotificationCenter.applyGroupCallVisibleParticipants) {
-            // the stream participant appears, changes or goes away (not broadcasting)
+
             bindStream();
             if (systemView != null) {
                 systemView.update();
@@ -127,7 +112,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
     }
 
-    /* Static API */
 
     private static @Nullable ChatObject.Call getStreamCall() {
         final VoIPService service = VoIPService.getSharedInstance();
@@ -138,7 +122,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         return call;
     }
 
-    /** Call state or its UI changed (called with {@link GroupCallPipContent#update}). */
+
     public static void update() {
         if (getStreamCall() == null) {
             if (instance != null) {
@@ -153,15 +137,12 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         instance.session.invalidate();
     }
 
-    /** The stream is shown in the floating window (the call bar and the bubble step aside). */
+
     public static boolean isFloating() {
         return instance != null && instance.session != null && instance.session.isFloating();
     }
 
-    /**
-     * The PiP button of the stream sheet, or leaving the app with the overlay permission: the
-     * floating window replaces the sheet. Returns false if the stream cannot be shown.
-     */
+
     public static boolean openFloating(@NonNull Activity activity) {
         if (getStreamCall() == null) {
             return false;
@@ -182,18 +163,20 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         if (GroupCallActivity.groupCallInstance != null) {
             GroupCallActivity.groupCallInstance.dismiss();
         }
+        if (RtmpStreamActivity.instance != null) {
+            RtmpStreamActivity.instance.dismiss();
+        }
         notifyVisibility();
         return true;
     }
 
-    /** The sheet is opened by other means (the call bar): it takes the stream back. */
+
     public static void onSheetShown() {
         if (instance != null && instance.session != null && instance.session.isFloating()) {
             instance.closeFloatingForSheet();
         }
     }
 
-    /* Lifecycle */
 
     private void ensureSession() {
         if (session == null || !session.isAlive()) {
@@ -212,13 +195,13 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         releaseRenderers();
     }
 
-    /** When the floating renderer started: frames before it do not count. */
+
     private long floatingStartTime;
 
     private void startStallWatch() {
         floatingStartTime = SystemClock.elapsedRealtime();
         AndroidUtilities.cancelRunOnUIThread(stallTick);
-        // the stream's first frames usually come at once: no placeholder flash before them
+
         AndroidUtilities.runOnUIThread(stallTick, 700);
     }
 
@@ -237,7 +220,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         unbindStream();
     }
 
-    /** Receives the stream only while one of our renderers shows it. */
+
     private void bindStream() {
         final VoIPService service = VoIPService.getSharedInstance();
         final ChatObject.Call call = getStreamCall();
@@ -284,14 +267,14 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             if (texture != null) {
                 texture.release();
             }
-            // only now: the sheet has subscribed its own renderer meanwhile, the native video
-            // output is kept instead of being removed and added again
+
+
             bindStream();
         });
         notifyVisibility();
     }
 
-    /** The call bar and the bubble depend on {@link #isFloating}. */
+
     private static void notifyVisibility() {
         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.groupCallVisibilityChanged));
     }
@@ -301,9 +284,12 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         if (sheet != null && sheet.getWindow() != null) {
             sheet.getWindow().getDecorView().setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
         }
+        final RtmpStreamActivity screen = RtmpStreamActivity.instance;
+        if (screen != null && screen.getWindow() != null) {
+            screen.getWindow().getDecorView().setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+        }
     }
 
-    /* Geometry */
 
     @Override
     public int getContentWidth() {
@@ -335,7 +321,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         return PRIORITY;
     }
 
-    /* Playback: a live stream has none */
 
     @Override
     public boolean hasPlaybackControls() {
@@ -376,7 +361,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
     @Override
     public void seekTo(long positionMs) {}
 
-    /* Policy */
 
     @Override
     public boolean needsPipOutsideApp() {
@@ -385,19 +369,16 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
     @Override
     public boolean isPrimaryVisible() {
-        final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
-        return sheet != null && GroupCallActivity.groupCallUiVisible && sheet.isRtmpStream();
+        return RtmpStreamActivity.instance != null && GroupCallActivity.groupCallUiVisible;
     }
 
-    /** No hint: the system shows the app icon while the window shrinks, as for calls. */
+
     @Override
     public void getPrimaryVideoRect(@NonNull Rect outScreenRect) {
         outScreenRect.setEmpty();
     }
 
-    /* Primary ↔ floating */
 
-    /** Not used: system PiP from the sheet has its own view ({@link #createSystemView}). */
     @Override
     public void releasePrimary(@NonNull PipTextureView target) {
         floatingRenderer = new PipEglRenderer(target);
@@ -428,7 +409,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             }
             return;
         }
-        if (GroupCallActivity.groupCallInstance == null) {
+        if (GroupCallActivity.groupCallInstance == null && RtmpStreamActivity.instance == null) {
             GroupCallActivity.create(activity, AccountInstance.getInstance(service.getAccount()), null, null, false, null);
         }
         closeFloatingForSheet();
@@ -436,7 +417,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
     @Override
     public void onDismissed() {
-        // the stream goes on (the sheet or the call bar)
+
         session = null;
         if (systemView != null) {
             setSheetHidden(false);
@@ -446,7 +427,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         AndroidUtilities.runOnUIThread(RtmpStreamPipContent::update);
     }
 
-    /* System PiP */
 
     @Override
     public View createSystemView(@NonNull Context context) {
@@ -463,7 +443,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
     @Override
     public void onSystemEntered(@NonNull View view) {
-        // the sheet is a window of its own: it would be drawn inside the PiP window
+
         setSheetHidden(true);
     }
 
@@ -497,7 +477,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
     }
 
-    /** Fans the stream frames out to our renderers; remembers the frame size and time. */
+
     private final class FrameFanout implements VideoSink {
         volatile @Nullable VideoSink floating;
         volatile @Nullable VideoSink system;
@@ -533,10 +513,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             }
         }
 
-        /**
-         * A renderer started at {@code since} shows the stream: it has had a frame since then and
-         * the frames have not stopped for long; before its first frame only for a short while.
-         */
+
         boolean isShowingVideo(long since) {
             final long now = SystemClock.elapsedRealtime();
             if (lastFrameTime < since) {
@@ -546,11 +523,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
     }
 
-    /**
-     * The chat's avatar on a dark background as a video frame: fed to the floating renderer while
-     * the stream has no frames (not broadcasting yet, or stalled), so the window and system PiP
-     * opened from it show it instead of a black or frozen picture.
-     */
+
     private static final class StallPlaceholder {
         private static final int WIDTH = 640, HEIGHT = 360;
         private final ImageReceiver imageReceiver = new ImageReceiver();
@@ -626,7 +599,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
     }
 
-    /** System PiP opened from the sheet: the stream, or the chat's avatar while there are no frames. */
+
     @SuppressLint("ViewConstructor")
     private final class StreamSystemView extends FrameLayout {
         final VoIPTextureView textureView;
@@ -657,7 +630,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             if (textureView.backgroundView != null) {
                 textureView.backgroundView.setVisibility(View.GONE);
             }
-            // stays visible: a renderer without a surface never draws its first frame
+
             addView(textureView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             final ChatObject.Call call = getStreamCall();
             final VoIPService service = VoIPService.getSharedInstance();

@@ -146,7 +146,7 @@ public class ChannelRecommendationsCell {
         if (!loading) {
             int count = chats.size();
             if (!UserConfig.getInstance(currentAccount).isPremium() && rec.more > 0) {
-                count = Math.min(count - 1, MessagesController.getInstance(currentAccount).recommendedChannelsLimitDefault);
+                count = Math.min(count - 1, MessagesController.getInstance(currentAccount).config.recommendedChannelsLimitDefault.get());
             }
             count = Math.min(count, 10);
             for (int i = 0; i < count; ++i) {
@@ -302,6 +302,7 @@ public class ChannelRecommendationsCell {
                 loadingDrawable.draw(canvas);
                 canvas.restore();
 
+
             }
 
             final float cs = closeBounce.getScale(0.02f);
@@ -394,6 +395,8 @@ public class ChannelRecommendationsCell {
                     avatarDrawable[i].setInfo(currentAccount, chats[i]);
                     avatarImageReceiver[i].setForUserOrChat(chats[i], avatarDrawable[i]);
                 } else {
+
+
                     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                     final int[] color = new int[] { Theme.blendOver(cell.getThemedColor(Theme.key_chat_inBubble), Theme.multAlpha(cell.getThemedColor(Theme.key_windowBackgroundWhiteGrayText), .50f)) };
                     paint.setColor(color[0]);

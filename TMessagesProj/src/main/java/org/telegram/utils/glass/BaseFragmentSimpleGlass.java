@@ -47,16 +47,16 @@ public class BaseFragmentSimpleGlass {
 
     public final @NonNull BlurredBackgroundDrawableViewFactory factory;
     public final @NonNull BlurredBackgroundDrawableViewFactory factoryColor;
-    /** The menus: the glass of {@link #factory} going over to frosted glass as they open, see {@link #menuGlassSource}. */
+
     public final @NonNull BlurredBackgroundDrawableViewFactory menuFactory;
-    /** The progress of the menus from the glass to the frosted glass; null without a capture. */
+
     public final @Nullable GlassSourceCrossfade menuGlassSource;
-    /** Frosted glass, e.g. a sheet over the content; {@link #factory} without a capture. */
+
     public final @NonNull BlurredBackgroundDrawableViewFactory frostedFactory;
 
     private final @Nullable GlassCaptureSourceCanvas glassCaptureSourceCanvas;
 
-    /** The source of {@link #factory} for a glass outside this screen's views; null without a capture. */
+
     private final @Nullable GlassSourceRenderNode glassSource;
     private final @Nullable GlassSourceRenderNode frostedGlassSource;
     private @Nullable Runnable onCaptured;
@@ -74,7 +74,7 @@ public class BaseFragmentSimpleGlass {
         glassEngine.addColorSource(glassBackgroundSourceColor, themedColor);
 
         factoryColor = new BlurredBackgroundDrawableViewFactory(glassBackgroundSourceColor);
-        // factoryColor.setGlassEngine(glassEngine);
+
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             glassCaptureSourceCanvas = new GlassCaptureSourceCanvas();
@@ -117,7 +117,6 @@ public class BaseFragmentSimpleGlass {
     }
 
 
-    /** The capture under the glass of this screen; null without one (before Android 12). Records nothing with the blur off, unless {@link #setCaptureIgnoresBlurSetting}. */
     @Nullable
     public GlassCaptureSourceCanvas getCaptureSourceCanvas() {
         return glassCaptureSourceCanvas;
@@ -125,10 +124,7 @@ public class BaseFragmentSimpleGlass {
 
     private boolean captureIgnoresBlurSetting;
 
-    /**
-     * The capture is recorded with the blur off too (power saving), for a glass that has no other look over what is under
-     * it (the profile's buttons over the photo). The glass of the settings still goes static: only that glass is captured.
-     */
+
     public void setCaptureIgnoresBlurSetting(boolean ignores) {
         captureIgnoresBlurSetting = ignores;
     }
@@ -143,7 +139,7 @@ public class BaseFragmentSimpleGlass {
         return GlassEngine.getCurrentGlassSettings().isBlurEnabled ? frostedGlassSource : null;
     }
 
-    /** After the capture: what draws {@link #getGlassSource} from outside records it again, it holds the offsets of the capture. */
+
     public void setOnCaptured(@Nullable Runnable onCaptured) {
         this.onCaptured = onCaptured;
     }
@@ -152,7 +148,6 @@ public class BaseFragmentSimpleGlass {
     private View clipView;
 
     private IBlur3Capture capture;
-
 
 
     @NonNull
@@ -206,7 +201,6 @@ public class BaseFragmentSimpleGlass {
     }
 
 
-
     public void setViews(FrameLayout contentView, RecyclerListView listView, @Nullable View actionBar, Theme.ResourcesProvider resourceProvider) {
         this.contentView = contentView;
         this.clipView = listView;
@@ -220,7 +214,7 @@ public class BaseFragmentSimpleGlass {
 
         if (BuildConfig.DEBUG_PRIVATE_VERSION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
              if (glassCaptureSourceCanvas != null) {
-             //     contentView.addView(glassCaptureSourceCanvas.createDebugView(contentView.getContext()));
+
              }
         }
     }
@@ -244,7 +238,7 @@ public class BaseFragmentSimpleGlass {
         setupHeader(contentView, actionBar, resourceProvider);
     }
 
-    /** For content captured only through {@link #setCapture}, e.g. the lists of several pages. */
+
     public void setViews(FrameLayout contentView, @Nullable View actionBar, Theme.ResourcesProvider resourceProvider) {
         this.contentView = contentView;
         this.clipView = null;
@@ -252,7 +246,7 @@ public class BaseFragmentSimpleGlass {
         setupHeader(contentView, actionBar, resourceProvider);
     }
 
-    /** Moves the header (an {@link ActionBar} or a {@link SimpleActionBar}) above the content and puts it on glass. */
+
     private void setupHeader(FrameLayout contentView, @Nullable View header, Theme.ResourcesProvider resourceProvider) {
         if (header == null) {
             return;
@@ -312,19 +306,16 @@ public class BaseFragmentSimpleGlass {
         }
     }
 
-    /** The vertical gap between the glass pills of a simple screen: the header's buttons, the tabs, a player. */
+
     public static final int PILLS_GAP_DP = 7;
 
-    /**
-     * Where the glass of the first pill under the glass header starts (the tabs, a player): 7dp under the header's
-     * buttons. insetTop is the screen's top inset above the header row.
-     */
+
     public static int getPillGlassTop(int insetTop) {
         final int rowHeight = ActionBar.getCurrentActionBarHeight();
         return insetTop + rowHeight - (rowHeight - dp(46)) / 2 + dp(PILLS_GAP_DP);
     }
 
-    /** How far a list goes beyond an edge of the screen with this system inset, for the glass near the edge. */
+
     public static int getOverscan(int inset) {
         return Math.max(dp(8), dp(48) - inset);
     }

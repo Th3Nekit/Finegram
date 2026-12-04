@@ -28,6 +28,38 @@ public final class FGGhost {
     private FGGhost() {
     }
 
+    public static final String SHORTCUT_ID = "fg_ghost";
+    public static final String SHORTCUT_ACTION = "com.th3nekit.finegram.GHOST_OPEN";
+
+    public static androidx.core.content.pm.ShortcutInfoCompat launcherShortcut(android.content.Context context) {
+        final android.content.Intent intent = new android.content.Intent(context, org.telegram.ui.LaunchActivity.class);
+        intent.setAction(SHORTCUT_ACTION);
+        final String label = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.FG_GhostShortcut);
+        return new androidx.core.content.pm.ShortcutInfoCompat.Builder(context, SHORTCUT_ID)
+                .setShortLabel(label)
+                .setLongLabel(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.FG_GhostShortcut_Long))
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(context, org.telegram.messenger.R.drawable.fg_shortcut_ghost))
+                .setRank(1)
+                .setIntent(intent)
+                .build();
+    }
+
+    public static boolean onLaunchIntent(android.content.Intent intent) {
+        if (intent == null || !SHORTCUT_ACTION.equals(intent.getAction())) return false;
+        intent.setAction(android.content.Intent.ACTION_MAIN);
+        if (on()) return true;
+        FinegramPrivacyConfig.INSTANCE.setGhostMode(true);
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            try {
+                org.telegram.ui.Components.BulletinFactory.global().createSimpleBulletin(
+                        org.telegram.messenger.R.raw.chats_infotip,
+                        org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.FG_GhostShortcut_Enabled)).show();
+            } catch (Throwable ignored) {
+            }
+        }, 900);
+        return true;
+    }
+
     public static final int PASS = 0;
     public static final int DROP = 1;
 

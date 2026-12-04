@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_MainTabs_SearchButton">Кнопка поиска</string>
+    <string name="FG_MainTabs_SearchButton_Desc">Круглая лупа справа от вкладок открывает поиск на текущем экране</string>
+    <string name="FG_ProfileButtonLabels">Подписи под кнопками</string>
+    <string name="FG_ProfileButtonLabelsDesc">Названия под круглыми кнопками профиля</string>
+    <string name="FG_HideVideoAds">Скрывать рекламу в видео</string>
+    <string name="FG_HideVideoAds_Desc">Не запрашивать и не показывать рекламные вставки при просмотре видео из каналов</string>
+    <string name="FG_ClearDeletedInChat">Очистить удалённые</string>
+    <string name="FG_ClearDeletedInChat_Confirm">Сохранённые удалённые сообщения этого чата сотрутся с устройства. Вернуть их не получится.</string>
+    <string name="FG_ClearDeletedInChat_Done_one">Стёрто %1$d сообщение</string>
+    <string name="FG_ClearDeletedInChat_Done_few">Стёрто %1$d сообщения</string>
+    <string name="FG_ClearDeletedInChat_Done_many">Стёрто %1$d сообщений</string>
+    <string name="FG_ClearDeletedInChat_Done_other">Стёрто %1$d сообщения</string>
+    <string name="FG_ClearDeletedInChat_None">В этом чате нет сохранённых удалённых</string>
+    <string name="FG_Saved_KeepFor">Хранить удалённые</string>
+    <string name="FG_Saved_KeepFor_Desc">Удалённые сообщения старше этого срока стираются с устройства. Срок отсчитывается с момента удаления.</string>
+    <string name="FG_Saved_KeepForever">Всегда</string>
+    <string name="FG_Saved_DoubleTap">Стирать двойным нажатием</string>
+    <string name="FG_Saved_DoubleTap_Desc">Двойное нажатие на сохранённое удалённое сообщение стирает его с устройства</string>
+    <string name="FG_Saved_DoubleTapConfirm">Спрашивать перед стиранием</string>
+    <string name="FG_GhostShortcut">Призрак</string>
+    <string name="FG_GhostShortcut_Long">Открыть в режиме призрака</string>
+    <string name="FG_GhostShortcut_Enabled">Режим призрака включён</string>
+    <string name="FG_BackgroundWork">Не ограничивать в фоне</string>
+    <string name="FG_BackgroundWork_Value">Разрешить</string>
+</resources>

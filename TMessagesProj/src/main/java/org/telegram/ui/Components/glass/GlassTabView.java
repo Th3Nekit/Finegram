@@ -270,7 +270,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public void updateColors() {
-        // every theme frame: applyColors allocates a color filter, so only when a color changed
+
         if (colorDefault != Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider) ||
             colorSelected != Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider) ||
             colorSelectedText != Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider)) {
@@ -579,6 +579,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public enum TabAnimation {
         CONTACTS(R.raw.tab_contacts),
+        NEWS(R.raw.tab_news),
         CALLS(R.raw.tab_calls),
         CHATS(R.raw.tab_chats),
         SETTINGS(R.raw.tab_settings),

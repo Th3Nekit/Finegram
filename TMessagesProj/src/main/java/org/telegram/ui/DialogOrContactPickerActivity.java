@@ -698,7 +698,7 @@ public class DialogOrContactPickerActivity extends BaseFragment {
         return arrayList;
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);
@@ -715,7 +715,7 @@ public class DialogOrContactPickerActivity extends BaseFragment {
         }
     }
 
-    /** child fragments are not in the navigation stack: forward the theme hook to them */
+
     @Override
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();

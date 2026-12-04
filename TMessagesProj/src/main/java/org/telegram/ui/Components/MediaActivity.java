@@ -75,7 +75,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
     private int shiftDp = -12;
     private ActionBarMenuSubItem calendarItem, zoomInItem, zoomOutItem;
 
-    /** The bottom tabs of the stories: posted and archived, glass like the main tabs. */
+
     private MainTabsLayout storiesTabsView;
     private final GlassTabView[] storiesTabs = new GlassTabView[2];
     private int storiesTabsSelected = -1;
@@ -241,7 +241,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         return frameLayout;
     }
 
-    /** The options of the stories in the glass pill of the header; the selection uses the actions of the layout. */
+
     private void createStoriesOptions(Context context) {
         optionsItem = simpleActionBar.createMenu().addItem(0, R.drawable.ic_ab_other);
         optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
@@ -295,7 +295,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         zoomInItem.animate().alpha(canZoomIn ? 1f : .5f).start();
     }
 
-    /** My stories: glass tabs of the posted and the archived ones at the bottom, the button of the selection instead of them. */
+
     private void createStoriesBottom(Context context, FrameLayout frameLayout, BaseFragmentSimpleGlass glass) {
         storiesTabsView = new MainTabsLayout(context, getResourceProvider());
         storiesTabsView.setClipChildren(false);
@@ -336,7 +336,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         });
     }
 
-    /** The tabs go down and the button of the selection comes up from below. */
+
     private void checkStoriesBottom() {
         if (storiesTabsView == null) {
             return;
@@ -422,7 +422,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         if (sharedMediaLayout == null) {
             return;
         }
-        // the tabs pill right under the glass header, the same overscan as the lists of other simple screens
+
         final int bottomTabsHeight = storiesTabsView != null ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
         sharedMediaLayout.setPagesInsets(
             SharedMediaLayout.getPagesTabsTop(mSystemInsets.top + ActionBar.getCurrentActionBarHeight()),
@@ -431,7 +431,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             mSystemInsets.bottom + bottomTabsHeight
         );
         if (listTopOverlay != null) {
-            // the tabs and the player above them are on the blur
+
             final int height = mSystemInsets.top + ActionBar.getCurrentActionBarHeight() + dp(44) + sharedMediaLayout.getTopPanelShift();
             if (listTopOverlay.getLayoutParams().height != height) {
                 listTopOverlay.getLayoutParams().height = height;

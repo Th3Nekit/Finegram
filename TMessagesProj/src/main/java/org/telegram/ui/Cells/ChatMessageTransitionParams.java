@@ -106,7 +106,7 @@ public class ChatMessageTransitionParams {
     public float deltaBottom;
     public float deltaTop;
 
-    // in animation, describe to what values deltaLeft and deltaRight moves to
+
     public float toDeltaLeft, toDeltaRight;
 
     public float animateToImageX, animateToImageY, animateToImageW, animateToImageH;
@@ -514,6 +514,9 @@ public class ChatMessageTransitionParams {
                 if (cell.currentMessageObject.richLayout != null && lastDrawingRichLayout != null) {
                     cell.currentMessageObject.richLayout.layout(lastDrawingRichLayout);
                 }
+            } else if (cell.currentMessageObject.richLayout != null && cell.currentMessageObject.richLayout.isSameWidget(lastDrawingRichLayout)) {
+
+
             } else {
                 animateRichLayout = true;
                 animateOutRichLayout = lastDrawingRichLayout;
@@ -738,7 +741,7 @@ public class ChatMessageTransitionParams {
                 changed = true;
             }
         }
-        
+
         if (cell.mediaOffsetY != lastMediaOffsetY) {
             animateFromMediaOffsetY = lastMediaOffsetY;
             animateMediaOffsetY = true;

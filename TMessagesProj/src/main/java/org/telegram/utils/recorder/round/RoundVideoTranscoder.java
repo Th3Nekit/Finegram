@@ -27,11 +27,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 
-/**
- * Re-encodes a video range of a writer-produced MP4 with the recording encoder configuration.
- * Decoding starts at a sync sample, but only frames inside the range are drawn and encoded, so
- * nothing before the range start reaches the output.
- */
+
 final class RoundVideoTranscoder {
 
     interface Sink {
@@ -46,12 +42,7 @@ final class RoundVideoTranscoder {
 
     private RoundVideoTranscoder() {}
 
-    /**
-     * Decodes from {@code decodeFromUs}, a sync sample, and encodes the frames presented in
-     * [{@code startUs}, {@code endUs}). Sample times keep the source timeline.
-     *
-     * @return the number of encoded frames
-     */
+
     static int transcode(
             @NonNull File source,
             long decodeFromUs,
@@ -130,8 +121,8 @@ final class RoundVideoTranscoder {
                 if (index >= 0) {
                     long sampleTimeUs = extractor.getSampleTime();
                     boolean sync = (extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0;
-                    // Stop at the first sync sample past the range, so frames reordered before
-                    // it in decode order are still decoded.
+
+
                     if (sampleTimeUs < 0 || sampleTimeUs >= endUs && sync) {
                         decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                         inputDone = true;
@@ -204,7 +195,7 @@ final class RoundVideoTranscoder {
         return encodedFrames;
     }
 
-    /** Copies encoded samples so they outlive the codec buffers. */
+
     static final class CollectingSink implements Sink {
         final ArrayList<ByteBuffer> samples = new ArrayList<>();
         final ArrayList<MediaCodec.BufferInfo> infos = new ArrayList<>();
@@ -245,7 +236,7 @@ final class RoundVideoTranscoder {
         codec.release();
     }
 
-    /** Draws decoder output into the encoder input surface on the calling thread. */
+
     private static final class FrameRenderer {
         private static final int EGL_RECORDABLE_ANDROID = 0x3142;
         private static final String VERTEX_SHADER =

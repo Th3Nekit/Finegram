@@ -154,6 +154,15 @@ public abstract class BaseCell extends FrameLayout {
         }
     }
 
+    public void setSubtitleColorKey(int key) {
+        ThemeBind.textColor(subtitleTextView, key, resourcesProvider);
+    }
+
+
+    public void setCellBackgroundVisible(boolean visible) {
+        backgroundView.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
     public void setDivider(boolean divider) {
         needDivider = divider;
         invalidate();

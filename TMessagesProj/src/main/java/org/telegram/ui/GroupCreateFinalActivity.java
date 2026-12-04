@@ -114,7 +114,7 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
     private boolean canToggleTopics;
 
     private RLottieDrawable cameraDrawable;
-    
+
     private boolean forImport;
 
     private String currentGroupCreateAddress;
@@ -1072,8 +1072,6 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
         ThemeDescription.ThemeDescriptionDelegate cellDelegate = this::cellDelegateThemeColors;
 
 
-
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollActive));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollInactive));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollText));
@@ -1083,7 +1081,6 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
         themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_CURSORCOLOR, null, null, null, null, Theme.key_groupcreate_cursor));
         themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_windowBackgroundWhiteInputField));
         themeDescriptions.add(new ThemeDescription(editText, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_windowBackgroundWhiteInputFieldActivated));
-
 
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"textView"}, null, null, null, Theme.key_groupcreate_sectionText));
@@ -1096,9 +1093,9 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
     public void onThemeColorsChanged() {
         try {
             super.onThemeColorsChanged();
-            // editTextContainer background: ThemeBind.fillBackground at creation
+
             cellDelegateThemeColors();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1128,7 +1125,7 @@ public class GroupCreateFinalActivity extends BaseFragment implements Notificati
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

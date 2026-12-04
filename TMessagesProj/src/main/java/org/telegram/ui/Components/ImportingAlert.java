@@ -95,7 +95,7 @@ public class ImportingAlert extends BottomSheet implements NotificationCenter.No
         }
 
         public void setTextColor(int color) {
-            ThemeBind.clear(textView); // custom color from the caller: no longer follows the theme key
+            ThemeBind.clear(textView);
             textView.setTextColor(color);
         }
 

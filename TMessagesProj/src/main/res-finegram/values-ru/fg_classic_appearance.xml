@@ -1,0 +1,6 @@
+<resources>
+    <string name="FG_ClassicAppearance">Классическое оформление</string>
+    <string name="FG_ClassicAppearance_Desc">Обычные список чатов, поле ввода, меню сообщений и профиль без стекла. Прежнее оформление вернётся после выключения.</string>
+    <string name="FG_ClassicAppearance_Locked">Выключено «Классическим оформлением»</string>
+    <string name="FG_ClassicAppearance_Open">Открыть</string>
+</resources>

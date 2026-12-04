@@ -18,6 +18,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.IconBackgroundColors;
+import org.telegram.ui.Components.TranscribeButton;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.SettingsActivity;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import com.th3nekit.finegram.chats.gemini.GeminiButtonsLayout;
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 import com.th3nekit.finegram.core.helpers.DeeplinkHelper;
@@ -36,7 +38,7 @@ import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
 
     private final int messageMenuRow = 1, messageSizeRow = 2, directShareRow = 3,
-            wideMessagesLayout = 4, hideTimeOnStickersRow = 5, showForwardDateRow = 6, pencilIconForEditedRow = 7,
+            wideMessagesLayoutRow = 4, hideTimeOnStickersRow = 5, showForwardDateRow = 6, pencilIconForEditedRow = 7,
             hideBubbleTailRow = 19, renderFormulasRow = 20, quoteImageRow = 21;
 
     private final int geminiSettingsRow = 8, voiceTranscriptionRow = 9;
@@ -56,13 +58,15 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
         items.add(UItem.asButton(messageMenuRow, R.drawable.msg_list, getString(R.string.CP_MessageMenu)).slug(DeeplinkHelper.DeepLinksRepo.FG_Message_Menu));
         items.add(UItem.asButton(messageSizeRow, R.drawable.msg_photo_settings, getString(R.string.CP_Messages_Size)).slug("bubbleSize"));
         items.add(UItem.asButton(directShareRow, R.drawable.msg_share, getString(R.string.DirectShare)).slug("directShare"));
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
         items.add(
                 SettingsHelper.asSwitchCG(
-                        wideMessagesLayout,
+                        wideMessagesLayoutRow,
                         applyNewSpan(getString(R.string.CP_WideMessagesLayout)),
                         getString(R.string.CP_WideMessagesLayout_Desc)
                 )
@@ -162,7 +166,7 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramPreferencesNavigator.INSTANCE.createMessageMenu(this);
         } else if (item.id == messageSizeRow) {
             AlertDialogSwitchers.showMessageSize(this);
-        } else if (item.id == wideMessagesLayout) {
+        } else if (item.id == wideMessagesLayoutRow) {
             FinegramMessagesConfig.INSTANCE.setWideMessagesLayout(!FinegramMessagesConfig.INSTANCE.getWideMessagesLayout());
             SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getWideMessagesLayout());
         } else if (item.id == directShareRow) {
@@ -295,24 +299,29 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private String getTranscriptionProviderValue() {
-        return FinegramMessagesConfig.INSTANCE.getVoiceTranscriptionProvider() == FinegramMessagesConfig.TRANSCRIPTION_PROVIDER_GEMINI
-                ? getString(R.string.CP_GeminiAI_Header) : getString(R.string.AppName);
+        return getString(TranscribeButton.useGeminiTranscription()
+                ? R.string.CP_GeminiAI_Header : R.string.FG_TranscriptionTelegram);
     }
 
-    private void showTranscriptionProviderSelector(Runnable runnable) {
-        ArrayList<String> configStringKeys = new ArrayList<>();
-        ArrayList<Integer> configValues = new ArrayList<>();
+    private void showTranscriptionProviderSelector(Runnable update) {
+        boolean geminiReady = GeminiButtonsLayout.geminiButtonsVisible();
+        ArrayList<String> options = new ArrayList<>();
+        options.add(getString(geminiReady ? R.string.CP_GeminiAI_Header : R.string.FG_TranscriptionConfigureGemini));
+        options.add(getString(R.string.FG_TranscriptionTelegram));
 
-        configStringKeys.add(getString(R.string.CP_GeminiAI_Header));
-        configValues.add(FinegramMessagesConfig.TRANSCRIPTION_PROVIDER_GEMINI);
-
-        configStringKeys.add(getString(R.string.AppName));
-        configValues.add(FinegramMessagesConfig.TRANSCRIPTION_PROVIDER_TELEGRAM);
-
-        PopupHelper.show(configStringKeys, getString(R.string.CP_GeminiAI_VoiceTranscriptionProvider), configValues.indexOf(FinegramMessagesConfig.INSTANCE.getVoiceTranscriptionProvider()), getContext(), i -> {
-            FinegramMessagesConfig.INSTANCE.setVoiceTranscriptionProvider(configValues.get(i));
-            if (runnable != null) runnable.run();
-        });
+        PopupHelper.show(options, getString(R.string.CP_GeminiAI_VoiceTranscriptionProvider),
+                TranscribeButton.useGeminiTranscription() ? 0 : 1, getContext(), index -> {
+                    if (index == 0) {
+                        if (!GeminiButtonsLayout.geminiButtonsVisible()) {
+                            FinegramPreferencesNavigator.INSTANCE.createGemini(this);
+                            return;
+                        }
+                        FinegramMessagesConfig.INSTANCE.setVoiceTranscriptionProvider(FinegramMessagesConfig.TRANSCRIPTION_PROVIDER_GEMINI);
+                    } else {
+                        FinegramMessagesConfig.INSTANCE.setVoiceTranscriptionProvider(FinegramMessagesConfig.TRANSCRIPTION_PROVIDER_TELEGRAM);
+                    }
+                    update.run();
+                });
     }
 
     private String getLeftBottomButtonValue() {

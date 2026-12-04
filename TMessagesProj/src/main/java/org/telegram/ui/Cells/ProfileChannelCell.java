@@ -49,6 +49,15 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
     private final Theme.ResourcesProvider resourcesProvider;
 
     private final TextView headerView;
+    private final LinearLayout headerLayout;
+    private boolean headerHidden;
+
+    public void setHeaderHidden(boolean hidden) {
+        if (headerHidden == hidden) return;
+        headerHidden = hidden;
+        headerLayout.setVisibility(hidden ? GONE : VISIBLE);
+        requestLayout();
+    }
     private final AnimatedTextView subscribersView;
 
     public final DialogCell dialogCell;
@@ -58,7 +67,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
         final Context context = fragment.getContext();
         this.resourcesProvider = fragment.getResourceProvider();
 
-        LinearLayout headerLayout = new LinearLayout(context);
+        headerLayout = new LinearLayout(context);
         headerLayout.setOrientation(LinearLayout.HORIZONTAL);
         addView(headerLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, 16.66f, 11.6f, 16.66f, 0));
 
@@ -193,6 +202,10 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
 
     private boolean set = false;
     public void set(TLRPC.Chat channel, ArrayList<MessageObject> messageObjects) {
+        set(channel, messageObjects, false);
+    }
+
+    public void set(TLRPC.Chat channel, ArrayList<MessageObject> messageObjects, boolean failed) {
         final boolean animated = set;
         final boolean subscribersShown = channel == null || channel.participants_count > 0;
         subscribersView.cancelAnimation();
@@ -211,7 +224,9 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
             String shortNumber = ignoreShort ? String.valueOf(result[0] = channel.participants_count) : LocaleController.formatShortNumber(channel.participants_count, result);
             subscribersView.setText(LocaleController.formatPluralString("Subscribers", result[0]).replace(String.format("%d", result[0]), shortNumber), true);
 
-            if (loading = (messageObjects == null || messageObjects.isEmpty())) {
+            if (loading = !failed && (messageObjects == null || messageObjects.isEmpty())) {
+                dialogCell.setDialog(-channel.id, null, 0, false, animated);
+            } else if (messageObjects == null || messageObjects.isEmpty()) {
                 dialogCell.setDialog(-channel.id, null, 0, false, animated);
             } else {
                 final MessageObject lastMessage = messageObjects.get(messageObjects.size() - 1);
@@ -265,7 +280,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(102), MeasureSpec.EXACTLY));
+        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(headerHidden ? 72 : 102), MeasureSpec.EXACTLY));
     }
 
 
@@ -279,7 +294,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
             this.currentAccount = currentAccount;
         }
 
-        private int searchId;
+        private int searchId, retries;
         public long channel_id;
         public int message_id;
 
@@ -414,6 +429,15 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
                             }
                         } else {
                             if (thisSearchId != searchId) return;
+                            if (retries < 3) {
+                                retries++;
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    if (thisSearchId != searchId) return;
+                                    loading = false;
+                                    fetch(this.channel_id, this.message_id);
+                                }, 1500L * retries);
+                                return;
+                            }
                             done(true);
                         }
                     }));

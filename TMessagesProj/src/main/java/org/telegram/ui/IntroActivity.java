@@ -998,7 +998,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         }
     };
 
-    // last colors applied by onThemeColorsChanged(): avoids per-frame allocations
+
     private int lastButtonColor1, lastButtonColor2, lastLogoColor, lastDarkThemeColor;
 
     @Override
@@ -1045,7 +1045,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 }
             }
             if (eglThread != null && glTexturesColor != Theme.getColor(Theme.key_windowBackgroundWhite)) {
-                // textures are heavy: reload once the theme animation settled
+
                 AndroidUtilities.cancelRunOnUIThread(reloadGlTexturesRunnable);
                 AndroidUtilities.runOnUIThread(reloadGlTexturesRunnable, 100);
             }

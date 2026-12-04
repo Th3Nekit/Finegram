@@ -42,7 +42,8 @@ object FGComposerEffects {
         val y: Float,
         val speedX: Float,
         val speedY: Float,
-        val bornAt: Long
+        val bornAt: Long,
+        val ice: Boolean = false
     )
 
     private class Flash(val x: Float, val y: Float, val bornAt: Long)
@@ -52,6 +53,7 @@ object FGComposerEffects {
         val flashes = ArrayList<Flash>()
         var deletedPoints: List<Pair<Float, Float>> = emptyList()
         var pendingFlash: Int? = null
+        var pendingFrost: Int? = null
     }
 
     @JvmStatic
@@ -69,7 +71,8 @@ object FGComposerEffects {
 
     @JvmStatic
     fun onTextChanged(editText: EditText?, start: Int, lengthBefore: Int, lengthAfter: Int) {
-        if (editText == null || !FinegramAppearanceConfig.composerEffects) {
+        val frost = com.th3nekit.finegram.newyear.NewYear.frostLetters()
+        if (editText == null || !FinegramAppearanceConfig.composerEffects && !frost) {
             return
         }
         val added = lengthAfter - lengthBefore
@@ -80,10 +83,12 @@ object FGComposerEffects {
         val now = System.currentTimeMillis()
 
         if (added > 0) {
-            if (!FinegramAppearanceConfig.composerAppear) {
+            if (frost) {
+                state.pendingFrost = start + lengthAfter - 1
+            } else if (!FinegramAppearanceConfig.composerAppear) {
                 state.pendingFlash = start + lengthAfter - 1
             }
-        } else if (added < 0) {
+        } else if (added < 0 && FinegramAppearanceConfig.composerEffects) {
             for (point in state.deletedPoints) repeat(sparksPerLetter) {
                 if (state.sparks.size >= MAX_LIVE_SPARKS) {
                     return@repeat
@@ -105,10 +110,32 @@ object FGComposerEffects {
 
     @JvmStatic
     fun draw(editText: EditText?, canvas: Canvas) {
-        if (editText == null || !FinegramAppearanceConfig.composerEffects) {
+        if (editText == null || !FinegramAppearanceConfig.composerEffects && !com.th3nekit.finegram.newyear.NewYear.frostLetters()) {
             return
         }
         val state = states[editText] ?: return
+        state.pendingFrost?.let { offset ->
+            glyphPoint(editText, offset)?.let { point ->
+                val now = System.currentTimeMillis()
+                repeat(6) {
+                    if (state.sparks.size < MAX_LIVE_SPARKS) {
+                        val angle = Random.nextFloat() * Math.PI.toFloat() * 2f
+                        val speed = AndroidUtilities.dp(10f + Random.nextFloat() * 16f)
+                        state.sparks.add(
+                            Spark(
+                                x = point.first,
+                                y = point.second,
+                                speedX = kotlin.math.cos(angle) * speed,
+                                speedY = kotlin.math.sin(angle) * speed - AndroidUtilities.dp(10f),
+                                bornAt = now,
+                                ice = true
+                            )
+                        )
+                    }
+                }
+            }
+            state.pendingFrost = null
+        }
         state.pendingFlash?.let { offset ->
             glyphPoint(editText, offset)?.let { point ->
                 state.flashes.add(Flash(point.first, point.second, System.currentTimeMillis()))
@@ -144,8 +171,8 @@ object FGComposerEffects {
                 continue
             }
             val x = spark.x + spark.speedX * progress
-            val y = spark.y + spark.speedY * progress + AndroidUtilities.dp(26f) * progress * progress
-            paint.color = color
+            val y = spark.y + spark.speedY * progress + (if (spark.ice) AndroidUtilities.dp(8f) else AndroidUtilities.dp(26f)) * progress * progress
+            paint.color = if (spark.ice) 0xFFD6F2FF.toInt() else color
             paint.alpha = (200 * (1f - progress)).toInt().coerceIn(0, 255)
             canvas.drawCircle(x, y, AndroidUtilities.dp(1.6f) * sizeFactor * max(0.2f, 1f - progress), paint)
         }

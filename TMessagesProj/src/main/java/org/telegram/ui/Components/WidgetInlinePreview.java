@@ -13,13 +13,9 @@ import org.telegram.utils.twidget.WidgetMedia;
 import org.telegram.utils.twidget.WidgetSandboxMessage;
 import org.telegram.utils.twidget.WidgetSandboxTheme;
 
-/**
- * A widget result in a list of inline results (botInlineMessageWidget), shown as a preview (widget-sandbox
- * docs/sdk-v1.md §2.16): drawn on the outgoing bubble's colour it will be sent in, no touches routed to it (a tap
- * selects the result), no requests. The view that shows it attaches and detaches it.
- */
+
 public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
-    /** At most this tall in the list (dp); a taller widget is clipped, as a bubble clips one at 600. */
+
     private static final int MAX_HEIGHT_DP = 320;
 
     private final View view;
@@ -43,13 +39,13 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
         message = WidgetMedia.find(url);
     }
 
-    /** The preview's height in px for a widget `widthPx` wide. */
+
     public int heightPx(int widthPx) {
         int height = WidgetMedia.contentHeightPx(url, message, widthPx);
         return Math.min(height, AndroidUtilities.dp(MAX_HEIGHT_DP));
     }
 
-    /** UI: the view shows the preview at this width: the widget runs, laid out for it. */
+
     public void show(int widthPx) {
         if (message == null || widthPx <= 0) return;
         this.widthPx = widthPx;
@@ -63,7 +59,7 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
         WidgetMedia.onShown(message);
     }
 
-    /** UI: the view no longer shows it. */
+
     public void hide() {
         if (!shown) return;
         shown = false;
@@ -75,7 +71,7 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
     public void draw(Canvas canvas, float x, float y) {
         if (message == null || widthPx <= 0) return;
         int height = heightPx(widthPx);
-        // The bubble the result will be sent in has the chat's radius.
+
         float radius = AndroidUtilities.dp(SharedConfig.bubbleRadius);
         canvas.save();
         canvas.translate(x, y);

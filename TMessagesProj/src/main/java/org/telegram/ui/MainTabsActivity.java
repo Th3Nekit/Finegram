@@ -43,8 +43,8 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.ContactsController;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
@@ -113,26 +113,12 @@ import com.th3nekit.finegram.preferences.folders.helpers.FolderIconHelper;
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
     public static final int TABS_COUNT = 4;
-    private static final int POSITION_CONTACTS = 1;
-    private static final int POSITION_CALLS_OR_SETTINGS = 2;
-    private static final int POSITION_PROFILE = 3;
-
-    private static final int INDEX_CHATS = 0;
-    private static final int INDEX_CONTACTS = 1;
-    private static final int INDEX_SETTINGS = 2;
-    private static final int INDEX_CALLS = 3;
-    private static final int INDEX_PROFILE = 4;
-
-    private static int indexToPosition(int index) {
-        return index > 2 ? index - 1 : index;
-    }
 
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
     private final BoolAnimator animatorTabsVisible = new BoolAnimator(ANIMATOR_ID_TABS_VISIBLE,
         this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, FinegramAppearanceConfig.INSTANCE.bottomTabsVisible());
 
     private IUpdateLayout updateLayout;
-    private boolean dropCallsFragmentAfterPageScroll;
 
     private UpdateLayoutWrapper updateLayoutWrapper;
     private FrameLayout tabsViewWrapper;
@@ -287,6 +273,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     }
 
+
+    private static class FadeView extends View implements ItemOptions.ScrimOverlay {
+        FadeView(Context context) {
+            super(context);
+        }
+    }
+
     private boolean tabletLayout;
     public void updateLayout() {
 
@@ -325,14 +318,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkContactsTabBadge() {
-
         int contactsPos = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.CONTACTS);
         if (contactsPos != -1 && tabsView != null && tabs.length > contactsPos && tabs[contactsPos] != null) {
             final boolean hasPermission = ContactsController.hasContactsPermission();
             if (hasPermission) {
                 MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
             }
-            if (UserConfig.getInstance(currentAccount).syncContacts && !ContactsController.hasContactsPermission()) {
+            if (UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
                 tabs[contactsPos].setCounter("!", true, true);
             } else {
                 tabs[contactsPos].setCounter(null, true, true);
@@ -389,7 +381,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         BlurredBackgroundDrawableViewFactory iBlur3FactoryFade = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
         iBlur3FactoryFade.setSourceRootView(viewPositionWatcher, contentView);
 
-        fadeView = new View(context);
+        fadeView = new FadeView(context);
         BlurredBackgroundWithFadeDrawable fadeDrawable = new BlurredBackgroundWithFadeDrawable(iBlur3FactoryFade.create(fadeView, null));
         fadeDrawable.setFadeHeight(dp(60), true);
         fadeView.setBackground(fadeDrawable);
@@ -694,6 +686,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (BuildConfig.DEBUG_PRIVATE_VERSION) {
             o.add(R.drawable.menu_download_round, "Dump Canvas", () -> AndroidUtilities.runOnUIThread(this::dumpCanvas, 1000));
+            o.add(R.drawable.menu_feature_paid, "Test", () -> presentFragment(new NestedRecyclerCoordinatorTestActivity()));
         }
 
         if (accountNumbers.size() > 0) {
@@ -768,7 +761,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final TextView textView = new TextView(getContext());
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         ThemeBind.textColor(textView, Theme.key_dialogTextBlack, getResourceProvider());
-        
+
         textView.setMaxLines(2);
         textView.setEllipsize(TextUtils.TruncateAt.END);
 
@@ -808,9 +801,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
-
             int profilePos = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.PROFILE);
-            if (currentPosition != profilePos) {
+            if (profilePos != -1 && currentPosition != profilePos) {
                 dropFragmentAtPosition(profilePos);
             }
             if (pendingFolderId != null && currentPosition == MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.CHATS) && dialogsActivity != null) {
@@ -897,6 +889,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         default void onParentScrollToTop() {
+
+        }
+
+        default void onParentTabAppear() {
 
         }
 
@@ -1034,7 +1030,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
         } else if (id == NotificationCenter.callTabsVisibleToggled) {
-
         } else if (id == NotificationCenter.mainUserInfoChanged) {
 
             int profilePos = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.PROFILE);
@@ -1075,9 +1070,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.fileLoadFailed)
             .add(NotificationCenter.notificationsCountUpdated)
             .add(NotificationCenter.updateInterfaces)
-            .add(NotificationCenter.callTabsVisibleToggled)
             .add(NotificationCenter.mainUserInfoChanged)
             .add(NotificationCenter.contactsPermissionBadgeCheck)
+            .add(NotificationCenter.appConfigUpdated)
+            .add(NotificationCenter.currentUserPremiumStatusChanged)
+            .add(NotificationCenter.callTabsVisibleToggled)
             .addGlobal(NotificationCenter.appUpdateAvailable)
             .addGlobal(NotificationCenter.appUpdateLoading)
             .addGlobal(NotificationCenter.needSetDayNightTheme);
@@ -1151,7 +1148,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private void checkUi_callTabVisible(boolean callTabsVisible, boolean animated) {
 
     }
-
     @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = super.getThemeDescriptions();
@@ -1273,6 +1269,15 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void blur3_updateFragmentsGlass() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || iBlur3SourceTabGlass == null || contentView == null) {
+            return;
+        }
+        if (!FinegramAppearanceConfig.INSTANCE.bottomTabsVisible()) {
+            for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+                final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
+                if (fragment instanceof TabFragmentDelegate) {
+                    fragment.setParentGlass(null, null);
+                }
+            }
             return;
         }
 
@@ -1512,6 +1517,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         MainTabsManager.TabType type = MainTabsManager.INSTANCE.getEnabledTabs().get(position).getType();
 
         switch (type) {
+            case NEWS: {
+                return new NewsActivity();
+            }
+
             case CONTACTS: {
                 Bundle args = new Bundle();
                 args.putBoolean("needPhonebook", true);

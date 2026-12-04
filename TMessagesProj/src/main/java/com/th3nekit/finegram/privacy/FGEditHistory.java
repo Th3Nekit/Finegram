@@ -109,6 +109,57 @@ public final class FGEditHistory {
         });
     }
 
+    public static void rememberEdits(org.telegram.messenger.MessagesStorage storage,
+                                     androidx.collection.LongSparseArray<java.util.ArrayList<org.telegram.messenger.MessageObject>> edits) {
+        if (!FinegramPrivacyConfig.INSTANCE.getKeepEdits() || storage == null || edits == null || edits.size() == 0) {
+            return;
+        }
+        final ArrayList<long[]> keys = new ArrayList<>();
+        final ArrayList<String> texts = new ArrayList<>();
+        for (int b = 0; b < edits.size(); b++) {
+            final long dialogId = edits.keyAt(b);
+            final ArrayList<org.telegram.messenger.MessageObject> list = edits.valueAt(b);
+            if (list == null) {
+                continue;
+            }
+            for (int a = 0; a < list.size(); a++) {
+                final org.telegram.messenger.MessageObject object = list.get(a);
+                if (object == null || object.messageOwner == null || object.getId() <= 0) {
+                    continue;
+                }
+                keys.add(new long[]{dialogId, object.getId()});
+                texts.add(object.messageOwner.message);
+            }
+        }
+        if (keys.isEmpty()) {
+            return;
+        }
+        storage.getStorageQueue().postRunnable(() -> {
+            for (int i = 0; i < keys.size(); i++) {
+                try {
+                    final long dialogId = keys.get(i)[0];
+                    final int messageId = (int) keys.get(i)[1];
+                    final org.telegram.tgnet.TLRPC.Message old = storage.getMessageOnQueue(dialogId, messageId);
+                    if (old == null || android.text.TextUtils.equals(old.message, texts.get(i))) {
+                        continue;
+                    }
+                    remember(dialogId, messageId, old.message, old.edit_date != 0 ? old.edit_date : old.date);
+                } catch (Throwable e) {
+                    FinegramLogger.e("FGEdits", () -> "не смог прочитать прежний текст", e);
+                }
+            }
+        });
+    }
+
+    public static boolean has(long dialogId, int messageId) {
+        try (Cursor c = db().rawQuery("SELECT 1 FROM " + TABLE + " WHERE dialog_id = ? AND message_id = ? LIMIT 1",
+                new String[]{String.valueOf(dialogId), String.valueOf(messageId)})) {
+            return c.moveToFirst();
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     public static List<Version> of(long dialogId, int messageId) {
         final List<Version> out = new ArrayList<>();
         try (Cursor c = db().query(TABLE, new String[]{"text", "at"},

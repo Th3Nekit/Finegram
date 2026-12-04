@@ -44,6 +44,13 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
                     ? maxHeight : Math.min(maxHeight, MeasureSpec.getSize(heightMeasureSpec));
             heightMeasureSpec = MeasureSpec.makeMeasureSpec(availableHeight, MeasureSpec.AT_MOST);
         }
+
+        boolean tooSmall = false;
+        if (popupWindowLayout != null && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+            popupWindowLayout.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightMeasureSpec);
+            final LayoutParams popupLayoutParams = (LayoutParams) popupWindowLayout.getLayoutParams();
+            tooSmall = popupWindowLayout.getMeasuredWidth() + popupLayoutParams.leftMargin + popupLayoutParams.rightMargin > MeasureSpec.getSize(widthMeasureSpec);
+        }
         if (reactionsLayout != null && popupWindowLayout != null) {
             reactionsLayout.getLayoutParams().width = LayoutHelper.WRAP_CONTENT;
             ((LayoutParams) reactionsLayout.getLayoutParams()).rightMargin = 0;
@@ -55,8 +62,10 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
             if (popupWindowLayout.getSwipeBack() != null && popupWindowLayout.getSwipeBack().getMeasuredWidth() > maxWidth) {
                 maxWidth = popupWindowLayout.getSwipeBack().getMeasuredWidth();
             }
-            if (popupWindowLayout.getMeasuredWidth() > maxWidth) {
-                maxWidth = popupWindowLayout.getMeasuredWidth();
+            final LayoutParams popupLayoutParams = (LayoutParams) popupWindowLayout.getLayoutParams();
+            final int popupWidth = popupWindowLayout.getMeasuredWidth() + popupLayoutParams.leftMargin + popupLayoutParams.rightMargin;
+            if (popupWidth > maxWidth) {
+                maxWidth = popupWidth;
             }
             maxWidth = Math.min(maxWidth, availableWidth);
             if (reactionsLayout.showCustomEmojiReaction()) {
@@ -135,6 +144,10 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
         if (!dynamicHeight) {
             maxHeight = getMeasuredHeight();
         }
+        if (tooSmall) {
+            setMeasuredDimension(getMeasuredWidthAndState() | MEASURED_STATE_TOO_SMALL, getMeasuredHeightAndState());
+        }
+        maxHeight = getMeasuredHeight();
     }
 
     private void measureMenu(int widthSpec, int heightSpec) {

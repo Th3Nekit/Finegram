@@ -59,6 +59,7 @@ import org.telegram.ui.Stories.recorder.HintView2;
 
 import java.math.BigDecimal;
 
+
 public class ProfileWalletCardDialog extends Dialog {
     private final BaseFragment fragment;
     private final ProfileBalanceView anchor;
@@ -159,6 +160,7 @@ public class ProfileWalletCardDialog extends Dialog {
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
                 if (child == card && clipTop > 0) {
+
                     cardLayerBounds.set(0, 0, card.getWidth(), card.getHeight());
                     card.getMatrix().mapRect(cardLayerBounds);
                     cardLayerBounds.offset(card.getLeft(), card.getTop());
@@ -181,6 +183,7 @@ public class ProfileWalletCardDialog extends Dialog {
             }
 
         };
+
         blurView = new View(getContext()) {
             @Override
             protected void onDraw(Canvas canvas) {
@@ -210,8 +213,14 @@ public class ProfileWalletCardDialog extends Dialog {
         card.setDiamondOnCard(true);
         card.setProfileCard(fragment.getCurrentAccount(), user, profileCard);
         card.setCardOnClickListener(v -> {
-            if (isSelf && !dismissing) {
+            if (dismissing) return;
+            if (isSelf) {
                 WalletActivity.openWalletQRAlert(getContext(), fragment.getCurrentAccount(), fragment.getResourceProvider());
+            } else if (!TextUtils.isEmpty(profileCard.address)) {
+                WalletActivity.openWalletQRAlert(getContext(), fragment.getCurrentAccount(), profileCard.address, false, !showSendMoney ? null : () -> {
+                    afterDismiss = () -> fragment.presentFragment(new WalletSendEnterAmount(fragment.getCurrentAccount(), profileCard.address));
+                    dismiss();
+                }, fragment.getResourceProvider());
             }
         });
         card.setOnClickListener(v -> { });
@@ -285,6 +294,7 @@ public class ProfileWalletCardDialog extends Dialog {
         root.addView(publicNote, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
     }
 
+
     private void updateNoteColor() {
         boolean dark = Theme.isCurrentThemeDark();
         if (blurBitmap != null && !blurBitmap.isRecycled() && root.getWidth() > 0 && root.getHeight() > 0) {
@@ -294,6 +304,7 @@ public class ProfileWalletCardDialog extends Dialog {
         }
         publicNote.setTextColor(Theme.multAlpha(dark ? Color.WHITE : Color.BLACK, .41f));
     }
+
 
     private int noteHeight() {
         return publicNote.getVisibility() == View.VISIBLE ? dp(12) + publicNote.getMeasuredHeight() : 0;
@@ -308,9 +319,12 @@ public class ProfileWalletCardDialog extends Dialog {
     }
 
     private void updateProgress() {
+
+
         final float slide = CubicBezierInterpolator.EASE_OUT.getInterpolation(clamp01(progress / .4f));
         final float settleT = clamp01((progress - .3f) / .7f);
         final float settle = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(settleT);
+
         final float bounce = springy ? spring(settleT) : settle;
         final float w = card.getWidth(), h = card.getHeight();
         final float startScale = Math.max(.2f, Math.min(1f, source.width() / Math.max(1, h)));
@@ -324,6 +338,8 @@ public class ProfileWalletCardDialog extends Dialog {
         final float centerY = AndroidUtilities.lerp(startCenterY, endCenterY, bounce);
         final float rotation = -90 * (1 - bounce);
         final float cos = (float) Math.cos(Math.toRadians(rotation)), sin = (float) Math.sin(Math.toRadians(rotation));
+
+
         final float slotDx = startCenterX - centerX, slotDy = clipY - centerY;
         final float slotPivotX = w / 2f + (cos * slotDx + sin * slotDy) / scale;
         final float slotPivotY = h / 2f + (-sin * slotDx + cos * slotDy) / scale;
@@ -339,6 +355,7 @@ public class ProfileWalletCardDialog extends Dialog {
         card.setTranslationX(centerX - card.getLeft() - pivotX + scale * (cos * fromCenterX - sin * fromCenterY));
         card.setTranslationY(centerY - card.getTop() - pivotY + scale * (sin * fromCenterX + cos * fromCenterY));
         card.setAlpha(progress > 0 ? 1 : 0);
+
         card.setUseGyroscope(gyroscope * settle);
         clipTop = Math.max(0, clipY * (1 - settle));
         anchor.setEjectProgress(slide);
@@ -352,6 +369,7 @@ public class ProfileWalletCardDialog extends Dialog {
         sendPill.setScaleY(AndroidUtilities.lerp(.8f, 1f, settle));
         root.invalidate();
     }
+
 
     private static float spring(float t) {
         final float damping = .75f, omega = 10f;
@@ -390,6 +408,7 @@ public class ProfileWalletCardDialog extends Dialog {
     @Override
     public void show() {
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
+
         ScrimOptions.makeGlobalBlurBitmaps((background, button) -> {
             if (closed || dismissing) {
                 background.recycle();
@@ -453,6 +472,7 @@ public class ProfileWalletCardDialog extends Dialog {
     public void dismiss() {
         if (closed || dismissing) return;
         dismissing = true;
+
         if (gyroscopeAnimator != null) gyroscopeAnimator.cancel();
         sendPill.setEnabled(false);
         if (!root.isAttachedToWindow() || progress == 0) finishDismiss();
@@ -467,6 +487,7 @@ public class ProfileWalletCardDialog extends Dialog {
         super.dismiss();
         stickers.dispose();
         buttonBlur.setBitmap(null);
+
         blurBitmap = null;
         if (afterDismiss != null && fragment.getParentActivity() != null) {
             Runnable action = afterDismiss;

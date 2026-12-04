@@ -60,6 +60,7 @@ public class SellGiftEnterPriceSheet extends BottomSheet {
     private static final int ERROR_FLAG_AMOUNT_NOT_ENOUGH = 1 << 3;
     private int inputAmountError;
 
+
     public SellGiftEnterPriceSheet(
         Context context,
         Theme.ResourcesProvider resourcesProvider,
@@ -80,8 +81,10 @@ public class SellGiftEnterPriceSheet extends BottomSheet {
 
         fixNavigationBarKey(Theme.key_dialogBackground);
 
+
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
+
 
         LinearLayout headerLayout = new LinearLayout(context);
         headerLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -94,6 +97,7 @@ public class SellGiftEnterPriceSheet extends BottomSheet {
         titleView.setTypeface(AndroidUtilities.bold());
 
         headerLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, 1f, Gravity.FILL, 18 + 4, 0, 18 + 4, 0));
+
 
         LinearLayout bodyLayout = new LinearLayout(context);
         bodyLayout.setOrientation(LinearLayout.VERTICAL);
@@ -158,6 +162,7 @@ public class SellGiftEnterPriceSheet extends BottomSheet {
             bodyLayout.addView(radioButtonCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 16, 0, 16));
         }
 
+
         LinearLayout footerLayout = new LinearLayout(context);
         footerLayout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(footerLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
@@ -219,6 +224,7 @@ public class SellGiftEnterPriceSheet extends BottomSheet {
         });
     }
 
+
     private void setAmount(@Nullable AmountUtils.Amount amount, boolean updateEditField, boolean force, boolean animated) {
         AmountUtils.Amount oldAmount = inputAmount;
         int oldAmountError = inputAmountError;
@@ -237,6 +243,7 @@ public class SellGiftEnterPriceSheet extends BottomSheet {
         if (!inputAmount.isZero() && getInputAmountMin().asNano() > inputAmount.asNano()) {
             inputAmountError |= ERROR_FLAG_AMOUNT_TOO_SMALL;
         }
+
 
         final boolean currencyChanged = force || oldAmount.currency != inputAmount.currency;
         final boolean amountChanged = force || oldAmount.asNano() != inputAmount.asNano();
@@ -342,11 +349,12 @@ public class SellGiftEnterPriceSheet extends BottomSheet {
             starsCountEditHint.setText(s);
         }
 
+
         final StringBuilder sb = new StringBuilder(10).append('~');
 
         final double rate = inputAmount.currency == AmountUtils.Currency.TON ?
                 (MessagesController.getInstance(currentAccount).config.tonUsdRate.get()):
-                (MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000 * 0.00001);
+                (MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get() * 0.00001);
 
         sb.append(BillingController.getInstance().formatCurrency((long) (inputAmount.asDouble() * rate * 100), "USD", 2));
 

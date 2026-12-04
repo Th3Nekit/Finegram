@@ -36,7 +36,7 @@ public class GlassCaptureSourceCanvas {
         BLURRED,
         GLASS,
         FROSTED_GLASS,
-        /** The frosted blur without the saturation of the glass, through {@link #setFilteredColorFilter}; captured once requested. */
+
         FROSTED_FILTERED;
 
         private boolean isFrosted() {
@@ -136,7 +136,7 @@ public class GlassCaptureSourceCanvas {
         }
     }
 
-    /** The color filter of {@link SourceIndex#FROSTED_FILTERED}, e.g. darkening what is under a button; null for none. */
+
     public void setFilteredColorFilter(@Nullable ColorFilter colorFilter) {
         if (frostedFilteredColorFilter == colorFilter) {
             return;
@@ -202,8 +202,6 @@ public class GlassCaptureSourceCanvas {
     }
 
 
-
-
     private void drawInline(
             @NonNull Canvas canvas,
             @NonNull SourceIndex index,
@@ -251,8 +249,8 @@ public class GlassCaptureSourceCanvas {
             final int sourceDownsample = position.getDownsample(index);
 
             canvas.save();
-            // a node goes far beyond its position by the padding of the blur, not over the glass next to it;
-            // what draws it is on the grid with a padding of its own, up to two pixels of the target
+
+
             final float outset = targetDownsample * 2;
             canvas.clipRect(
                     (position.originalPosition.left - outset - targetOriginX) / targetDownsample,
@@ -334,7 +332,6 @@ public class GlassCaptureSourceCanvas {
     }
 
 
-
     public View createDebugView(Context context) {
         return new GlassCaptureDebugView(context, debugRenderNode);
     }
@@ -345,16 +342,13 @@ public class GlassCaptureSourceCanvas {
         public final Rect normalizedPosition = new Rect();
 
         public final RectF normalizedPositionGlassWithOffset = new RectF();
-        /** Within the root: nothing is captured past it, and the heavy blur would pull that transparency in. */
+
         public final RectF normalizedPositionFrostedGlassWithOffset = new RectF();
 
         public final RenderNode renderNode;
         public final RenderNode renderNodeGlass;
         public final RenderNode renderNodeGlassFrosted;
-        /**
-         * The capture through the color filter, and its frosted blur over it: as the frosted glass, the blur is of a node
-         * with an effect of its own. A blur of the capture node itself was lost (the filter of the same node was not).
-         */
+
         public final RenderNode renderNodeFiltered;
         public final RenderNode renderNodeFrostedFiltered;
         private @Nullable ColorFilter filteredColorFilter;
@@ -441,7 +435,7 @@ public class GlassCaptureSourceCanvas {
         public void setFilteredColorFilter(@Nullable ColorFilter colorFilter) {
             if (filteredColorFilter != colorFilter) {
                 filteredColorFilter = colorFilter;
-                // the node keeps an effect without a filter too, the blur over it stays of the same structure
+
                 renderNodeFiltered.setRenderEffect(RenderEffect.createColorFilterEffect(
                         colorFilter != null ? colorFilter : IDENTITY_FILTER));
             }
@@ -543,7 +537,7 @@ public class GlassCaptureSourceCanvas {
             }
         }
 
-        /** Shrinks the rect into the root by whole downsampled pixels, so it stays on the downsample grid. */
+
         private static void clipToRoot(RectF rect, int downsample, int rootWidth, int rootHeight) {
             if (rect.left < 0) {
                 rect.left += (float) Math.ceil(-rect.left / downsample) * downsample;

@@ -10,11 +10,7 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
-/**
- * A PNG broken mid-stream, as Chromium draws it: the rows before the first bad filter byte or the end of
- * the data stay, the rest is transparent (upstream twidget LHContainer.mm, PNGIntactRows). BitmapFactory
- * refuses the whole image instead.
- */
+
 final class WidgetPng {
 
     private static final byte[] SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
@@ -22,7 +18,7 @@ final class WidgetPng {
     private WidgetPng() {
     }
 
-    /** The image with its intact rows, or null when `bytes` is not a broken PNG (decode it as it is). */
+
     static Bitmap decodeBroken(byte[] bytes) {
         final int length = bytes.length;
         if (length < 33 || !startsWith(bytes, 0, SIGNATURE) || !type(bytes, 12, "IHDR") || be32(bytes, 8) < 13) return null;
@@ -31,7 +27,7 @@ final class WidgetPng {
         final int channels = colorType == 0 || colorType == 3 ? 1 : colorType == 2 ? 3 : colorType == 4 ? 2 : colorType == 6 ? 4 : 0;
         if (channels == 0 || interlace != 0 || width <= 0 || height <= 0 || width * height > 4 * 1024 * 1024) return null;
 
-        // Suspect: an IDAT whose CRC fails, or no IEND.
+
         boolean suspect = true;
         CRC32 crc = new CRC32();
         for (int at = 8; at + 12 <= length; ) {
@@ -50,11 +46,11 @@ final class WidgetPng {
         }
         if (!suspect) return null;
 
-        // The rows the stream gives whole, each led by a valid filter byte (0-4).
+
         final int stride = (int) ((width * channels * depth + 7) / 8 + 1);
         ByteArrayOutputStream raw = new ByteArrayOutputStream();
         ByteArrayOutputStream ancillary = new ByteArrayOutputStream();
-        // Raw deflate past the 2-byte zlib header: a bad Adler-32 at the end must not take the rows with it.
+
         Inflater inflater = new Inflater(true);
         boolean header = true;
         byte[] chunk = new byte[16384];
@@ -93,7 +89,7 @@ final class WidgetPng {
                     }
                     if (broken) break;
                 } else if (raw.size() == 0 && !type(bytes, at + 4, "IHDR")) {
-                    // PLTE, tRNS and the like: the rebuilt image needs them.
+
                     ancillary.write(bytes, at, size + 12);
                 }
                 at += size + 12;
@@ -105,7 +101,7 @@ final class WidgetPng {
 
         Bitmap image = Bitmap.createBitmap((int) width, (int) height, Bitmap.Config.ARGB_8888);
         if (intact == 0) return image;
-        // The intact rows as a whole PNG of their own, decoded by BitmapFactory onto the transparent image.
+
         byte[] rows = new byte[(int) (intact * stride)];
         System.arraycopy(raw.toByteArray(), 0, rows, 0, rows.length);
         ByteArrayOutputStream png = new ByteArrayOutputStream();

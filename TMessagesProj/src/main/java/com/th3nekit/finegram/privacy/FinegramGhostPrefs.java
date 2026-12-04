@@ -255,6 +255,7 @@ public final class FinegramGhostPrefs {
         if (owner == 0 || message == null || message.id <= 0) return;
         long dialogId = MessageObject.getDialogId(message);
         if (dialogId == 0 || DialogObject.isEncryptedDialog(dialogId)) return;
+        if (!message.out && dialogId < 0 && message.id <= channelReadMax(dialogId)) message.unread = false;
         String key = key(dialogId, message.id);
         boolean hasLocalRead = getBoolean("m:" + key, false) || values.containsKey("r:" + key);
         if (!message.mentioned && message.reactions == null && !hasLocalRead) return;
@@ -405,6 +406,25 @@ public final class FinegramGhostPrefs {
         }
     }
 
+    public synchronized void readChannelHistory(long dialogId, int maxId) {
+        if (closed || owner == 0 || maxId <= 0 || maxId == Integer.MAX_VALUE || !isLocalRead(dialogId)) return;
+        String key = "h:" + dialogId;
+        if (maxId > getLong(key, 0)) new Changes().putLong(key, maxId).apply();
+    }
+
+    private int channelReadMax(long dialogId) {
+        int maxId = (int) getLong("h:" + dialogId, 0);
+        return maxId > 0 && isLocalRead(dialogId) ? maxId : 0;
+    }
+
+    public synchronized boolean applyChannelHistory(TLRPC.Dialog dialog, long dialogId) {
+        int maxId = Math.min(dialog.top_message, channelReadMax(dialogId));
+        if (maxId <= dialog.read_inbox_max_id) return false;
+        dialog.read_inbox_max_id = maxId;
+        dialog.unread_count = Math.min(dialog.unread_count, dialog.top_message - maxId);
+        return true;
+    }
+
     public synchronized void applyDialog(TLRPC.Dialog dialog) {
         applyDialog(dialog, false);
     }
@@ -412,6 +432,7 @@ public final class FinegramGhostPrefs {
     public synchronized void applyDialog(TLRPC.Dialog dialog, boolean fromServer) {
         if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder || !fromServer && appliedCounters.contains(dialog)) return;
         long dialogId = dialog.id != 0 ? dialog.id : DialogObject.getPeerDialogId(dialog.peer);
+        if (dialogId < 0) applyChannelHistory(dialog, dialogId);
         dialog.unread_mentions_count = serverCount(dialogId, 0, dialog.unread_mentions_count, false);
         dialog.unread_reactions_count = serverCount(dialogId, 0, dialog.unread_reactions_count, true);
         appliedCounters.add(dialog);

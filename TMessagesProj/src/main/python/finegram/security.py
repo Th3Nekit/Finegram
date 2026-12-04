@@ -17,6 +17,7 @@ _MAX_TOTAL = 32 * 1024 * 1024
 _MAX_FILES = 512
 _MAX_NODES = 400000
 _MAX_PARSE_BUDGET = 12000
+_MAX_PARSE_CHUNKS = 16
 _MAX_TOKEN_CHARS = 16384
 _MAX_TRAITS = 20000
 _MAX_FINDINGS = 200
@@ -27,12 +28,17 @@ _MAX_RATIO = 1000
 _MAX_PATH = 1024
 _approval_path = None
 _approved = set()
+_enforce = True
+
+def set_enforce(value):
+    global _enforce
+    _enforce = bool(value)
 _lock = threading.RLock()
 _cache = {}
 _remote = {"urlopen", "urlretrieve", "requests.get", "requests.post", "httpx.get",
            "httpx.post", "urllib.request.urlopen", "urllib.request.urlretrieve"}
 _sensitive = {"browser_cookie3", "keyring", "pynput", "keyboard", "win32crypt"}
-_native = {".so", ".dex", ".jar", ".apk", ".class", ".zip", ".eaf", ".pyc", ".pyo"}
+_native = {".so", ".dex", ".jar", ".apk", ".class", ".zip", ".eaf", ".elyx", ".pyc", ".pyo"}
 _dex_apis = {"hook_utils.load_dex", "finegram.runtime.load_dex"}
 _dex_modules = {"hook_utils", "finegram.runtime"}
 
@@ -228,27 +234,20 @@ def _unique_object(pairs):
     return result
 
 def _main_names(files):
+    from finegram import bundle
     names = set()
-    for name in ("refmap.json", "refmap.yml"):
+    for name in bundle.REFMAPS:
         if name not in files:
             continue
         if len(files[name]) > _MAX_FILE:
             raise ValueError("refmap size")
-        text = files[name].decode("utf-8")
+        text = files[name].decode("utf-8-sig")
         if name.endswith(".json"):
             refmap = json.loads(text, object_pairs_hook=_unique_object)
             if not isinstance(refmap, dict):
                 raise ValueError("refmap")
         else:
-            refmap = {}
-            for raw in text.splitlines():
-                line = raw.strip()
-                if not line or line.startswith("#") or ":" not in line:
-                    continue
-                key, value = line.split(":", 1)
-                value = value.split(" #", 1)[0].strip().strip('\"\'')
-                if key.strip() and value:
-                    refmap.setdefault(key.strip(), value)
+            refmap = bundle.parse_object(text, name, bundle._REFMAP_KEYS)
         main = refmap.get("main")
         if main is not None:
             main = _path_name(main)
@@ -309,16 +308,67 @@ def _parse_source(data, file):
     if len(data) > _MAX_FILE:
         raise AnalysisLimitExceeded("source size")
     budget = 0
+    boundaries = []
+    chunk_budget = boundary_line = boundary_budget = 0
+    logical_line = logical_budget = 0
+    indent = 0
+    starts_statement = True
+    decorated = False
+
+    def record_boundary(line, spent):
+        nonlocal chunk_budget, boundary_line, boundary_budget
+        if spent - chunk_budget >= _MAX_PARSE_BUDGET:
+            if (boundary_budget == chunk_budget or spent - boundary_budget >= _MAX_PARSE_BUDGET
+                    or len(boundaries) >= _MAX_PARSE_CHUNKS - 1):
+                raise AnalysisLimitExceeded("source complexity")
+            boundaries.append(boundary_line)
+            chunk_budget = boundary_budget
+        boundary_line, boundary_budget = line, spent
+
     for token in _source_tokens(data):
-        text = token.string
-        if len(text) > _MAX_TOKEN_CHARS:
+        if token.type == tokenize.ENDMARKER:
+            break
+        value = token.string
+        if len(value) > _MAX_TOKEN_CHARS:
             raise AnalysisLimitExceeded("token size")
-        budget += 1 + len(text) // 32
-        if token.type == tokenize.STRING and (text[:1].lower() == "f" or text[:2].lower() == "rf"):
-            budget += len(text)
-        if budget > _MAX_PARSE_BUDGET:
+        cost = 1 + len(value) // 32
+        if token.type == tokenize.STRING and value[:2].lower().startswith(("f", "rf")):
+            cost += len(value)
+        budget += cost
+        if budget > (_MAX_PARSE_BUDGET - 1) * _MAX_PARSE_CHUNKS:
             raise AnalysisLimitExceeded("source complexity")
-    return ast.parse(_source_text(data), filename=file)
+
+        if token.type == tokenize.NEWLINE:
+            starts_statement = True
+            logical_line, logical_budget = token.end[0], budget
+        elif token.type == tokenize.INDENT:
+            indent += 1
+        elif token.type == tokenize.DEDENT:
+            indent -= 1
+            logical_budget += cost
+        elif token.type not in (tokenize.NL, tokenize.COMMENT):
+            if starts_statement and indent == 0:
+                if not decorated and value not in {"elif", "else", "except", "finally"}:
+                    record_boundary(logical_line, logical_budget)
+                decorated = value == "@"
+            starts_statement = False
+
+    record_boundary(0, budget)
+
+    text = _source_text(data)
+    if not boundaries:
+        return ast.parse(text, filename=file)
+    lines = io.StringIO(text).readlines()
+    result = ast.Module(body=[], type_ignores=[])
+    start = 0
+    for end in (*boundaries, len(lines)):
+        chunk = ast.parse("".join(lines[start:end]), filename=file)
+        ast.increment_lineno(chunk, start)
+        result.body.extend(chunk.body)
+        start = end
+        time.sleep(0)
+    return result
+
 
 def _inspect(data, file):
     tree = _parse_source(data, file)
@@ -471,7 +521,7 @@ def scan(path, source=None, check=True):
                 raise ValueError("source bytes")
             suffix = os.path.splitext(path)[1].lower()
             if (data[:4] in (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
-                    or suffix in {".zip", ".eaf", ".jar", ".apk"} or zipfile.is_zipfile(io.BytesIO(data))):
+                    or suffix in {".zip", ".eaf", ".elyx", ".jar", ".apk"} or zipfile.is_zipfile(io.BytesIO(data))):
                 files = _archive_files(data)
                 is_bundle = True
                 container_native = suffix in {".jar", ".apk"}
@@ -560,6 +610,8 @@ class ReviewRequired(ImportError):
         self.path = os.path.abspath(path)
 
 def require_reviewed(path, source=None):
+    if not _enforce:
+        return scan(path, source, check=False)
     report = scan(path, source)
     if report["requires_review"]:
         raise ReviewRequired(path)

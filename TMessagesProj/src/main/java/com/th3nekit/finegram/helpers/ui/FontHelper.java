@@ -64,6 +64,12 @@ public class FontHelper {
         if (assetPath == null || assetPath.isEmpty()) {
             return Typeface.DEFAULT;
         }
+        if (TYPEFACE_GILROY_EXTRABOLD.equals(assetPath)) {
+            Typeface custom = FGCustomFont.typeface(800, false);
+            if (custom != null) {
+                return custom;
+            }
+        }
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -161,6 +167,10 @@ public class FontHelper {
     }
 
     public static Typeface createTypeface(int weight, boolean italic) {
+        Typeface custom = FGCustomFont.typeface(weight, italic);
+        if (custom != null) {
+            return custom;
+        }
         if (!com.th3nekit.finegram.core.configs.FinegramCoreConfig.INSTANCE.getSystemFonts()) {
             String asset;
             if (weight >= 800) {

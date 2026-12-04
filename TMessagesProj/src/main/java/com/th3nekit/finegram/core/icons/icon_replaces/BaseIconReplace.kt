@@ -8,11 +8,19 @@
 
 package com.th3nekit.finegram.core.icons.icon_replaces
 
+import android.util.SparseIntArray
+
 abstract class BaseIconReplace {
     abstract val replaces: HashMap<Int, Int>
 
-    fun wrap(id: Int): Int {
-        return replaces[id] ?: id
+    private val fastReplaces: SparseIntArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        SparseIntArray(replaces.size).apply {
+            for ((k, v) in replaces) put(k, v)
+        }
+    }
+
+    open fun wrap(id: Int): Int {
+        return fastReplaces.get(id, id)
     }
 
 }

@@ -303,16 +303,12 @@ public class AlertDialogSwitchers {
             stickerSliderCell.setBackground(Theme.getSelectorDrawable(false));
             linearLayoutInviteContainer.addView(stickerSliderCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
-        builder.setPositiveButton(getString(R.string.OK), (dialogInterface, i) -> {
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
-            fragment.getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, false, MediaDataController.TYPE_IMAGE);
-        });
-        builder.setOnDismissListener(dialog -> {
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
-            fragment.getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, false, MediaDataController.TYPE_IMAGE);
-        });
+        builder.setPositiveButton(getString(R.string.OK), null);
         builder.setView(linearLayout);
-        fragment.showDialog(builder.create());
+        fragment.showDialog(builder.create(), dialog -> {
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
+            fragment.getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, false, MediaDataController.TYPE_IMAGE);
+        });
     }
 
 }

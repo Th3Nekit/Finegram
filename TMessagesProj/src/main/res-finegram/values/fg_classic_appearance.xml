@@ -1,0 +1,6 @@
+<resources>
+    <string name="FG_ClassicAppearance">Classic appearance</string>
+    <string name="FG_ClassicAppearance_Desc">Use the classic chat list, composer, message menu and profile without glass effects. Turn this off to bring back your previous appearance.</string>
+    <string name="FG_ClassicAppearance_Locked">Turned off by Classic appearance</string>
+    <string name="FG_ClassicAppearance_Open">Open</string>
+</resources>

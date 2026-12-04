@@ -153,7 +153,7 @@ class Custom(_Item):
 
     def __init__(self, create_view=None, bind_view=None, view=None, item=None, text=None,
                  subtext=None, divider=False, on_click=None, on_long_click=None,
-                 link_alias=None):
+                 link_alias=None, factory=None, factory_args=None):
         self.create_view = create_view
         self.bind_view = bind_view
         self.view = view
@@ -164,10 +164,20 @@ class Custom(_Item):
         self.on_click = on_click
         self.on_long_click = on_long_click
         self.link_alias = link_alias
+        self.factory = factory
+        self.factory_args = factory_args
 
         if self.view is not None and self.create_view is None:
             prebuilt = self.view
             self.create_view = lambda context, _view=prebuilt: _view
+
+    def to_dict(self):
+        data = super().to_dict()
+        data.pop("factory", None)
+        data.pop("factory_args", None)
+        if self.factory is not None:
+            data["clickable"] = True
+        return data
 
 
 class SimpleSettingFactory:

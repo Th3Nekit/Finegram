@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_MainTabs_SearchButton">Search button</string>
+    <string name="FG_MainTabs_SearchButton_Desc">A round magnifier next to the tabs opens search on the current screen</string>
+    <string name="FG_ProfileButtonLabels">Button labels</string>
+    <string name="FG_ProfileButtonLabelsDesc">Names under the round profile buttons</string>
+    <string name="FG_HideVideoAds">Hide ads in videos</string>
+    <string name="FG_HideVideoAds_Desc">Don\'t request or show ad inserts while watching channel videos</string>
+    <string name="FG_ClearDeletedInChat">Clear deleted</string>
+    <string name="FG_ClearDeletedInChat_Confirm">Saved deleted messages of this chat will be erased from this device. This can\'t be undone.</string>
+    <string name="FG_ClearDeletedInChat_Done_one">%1$d message erased</string>
+    <string name="FG_ClearDeletedInChat_Done_other">%1$d messages erased</string>
+    <string name="FG_ClearDeletedInChat_None">No saved deleted messages in this chat</string>
+    <string name="FG_Saved_KeepFor">Keep deleted</string>
+    <string name="FG_Saved_KeepFor_Desc">Deleted messages older than this are erased from the device, counting from the moment they were deleted.</string>
+    <string name="FG_Saved_KeepForever">Forever</string>
+    <string name="FG_Saved_DoubleTap">Erase with double tap</string>
+    <string name="FG_Saved_DoubleTap_Desc">Double-tapping a saved deleted message erases it from the device</string>
+    <string name="FG_Saved_DoubleTapConfirm">Ask before erasing</string>
+    <string name="FG_GhostShortcut">Ghost</string>
+    <string name="FG_GhostShortcut_Long">Open in ghost mode</string>
+    <string name="FG_GhostShortcut_Enabled">Ghost mode is on</string>
+    <string name="FG_BackgroundWork">Allow background work</string>
+    <string name="FG_BackgroundWork_Value">Allow</string>
+</resources>

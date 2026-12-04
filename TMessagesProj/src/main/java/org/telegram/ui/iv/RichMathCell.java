@@ -110,7 +110,7 @@ public class RichMathCell extends RichBlockCell
     public void updateColors() {
         selectionPaint.setColor(Theme.getColor(Theme.key_chat_inTextSelectionHighlight, resourcesProvider));
         final int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        if (!imageFilterApplied || color != paintColor) { // a new filter only when the color changed
+        if (!imageFilterApplied || color != paintColor) {
             imageFilterApplied = true;
             paintColor = color;
             image.setColorFilter(new PorterDuffColorFilter(paintColor, PorterDuff.Mode.SRC_IN));

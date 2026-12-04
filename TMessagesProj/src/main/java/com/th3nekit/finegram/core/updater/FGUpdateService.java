@@ -18,6 +18,7 @@ import android.text.format.Formatter;
 
 import androidx.core.app.NotificationCompat;
 
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.LaunchActivity;
 
@@ -40,8 +41,8 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
         super.onCreate();
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(CHANNEL,
-                    getString(R.string.FGUpdateNotificationChannel), NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription(getString(R.string.FGUpdateNotificationChannelDescription));
+                    LocaleController.getString(R.string.FGUpdateNotificationChannel), NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription(LocaleController.getString(R.string.FGUpdateNotificationChannelDescription));
             channel.setSound(null, null);
             getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
@@ -200,7 +201,7 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
         long done = same ? state.downloaded : 0;
         FGClientUpdates.Build build = update == null ? null : update.preferred();
         long total = same ? state.total : build == null ? 0 : build.size;
-        String detail = getString(text);
+        String detail = LocaleController.getString(text);
         if (phase == FGUpdateDownload.Phase.DOWNLOADING || phase == FGUpdateDownload.Phase.PAUSED) {
             detail += " · " + Formatter.formatShortFileSize(this, done);
             if (total > 0) detail += " / " + Formatter.formatShortFileSize(this, total);
@@ -208,7 +209,7 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
         if (phase == FGUpdateDownload.Phase.FAILED && state.error != null) detail += ": " + state.error;
         builder.setSmallIcon(phase == FGUpdateDownload.Phase.READY ? android.R.drawable.stat_sys_download_done
                         : android.R.drawable.stat_sys_download)
-                .setContentTitle(getString(R.string.FGUpdateNotificationTitle, update == null ? "" : update.version))
+                .setContentTitle(LocaleController.formatString(R.string.FGUpdateNotificationTitle, update == null ? "" : update.version))
                 .setContentText(detail).setContentIntent(content).setDeleteIntent(dismiss).setOnlyAlertOnce(true)
                 .setOngoing(active).setAutoCancel(!active).setCategory(Notification.CATEGORY_PROGRESS)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setShowWhen(false);
@@ -221,7 +222,7 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
                     new Intent(this, FGUpdateService.class).setAction(ACTION_PAUSE),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,
-                    getString(R.string.FGUpdateNotificationPause), pause).build());
+                    LocaleController.getString(R.string.FGUpdateNotificationPause), pause).build());
         } else if (phase == FGUpdateDownload.Phase.PAUSED || phase == FGUpdateDownload.Phase.FAILED) {
             Intent resume = new Intent(this, FGUpdateService.class).setAction(ACTION_RESUME)
                     .putExtra(EXTRA_UPDATE, FGClientUpdates.serialize(update));
@@ -230,7 +231,7 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
                     ? PendingIntent.getForegroundService(this, NOTIFICATION + 2, resume, pendingFlags)
                     : PendingIntent.getService(this, NOTIFICATION + 2, resume, pendingFlags);
             builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_play,
-                    getString(R.string.FGUpdateNotificationResume), action).build());
+                    LocaleController.getString(R.string.FGUpdateNotificationResume), action).build());
         }
         return builder.build();
     }

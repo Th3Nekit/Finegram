@@ -15,18 +15,14 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import java.util.IdentityHashMap;
 
-/**
- * Three phases: outer only; shared outer/inner collapse; inner only.
- * Native RecyclerView owns touch coordinates, velocity tracking and the only fling clock.
- * NEVER call scrollBy on the source of a nested callback: RecyclerView reuses callback arrays.
- */
+
 public class NestedRecyclerCoordinatorLayout extends SizeNotifierFrameLayout implements NestedScrollingParent3 {
     public enum PageSwitchPolicy { RESET_INNER_WHEN_UNPINNED, PIN_OUTER_AND_KEEP_INNER }
 
     public interface Section {
         @NonNull View getViewportView();
         @Nullable RecyclerView getCurrentInnerRecyclerView();
-        /** Final outer boundary, NOT the tabs' pin position. Usually 0 in root coordinates. */
+
         float getPinnedTop(@NonNull NestedRecyclerCoordinatorLayout parent);
         @Nullable default View getPinnedHeader() { return null; }
         default float getPinnedHeaderTop(@NonNull NestedRecyclerCoordinatorLayout parent) { return getPinnedTop(parent); }
@@ -36,9 +32,9 @@ public class NestedRecyclerCoordinatorLayout extends SizeNotifierFrameLayout imp
             return header == null ? -1f : Math.max(getPinnedHeaderOffset(parent),
                     getPinnedHeaderTop(parent) - getPinnedTop(parent)) + header.getMeasuredHeight();
         }
-        /** Override for reverse/custom LayoutManagers; infinity is valid beyond the shared range. */
+
         default float getInnerScrollOffset(@NonNull RecyclerView recyclerView) { return getStartOffset(recyclerView); }
-        /** Override to apply to both instantiated ViewPager pages, including the incoming one. */
+
         default void applyInnerContentGeometry(@NonNull NestedRecyclerCoordinatorLayout parent,
                 @NonNull RecyclerView recyclerView, int fixedTopInset, float translationY) {
             parent.setInnerContentGeometry(recyclerView, fixedTopInset, translationY);
@@ -91,11 +87,7 @@ public class NestedRecyclerCoordinatorLayout extends SizeNotifierFrameLayout imp
 
     public NestedRecyclerCoordinatorLayout(Context context) { super(context); }
 
-    /**
-     * Required outer LM. Clamp BEFORE RecyclerView reports consumption, not in onPreDraw.
-     * Chunking discovers a not-yet-attached viewport even during a large one-shot delta.
-     * Rows after the viewport do not extend the permitted scroll range.
-     */
+
     public LinearLayoutManager createOuterLayoutManager(Context context) {
         return new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false) {
             @Override public int scrollVerticallyBy(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
@@ -133,7 +125,7 @@ public class NestedRecyclerCoordinatorLayout extends SizeNotifierFrameLayout imp
     }
     public void setPageSwitchPolicy(@NonNull PageSwitchPolicy policy) { pageSwitchPolicy = policy; }
 
-    /** Call once from Adapter.bindView, before the incoming/cached page is drawn. */
+
     public void prepareInnerRecyclerView(@NonNull RecyclerView view) {
         state(view);
         if (section != null && !isPinnedPosition()) {
@@ -153,9 +145,9 @@ public class NestedRecyclerCoordinatorLayout extends SizeNotifierFrameLayout imp
         updateGeometry();
     }
     public void onSectionChanged() { stopScrolling(); resolveInnerRecyclerView(); updateGeometry(); }
-    /** Geometry only: never scrollToPosition on every horizontal animation frame. */
+
     public void onSectionTransition() { stopScrolling(); resolveInnerRecyclerView(); updateGeometry(); }
-    /** Call when discarding a cached page or rebinding it to a different data set. */
+
     public void forgetInnerRecyclerView(@NonNull RecyclerView view) { pageStates.remove(view); }
     public boolean isPinned() { return pinned; }
     public boolean isHeaderPinned() { return headerPinned; }
@@ -195,7 +187,7 @@ public class NestedRecyclerCoordinatorLayout extends SizeNotifierFrameLayout imp
         }
     }
 
-    /** Exact near the start; avoids estimated scrollbar offsets for variable-height rows. */
+
     public static float getStartOffset(@NonNull RecyclerView view) {
         RecyclerView.LayoutManager manager = view.getLayoutManager();
         if (manager == null || !view.canScrollVertically(-1)) return 0f;
@@ -204,7 +196,7 @@ public class NestedRecyclerCoordinatorLayout extends SizeNotifierFrameLayout imp
         RecyclerView.LayoutParams params = (RecyclerView.LayoutParams) first.getLayoutParams();
         return Math.max(0f, view.getPaddingTop() - manager.getDecoratedTop(first) + params.topMargin);
     }
-    /** Static geometry changes only, not driven by vertical scrolling. */
+
     public void setInnerContentTopInset(@NonNull RecyclerView view, int topInset) {
         topInset = Math.max(0, topInset);
         if (view.getPaddingTop() == topInset) return;

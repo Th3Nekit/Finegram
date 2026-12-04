@@ -38,8 +38,24 @@ public class DeeplinkHelper {
         var segments = uri.getPathSegments();
         if (segments.size() != 2 || !("cgSettings".equals(segments.get(0)) || "fgSettings".equals(segments.get(0)))) return uri;
         String page = segments.get(1).toLowerCase(Locale.US);
-        if (page.startsWith("cg_")) page = page.substring(3);
-        return new Uri.Builder().scheme("tg").authority("cg_" + page).encodedQuery(uri.getEncodedQuery()).build();
+        if (page.startsWith("cg_") || page.startsWith("fg_")) page = page.substring(3);
+        return new Uri.Builder().scheme("tg").authority("fg_" + page).encodedQuery(uri.getEncodedQuery()).build();
+    }
+
+    private static String movedPage(String page, String row) {
+        if (row == null) return page;
+        if ("cg_general".equals(page)) {
+            switch (row) {
+                case "customFont": case "systemFonts": case "systemEmoji": case "tabletMode":
+                    return "cg_fonts";
+                case "downloadSpeedBoost": case "uploadSpeedBoost": case "slowNetworkMode":
+                    return "cg_network_speed";
+            }
+        }
+        if (("cg_appearance".equals(page) || "cg_chats".equals(page)) && "snowflakes".equals(row)) {
+            return "cg_newyear";
+        }
+        return page;
     }
 
     private static BaseFragment settingsPage(String page) {
@@ -61,6 +77,10 @@ public class DeeplinkHelper {
             case "cg_folders" -> new com.th3nekit.finegram.preferences.folders.FoldersPreferencesEntry();
             case "cg_tabs" -> new com.th3nekit.finegram.preferences.tabs.MainTabsPreferencesEntry();
             case "cg_player", "cg_music_player" -> new com.th3nekit.finegram.preferences.MusicPlayerPreferencesEntry();
+            case "cg_newyear", "cg_new_year" -> new com.th3nekit.finegram.preferences.NewYearPreferencesEntry();
+            case "cg_fonts" -> new com.th3nekit.finegram.preferences.FontsPreferencesEntry();
+            case "cg_network_speed" -> new com.th3nekit.finegram.preferences.NetworkSpeedPreferencesEntry();
+            case "cg_network", "cg_bypass" -> new com.th3nekit.finegram.preferences.NetworkPreferencesEntry();
             default -> null;
         };
     }
@@ -83,23 +103,31 @@ public class DeeplinkHelper {
         }
 
         String page = segments.get(segments.size() - 1).toLowerCase(Locale.US);
+        if (page.startsWith("fg_")) page = "cg_" + page.substring(3);
         if (segments.size() == 2 && !("cgSettings".equals(segments.get(0)) || "fgSettings".equals(segments.get(0)))) {
             unknown.run();
             return;
         }
         if (segments.size() == 2 && !page.startsWith("cg_")) page = "cg_" + page;
+        final String requestedPage = page;
+        page = movedPage(page, uri.getQueryParameter("r") != null ? uri.getQueryParameter("r") : uri.getQueryParameter("row"));
         BaseFragment settings = settingsPage(page);
         if (settings != null) {
             String row = uri.getQueryParameter("r");
+            if ("snowflakes".equals(row) && "cg_newyear".equals(page)) {
+                row = "cg_chats".equals(requestedPage) ? "snowChats" : "snowHeader";
+            }
             if (TextUtils.isEmpty(row)) row = uri.getQueryParameter("row");
             if (!TextUtils.isEmpty(row) && settings instanceof BaseCGPreferencesEntry preferences) {
+                preferences.scrollToRow(row, unknown);
+            } else if (!TextUtils.isEmpty(row) && settings instanceof com.th3nekit.finegram.preferences.MessagesAndProfilesPreferencesEntry preferences) {
                 preferences.scrollToRow(row, unknown);
             }
             callback.presentFragment(settings);
             return;
         }
         if (segments.size() == 1) {
-            var segment = segments.get(0).toLowerCase(Locale.US);
+            var segment = page;
             switch (segment) {
                 case DeepLinksRepo.FG_Plugins -> {
                     callback.presentFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity());
@@ -251,6 +279,9 @@ public class DeeplinkHelper {
         public static final String FG_Message_Filters = "cg_filters";
 
         public static final String FG_Camera = "cg_camera";
+        public static final String FG_NewYear = "cg_newyear";
+        public static final String FG_Fonts = "cg_fonts";
+        public static final String FG_NetworkSpeed = "cg_network_speed";
 
 
         public static final String FG_Privacy = "cg_privacy";

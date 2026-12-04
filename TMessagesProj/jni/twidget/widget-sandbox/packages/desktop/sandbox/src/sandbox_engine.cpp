@@ -97,8 +97,8 @@ static int countCanvasCommands(const std::string& json) {
 
 static std::string truncate(const std::string& s, size_t n) { return s.size() <= n ? s : s.substr(0, n); }
 
-SandboxEngine::SandboxEngine(std::string html, SandboxConfig config, std::shared_ptr<SandboxResources> resources, std::shared_ptr<IntlProvider> intl)
-    : thread_("widget.sandbox"), html_(std::move(html)), config_(config), resources_(std::move(resources)),
+SandboxEngine::SandboxEngine(std::string html, SandboxConfig config, std::shared_ptr<SandboxResources> resources, std::shared_ptr<IntlProvider> intl, QuickJSBackend backend)
+    : thread_("widget.sandbox"), backend_(backend), html_(std::move(html)), config_(config), resources_(std::move(resources)),
       intl_(intl ? std::move(intl) : std::make_shared<BasicIntl>()), visible_(config.visible),
       budget_(config.cpuLimitMs, config.cpuQuotaMs, config.cpuQuotaWindowMs, config.cpuKillAfterMs),
       mainBudget_(config.cpuLimitMs, config.mainThreadQuotaMs, config.cpuQuotaWindowMs, 0) {
@@ -146,7 +146,12 @@ void SandboxEngine::stop(const std::string& reason) {
 void SandboxEngine::boot() {
     if (started_) return;
     started_ = true;
-    js_ = std::make_unique<QuickJSContext>(config_.memoryLimitBytes, JSThread::kJSStackLimit);
+    js_ = std::make_unique<QuickJSContext>(config_.memoryLimitBytes, JSThread::kJSStackLimit, backend_);
+    // Fail closed: an engine this build cannot provide never runs widget code, nor QuickJS in its place.
+    if (!js_->available()) {
+        kill("Engine fault: " + js_->unavailableReason());
+        return;
+    }
     js_->registerFunction("__host", [this](const std::vector<std::string>& args) {
         return hostCall(args.empty() ? "" : args[0], args.size() > 1 ? args[1] : "");
     });
@@ -180,6 +185,8 @@ void SandboxEngine::boot() {
             return;
         }
         if (delegate_) delegate_->onDiag(*this, "boot", "sandbox bundle eval " + std::to_string(int(excludeMs_)) + " ms (" + how + ")");
+        // Name the engine once a widget has booted on another one than the native default.
+        if (backend_ != QuickJSBackend::Native && delegate_) delegate_->onDiag(*this, "engine", js_->engineDescription());
         resetDeadline();
         Json config = Json::object();
         config.set("memoryLimitBytes", double(config_.memoryLimitBytes));
@@ -202,6 +209,8 @@ void SandboxEngine::boot() {
         config.set("themeParams", sdk::themeParamsJson(sdk::checkThemeParams(config_.themeParams)));
         config.set("locale", sdk::checkLocale(config_.locale).value_or(std::string(sdk::DEFAULT_LOCALE)));
         config.set("contentSafeArea", config_.contentSafeArea.json());
+        config.set("deviceSafeArea", config_.safeArea.json());
+        config.set("surface", surfaceName(config_.context.surface));
         config.set("profile", sdk::PROFILE_VERSION);
         // A preview has no message yet: no storage of its own (it lives in memory for this run and is never committed).
         bool preloadAccepted = true;
@@ -212,14 +221,14 @@ void SandboxEngine::boot() {
         // docs/sdk-v1.md §2.13, §2.16, §4.4: the bot's data and the message's flags. A copy gets no chatData
         // and no chat type: the bot learns nothing about where its widget was forwarded (whatever the widget knows can
         // go to the bot in a request). The viewer only where the widget may send requests (canQuery, never in a
-        // preview), as the network marker: on a tap the bot gets `from` anyway.
+        // preview), as the network marker: on a tap the bot gets `from` anyway. A profile page is in no chat: no chat type.
         const WidgetContext& context = config_.context;
         const bool revealsViewer = !context.preview && context.canQuery;
         putData(config, sdk::checkWidgetData(config_.data, context.isCopy));
         config.set("isCopy", context.isCopy);
         config.set("canQuery", context.canQuery);
         config.set("isPreview", context.preview);
-        std::optional<std::string> chatType = context.preview || context.isCopy ? std::nullopt : sdk::checkChatType(context.chatType);
+        std::optional<std::string> chatType = context.preview || context.isCopy || context.surface == WidgetSurface::Profile ? std::nullopt : sdk::checkChatType(context.chatType);
         config.set("chatType", chatType ? Json(*chatType) : Json());
         // The viewer in the widget's field names (Mini Apps' WebAppUser); a field that breaks its rule is left out and reported.
         sdk::CheckedViewer viewer = revealsViewer ? sdk::checkViewer(context.viewer) : sdk::CheckedViewer{};
@@ -284,6 +293,37 @@ Json WidgetContentSafeArea::json() const {
     put("cornerLeft", cornerLeft);
     put("cornerRight", cornerRight);
     return out;
+}
+
+Json WidgetSafeArea::json() const {
+    Json out = Json::object();
+    auto put = [&](const char* name, double v) { out.set(name, std::isfinite(v) ? v : 0.0); };
+    put("top", top);
+    put("right", right);
+    put("bottom", bottom);
+    put("left", left);
+    return out;
+}
+
+namespace surface {
+double checkViewportHeight(WidgetSurface s, double height) {
+    if (s != WidgetSurface::Profile || !std::isfinite(height) || height <= 0 || height > kPageMaxHeight) return 0;
+    return std::round(height * 100) / 100;
+}
+
+double height(WidgetSurface s, double content, double viewport) {
+    double h = std::isfinite(content) ? content : 0;
+    if (s == WidgetSurface::Message) return std::min(std::max(h, kMinHeight), kMessageMaxHeight);
+    return std::min(std::max(h, std::max(kMinHeight, checkViewportHeight(s, viewport))), kPageMaxHeight);
+}
+} // namespace surface
+
+void SandboxEngine::safeArea(const WidgetSafeArea& area) {
+    thread_.async([this, area] {
+        if (dead_) return;
+        if (!js_) { config_.safeArea = area; return; }
+        input("deviceSafeArea", area.json().dump());
+    });
 }
 
 void SandboxEngine::contentSafeArea(const WidgetContentSafeArea& area) {
@@ -489,6 +529,11 @@ HostReturn SandboxEngine::hostCall(const std::string& kind, const std::string& a
     }
     if (kind == "query") return HostReturn::string(syncQuery(arg));
     if (kind == "now") return HostReturn::number(coarseNowMs(nowMs()));
+    if (kind == "bridge" || kind == "intl" || kind == "timer" || kind == "stat") {
+        size_t limit = kind == "bridge" ? sdk::MAX_BRIDGE_CALL_BYTES : sdk::MAX_HOST_CALL_BYTES;
+        if (arg.size() > limit)
+            return HostReturn::rangeError("arguments too long: " + std::to_string(arg.size()) + " bytes of JSON, at most " + std::to_string(limit) + " (" + kind + ")");
+    }
     if (kind == "timer") {
         auto pair = Json::parse(arg);
         if (!pair || !pair->isArray() || pair->size() != 2 || !(*pair)[0].isNumber()) return HostReturn::undefined();
@@ -577,7 +622,8 @@ HostReturn SandboxEngine::hostCall(const std::string& kind, const std::string& a
         // onBridge; the host keeps the latest edge next to the height. The shim sends only changes, before the ops of
         // the content change, and the delegate gets it now, in the task: ahead of that task's onOps.
         if (checked->resizeAnchor) {
-            if (delegate_) delegate_->onResizeAnchor(*this, *checked->resizeAnchor);
+            // A profile page never moves when its height changes: the call is checked and goes nowhere.
+            if (delegate_ && surface::keepsResizeAnchor(config_.context.surface)) delegate_->onResizeAnchor(*this, *checked->resizeAnchor);
             return HostReturn::undefined();
         }
         // Not an action either: the host keeps whether the widget watches its public_data (the client polls only then).
@@ -843,11 +889,14 @@ void SandboxEngine::handleError(const std::string& text, const std::string& wher
     std::string lower = text;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     if (lower.find("out of memory") != std::string::npos) return kill("Memory limit exceeded (" + std::to_string(config_.memoryLimitBytes >> 20) + " MB)");
+    if (js_ && js_->uncatchable) return kill("Engine error: " + truncate(text, 200) + " (" + where + ")");
     if (delegate_) delegate_->onLog(*this, "error", truncate("Uncaught " + text, 4000));
 }
 
 void SandboxEngine::drainJobs() {
-    js_->executePendingJobs([this](const JSError& e) { handleError(e.what(), "promise job"); });
+    for (int i = 0; i < 100 && !dead_; i++) {
+        if (!js_->executePendingJob([this](const JSError& e) { handleError(e.what(), "promise job"); })) break;
+    }
 }
 
 std::optional<std::string> SandboxEngine::callTw(const std::string& kind, const std::string& arg) {
@@ -874,6 +923,15 @@ std::string SandboxEngine::evalBundle(const std::string& source, const std::vect
     if (auto refusal = BundleStamp::refusal(*resources_)) {
         if (delegate_) delegate_->onDiag(*this, "bundle-mismatch", *refusal);
         return "failed";
+    }
+    if (!js_->runsBytecode()) {
+        // Nova: from code compiled once per process (or from source when the bundle cannot be shared).
+        try {
+            return js_->evaluateBundle(source, filename) ? "compiled once" : "source";
+        } catch (const JSError& e) {
+            handleError(e.what(), filename);
+            return "failed";
+        }
     }
     if (!bytecode.empty()) {
         try {

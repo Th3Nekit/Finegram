@@ -66,7 +66,7 @@ public class WearAuthSheet {
 
         @Override
         public void updateColors() {
-            // sheet background / navigation bar: setBackgroundColorKey / fixNavigationBarKey
+
         }
 
         @Override

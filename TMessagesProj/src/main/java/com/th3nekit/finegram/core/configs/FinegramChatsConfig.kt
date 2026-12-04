@@ -30,6 +30,9 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
     var disableSendHints by sharedPreferences.boolean("FG_DisableSendHints", false)
 
     var hideSponsoredMessages by sharedPreferences.boolean("FG_HideSponsoredMessages", false)
+    var hideVideoAds by sharedPreferences.boolean("FG_HideVideoAds", false)
+
+    var swipeDictation by sharedPreferences.boolean("FG_SwipeDictation", false)
 
     var hideActionBarStatus by sharedPreferences.boolean("FG_HideActionBarStatus", false)
 
@@ -37,13 +40,13 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
 
     var weekdayNearDate by sharedPreferences.boolean("FG_WeekdayNearDate", false)
 
-    var glareEffects by sharedPreferences.boolean("CP_GlareEffects", true)
-    var glassPeerTint by sharedPreferences.boolean("FG_GlassPeerTint", false)
+    var glareEffects by sharedPreferences.boolean("CP_GlareEffects", true) { !FinegramAppearanceConfig.classicAppearance }
+    var glassPeerTint by sharedPreferences.boolean("FG_GlassPeerTint", false) { !FinegramAppearanceConfig.classicAppearance }
     var glassSolidStroke by sharedPreferences.boolean("FG_GlassSolidStroke", false)
     var centerChatTitle by sharedPreferences.boolean("AP_CenterChatTitle_v2", true)
     var centerChatTitle_AdaptiveWidth by sharedPreferences.boolean("AP_CenterChatTitle_AdaptiveWidth_v2", true)
     var unreadBadgeOnBackButton by sharedPreferences.boolean("CP_UnreadBadgeOnBackButton", centerChatTitle)
-    var unreadBadgeOnBackButton_iOS by sharedPreferences.boolean("CP_UnreadBadgeOnBackButton_iOS", centerChatTitle)
+    var unreadBadgeOnBackButton_iOS by sharedPreferences.boolean("CP_UnreadBadgeOnBackButton_iOS", centerChatTitle) { !FinegramAppearanceConfig.classicAppearance }
 
     const val CHAT_HEADER_RADIUS_DEFAULT = 16
     const val CHAT_HEADER_RADIUS_MAX = 23
@@ -62,6 +65,10 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
     var shortcut_DeleteAll by sharedPreferences.boolean("CP_Shortcut_DeleteAll", true)
     var shortcut_SavedMessages by sharedPreferences.boolean("CP_Shortcut_SavedMessages", false)
     var shortcut_Browser by sharedPreferences.boolean("CP_Shortcut_Browser", false)
+    var shortcut_SplitChat by sharedPreferences.boolean("FG_Shortcut_SplitChat", true)
+    var shortcut_FloatingChat by sharedPreferences.boolean("FG_Shortcut_FloatingChat", true)
+    var shortcut_Plugins by sharedPreferences.boolean("FG_Shortcut_Plugins", true)
+    var shortcut_ClearDeleted by sharedPreferences.boolean("FG_Shortcut_ClearDeleted", true)
 
     var admins_Reactions by sharedPreferences.boolean("CP_Admins_Reactions", false)
     var admins_Permissions by sharedPreferences.boolean("CP_Admins_Permissions", false)
@@ -73,7 +80,7 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
     var customWallpapers by sharedPreferences.boolean("CP_CustomWallpapers", true)
     var drawSnowInChat by sharedPreferences.boolean("AP_DrawSnowInChat", false)
     var discussInsteadOfMute by sharedPreferences.boolean("CP_DiscussInsteadOfMute", true)
-    var iOSMessageInputField by sharedPreferences.boolean("CP_iOSMessageInputField", true)
+    var iOSMessageInputField by sharedPreferences.boolean("CP_iOSMessageInputField", true) { !FinegramAppearanceConfig.classicAppearance }
     var joinedInputBubbles by sharedPreferences.boolean("FG_JoinedInputBubbles", false)
     var menuBeforeAttach by sharedPreferences.boolean("FG_MenuBeforeAttach", false)
     var hideSendAsChannel by sharedPreferences.boolean("CP_HideSendAsChannel", false)

@@ -8,6 +8,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.graphics.RectF;
 import android.text.Editable;
 import android.text.TextPaint;
@@ -17,15 +18,19 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.FrameLayout;
 
+import androidx.annotation.NonNull;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
+
 
 class WalletSearchTabs extends FrameLayout {
     private final View tabs;
@@ -40,6 +45,7 @@ class WalletSearchTabs extends FrameLayout {
     private ValueAnimator animator;
     private float progress;
     private float buttonVisibility = 1;
+    private BlurredBackgroundDrawable buttonGlass;
     private boolean open;
     private boolean keyboardDismissed;
 
@@ -86,6 +92,17 @@ class WalletSearchTabs extends FrameLayout {
 
     boolean isOpen() { return open; }
 
+
+    void setButtonGlass(BlurredBackgroundDrawable glass) {
+        buttonGlass = glass;
+        invalidate();
+    }
+
+    @Override
+    protected boolean verifyDrawable(@NonNull Drawable who) {
+        return who == buttonGlass || super.verifyDrawable(who);
+    }
+
     void setButtonVisibility(float value) {
         if (buttonVisibility == value) return;
         buttonVisibility = value;
@@ -121,6 +138,7 @@ class WalletSearchTabs extends FrameLayout {
         animator = ValueAnimator.ofFloat(progress, value ? 1 : 0);
         animator.setDuration(value ? 380 : 300);
         animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+
         tabs.setVisibility(VISIBLE);
         animator.addUpdateListener(a -> {
             progress = (float) a.getAnimatedValue();
@@ -178,10 +196,15 @@ class WalletSearchTabs extends FrameLayout {
 
     private void drawButton(Canvas canvas) {
         float h = dp(40), cx = getWidth() - h / 2, cy = h / 2;
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         rect.set((getWidth() - h) * (1 - progress), 0, getWidth(), h);
-        canvas.drawRoundRect(rect, h / 2, h / 2, paint);
+        if (buttonGlass != null) {
+            buttonGlass.setBounds((int) rect.left, (int) rect.top, (int) rect.right, (int) rect.bottom);
+            buttonGlass.draw(canvas);
+        } else {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            canvas.drawRoundRect(rect, h / 2, h / 2, paint);
+        }
         paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(1.9f));
@@ -193,6 +216,7 @@ class WalletSearchTabs extends FrameLayout {
         float end = dp(6.5f) * (1 - m) + dp(5) * m;
         canvas.drawLine(cx + start, cy + start, cx + end, cy + end, paint);
         float cross = dp(5) * m;
+
         if (cross > 0.3f) {
             canvas.drawLine(cx + cross, cy - cross, cx - cross, cy + cross, paint);
         }

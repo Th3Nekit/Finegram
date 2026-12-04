@@ -319,7 +319,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     private ForumUtilities.GeneralTopicDrawable generalTopicDrawable;
     private int generalTopicColor, animatedEmojiColor;
 
-    // topic icons colored once on creation: follow theme changes (only a new color filter / color when the color changed)
+
     private void updateTopicIconColors() {
         try {
             if (generalTopicDrawable != null && nextTopic != null && nextTopic.id == 1) {

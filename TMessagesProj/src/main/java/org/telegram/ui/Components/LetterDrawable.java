@@ -123,7 +123,7 @@ public class LetterDrawable extends Drawable {
             return;
         }
         if (style == STYLE_DEFAULT) {
-            // the paints are shared: re-read the theme colors, so they follow theme changes
+
             paint.setColor(Theme.getColor(Theme.key_sharedMedia_linkPlaceholder, resourcesProvider));
             textPaint.setColor(Theme.getColor(Theme.key_sharedMedia_linkPlaceholderText, resourcesProvider));
             rect.set(bounds.left, bounds.top, bounds.right, bounds.bottom);

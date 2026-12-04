@@ -12,10 +12,7 @@ import org.telegram.utils.glass.fade.GlassFadeBlurredDrawable;
 
 import me.vkryl.core.reference.ReferenceList;
 
-/**
- * One source going over to another by alpha, e.g. a menu growing out of a glass button into frosted glass.
- * Its drawables record it into their display lists: they are recorded again as the progress changes.
- */
+
 public final class GlassSourceCrossfade implements GlassSource, BlurredBackgroundDrawableViewFactory.DrawableOwner, GlassFadeBlurredDrawable.GlassFadeDownsampledSource {
     private final GlassSource from;
     private final GlassSource to;
@@ -27,7 +24,7 @@ public final class GlassSourceCrossfade implements GlassSource, BlurredBackgroun
         this.to = to;
     }
 
-    /** 0 is the first source, 1 the second one. */
+
     public void setProgress(float progress) {
         if (this.progress != progress) {
             this.progress = progress;
@@ -58,7 +55,6 @@ public final class GlassSourceCrossfade implements GlassSource, BlurredBackgroun
         }
     }
 
-    /* Downsampled, for the lens: the finer of the two, the other one is on its grid */
 
     @Nullable
     private static GlassFadeBlurredDrawable.GlassFadeDownsampledSource downsampled(GlassSource source) {

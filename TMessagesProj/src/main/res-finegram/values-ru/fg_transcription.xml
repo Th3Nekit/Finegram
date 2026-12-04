@@ -1,0 +1,4 @@
+<resources>
+    <string name="FG_TranscriptionTelegram">Telegram</string>
+    <string name="FG_TranscriptionConfigureGemini">Настроить Gemini</string>
+</resources>

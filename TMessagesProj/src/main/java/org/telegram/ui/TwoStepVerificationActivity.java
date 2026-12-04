@@ -1238,12 +1238,7 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-
-
-
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
-
-
 
 
         themeDescriptions.add(new ThemeDescription(titleTextView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteGrayText6));
@@ -1303,20 +1298,20 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
             if (emptyView != null) {
                 emptyView.setProgressBarColor(Theme.getColor(Theme.key_progressCircle));
             }
-            // passwordEditText cursor: kept by its ThemeBind.cursorColor binding from createView
+
             if (floatingButtonIcon != null) {
                 floatingButtonIcon.setColor(Theme.getColor(Theme.key_chats_actionIcon));
             }
             if (radialProgressView != null) {
                 radialProgressView.setProgressColor(Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated));
             }
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

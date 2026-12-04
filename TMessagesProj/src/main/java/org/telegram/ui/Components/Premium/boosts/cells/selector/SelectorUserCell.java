@@ -216,7 +216,7 @@ public class SelectorUserCell extends BaseCell implements Theme.Colorable {
 
     private int badgeColor;
 
-    /** re-applies the status badge color set by setUser (Theme.Colorable, never called from the constructor) */
+
     @Override
     public void updateColors() {
         try {

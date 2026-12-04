@@ -11,26 +11,24 @@ import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Makes the repository's exact JS/bytecode files available to SandboxResources::fromDirectory. */
+
 public final class WidgetSandboxResources {
     static final ExecutorService IO =
+
+
             Executors.newFixedThreadPool(
-                    2,
+                    4,
                     runnable -> {
                         Thread thread =
                                 new Thread(
-                                        () -> {
-                                            android.os.Process.setThreadPriority(
-                                                    android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                                            runnable.run();
-                                        },
+                                        runnable,
                                         "widget-sandbox-io");
                         thread.setDaemon(true);
                         return thread;
                     });
     private static File prepared;
 
-    // Worker only. A content hash names each complete, immutable bundle directory.
+
     public static synchronized File prepare(Context context) throws Exception {
         if (prepared != null) return prepared;
         AssetManager assets = context.getApplicationContext().getAssets();

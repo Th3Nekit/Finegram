@@ -157,9 +157,9 @@ public class LocationDirectionCell extends FrameLayout implements Theme.Colorabl
         try {
             final int color = getThemedColor(Theme.key_featuredStickers_addButton);
             if (buttonTextView != null && (color != lastButtonColor || lastButtonColorDark != Theme.isCurrentThemeDark())) {
-                lastButtonColorDark = Theme.isCurrentThemeDark(); // the ripple shade depends on dark / light
+                lastButtonColorDark = Theme.isCurrentThemeDark();
                 lastButtonColor = color;
-                // recolor in place (content + adaptive ripple) instead of a new drawable per frame
+
                 Theme.setSelectorDrawableColor(buttonTextView.getBackground(), color, false);
                 Theme.setSelectorDrawableColor(buttonTextView.getBackground(), Theme.AdaptiveRipple.calcRippleColor(color), true);
                 buttonTextView.invalidate();

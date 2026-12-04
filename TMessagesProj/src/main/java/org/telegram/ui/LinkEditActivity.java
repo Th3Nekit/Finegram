@@ -95,6 +95,7 @@ public class LinkEditActivity extends BaseFragment {
     private EditText usesEditText;
     private TextInfoPrivacyCell dividerUses;
     private FrameLayout buttonLayout;
+
     private TextSettingsCell revokeLink;
     private SectionsScrollView scrollView;
     private EditText nameEditText;
@@ -165,7 +166,6 @@ public class LinkEditActivity extends BaseFragment {
         scrollView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         SizeNotifierFrameLayout contentView = new SizeNotifierFrameLayout(context) {
 
-
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -215,6 +215,7 @@ public class LinkEditActivity extends BaseFragment {
         linearLayout.setOrientation(LinearLayout.VERTICAL);
         linearLayout.setPadding(dp(12), dp(4), dp(12), dp(79 + 12));
         scrollView.addView(linearLayout);
+
 
         timeHeaderCell = new HeaderCell(context);
         timeHeaderCell.setText(getString(R.string.LimitByPeriod));
@@ -424,15 +425,15 @@ public class LinkEditActivity extends BaseFragment {
                         } else {
                             try {
                                 long stars = Long.parseLong(newText.toString());
-                                if (stars > getMessagesController().starsSubscriptionAmountMax) {
+                                if (stars > getMessagesController().config.starsSubscriptionAmountMax.get()) {
                                     ignoreTextChanged = true;
-                                    stars = getMessagesController().starsSubscriptionAmountMax;
+                                    stars = getMessagesController().config.starsSubscriptionAmountMax.get();
                                     setText(Long.toString(stars));
                                     ignoreTextChanged = false;
                                 }
                                 subPriceView.setText(formatString(
                                         getConnectionsManager().isTestBackend() ? R.string.RequireMonthlyFeePriceTest5Minutes : R.string.RequireMonthlyFeePrice,
-                                        BillingController.getInstance().formatCurrency((long) (stars / 1000.0 * MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000), "USD")
+                                        BillingController.getInstance().formatCurrency((long) (stars / 1000.0 * MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get()), "USD")
                                 ));
                             } catch (Exception e) {
                                 FileLog.e(e);
@@ -525,7 +526,9 @@ public class LinkEditActivity extends BaseFragment {
         buttonLayout = new FrameLayout(context);
         ThemeBind.backgroundColor(buttonLayout, Theme.key_windowBackgroundGray, getResourceProvider());
         new KeyboardNotifier(contentView, keyboardHeight -> {
+
         });
+
         contentView.addView(buttonLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
         ThemeBind.backgroundColor(timeHeaderCell, Theme.key_windowBackgroundWhite);
@@ -535,6 +538,7 @@ public class LinkEditActivity extends BaseFragment {
         ThemeBind.backgroundColor(usesChooseView, Theme.key_windowBackgroundWhite);
         ThemeBind.backgroundColor(usesEditText, Theme.key_windowBackgroundWhite);
         ThemeBind.backgroundColor(nameEditText, Theme.key_windowBackgroundWhite);
+
 
         ThemeBind.textColor(usesEditText, Theme.key_windowBackgroundWhiteBlackText);
         ThemeBind.hintTextColor(usesEditText, Theme.key_windowBackgroundWhiteGrayText);
@@ -909,23 +913,21 @@ public class LinkEditActivity extends BaseFragment {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-
-
-
         return themeDescriptions;
     }
-
 
 
     private void descriptionDelegateThemeColors() {
         if (dividerUses != null) {
             Context context = dividerUses.getContext();
 
+
             ThemeBind.textColor(usesEditText, Theme.key_windowBackgroundWhiteBlackText);
             ThemeBind.hintTextColor(usesEditText, Theme.key_windowBackgroundWhiteGrayText);
 
             ThemeBind.textColor(timeEditText, Theme.key_windowBackgroundWhiteBlackText);
             ThemeBind.hintTextColor(timeEditText, Theme.key_windowBackgroundWhiteGrayText);
+
             if (revokeLink != null) {
                 ThemeBind.textColor(revokeLink.getTextView(), Theme.key_text_RedRegular);
             }
@@ -934,6 +936,7 @@ public class LinkEditActivity extends BaseFragment {
             ThemeBind.hintTextColor(nameEditText, Theme.key_windowBackgroundWhiteGrayText);
         }
     }
+
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

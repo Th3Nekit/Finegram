@@ -42,6 +42,12 @@ object FinegramPrivacyConfig: CoroutineScope by CoroutineScope(
 
     var saveDeleted by sharedPreferences.boolean("FG_SaveDeleted", false)
 
+    var savedDeletedDays by sharedPreferences.int("FG_SavedDeletedDays", 0)
+
+    var deletedDoubleTap by sharedPreferences.boolean("FG_DeletedDoubleTap", false)
+
+    var deletedDoubleTapConfirm by sharedPreferences.boolean("FG_DeletedDoubleTapConfirm", true)
+
     var saveDeletedFromBots by sharedPreferences.boolean("FG_SaveDeletedFromBots", false)
 
     var saveDeletedFromChannels by sharedPreferences.boolean("FG_SaveDeletedFromChannels", false)
@@ -71,5 +77,7 @@ object FinegramPrivacyConfig: CoroutineScope by CoroutineScope(
     var pseudoForward by sharedPreferences.boolean("FG_PseudoForward", false)
 
     var keepEdits by sharedPreferences.boolean("FG_KeepEdits", false)
+
+    var saveSelfDestruct by sharedPreferences.boolean("FG_SaveSelfDestruct", true)
 
 }

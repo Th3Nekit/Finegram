@@ -170,7 +170,7 @@ public final class ProxySettingsSheet25 {
             direction(row);
             row.setGravity(Gravity.CENTER_VERTICAL);
             heading = text(context, 17, true);
-            heading.setText(LocaleController.getString(R.string.FG_ProxyConnection));
+            heading.setText(LocaleController.getString(R.string.FG_Proxy_ModeHeader));
             row.addView(heading, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
             ping = text(context, 22, true);
             LinearLayout.LayoutParams pingParams = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -315,20 +315,17 @@ public final class ProxySettingsSheet25 {
 
         @Override
         public void updateColors() {
-            int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton);
+            int accent = Theme.getColor(Theme.key_switchTrackChecked);
             boolean active = primary && toggle.isChecked();
-            int foreground = Theme.getColor(active ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText);
+            int foreground = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
             title.setTextColor(foreground);
             glyph.setColor(primary ? foreground : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
             if (primary) {
-                int background = active ? accent : tint(Theme.getColor(Theme.key_windowBackgroundWhite), foreground, .07f);
+                int surface = tint(Theme.getColor(Theme.key_windowBackgroundWhite), foreground, .07f);
+                int background = active ? tint(surface, accent, .22f) : surface;
                 setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(20), background, tint(background, foreground, .12f)));
-                glyph.setColor(active ? foreground : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
-                if (active) {
-                    toggle.setColors(Theme.key_windowBackgroundWhiteGrayText3, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhiteBlueButton);
-                } else {
-                    toggle.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
-                }
+                glyph.setColor(active ? accent : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+                toggle.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
             } else {
                 toggle.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
             }

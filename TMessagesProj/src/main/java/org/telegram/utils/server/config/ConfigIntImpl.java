@@ -1,0 +1,99 @@
+package org.telegram.utils.server.config;
+
+import android.content.SharedPreferences;
+
+import androidx.annotation.NonNull;
+
+import org.telegram.messenger.FileLog;
+import org.telegram.tgnet.TLRPC;
+
+import java.util.function.IntSupplier;
+
+final class ConfigIntImpl extends ConfigEntry implements ConfigInt {
+    private final IntSupplier defaultValue;
+    private final int min;
+    private final int max;
+
+    private final Integer valueForTrue;
+    private final AbsentPolicy absentPolicy;
+
+    private volatile boolean hasValue;
+    private volatile int value;
+
+    ConfigIntImpl(@NonNull String key, @NonNull IntSupplier defaultValue, int min, int max, Integer valueForTrue, @NonNull AbsentPolicy absentPolicy) {
+        super(key);
+        this.defaultValue = defaultValue;
+        this.min = min;
+        this.max = max;
+        this.valueForTrue = valueForTrue;
+        this.absentPolicy = absentPolicy;
+    }
+
+    private int clamp(int v) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    @Override
+    public int get() {
+        return hasValue ? value : clamp(defaultValue.getAsInt());
+    }
+
+    @Override
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
+        final double number;
+        if (json instanceof TLRPC.TL_jsonNumber) {
+            number = ((TLRPC.TL_jsonNumber) json).value;
+        } else if (valueForTrue != null && json instanceof TLRPC.TL_jsonBool) {
+            number = ((TLRPC.TL_jsonBool) json).value ? valueForTrue : 0;
+        } else if (valueForTrue != null) {
+
+            return applyAbsent(editor);
+        } else {
+            return false;
+        }
+
+        if (number != Math.rint(number) || number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) {
+            return false;
+        }
+        final int newValue = clamp((int) number);
+        if (newValue == get()) {
+            return false;
+        }
+        value = newValue;
+        hasValue = true;
+        editor.putInt(storageKey(), newValue);
+        return true;
+    }
+
+    @Override
+    boolean applyAbsent(@NonNull SharedPreferences.Editor editor) {
+        if (absentPolicy != AbsentPolicy.RESET_TO_DEFAULT || !hasValue) {
+            return false;
+        }
+        final int before = value;
+        hasValue = false;
+        editor.remove(storageKey());
+        return before != get();
+    }
+
+    @Override
+    void load(@NonNull SharedPreferences preferences) {
+        try {
+            if (preferences.contains(storageKey())) {
+                value = clamp(preferences.getInt(storageKey(), 0));
+                hasValue = true;
+            } else {
+                hasValue = false;
+            }
+        } catch (ClassCastException e) {
+            FileLog.e(e);
+            hasValue = false;
+        }
+    }
+
+    @NonNull
+    @Override
+    public String toString() {
+        return key() + "=" + get();
+    }
+}

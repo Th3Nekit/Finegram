@@ -14,8 +14,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.chaquo.python.PyObject;
+import com.exteragram.messenger.plugins.Plugin;
+import com.exteragram.messenger.plugins.models.CustomSetting;
 
 import org.telegram.messenger.FileLog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UItem;
+import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.util.HashSet;
 import java.util.List;
@@ -327,6 +334,73 @@ public final class FGPluginViews {
         }
     }
 
+    public static final String CUSTOM_SETTING_FACTORY = "com.exteragram.messenger.plugins.models.CustomSetting$Factory";
+
+    public static class PluginCustomSettingFactory extends CustomSetting.Factory implements Delegating {
+        private final Link link = new Link();
+
+        @Override
+        public void attachOwner(PyObject owner, List<PyObject> overridden) {
+            link.attach(owner, overridden);
+        }
+
+        @Override
+        public PyObject owner() {
+            return link.owner;
+        }
+
+        @Override
+        public UItem create(Plugin plugin, CustomSetting setting, Object args) {
+            if (!link.has("create")) {
+                return null;
+            }
+            try {
+                final PyObject result = link.owner.callAttr("create", plugin, setting, args);
+                return result == null ? null : result.toJava(UItem.class);
+            } catch (Throwable t) {
+                FileLog.e(t);
+                return null;
+            }
+        }
+
+        @Override
+        public View createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
+            if (!link.has("createView")) {
+                return null;
+            }
+            try {
+                final PyObject result = link.owner.callAttr("createView", context, listView, currentAccount, classGuid, resourcesProvider);
+                return result == null ? null : result.toJava(View.class);
+            } catch (Throwable t) {
+                FileLog.e(t);
+                return null;
+            }
+        }
+
+        @Override
+        public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
+            if (link.has("bindView")) {
+                link.call("bindView", view, item, divider, adapter, listView);
+            }
+        }
+
+        @Override
+        public boolean isClickable() {
+            return !link.has("isClickable") || link.callBoolean("isClickable", true);
+        }
+    }
+
+    public static Object createObject(String superclassName) {
+        if (CUSTOM_SETTING_FACTORY.equals(superclassName)) {
+            return new PluginCustomSettingFactory();
+        }
+        return null;
+    }
+
+    public static boolean isObject(String superclassName) {
+        return CUSTOM_SETTING_FACTORY.equals(superclassName);
+    }
+
     public static View create(String superclassName, Context context) {
         if (superclassName == null || context == null) {
             return null;
@@ -350,6 +424,7 @@ public final class FGPluginViews {
                 "android.widget.FrameLayout".equals(superclassName)
                         || "android.widget.LinearLayout".equals(superclassName)
                         || "android.widget.TextView".equals(superclassName)
-                        || "android.view.View".equals(superclassName));
+                        || "android.view.View".equals(superclassName)
+                        || CUSTOM_SETTING_FACTORY.equals(superclassName));
     }
 }

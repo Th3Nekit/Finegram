@@ -88,6 +88,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     private CollectiblesList nfts;
     private ArrayList<TL_wallet.walletTransaction> pendingTransactions = new ArrayList<>();
     private final HashMap<TL_wallet.walletTransaction, Utilities.Callback<Boolean>> completionCallbacks = new HashMap<>();
+
+    private final HashMap<TL_wallet.walletTransaction, Runnable> broadcastCallbacks = new HashMap<>();
     private ArrayList<PendingDisableBackup> pendingDisableBackups = new ArrayList<>();
 
     private class PendingDisableBackup {
@@ -419,10 +421,15 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         pending.amount = remote.amount;
         pending.fee = remote.fee;
         pending.date = remote.date;
+
+
+        final boolean dropPendingGift = pending.peer instanceof TL_wallet.walletTransactionPeerOnchainGift
+                && !(remote.peer instanceof TL_wallet.walletTransactionPeerOnchainGift);
         pending.peer = mergeRecipientPeer(pending.peer, remote.peer);
         pending.comment = remote.comment;
         pending.tx_hash = remote.tx_hash;
         if (remote.nft != null) pending.nft = remote.nft;
+        else if (dropPendingGift) pending.nft = null;
         for (int i = pendingTransactions.size() - 1; i >= 0; --i) {
             TL_wallet.walletTransaction other = pendingTransactions.get(i);
             if (other != pending && !other.pending && !TextUtils.isEmpty(remote.id) && TextUtils.equals(other.id, remote.id)) {
@@ -444,16 +451,25 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         requestState();
     }
 
+
     public void onCollectibleReceived(String nftAddress) {
+        onCollectibleReceived(nftAddress, null);
+    }
+
+
+    public void onCollectibleReceived(String nftAddress, String slug) {
         AndroidUtilities.cancelRunOnUIThread(collectibleReceivedPoll);
         receivedCollectibleAddress = nftAddress;
+        receivedCollectibleSlug = slug;
         receivedCollectibleAttempt = 0;
         refreshReceivedCollectible();
         scheduleReceivedCollectiblePoll();
     }
 
+
     private static final long[] COLLECTIBLE_RECEIVED_DELAYS_MS = {1500, 2500, 4000, 6000, 10000, 15000, 20000};
     private String receivedCollectibleAddress;
+    private String receivedCollectibleSlug;
     private int receivedCollectibleAttempt;
     private final Runnable collectibleReceivedPoll = () -> {
         if (hasReceivedCollectible()) return;
@@ -473,13 +489,26 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     }
 
     private boolean hasReceivedCollectible() {
-        if (TextUtils.isEmpty(receivedCollectibleAddress)) return false;
-        if (nfts == null || !nfts.containsCollectible(receivedCollectibleAddress)) return false;
-        if (transactions == null) return false;
+        if (TextUtils.isEmpty(receivedCollectibleAddress) && TextUtils.isEmpty(receivedCollectibleSlug)) return false;
+        if (nfts == null || transactions == null) return false;
+        boolean listed = false;
+        for (TL_wallet.nftItem item : nfts.serverCollectibles) {
+            if (isReceivedCollectible(item)) {
+                listed = true;
+                break;
+            }
+        }
+        if (!listed) return false;
         for (TL_wallet.walletTransaction t : transactions.transactions) {
-            if (t.incoming && t.nft != null && addressEquals(t.nft.address, receivedCollectibleAddress)) return true;
+            if (t.incoming && isReceivedCollectible(t.nft)) return true;
         }
         return false;
+    }
+
+    private boolean isReceivedCollectible(TL_wallet.nftItem item) {
+        if (item == null) return false;
+        if (!TextUtils.isEmpty(receivedCollectibleAddress)) return addressEquals(item.address, receivedCollectibleAddress);
+        return item.gift instanceof TL_stars.TL_starGiftUnique && TextUtils.equals(((TL_stars.TL_starGiftUnique) item.gift).slug, receivedCollectibleSlug);
     }
 
     private int requestingStateId = -1;
@@ -497,6 +526,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 final TL_wallet.TL_walletState oldState = (TL_wallet.TL_walletState) this.state;
                 final TL_wallet.TL_walletState newState = (TL_wallet.TL_walletState) state;
                 if (now - streamingBalanceReceivedTime < 30 * 1000) {
+
                     newState.balance = oldState.balance;
                 } else {
                     serverBalanceReceivedTime = now;
@@ -580,6 +610,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             streaming = null;
         }
         AndroidUtilities.cancelRunOnUIThread(refreshStreamingHistory);
+        AndroidUtilities.cancelRunOnUIThread(refreshCollectibles);
         synchronized (GramWallet.class) {
             if (Instance[currentAccount] == this) {
                 Instance[currentAccount] = null;
@@ -646,7 +677,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         }
         for (TL_wallet.walletTransaction pending : pendingTransactions) {
             if (!pending.pending || TextUtils.isEmpty(pending.messageHash) || polling.containsKey(pending)) continue;
-            GramWalletPolling poller = new GramWalletPolling(currentAccount, pending.messageHash, result -> {
+            GramWalletPolling poller = new GramWalletPolling(currentAccount, pending.messageHash, getAddress(), result -> {
+                foldSameIdRows(result.transactions);
                 for (TL_wallet.walletTransaction remote : result.transactions) {
                     MessagesController.getInstance(currentAccount).putUsers(result.users, false);
                     MessagesController.getInstance(currentAccount).putChats(result.chats, false);
@@ -655,6 +687,19 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     return true;
                 }
                 return false;
+            }, (id, txHash, success) -> {
+
+
+                if (!pending.pending) return true;
+                log("send completed by the chain: msg_hash=" + pending.messageHash + ", id=" + id + ", success=" + success);
+                pending.id = id;
+                completePendingTransaction(pending, success, txHash);
+                if (pending.nft != null && nfts != null) {
+                    nfts.onTransferUpdated(pending);
+                    nfts.invalidate();
+                }
+                invalidateState();
+                return true;
             });
             polling.put(pending, poller);
             poller.start();
@@ -770,6 +815,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     }
 
     private static String rawAddressToFriendly(String raw, boolean bounceable) {
+
         try {
             int colon = raw.indexOf(':');
             if (colon < 0) return raw;
@@ -808,6 +854,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     || sameTransactionHash(a.normalMessageBodyHash, b.normalMessageBodyHash))
         );
     }
+
 
     public static void mergeTransactions(ArrayList<TL_wallet.walletTransaction> target, List<TL_wallet.walletTransaction> source) {
         final java.util.IdentityHashMap<TL_wallet.walletTransaction, java.util.TreeSet<Integer>> byObject = new java.util.IdentityHashMap<>();
@@ -863,6 +910,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         }
     }
 
+
     private static ArrayList<String> transactionMatchKeys(TL_wallet.walletTransaction t) {
         final ArrayList<String> keys = new ArrayList<>(5);
         if (t == null) return keys;
@@ -878,8 +926,37 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
 
     private static void addHashMatchKey(ArrayList<String> keys, char field, String hash) {
         if (TextUtils.isEmpty(hash)) return;
+
         final String key = transactionHashKey(hash);
         keys.add(key != null ? field + "x" + key : field + "r" + hash);
+    }
+
+
+    static void foldSameIdRows(ArrayList<TL_wallet.walletTransaction> rows) {
+        if (rows == null || rows.size() < 2) return;
+        for (int i = 0; i < rows.size(); ++i) {
+            TL_wallet.walletTransaction kept = rows.get(i);
+            if (kept == null || TextUtils.isEmpty(kept.id)) continue;
+            for (int j = i + 1; j < rows.size(); ++j) {
+                final TL_wallet.walletTransaction other = rows.get(j);
+                if (other == null || !TextUtils.equals(other.id, kept.id)) continue;
+                rows.remove(j--);
+                final TL_wallet.walletTransaction dropped;
+                if (kept.nft == null && other.nft != null) {
+                    other.amount += kept.amount;
+                    rows.set(i, other);
+                    dropped = kept;
+                    kept = other;
+                } else {
+                    kept.amount += other.amount;
+                    dropped = other;
+                }
+
+                if (dropped.peer instanceof TL_wallet.walletTransactionPeerOnchainGift && !(kept.peer instanceof TL_wallet.walletTransactionPeerOnchainGift)) {
+                    kept.peer = dropped.peer;
+                }
+            }
+        }
     }
 
     public static boolean sameTransactionHash(String first, String second) {
@@ -889,7 +966,9 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         return a != null && a.equals(transactionHashKey(second));
     }
 
+
     private static final android.util.LruCache<String, String> transactionHashKeys = new android.util.LruCache<>(4096);
+
 
     @Nullable
     public static String transactionHashKey(String hash) {
@@ -934,6 +1013,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         try {
             byte[] bytes = android.util.Base64.decode(address.replace('-', '+').replace('_', '/'), android.util.Base64.DEFAULT);
             if (bytes.length != 36) return null;
+
             StringBuilder raw = new StringBuilder().append((int) bytes[1]).append(':');
             for (int i = 2; i < 34; ++i) {
                 raw.append(Character.forDigit((bytes[i] >> 4) & 15, 16));
@@ -948,6 +1028,27 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     private final Runnable refreshStreamingHistory = () -> {
         if (streaming != null && streaming.isRunning()) invalidateState();
     };
+
+
+    private static boolean touchesCollectibles(TL_wallet.walletTransaction t) {
+        return t != null && !t.pending && (t.nft != null || t.peer instanceof TL_wallet.walletTransactionPeerOnchainGift);
+    }
+
+    private final Runnable refreshCollectibles = () -> refreshCollectiblesNow();
+
+    private void refreshCollectiblesNow() {
+
+        if (nfts != null) nfts.invalidate();
+
+
+        org.telegram.ui.Stars.StarsController.getInstance(currentAccount).invalidateProfileGifts(UserConfig.getInstance(currentAccount).getClientUserId());
+    }
+
+
+    private void scheduleCollectiblesRefresh() {
+        AndroidUtilities.cancelRunOnUIThread(refreshCollectibles);
+        AndroidUtilities.runOnUIThread(refreshCollectibles, 300);
+    }
 
     public void notifyUpdate() {
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.walletUpdate, this);
@@ -1054,6 +1155,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 whenDone.run(500_000L, null);
                 return;
             }
+
+
             if (engine == null) {
                 err("emulate disable backup: no engine!");
                 whenDone.run(null, "NULL_ENGINE");
@@ -1080,7 +1183,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         }
     }
 
-    public void prepareDisableBackup(Utilities.Callback2<PreparedDisableBackup, String                                > whenDone) {
+    public void prepareDisableBackup(Utilities.Callback2<PreparedDisableBackup, String > whenDone) {
         log("prepare disable backup");
         getSecretPhrase(true, false, (secretPhrase, error) -> {
             if (secretPhrase == null) {
@@ -1202,6 +1305,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 pending.msg_hash = sentTransfer.msg_hash;
                 pending.publicKey = prepared.newPublicKey;
                 pending.secretPhrase = replacement;
+
+
                 if (sentTransfer.transaction != null) {
                     pending.disableBackup();
                 } else {
@@ -1245,6 +1350,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         int offset = 0;
         boolean separator = false;
         try {
+
             for (byte value : phrase) {
                 if (SecretPhrase.isSeparator(value)) {
                     separator = offset > 0;
@@ -1415,6 +1521,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                             finish.run(null);
                         });
                     });
+
+
                 });
             });
         });
@@ -1558,7 +1666,210 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     private void send(TLRPC.User user, String address, long amount, String comment, byte[] comment_recipient_public_key,
                       TL_wallet.nftItem collectible, String domain, Utilities.Callback<String> whenSent,
                       Utilities.Callback<TL_wallet.walletTransaction> whenQueued) {
-        send(user, address, amount, comment, comment_recipient_public_key, collectible, domain, whenSent, whenQueued, null);
+        send(user, address, amount, comment, comment_recipient_public_key, collectible, domain, whenSent, whenQueued, null, null, null);
+    }
+
+
+    public static final class PreparedMessage {
+
+        public static final int MODE_DEFAULT = 3;
+
+        public final String address;
+        public final long amount;
+        public final byte[] body;
+        public final byte[] stateInit;
+        public final int mode;
+
+        public PreparedMessage gasless;
+
+        private List<PreparedMessage> batch;
+
+        private TL_wallet.WalletOnchainGiftAction pendingAction;
+        private TL_stars.StarGift pendingGift;
+
+        private boolean topUp;
+
+        public volatile boolean handedToServer;
+
+        public PreparedMessage(String address, long amount, byte[] body, byte[] stateInit, int mode) {
+            this.address = address;
+            this.amount = amount;
+            this.body = body;
+            this.stateInit = stateInit;
+            this.mode = mode;
+        }
+
+        public List<PreparedMessage> messages() {
+            return batch != null ? batch : Collections.singletonList(this);
+        }
+
+
+        public boolean isSignable() {
+            for (PreparedMessage m : messages()) {
+                if (m.mode != MODE_DEFAULT) return false;
+            }
+            return true;
+        }
+
+
+        public PreparedMessage withGasless(PreparedMessage gasless) {
+            this.gasless = gasless != null && gasless.isSignable() ? gasless : null;
+            return this;
+        }
+
+
+        public PreparedMessage withPending(TL_wallet.WalletOnchainGiftAction action, TL_stars.StarGift gift) {
+            this.pendingAction = action;
+            this.pendingGift = gift;
+            return this;
+        }
+
+
+        public PreparedMessage asTopUp() {
+            this.topUp = true;
+            return this;
+        }
+
+        public static PreparedMessage of(TL_stars.TL_payments_starGiftOnchainSalePayload payload) {
+            return new PreparedMessage(payload.nft_address, payload.amount, payload.payload, null, MODE_DEFAULT);
+        }
+
+
+        public static PreparedMessage of(TL_stars.TL_payments_starGiftOnchainFixedSalePayload payload) {
+            final PreparedMessage message = of(payload.messages);
+            if (payload.gasless_messages != null && !payload.gasless_messages.isEmpty()) {
+                message.withGasless(of(payload.gasless_messages));
+            }
+            return message;
+        }
+
+        public static PreparedMessage of(List<TL_stars.TL_payments_starGiftOnchainOfferTxMessage> messages) {
+            if (messages == null || messages.isEmpty() || messages.size() > 255) {
+                throw new IllegalArgumentException("Invalid prepared message count");
+            }
+            if (messages.size() == 1) {
+                return of(messages.get(0));
+            }
+            final ArrayList<PreparedMessage> list = new ArrayList<>(messages.size());
+            long total = 0;
+            for (TL_stars.TL_payments_starGiftOnchainOfferTxMessage m : messages) {
+                final PreparedMessage message = of(m);
+                list.add(message);
+                total += message.amount;
+            }
+            final PreparedMessage first = list.get(0);
+            final PreparedMessage result = new PreparedMessage(first.address, total, first.body, first.stateInit, first.mode);
+            result.batch = Collections.unmodifiableList(list);
+            return result;
+        }
+
+        public static PreparedMessage of(TL_stars.TL_payments_starGiftOnchainOfferTxMessage message) {
+            final byte[] stateInit = message.init_state != null ? TonBoc.stateInit(message.init_state.code, message.init_state.data) : null;
+            return new PreparedMessage(message.destination, message.value, message.body, stateInit, message.mode);
+        }
+    }
+
+
+    public void sendPreparedMessage(PreparedMessage message, Utilities.Callback<String> whenSent, Utilities.Callback<Boolean> whenCompleted) {
+        sendPreparedMessage(message, whenSent, whenCompleted, null);
+    }
+
+
+    public void sendPreparedMessage(PreparedMessage message, Utilities.Callback<String> whenSent, Utilities.Callback<Boolean> whenCompleted, Runnable whenBroadcast) {
+        final GramWalletTonConnect.Transaction raw;
+        final String friendlyAddress;
+        try {
+            raw = preparedTransaction(message);
+            friendlyAddress = raw.messages.get(0).address;
+        } catch (Exception e) {
+            err("sendPreparedMessage: invalid message", e);
+            if (whenSent != null) whenSent.run(e.getMessage() == null ? "NULL_ERROR" : e.getMessage());
+            return;
+        }
+        GramWalletTonConnect.Transaction rawGasless = null;
+        if (message.gasless != null) {
+            try {
+                rawGasless = preparedTransaction(message.gasless);
+            } catch (Exception e) {
+                err("sendPreparedMessage: invalid gasless message, sending the normal one", e);
+            }
+        }
+        send(null, friendlyAddress, message.amount, null, null, null, null, whenSent, whenCompleted == null && whenBroadcast == null ? null : transaction -> {
+            if (whenCompleted != null) completionCallbacks.put(transaction, whenCompleted);
+            if (whenBroadcast != null) broadcastCallbacks.put(transaction, whenBroadcast);
+        }, raw, rawGasless, message);
+    }
+
+
+    public Runnable emulatePreparedMessage(PreparedMessage message, Utilities.Callback2<TL_wallet.walletTransaction, String> whenDone) {
+        final GramWalletTonConnect.Transaction raw;
+        try {
+            raw = preparedTransaction(message);
+        } catch (Exception e) {
+            err("emulatePreparedMessage: invalid message", e);
+            AndroidUtilities.runOnUIThread(() -> whenDone.run(null, e.getMessage() == null ? "NULL_ERROR" : e.getMessage()));
+            return () -> {};
+        }
+        final boolean[] cancelled = new boolean[1];
+        whenReady(() -> {
+            if (cancelled[0]) return;
+            if (engine == null) {
+                whenDone.run(null, "NULL_ENGINE");
+                return;
+            }
+            engine.previewTonConnect(raw, (transaction, error) -> {
+                if (!cancelled[0]) whenDone.run(transaction, error);
+            });
+        });
+        return () -> cancelled[0] = true;
+    }
+
+
+    public static final String ERROR_SEND_FAILED = "WALLET_SEND_FAILED";
+
+    public static final String ERROR_SEND_UNCERTAIN = "WALLET_SEND_UNCERTAIN";
+
+
+    public static final String ERROR_CANCELLED = "WALLET_SEND_CANCELLED";
+
+    public static final String ERROR_UNLOCK_FAILED = "WALLET_UNLOCK_FAILED";
+
+
+    public static boolean isCancelled(String error) {
+        return ERROR_CANCELLED.equals(error) || "PASSCODE_FAILED".equalsIgnoreCase(error);
+    }
+
+
+    public static final String ERROR_UNSUPPORTED_SEND_MODE = "WALLET_UNSUPPORTED_SEND_MODE";
+
+
+    private static GramWalletTonConnect.Transaction preparedTransaction(PreparedMessage prepared) throws Exception {
+        final JSONArray messages = new JSONArray();
+        for (PreparedMessage m : prepared.messages()) {
+            if (m.mode != PreparedMessage.MODE_DEFAULT) {
+
+
+                throw new IllegalArgumentException(ERROR_UNSUPPORTED_SEND_MODE);
+            }
+            final String address;
+            if (m.address.indexOf(':') >= 0) {
+
+                address = rawAddressToFriendly(m.address, m.stateInit == null);
+            } else {
+                address = m.address;
+            }
+            final JSONObject message = new JSONObject()
+                .put("address", address)
+                .put("amount", Long.toString(m.amount));
+            if (m.body != null && m.body.length > 0) {
+                message.put("payload", android.util.Base64.encodeToString(m.body, android.util.Base64.NO_WRAP));
+            }
+            if (m.stateInit != null && m.stateInit.length > 0) {
+                message.put("stateInit", android.util.Base64.encodeToString(m.stateInit, android.util.Base64.NO_WRAP));
+            }
+            messages.put(message);
+        }
+        return new GramWalletTonConnect.Transaction(new JSONObject().put("messages", messages));
     }
 
     private static String depositAddress(TL_stars.starGiftDepositPayload deposit) {
@@ -1572,9 +1883,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 .put("payload", android.util.Base64.encodeToString(deposit.payload, android.util.Base64.NO_WRAP)))));
     }
 
+
     public void depositNFT(TLRPC.User user, TL_wallet.nftItem collectible, TL_stars.starGiftDepositPayload deposit, Utilities.Callback<String> whenSent) {
         depositNFT(user, collectible, deposit, whenSent, null);
     }
+
 
     public void depositNFT(TLRPC.User user, TL_wallet.nftItem collectible, TL_stars.starGiftDepositPayload deposit, Utilities.Callback<String> whenSent, Utilities.Callback<Boolean> whenCompleted) {
         final GramWalletTonConnect.Transaction raw;
@@ -1587,8 +1900,9 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             if (whenSent != null) whenSent.run(e.getMessage() == null ? "NULL_ERROR" : e.getMessage());
             return;
         }
-        send(user, address, 0, null, null, collectible, null, whenSent, whenCompleted == null ? null : transaction -> completionCallbacks.put(transaction, whenCompleted), raw);
+        send(user, address, 0, null, null, collectible, null, whenSent, whenCompleted == null ? null : transaction -> completionCallbacks.put(transaction, whenCompleted), raw, null, null);
     }
+
 
     public Runnable emulateDepositNFT(TL_stars.starGiftDepositPayload deposit, Utilities.Callback2<TL_wallet.walletTransaction, String> whenDone) {
         final GramWalletTonConnect.Transaction raw;
@@ -1615,16 +1929,19 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
 
     private void send(TLRPC.User user, String address, long amount, String comment, byte[] comment_recipient_public_key,
                       TL_wallet.nftItem collectible, String domain, Utilities.Callback<String> whenSent,
-                      Utilities.Callback<TL_wallet.walletTransaction> whenQueued, GramWalletTonConnect.Transaction raw) {
+                      Utilities.Callback<TL_wallet.walletTransaction> whenQueued, GramWalletTonConnect.Transaction raw,
+                      GramWalletTonConnect.Transaction rawGasless, PreparedMessage prepared) {
         final String sourceAddress = getAddress();
         log("send to " + address + ", amount " + amount + ", when ready...");
         whenReady(() -> {
             final Runnable runnable = () -> {
                 log("send " + address + ": ready, get secret phrase");
-                getSecretPhrase((phrase, error) -> {
+
+
+                getSecretPhrase(false, true, true, (phrase, error) -> {
                     if (error != null) {
                         if (whenSent != null) whenSent.run(error);
-                        else BulletinFactory.showError(error);
+                        else if (!isCancelled(error)) BulletinFactory.showError(error);
                         return;
                     }
                     if (phrase == null) {
@@ -1653,7 +1970,17 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     transaction.date = getConnectionsManager().getCurrentTime();
                     transaction.amount = amount;
                     transaction.nft = collectible;
-                    if (raw != null && collectible != null) {
+                    if (prepared != null && prepared.pendingAction != null) {
+
+
+                        final TL_wallet.walletTransactionPeerOnchainGift peer = new TL_wallet.walletTransactionPeerOnchainGift();
+                        peer.action = prepared.pendingAction;
+                        peer.address = OnchainGiftTransaction.counterpartyOf(peer.action);
+                        transaction.peer = peer;
+                        transaction.nft = pendingGiftItem(prepared.pendingGift);
+                        transaction.amount = pendingGiftAmount(peer.action, amount);
+                    } else if (raw != null && collectible != null) {
+
                         final TL_wallet.walletTransactionPeerTelegramGift peer = new TL_wallet.walletTransactionPeerTelegramGift();
                         peer.own_profile = user != null && user.id == UserConfig.getInstance(currentAccount).getClientUserId();
                         transaction.peer = peer;
@@ -1665,6 +1992,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         if (!transaction.pending && !transaction.failed && !TextUtils.isEmpty(transaction.id)) return;
                         transaction.pending = false;
                         transaction.failed = true;
+                        broadcastCallbacks.remove(transaction);
                         final Utilities.Callback<Boolean> whenCompleted = completionCallbacks.remove(transaction);
                         if (whenCompleted != null) whenCompleted.run(false);
                         if (collectible != null && nfts != null) nfts.onTransferUpdated(transaction);
@@ -1675,6 +2003,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     };
                     final long random_id = Utilities.random.nextLong();
                     transaction.random_id = random_id;
+                    if (prepared != null && prepared.topUp) rememberTopUp(prepared);
                     pendingTransactions.add(0, transaction);
                     if (collectible != null) getCollectibles().onTransferQueued(transaction);
                     transactions.updatedTransactions();
@@ -1685,6 +2014,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     final MessageObject localMessage = user != null && user.id != UserConfig.getInstance(currentAccount).getClientUserId() && collectible == null
                             ? sendMessages.createSendingGramTransfer(user, address, amount, transaction.comment, transaction.comment_encrypted, transaction.comment_encrypted_preparing, random_id)
                             : null;
+
                     transaction.localMessageId = localMessage == null ? 0 : localMessage.getId();
 
                     if (whenQueued != null) whenQueued.run(transaction);
@@ -1720,6 +2050,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         sendTransfer.user_id = MessagesController.getInstance(currentAccount).getInputUser(user);
                         onWalletPageUpdate();
                         log("prepared sendTransfer, sending");
+                        if (prepared != null) prepared.handedToServer = true;
                         getConnectionsManager().sendRequestTyped(sendTransfer, AndroidUtilities::runOnUIThread, (updates, error3) -> {
                             final TL_update.TL_updateSentWalletTransaction sentTransfer = getSentTransaction(updates);
                             final boolean success = error3 == null && sentTransfer != null && isValidMessageHash(sentTransfer.msg_hash);
@@ -1733,11 +2064,16 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                             }
 
                             log("transfer is sent, msg_hash=" + sentTransfer.msg_hash + ", gasless=" + sentTransfer.gasless);
+                            final Runnable whenBroadcast = broadcastCallbacks.remove(transaction);
+                            if (whenBroadcast != null) whenBroadcast.run();
 
                             applySentTransaction(transaction, sentTransfer);
                         });
                     };
-                    if (raw != null) {
+                    if (raw != null && rawGasless != null) {
+                        engine.prepareTonConnectTransferPair(phrase, raw, rawGasless, "prepared:" + random_id,
+                                (transfer, prepareError) -> onPrepared.run(transfer, null, prepareError));
+                    } else if (raw != null) {
                         engine.prepareTonConnectTransfer(phrase, raw, "deposit:" + random_id,
                                 (transfer, prepareError) -> onPrepared.run(transfer, null, prepareError));
                     } else if (collectible != null) {
@@ -1751,7 +2087,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             if (needsPasscode() && !needsFingerprint()) {
                 log("send " + address + ": asking passcode");
                 final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                if (lastFragment == null) return;
+                if (lastFragment == null) {
+
+                    if (whenSent != null) whenSent.run("PASSCODE_FAILED");
+                    return;
+                }
                 final BaseFragment.BottomSheetParams bottomSheetParams = new BaseFragment.BottomSheetParams();
                 bottomSheetParams.transitionFromLeft = true;
                 bottomSheetParams.allowNestedScroll = false;
@@ -1777,7 +2117,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         });
     }
 
-    public void decryptTransactionComment(String encryptedComment, String senderAddress, Utilities.Callback2<String              , String            > whenDone) {
+    public void decryptTransactionComment(String encryptedComment, String senderAddress, Utilities.Callback2<String , String > whenDone) {
         log("decrypting transaction comment");
         getSecretPhrase(true, false, (phrase, error) -> {
             if (phrase == null) {
@@ -1826,6 +2166,9 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     }
 
     public long getBalanceOfPreviousWallets() {
+
+
+        if (TextUtils.isEmpty(getAddress())) return 0;
         long balance = 0;
         for (PreviousWallet wallet : previousWallets) {
             if (!wallet.outdated && wallet.balance >= 0) balance += wallet.balance;
@@ -1865,18 +2208,40 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         }
     }
 
-    public void getSecretPhrase(Utilities.Callback2<SecretPhrase                   , String            > received) {
+
+    public void getSecretPhrase(Utilities.Callback2<SecretPhrase , String > received) {
         getSecretPhrase(false, true, received);
     }
 
-    public void getSecretPhrase(boolean sheet, boolean progress, Utilities.Callback2<SecretPhrase                   , String            > received) {
+    public void getSecretPhrase(boolean sheet, boolean progress, Utilities.Callback2<SecretPhrase , String > received) {
+        getSecretPhrase(sheet, progress, false, received);
+    }
+
+
+    private void getSecretPhrase(boolean sheet, boolean progress, boolean reportCancel, Utilities.Callback2<SecretPhrase , String > received) {
         log("getSecretPhrase: whenReady...");
         whenReady(() -> {
             log("getSecretPhrase: ready!");
             final TL_wallet.TL_walletState state = (TL_wallet.TL_walletState) this.state;
             if (storage.containsSecretPhrase(state.public_key)) {
                 log("getSecretPhrase: device has secured phrase, requesting");
-                storage.getSecretPhrase(state.public_key, secretPhrase -> received.run(secretPhrase, secretPhrase == null ? "LOCAL_STORAGE_ERROR" : null));
+                storage.getSecretPhrase(state.public_key, secretPhrase -> {
+                    if (secretPhrase != null) {
+                        received.run(secretPhrase, null);
+                        return;
+                    }
+                    final Exception storageError = storage.getLastError();
+                    final String reason = storageError != null ? storageError.getMessage() : null;
+                    if ("AUTH_CANCELED".equals(reason)) {
+
+
+                        log("getSecretPhrase: unlock canceled");
+                        if (reportCancel) received.run(null, ERROR_CANCELLED);
+                        return;
+                    }
+                    err("getSecretPhrase: local phrase unavailable: " + reason);
+                    received.run(null, reason != null && reason.startsWith("AUTH_") ? ERROR_UNLOCK_FAILED : "LOCAL_STORAGE_ERROR");
+                });
                 return;
             }
             if (!state.backup_enabled) {
@@ -1896,11 +2261,14 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     return;
                 }
                 fetchSecretPhrase(secretParts, (phrase, error2) -> received.run(phrase, error2));
-            }, sheet, progress);
+            }, sheet, progress, null, !reportCancel ? null : () -> {
+                err("getSecretPhrase: password request closed without a result");
+                received.run(null, ERROR_CANCELLED);
+            });
         });
     }
 
-    private void fetchSecretPhrase(TL_wallet.secretPhraseParts secretPhraseParts, Utilities.Callback2<SecretPhrase                   , String            > received) {
+    private void fetchSecretPhrase(TL_wallet.secretPhraseParts secretPhraseParts, Utilities.Callback2<SecretPhrase , String > received) {
         final ArrayList<Integer> dcs = secretPhraseParts.dcs;
         if (dcs.size() <= 0) {
             err("getSecretPhrase: no secret parts, zero dcs");
@@ -1944,8 +2312,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         }
     }
 
-    private void completeFetchingSecretPhrase(long private_key, TL_wallet.encryptedSecretPhrasePart[] parts, TLRPC.TL_error[] errors, Utilities.Callback2<SecretPhrase                   , String            > received, AlertDialog progressDialog) {
-        final Utilities.Callback2<SecretPhrase                   , String            > done = (phrase, error) -> {
+    private void completeFetchingSecretPhrase(long private_key, TL_wallet.encryptedSecretPhrasePart[] parts, TLRPC.TL_error[] errors, Utilities.Callback2<SecretPhrase , String > received, AlertDialog progressDialog) {
+        final Utilities.Callback2<SecretPhrase , String > done = (phrase, error) -> {
             AndroidUtilities.runOnUIThread(() -> {
                 SecretPhrase.deliver(phrase, value -> {
                     progressDialog.dismiss();
@@ -2039,11 +2407,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         });
     }
 
-    public void makeSureSecretPhraseBackedUpLocally(Utilities.Callback<String            > whenDone) {
+    public void makeSureSecretPhraseBackedUpLocally(Utilities.Callback<String > whenDone) {
         makeSureSecretPhraseBackedUpLocally(false, true, whenDone);
     }
 
-    public void makeSureSecretPhraseBackedUpLocally(boolean sheet, boolean progress, Utilities.Callback<String            > whenDone) {
+    public void makeSureSecretPhraseBackedUpLocally(boolean sheet, boolean progress, Utilities.Callback<String > whenDone) {
         whenReady(() -> {
             final TL_wallet.TL_walletState state = (TL_wallet.TL_walletState) this.state;
             if (storage != null && TextUtils.equals(storage.getAddress(), state.address) && storage.containsSecretPhrase(state.public_key)) {
@@ -2091,7 +2459,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         });
     }
 
-    public void importWallet(SecretPhrase phrase, Utilities.Callback<String            > whenDone) {
+    public void importWallet(SecretPhrase phrase, Utilities.Callback<String > whenDone) {
         importWallet(false, true, phrase, whenDone);
     }
 
@@ -2138,6 +2506,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 return;
             }
             updateState(state);
+
             new GramWalletStorage(getContext(), currentAccount, getAddress())
                 .init(UserConfig.getInstance(currentAccount).getClientUserId(), public_key, owned, whenDone);
             onWalletChanged();
@@ -2150,11 +2519,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         requestGaslessInfo();
     }
 
-    private void proveChallenge(SecretPhrase phrase, Utilities.Callback2<WalletEngine2.ImportedWalletProof, String            > whenDone) {
+    private void proveChallenge(SecretPhrase phrase, Utilities.Callback2<WalletEngine2.ImportedWalletProof, String > whenDone) {
         proveChallenge(phrase, false, whenDone);
     }
 
-    private void proveChallenge(SecretPhrase input, boolean forImport, Utilities.Callback2<WalletEngine2.ImportedWalletProof, String            > whenDone) {
+    private void proveChallenge(SecretPhrase input, boolean forImport, Utilities.Callback2<WalletEngine2.ImportedWalletProof, String > whenDone) {
         final SecretPhrase phrase = input.copy();
         log("requesting proof challenge");
         getConnectionsManager().sendRequestTyped(new TL_wallet.getProofChallenge(), AndroidUtilities::runOnUIThread, (challenge, err) -> {
@@ -2222,7 +2591,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
 
     private final HashMap<Long, TL_wallet.walletUserAddress> cachedWalletResolvesByUser = new HashMap<>();
     private final HashMap<String, TL_wallet.walletUserAddress> cachedWalletResolvesByAddress = new HashMap<>();
-    public void resolveWallet(TLRPC.User user, boolean force, Utilities.Callback2<TL_wallet.walletUserAddress, String            > whenDone) {
+    public void resolveWallet(TLRPC.User user, boolean force, Utilities.Callback2<TL_wallet.walletUserAddress, String > whenDone) {
         if (user == null) {
             whenDone.run(null, null);
             return;
@@ -2250,7 +2619,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             whenDone.run(resolved, null);
         });
     }
-    public void resolveWallet(String address, Utilities.Callback2<TL_wallet.walletUserAddress, String            > whenDone) {
+    public void resolveWallet(String address, Utilities.Callback2<TL_wallet.walletUserAddress, String > whenDone) {
         if (address == null) {
             whenDone.run(null, null);
             return;
@@ -2420,6 +2789,120 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         return nfts;
     }
 
+
+    public TL_wallet.nftItem collectibleOf(TL_stars.TL_starGiftUnique gift) {
+        if (gift == null || TextUtils.isEmpty(gift.gift_address)) return null;
+        for (TL_wallet.nftItem item : getCollectibles().serverCollectibles) {
+            if (addressEquals(item.address, gift.gift_address)) return item;
+        }
+        final TL_wallet.nftItem item = new TL_wallet.nftItem();
+        item.address = gift.gift_address;
+        item.owner_address = getAddress();
+        item.index = "";
+        item.name = gift.title + " #" + gift.num;
+        item.gift = gift;
+        return item;
+    }
+
+
+    private static final int TOP_UP_LIMIT = 50;
+    private ArrayList<String> topUpComments;
+    private HashMap<String, TL_stars.StarGift> topUpGifts;
+
+    private SharedPreferences topUpPrefs() {
+        return getContext().getSharedPreferences("gram_wallet_topups" + currentAccount, Activity.MODE_PRIVATE);
+    }
+
+    private void loadTopUps() {
+        if (topUpGifts != null) return;
+        topUpComments = new ArrayList<>();
+        topUpGifts = new HashMap<>();
+        try {
+            final JSONArray array = new JSONArray(topUpPrefs().getString("list", "[]"));
+            for (int i = 0; i < array.length(); ++i) {
+                final JSONObject entry = array.getJSONObject(i);
+                final byte[] bytes = android.util.Base64.decode(entry.getString("gift"), android.util.Base64.NO_WRAP);
+                final org.telegram.tgnet.SerializedData data = new org.telegram.tgnet.SerializedData(bytes);
+                final TL_stars.StarGift gift = TL_stars.StarGift.TLdeserialize(data, data.readInt32(false), false);
+                data.cleanup();
+                if (gift == null) continue;
+                final String comment = entry.getString("comment");
+                topUpComments.add(comment);
+                topUpGifts.put(comment, gift);
+            }
+        } catch (Exception e) {
+            err("failed to load top-ups", e);
+        }
+    }
+
+
+    private void rememberTopUp(PreparedMessage prepared) {
+        if (prepared.pendingGift == null || prepared.body == null) return;
+        final String comment = WalletEngine2.textCommentFromBody(android.util.Base64.encodeToString(prepared.body, android.util.Base64.NO_WRAP));
+        if (TextUtils.isEmpty(comment)) return;
+        loadTopUps();
+        if (!topUpGifts.containsKey(comment)) topUpComments.add(comment);
+        topUpGifts.put(comment, prepared.pendingGift);
+        while (topUpComments.size() > TOP_UP_LIMIT) {
+            topUpGifts.remove(topUpComments.remove(0));
+        }
+        try {
+            final JSONArray array = new JSONArray();
+            for (String c : topUpComments) {
+                final TL_stars.StarGift gift = topUpGifts.get(c);
+                final org.telegram.tgnet.SerializedData data = new org.telegram.tgnet.SerializedData(gift.getObjectSize());
+                gift.serializeToStream(data);
+                array.put(new JSONObject().put("comment", c).put("gift", android.util.Base64.encodeToString(data.toByteArray(), android.util.Base64.NO_WRAP)));
+                data.cleanup();
+            }
+            topUpPrefs().edit().putString("list", array.toString()).apply();
+        } catch (Exception e) {
+            err("failed to save top-ups", e);
+        }
+    }
+
+
+    private void tagTopUpRows(ArrayList<TL_wallet.walletTransaction> rows) {
+        if (rows.isEmpty()) return;
+        loadTopUps();
+        if (topUpGifts.isEmpty()) return;
+        for (int i = 0; i < rows.size(); ++i) {
+            final TL_wallet.walletTransaction row = rows.get(i);
+            if (row == null || row.incoming || TextUtils.isEmpty(row.comment) || !(row.peer instanceof TL_wallet.walletTransactionPeerAddress)) continue;
+            final TL_stars.StarGift gift = topUpGifts.get(row.comment);
+            if (gift == null) continue;
+            final TL_wallet.walletTransactionPeerOnchainGift peer = new TL_wallet.walletTransactionPeerOnchainGift();
+            peer.action = new TL_wallet.walletOnchainGiftActionBuy();
+            row.peer = peer;
+            row.nft = pendingGiftItem(gift);
+            row.amount = -Math.abs(row.amount);
+        }
+    }
+
+
+    private TL_wallet.nftItem pendingGiftItem(TL_stars.StarGift gift) {
+        if (!(gift instanceof TL_stars.TL_starGiftUnique)) return null;
+        final TL_stars.TL_starGiftUnique unique = (TL_stars.TL_starGiftUnique) gift;
+        for (TL_wallet.nftItem item : getCollectibles().serverCollectibles) {
+            if (item.gift instanceof TL_stars.TL_starGiftUnique && addressEquals(item.address, unique.gift_address)) return item;
+        }
+        final TL_wallet.nftItem item = new TL_wallet.nftItem();
+        item.address = unique.gift_address == null ? "" : unique.gift_address;
+        item.owner_address = "";
+        item.index = "";
+        item.name = unique.title + " #" + unique.num;
+        item.gift = unique;
+        return item;
+    }
+
+
+    private static long pendingGiftAmount(TL_wallet.WalletOnchainGiftAction action, long amount) {
+        if (action instanceof TL_wallet.walletOnchainGiftActionOfferAccept || action instanceof TL_wallet.walletOnchainGiftActionOfferCancel) {
+            return 0;
+        }
+        return -Math.abs(amount);
+    }
+
     public class CollectiblesList {
 
         public final ArrayList<TL_wallet.nftItem> collectibles = new ArrayList<>();
@@ -2432,6 +2915,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         private boolean loaded;
         private boolean loading;
         private boolean refreshing;
+        private boolean refreshPending;
+        private long refreshedAt;
         private String error;
         private int reqId = -1;
 
@@ -2460,13 +2945,23 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             return error;
         }
 
+
+        boolean isCompleteSince(long since) {
+            return loaded && endReached && !loading && error == null && refreshedAt >= since;
+        }
+
         public void load() {
             if (loading || endReached) return;
             load(!loaded);
         }
 
         public void invalidate() {
-            if (refreshing) return;
+            if (refreshing) {
+
+
+                refreshPending = true;
+                return;
+            }
             cancelRequest();
             load(true);
         }
@@ -2482,17 +2977,23 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             error = null;
             notifyUpdate();
 
+            final long askedAt = android.os.SystemClock.elapsedRealtime();
             reqId = getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (result, failure) -> {
                 reqId = -1;
                 loading = refreshing = false;
                 if (result != null) {
-                    if (refresh) serverCollectibles.clear();
+                    if (refresh) {
+                        serverCollectibles.clear();
+                        refreshedAt = askedAt;
+                    }
                     for (TL_wallet.nftItem item : result.items) {
                         appendOrReplace(item);
                     }
                     lastOffset = result.next_offset;
                     endReached = TextUtils.isEmpty(lastOffset);
                     loaded = true;
+
+
                     if (endReached) {
                         for (int i = collectibleTransfers.size() - 1; i >= 0; --i) {
                             TL_wallet.walletTransaction transfer = collectibleTransfers.get(i);
@@ -2505,6 +3006,13 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 } else {
                     if (refresh) loaded = endReached = false;
                     error = failure == null ? "Could not load collectibles" : failure.text;
+                }
+                if (refreshPending) {
+
+
+                    refreshPending = false;
+                    invalidate();
+                    if (loading) return;
                 }
                 notifyUpdate();
             });
@@ -2519,6 +3027,20 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             }
             serverCollectibles.add(item);
         }
+
+
+        public void replaceGift(TL_stars.TL_starGiftUnique gift) {
+            if (gift == null || TextUtils.isEmpty(gift.slug)) return;
+            boolean changed = false;
+            for (TL_wallet.nftItem item : serverCollectibles) {
+                if (item.gift instanceof TL_stars.TL_starGiftUnique && item.gift != gift && TextUtils.equals(((TL_stars.TL_starGiftUnique) item.gift).slug, gift.slug)) {
+                    item.gift = gift;
+                    changed = true;
+                }
+            }
+            if (changed) notifyUpdate();
+        }
+
 
         public boolean isSending(String address) {
             for (TL_wallet.walletTransaction transfer : collectibleTransfers) {
@@ -2552,6 +3074,15 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             }
         }
 
+
+        public boolean has(String nftAddress) {
+            if (TextUtils.isEmpty(nftAddress)) return false;
+            for (TL_wallet.nftItem item : collectibles) {
+                if (addressEquals(item.address, nftAddress)) return true;
+            }
+            return false;
+        }
+
         private void updateVisibleCollectibles() {
             collectibles.clear();
             for (TL_wallet.nftItem item : serverCollectibles) {
@@ -2578,6 +3109,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             }
             if (refreshing) loaded = endReached = false;
             loading = refreshing = false;
+            refreshPending = false;
         }
 
         public void clear() {
@@ -2618,6 +3150,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         public ArrayList<TL_wallet.walletTransaction> allTransactions = new ArrayList<>();
         private final HashSet<String> streamTransactionIds = new HashSet<>();
         private final HashMap<String, String> streamTraces = new HashMap<>();
+
         private final HashMap<String, TL_wallet.walletTransaction> streamRows = new HashMap<>();
 
         private void onStreamEvent(JSONObject event) {
@@ -2667,10 +3200,13 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     continue;
                 }
                 if (signed == null && matchesPendingTransaction(converted)) {
+
                     streamTransactionIds.remove(id);
                     streamTraces.remove(id);
                     continue;
                 }
+
+
                 final TL_wallet.walletTransaction row = signed != null ? signed : converted;
                 insertStreamTransaction(row);
                 streamRows.put(id, row);
@@ -2680,8 +3216,12 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 log("stream inserted " + id + (row.id != null && !TextUtils.equals(row.id, id) ? " as " + row.id : ""));
                 updated = true;
                 resolveStreamPeer(row);
+
+                if (signed == null && touchesCollectibles(row)) scheduleCollectiblesRefresh();
             }
             if (signedRow != null) {
+
+
                 for (String id : skippedIds) {
                     if (!streamRows.containsKey(id)) streamRows.put(id, signedRow);
                 }
@@ -2707,6 +3247,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 final boolean aborted = description.optBoolean("aborted");
                 final JSONObject compute = description.optJSONObject("compute_ph");
                 final boolean executed = compute != null && !compute.optBoolean("skipped");
+
                 if (executed && !(compute.optBoolean("success") && compute.optInt("exit_code") == 0)) return null;
 
                 final String address = getAddress();
@@ -2719,6 +3260,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         final JSONObject output = outputs.optJSONObject(i);
                         if (output == null) continue;
                         if (output.optBoolean("bounced")) { bounced = true; continue; }
+
                         if (output.isNull("value")) continue;
                         final long value = Long.parseLong(output.getString("value"));
                         if (value > 0 && !addressEquals(output.getString("destination"), address)) transfers.add(output);
@@ -2726,6 +3268,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 }
                 final boolean incoming = !bounced
                         && input != null
+
                         && !input.isNull("source")
                         && !input.isNull("value")
                         && addressEquals(input.getString("destination"), address)
@@ -2736,12 +3279,16 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 final boolean outgoing = !incoming && !bounced && !aborted && transfers.size() == 1;
                 if (!incoming && !outgoing) return null;
                 if (outgoing) {
+
+
                     final JSONObject action = description.optJSONObject("action");
                     if (action == null || !action.optBoolean("success") || action.optBoolean("no_funds") || action.optInt("result_code") != 0) return null;
                 }
                 final JSONObject message = incoming ? input : transfers.get(0);
                 final long amount = Long.parseLong(message.getString("value"));
-                if (amount < MessagesController.getInstance(currentAccount).config.walletTransferMinNanos.get()) return null;
+
+
+                if (incoming && amount < MessagesController.getInstance(currentAccount).config.walletTransferMinNanos.get()) return null;
 
                 final TL_wallet.walletTransaction result = new TL_wallet.walletTransaction();
                 result.id = streamTransactionId(transaction);
@@ -2824,14 +3371,18 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 if (pending.incoming || !(gasless || normal)) continue;
                 remote.gasless = gasless;
                 if (remote.nft == null && pending.nft != null) {
+
+
                     remote.nft = pending.nft;
                     remote.peer = pending.peer;
                     remote.amount = pending.amount;
                     remote.comment = pending.comment;
                 }
                 if (pending.pending || pending.failed || TextUtils.isEmpty(pending.id)) {
+
                     applyConfirmedTransaction(pending, remote);
                 } else {
+
                     pending.gasless = remote.gasless;
                 }
                 pending.pending = false;
@@ -2874,6 +3425,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             return false;
         }
 
+
         private TL_wallet.walletTransaction findLocalTransaction(TL_wallet.walletTransaction remote) {
             final TL_wallet.walletTransaction byId = findTransactionById(transactions, remote.id);
             if (byId != null) return byId;
@@ -2885,6 +3437,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             }
             return null;
         }
+
 
         private void forgetStreamRows(TL_wallet.walletTransaction remote) {
             streamTraces.remove(remote.id);
@@ -2997,6 +3550,9 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     MessagesController.getInstance(currentAccount).putUsers(result.users, false);
                     MessagesController.getInstance(currentAccount).putChats(result.chats, false);
 
+                    final int count = result.transactions.size();
+                    foldSameIdRows(result.transactions);
+
                     boolean hasTransactionsFromLocal = false;
                     for (TL_wallet.walletTransaction remoteTransaction : result.transactions) {
                         if (findLocalTransaction(remoteTransaction) != null) {
@@ -3006,6 +3562,9 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     }
                     if (!hasTransactionsFromLocal) {
                         updated = true;
+
+
+                        final boolean hadHistory = !this.transactions.isEmpty() || endReached;
                         final boolean wasLoading = loading;
                         if (loading) cancel();
                         final ArrayList<TL_wallet.walletTransaction> streamed = new ArrayList<>();
@@ -3016,16 +3575,19 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         }
                         for (TL_wallet.walletTransaction remote : result.transactions) {
                             forgetStreamRows(remote);
+                            if (hadHistory && touchesCollectibles(remote)) scheduleCollectiblesRefresh();
                         }
                         this.transactions.clear();
                         this.transactions.addAll(result.transactions);
+
                         for (TL_wallet.walletTransaction entry : streamed) {
                             if (isStreamRow(entry)) {
                                 insertStreamTransaction(entry);
                             }
                         }
                         lastOffset = result.next_offset;
-                        endReached = result.transactions.size() < req.limit;
+
+                        endReached = count < req.limit || TextUtils.isEmpty(result.next_offset);
                         if (wasLoading) load();
                     } else {
                         for (int j = result.transactions.size() - 1; j >= 0; --j) {
@@ -3033,12 +3595,17 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                             final TL_wallet.walletTransaction localTransaction = findLocalTransaction(remoteTransaction);
                             forgetStreamRows(remoteTransaction);
                             if (localTransaction != null) {
+
+
+                                final boolean known = touchesCollectibles(localTransaction);
                                 if (replaceFromRemote(localTransaction, remoteTransaction)) {
                                     updated = true;
                                 }
+                                if (!known && touchesCollectibles(localTransaction)) scheduleCollectiblesRefresh();
                             } else {
                                 transactions.add(0, remoteTransaction);
                                 updated = true;
+                                if (touchesCollectibles(remoteTransaction)) scheduleCollectiblesRefresh();
                             }
                         }
                     }
@@ -3051,6 +3618,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         }
 
         private void updatedTransactions() {
+            tagTopUpRows(pendingTransactions);
+            tagTopUpRows(transactions);
             for (int i = pendingTransactions.size() - 1; i >= 0; --i) {
                 final TL_wallet.walletTransaction pending = pendingTransactions.get(i);
                 if (TextUtils.isEmpty(pending.id) && TextUtils.isEmpty(pending.tx_hash) && TextUtils.isEmpty(pending.messageHash)) continue;
@@ -3058,6 +3627,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     if ((!TextUtils.isEmpty(pending.id) && TextUtils.equals(pending.id, remote.id))
                             || pending.incoming == remote.incoming && (sameTransactionHash(pending.tx_hash, remote.tx_hash)
                             || sameTransactionHash(pending.messageHash, remote.messageHash))) {
+
                         if (TextUtils.isEmpty(remote.gaslessMessageBodyHash)) remote.gaslessMessageBodyHash = pending.gaslessMessageBodyHash;
                         if (TextUtils.isEmpty(remote.normalMessageBodyHash)) remote.normalMessageBodyHash = pending.normalMessageBodyHash;
                         pendingTransactions.remove(i);
@@ -3067,6 +3637,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     }
                 }
             }
+
             final HashSet<String> ids = new HashSet<>();
             for (int i = 0; i < transactions.size(); ++i) {
                 final String id = transactions.get(i).id;
@@ -3097,6 +3668,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             req.limit = 10;
             req.offset = lastOffset;
 
+
+            loading = true;
             reqId = getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (result, error) -> {
                 reqId = -1;
                 loading = false;
@@ -3105,12 +3678,16 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                     MessagesController.getInstance(currentAccount).putUsers(result.users, false);
                     MessagesController.getInstance(currentAccount).putChats(result.chats, false);
 
+
+                    final int count = result.transactions.size();
+                    foldSameIdRows(result.transactions);
                     for (TL_wallet.walletTransaction transaction : result.transactions) {
                         appendOrReplace(transaction);
                     }
 
                     lastOffset = result.next_offset;
-                    if (result.transactions.size() < req.limit)
+
+                    if (count < req.limit || TextUtils.isEmpty(result.next_offset))
                         endReached = true;
                 } else {
                     endReached = true;
@@ -3217,6 +3794,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         return gramsFormat.format(amount / 1_000_000_000.0);
     }
 
+
     public static String formatGramsBalance(long amount, boolean manyZeros) {
         final boolean overOne = amount <= -1_000_000_000L || amount >= 1_000_000_000L;
         if (manyZeros && overOne) {
@@ -3255,6 +3833,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     }
 
     private static CharSequence formatAmountWithUnit(String key, int otherRes, CharSequence formattedAmount) {
+
         final String number = formattedAmount.toString().replace('\u2013', '-');
         String template = getString(otherRes);
         if (number.indexOf('.') < 0) {

@@ -207,7 +207,7 @@ public class ManageChatUserCell extends FrameLayout implements Theme.Colorable {
 
     private boolean customStatusColors;
 
-    // recolors the status in place (no rebind): only while it still shows one of the colors applied last
+
     private void refreshStatusColors() {
         if (customStatusColors) {
             return;
@@ -248,7 +248,7 @@ public class ManageChatUserCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setNameColor(int color) {
-        // the caller owns the name color now: drop the default key binding
+
         ThemeBind.clear(nameTextView);
         nameTextView.setTextColor(color);
     }

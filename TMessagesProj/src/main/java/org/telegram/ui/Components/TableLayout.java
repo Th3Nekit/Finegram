@@ -477,7 +477,7 @@ public class TableLayout extends View {
 
     private boolean balancedColumns;
 
-    /** Size columns to fit the given width with limited wrapping, scrolling only when cells would wrap too much. */
+
     public void setBalancedColumns(boolean balanced) {
         if (balancedColumns == balanced) {
             return;
@@ -992,7 +992,7 @@ public class TableLayout extends View {
         final int N = getChildCount();
         final int width = MeasureSpec.getSize(widthSpec);
         final int padding = itemPaddingLeft * 2;
-        // Let a single column take the whole width, but keep some of the next one visible.
+
         final int maxColumnWidth = colCount > 1 ? Math.round(width * 0.8f) : width;
         final int maxContentWidth = Math.max(1, maxColumnWidth - padding);
 

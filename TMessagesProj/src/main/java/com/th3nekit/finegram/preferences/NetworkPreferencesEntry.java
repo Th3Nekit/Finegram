@@ -15,7 +15,6 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.ProxyListActivity;
@@ -25,7 +24,6 @@ import java.util.ArrayList;
 import com.th3nekit.finegram.net.bypass.FGBypassConfig;
 import com.th3nekit.finegram.net.bypass.FGBypassController;
 import com.th3nekit.finegram.net.bypass.FGBypassLocations;
-import com.th3nekit.finegram.net.bypass.WsRelayAuth;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
 public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
@@ -37,6 +35,7 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
     private final int proxyRow = 4;
     private final int suspendOnVpnRow = 5;
     private final int disableProxyOnVpnRow = 1005;
+    private final int speedRow = 1006;
 
     private final FGBypassController controller = FGBypassController.getInstance();
 
@@ -50,8 +49,13 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
     };
 
     @Override
+    protected String getKey() {
+        return "cg_network";
+    }
+
+    @Override
     protected CharSequence getTitle() {
-        return getString(R.string.FG_Bypass);
+        return getString(R.string.FG_Menu_Network);
     }
 
     @Override
@@ -65,9 +69,6 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
     public void onResume() {
         super.onResume();
         controller.setSettingsReloader(() -> updateRows(false));
-        if (FGBypassConfig.enabled) {
-            WsRelayAuth.prefetchAsync(UserConfig.selectedAccount);
-        }
         updateRows(false);
     }
 
@@ -98,6 +99,9 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
         items.add(UItem.asButton(routeRow, R.drawable.fg_route_24, getString(R.string.FG_Bypass_Route),
                 routeText()));
         items.add(UItem.asButton(proxyRow, R.drawable.fg_server_24, getString(R.string.FG_Bypass_OpenProxy)));
+        if (FGBypassController.STATE_PROXY.equals(controller.getConnectionState())) {
+            items.add(UItem.asShadow(getString(R.string.FG_Bypass_Proxy_Pause_Desc)));
+        }
         items.add(UItem.asShadow(getString(R.string.FG_Bypass_Desc)));
 
         items.add(SettingsHelper.asSwitchCG(suspendOnVpnRow, getString(R.string.FG_Bypass_SuspendOnVpn))
@@ -111,12 +115,16 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
         );
         items.add(UItem.asShadow(getString(R.string.FG_Proxy_DisableOnVpn_Desc)));
 
+        items.add(UItem.asButton(speedRow, R.drawable.msg_speed, getString(R.string.FG_NetworkSpeed_Title)).slug("speed"));
+        items.add(UItem.asShadow(getString(R.string.FG_NetworkSpeed_Desc)));
+
 
         if (enabled) {
             String state = controller.getConnectionState();
             boolean settled = FGBypassController.STATE_RUNNING.equals(state)
                     || FGBypassController.STATE_FAILED.equals(state)
-                    || FGBypassController.STATE_VPN.equals(state);
+                    || FGBypassController.STATE_VPN.equals(state)
+                    || FGBypassController.STATE_PROXY.equals(state);
             if (!settled) {
                 schedulePoll();
             }
@@ -131,19 +139,21 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
 
     private CharSequence statusText() {
         if (!FGBypassConfig.enabled) {
-            return "⚪  " + getString(R.string.FG_Bypass_Status_Off);
+            return getString(R.string.FG_Bypass_Status_Off);
         }
         switch (controller.getConnectionState()) {
             case FGBypassController.STATE_RUNNING:
-                return "🟢  " + getString(R.string.FG_Bypass_Status_On);
+                return getString(R.string.FG_Bypass_Status_On);
             case FGBypassController.STATE_STARTING:
-                return "🟡  " + getString(R.string.FG_Bypass_Connecting);
+                return getString(R.string.FG_Bypass_Connecting);
             case FGBypassController.STATE_FAILED:
-                return "🔴  " + getString(R.string.FG_Bypass_Status_Failed);
+                return getString(R.string.FG_Bypass_Status_Failed);
+            case FGBypassController.STATE_PROXY:
+                return getString(R.string.FG_Bypass_Status_Proxy);
             case FGBypassController.STATE_VPN:
-                return "🔵  " + getString(R.string.FG_Bypass_Status_Vpn);
+                return getString(R.string.FG_Bypass_Status_Vpn);
             default:
-                return "⚪  " + getString(R.string.FG_Bypass_Status_Off);
+                return getString(R.string.FG_Bypass_Status_Off);
         }
     }
 
@@ -172,6 +182,8 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
             presentFragment(new BypassLocationPreferencesEntry());
         } else if (item.id == routeRow) {
             presentFragment(new BypassRoutePreferencesEntry());
+        } else if (item.id == speedRow) {
+            presentFragment(new NetworkSpeedPreferencesEntry());
         } else if (item.id == proxyRow) {
             presentFragment(new ProxyListActivity());
         } else if (item.id == disableProxyOnVpnRow) {

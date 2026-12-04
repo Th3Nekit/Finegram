@@ -34,7 +34,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.MotionBackgroundDrawable;
 import org.telegram.ui.GroupCallActivity;
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -445,6 +445,7 @@ public class VoIPTextureView extends FrameLayout {
         } else if (scaleType == SCALE_TYPE_FILL) {
             scaleTextureToFill = Math.max(getMeasuredHeight() / (float) renderer.getMeasuredHeight(), getMeasuredWidth() / (float) renderer.getMeasuredWidth());
         } else if (scaleType == SCALE_TYPE_ADAPTIVE) {
+
             if (Math.abs(getMeasuredHeight() / (float) getMeasuredWidth() - 1f) < 0.02f) {
                 scaleTextureToFill = Math.max(getMeasuredHeight() / (float) renderer.getMeasuredHeight(), getMeasuredWidth() / (float) renderer.getMeasuredWidth());
             } else {
@@ -678,6 +679,7 @@ public class VoIPTextureView extends FrameLayout {
     public void updateRotation() {
         if (!applyRotation) {
             Display display = ((WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay();
+
         }
     }
 }

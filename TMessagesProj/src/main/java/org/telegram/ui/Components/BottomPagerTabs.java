@@ -218,7 +218,7 @@ public class BottomPagerTabs extends View {
 
             final int rippleColor = Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), .1f);
             if (tab.rippleColor != rippleColor) {
-                // follow theme changes
+
                 Theme.setSelectorDrawableColor(tab.ripple, tab.rippleColor = rippleColor, true);
             }
             tab.ripple.setBounds(AndroidUtilities.rectTmp2);

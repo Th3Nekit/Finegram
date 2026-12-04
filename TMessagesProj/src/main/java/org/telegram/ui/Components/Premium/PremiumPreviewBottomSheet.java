@@ -295,7 +295,7 @@ public class PremiumPreviewBottomSheet extends BottomSheetWithRecyclerListView i
 
     protected LinkSpanDrawable.LinksTextView subtitleView;
 
-    // the default link color is read on draw (follows theme changes); a custom accentColor is kept as is
+
     private SpannableStringBuilder replaceAccentLink(String str) {
         return accentColor == null ? AndroidUtilities.replaceSingleLinkKey(str, Theme.key_windowBackgroundWhiteBlueButton, resourcesProvider, null) : AndroidUtilities.replaceSingleLink(str, accentColor);
     }

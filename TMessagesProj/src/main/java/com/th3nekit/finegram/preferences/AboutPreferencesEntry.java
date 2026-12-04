@@ -12,6 +12,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import static com.th3nekit.finegram.preferences.helpers.SettingsHelper.applyNewSpan;
 
+import android.text.TextUtils;
 import android.view.View;
 
 import com.th3nekit.finegram.core.crash.ManualDiagnostics;
@@ -36,12 +37,14 @@ import com.th3nekit.finegram.core.helpers.FGResourcesHelper;
 import com.th3nekit.finegram.core.helpers.DeeplinkHelper;
 import com.th3nekit.finegram.core.updater.FGUpdateScreen;
 import com.th3nekit.finegram.misc.Constants;
+import com.th3nekit.finegram.plugins.FGPluginBundle;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
 public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
 
     private static final String EXTERA_USERNAME = "exteraGram";
     private static final String CHERRY_URL = "https://github.com/arsLan4k1390/Cherrygram";
+    private static final String EXTERA_URL = "https://github.com/exteraSquad/exteraGram";
     private static final String TEXT_ANIM_USERNAME = "mihailkotovski";
     private static final String STORE_USERNAME = "KangelPluginsManager";
 
@@ -61,6 +64,7 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
     private final int creditsCherryRow = 12;
     private final int creditsTextAnimRow = 14;
     private final int creditsStoreRow = 15;
+    private final int creditsElyxRow = 16;
     private final int diagnosticsRecordRow = 1601, diagnosticsShareRow = 1602;
     private final Runnable diagnosticsRefresh = () -> updateRows(false);
 
@@ -156,13 +160,17 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asHeader(getString(R.string.FG_Credits)));
         items.add(SettingsHelper.asTextDetail(creditsExteraRow, R.drawable.msg_channel_solar,
                 getString(R.string.FG_Credits_Extera), "@" + EXTERA_USERNAME));
+        items.add(SettingsHelper.asTextDetail(creditsElyxRow, R.drawable.github_cat,
+                "ElyxCore " + FGPluginBundle.ELYX_VERSION, getString(R.string.FG_Plugins_EngineBased)));
         items.add(SettingsHelper.asTextDetail(creditsCherryRow, R.drawable.github_cat,
                 getString(R.string.FG_Credits_Cherry), "Cherrygram"));
         items.add(SettingsHelper.asTextDetail(creditsTextAnimRow, R.drawable.formatting_bold,
                 getString(R.string.FG_Credits_TextAnim), "@" + TEXT_ANIM_USERNAME));
         items.add(SettingsHelper.asTextDetail(creditsStoreRow, R.drawable.msg_stories_saved,
                 getString(R.string.FG_Credits_Store), "@" + STORE_USERNAME));
-        items.add(UItem.asShadow(getString(R.string.FG_Credits_Extera_Desc)));
+        items.add(UItem.asShadow(TextUtils.concat(getString(R.string.FG_Credits_Extera_Desc), "\n\n",
+                AndroidUtilities.replaceSingleTag(getString(R.string.FG_Plugins_EngineInfo),
+                        () -> Browser.openUrl(getContext(), EXTERA_URL)))));
     }
 
     @Override
@@ -204,6 +212,8 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
             getMessagesController().openByUserName(EXTERA_USERNAME, this, 1);
         } else if (item.id == creditsCherryRow) {
             Browser.openUrl(getContext(), CHERRY_URL);
+        } else if (item.id == creditsElyxRow) {
+            Browser.openUrl(getContext(), EXTERA_URL);
         } else if (item.id == creditsTextAnimRow) {
             getMessagesController().openByUserName(TEXT_ANIM_USERNAME, this, 1);
         } else if (item.id == creditsStoreRow) {
@@ -246,6 +256,9 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
             return true;
         } else if (item.id == creditsCherryRow) {
             AndroidUtilities.addToClipboard(CHERRY_URL);
+            return true;
+        } else if (item.id == creditsElyxRow) {
+            AndroidUtilities.addToClipboard(EXTERA_URL);
             return true;
         } else if (item.id == creditsTextAnimRow) {
             AndroidUtilities.addToClipboard("@" + TEXT_ANIM_USERNAME);

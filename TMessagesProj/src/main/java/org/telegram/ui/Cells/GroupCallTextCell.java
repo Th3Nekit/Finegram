@@ -137,7 +137,7 @@ public class GroupCallTextCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setTextColor(int color) {
-        ThemeBind.clear(textView); // caller-owned color
+        ThemeBind.clear(textView);
         textView.setTextColor(color);
     }
 
@@ -151,7 +151,7 @@ public class GroupCallTextCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setColors(int icon, int text) {
-        // caller-owned (lerped) colors: drop the constructor's key bindings so a theme switch does not overwrite them
+
         ThemeBind.clear(textView);
         ThemeBind.clear(imageView);
         textView.setTextColor(text);
@@ -261,7 +261,7 @@ public class GroupCallTextCell extends FrameLayout implements Theme.Colorable {
         try {
             dividerPaint.setColor(Theme.getColor(Theme.key_voipgroup_actionBar));
             invalidate();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }

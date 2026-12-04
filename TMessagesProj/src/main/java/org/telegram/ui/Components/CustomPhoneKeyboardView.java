@@ -268,14 +268,14 @@ public class CustomPhoneKeyboardView extends ViewGroup {
             defaultColor, pressedColor, pressedColor);
     }
 
-    // background recolored in place on theme changes (content: listSelector, ripple: listSelector with alpha 30)
+
     private static void setButtonBackground(View v, int index) {
         ThemeBind.selectorBackground(v, getButtonDrawable(index), ThemeBind.of(Theme.key_listSelector), ThemeBind.alpha(Theme.key_listSelector, 30));
     }
 
     private int lastBackButtonColor, lastButtonsSelectorColor;
 
-    // called from LoginActivity.updateColors (every theme frame): recolor in place, no allocations
+
     public void updateColors() {
         final int backColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
         if (backColor != lastBackButtonColor || backButton.getColorFilter() == null) {

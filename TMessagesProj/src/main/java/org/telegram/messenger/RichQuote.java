@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 
+
 public class RichQuote {
 
     public static final int MAX_FRAGMENTS = 32;
@@ -132,6 +133,7 @@ public class RichQuote {
         return flatText(text).length();
     }
 
+
     public static String flatText(ArrayList<TL_iv.RichText> fragments, ArrayList<TLRPC.MessageEntity> entities) {
         final StringBuilder sb = new StringBuilder();
         if (fragments != null) {
@@ -212,6 +214,7 @@ public class RichQuote {
         entities.add(entity);
     }
 
+
     public static void fillFlat(TLRPC.MessageReplyHeader header) {
         if (header == null || header.quote_rich == null || header.quote_text != null || ApplicationLoader.isAndroidTestEnvironment()) {
             return;
@@ -247,12 +250,13 @@ public class RichQuote {
         );
     }
 
+
     public static RichQuote fromSelection(MessageObject messageObject, int start, int end) {
         if (!canQuote(messageObject)) {
             return null;
         }
         final RichMessageLayout layout = messageObject.richLayout;
-        final int maxLength = MessagesController.getInstance(messageObject.currentAccount).quoteLengthMax;
+        final int maxLength = MessagesController.getInstance(messageObject.currentAccount).config.quoteLengthMax.get();
 
         final ArrayList<TL_iv.RichText> nodes = collectNodes(layout.richMessage);
         final IdentityHashMap<TL_iv.RichText, Integer> indices = new IdentityHashMap<>();
@@ -281,6 +285,7 @@ public class RichQuote {
         if (range.toIndex - range.fromIndex + 1 > MAX_FRAGMENTS) {
             range.setEnd(range.fromIndex + MAX_FRAGMENTS - 1, Integer.MAX_VALUE);
         }
+
         for (int attempt = 0; attempt < 8 && range.toIndex >= range.fromIndex; ++attempt) {
             int length = 0;
             boolean exceeded = false;
@@ -289,6 +294,7 @@ public class RichQuote {
                 final int len = flat.codePointCount(0, flat.length());
                 if (length + len > maxLength) {
                     final int remaining = maxLength - length;
+
                     final int cut = remaining <= 0 ? -1 : range.formattedOffset(i, flat.offsetByCodePoints(0, remaining));
                     if (remaining <= 0 || cut <= range.startOffset(i) || i == range.toIndex && cut >= range.toOffset) {
                         range.setEnd(i - 1, Integer.MAX_VALUE);
@@ -378,6 +384,7 @@ public class RichQuote {
         return new int[] { joinedStart, joinedEnd };
     }
 
+
     public static boolean containsQuote(TL_iv.RichMessage message, String quote) {
         if (message == null || TextUtils.isEmpty(quote)) {
             return false;
@@ -390,6 +397,7 @@ public class RichQuote {
         }
         return all.indexOf(quote) >= 0;
     }
+
 
     public static ArrayList<RichMessageLayout.RichDetailsBlock> findCollapsedDetails(MessageObject messageObject, String quote, int quoteOffset) {
         final ArrayList<RichMessageLayout.RichDetailsBlock> result = new ArrayList<>();
@@ -410,6 +418,7 @@ public class RichQuote {
             return result;
         }
         final int end = start + quote.length();
+
 
         final IdentityHashMap<TL_iv.RichText, RichMessageLayout.RichBlock> blocks = new IdentityHashMap<>();
         for (RichMessageLayout.RichBlock block : layout.blocks) {
@@ -439,6 +448,7 @@ public class RichQuote {
         return result;
     }
 
+
     private static IdentityHashMap<TL_iv.RichText, int[]> findDisplayed(RichMessageLayout layout) {
         final IdentityHashMap<TL_iv.RichText, int[]> result = new IdentityHashMap<>();
         for (int i = 0; i < layout.textBlocks.size(); ++i) {
@@ -453,6 +463,7 @@ public class RichQuote {
         }
         return result;
     }
+
 
     private static int flatToFormatted(RichMessageLayout layout, TL_iv.RichText node, int flags, int flatOffset, boolean isEnd) {
         final IdentityHashMap<TL_iv.RichText, int[]> ranges = new IdentityHashMap<>();
@@ -491,6 +502,7 @@ public class RichQuote {
         if (text instanceof TL_iv.textPlain && range[1] - range[0] == length) {
             return range[0] + Math.max(0, local);
         }
+
         return !isEnd || local <= 0 ? range[0] : range[1];
     }
 
@@ -534,6 +546,7 @@ public class RichQuote {
             return slicer(i).slice(from, to);
         }
 
+
         int formattedOffset(int i, int flatOffset) {
             final Sliced slicer = slicer(i);
             if (i == fromIndex && fromOffset > 0) {
@@ -561,6 +574,7 @@ public class RichQuote {
         final int count = layout.textBlocks.size();
         final int step = forward ? 1 : -1;
         int i = forward ? 0 : count - 1;
+
         for (; forward ? i < count : i >= 0; i += step) {
             final int blockStart = layout.textBlockCharOffsets.get(i);
             final CharSequence text = getText(layout.textBlocks.get(i));
@@ -614,6 +628,7 @@ public class RichQuote {
         static Sliced of(RichMessageLayout layout, Position position) {
             final IdentityHashMap<TL_iv.RichText, int[]> ranges = new IdentityHashMap<>();
             final CharSequence formatted = layout.formatTextRecording(position.root.text, position.root.flags, ranges);
+
             final int spanLength = ((Spanned) position.text).getSpanEnd(position.root) - position.textStart;
             if (formatted.length() != spanLength || !TextUtils.regionMatches(formatted, 0, position.text, position.textStart, spanLength)) {
                 FileLog.e("RichQuote: laid out text doesn't match the formatted one");
@@ -654,6 +669,7 @@ public class RichQuote {
                 }
                 int a = Math.max(from, start) - start;
                 int b = Math.min(to, end) - start;
+
                 if (a > 0 && a < s.length() && Character.isLowSurrogate(s.charAt(a))) a--;
                 if (b > 0 && b < s.length() && Character.isLowSurrogate(s.charAt(b))) b++;
                 final TL_iv.textPlain plain = new TL_iv.textPlain();
@@ -679,6 +695,7 @@ public class RichQuote {
                 text instanceof TL_iv.textDate || text instanceof TL_iv.textDiff ||
                 text instanceof TL_iv.textButton || text.text == null
             ) {
+
                 return text;
             }
             final TL_iv.RichText child = slice(text.text, from, to);
@@ -698,6 +715,7 @@ public class RichQuote {
             return null;
         }
     }
+
 
     private static TL_iv.RichText withoutButtons(TL_iv.RichText text) {
         if (text == null || !hasButtons(text)) {

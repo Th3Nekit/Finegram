@@ -20,7 +20,7 @@ final class RoundVideoMp4Writer {
         void onBytesAvailable(long availableSize);
     }
 
-    /** Thrown when a later segment's encoder produces a different codec configuration. */
+
     static final class CodecConfigurationChangedException extends IOException {
         CodecConfigurationChangedException(@NonNull String message) {
             super(message);
@@ -92,7 +92,7 @@ final class RoundVideoMp4Writer {
         initializeIfReady();
     }
 
-    /** Records the frame rate the video encoder was configured with, for re-encoding later. */
+
     synchronized void setEncoderFrameRate(int frameRate) {
         encoderFrameRate = frameRate;
     }
@@ -101,7 +101,7 @@ final class RoundVideoMp4Writer {
         return encoderFrameRate;
     }
 
-    /** Returns the presentation duration of the samples written so far. */
+
     synchronized long getDurationMs() {
         long durationUs = videoTimeline.nextPresentationTimeUs();
         if (includeAudio) durationUs = Math.max(durationUs, audioTimeline.nextPresentationTimeUs());
@@ -334,6 +334,7 @@ final class RoundVideoMp4Writer {
                     source.position(nalStart);
                     source.limit(nalEnd);
                     videoConversionBuffer.put(source);
+                    source.limit(oldLimit);
                 }
                 start = next;
             }

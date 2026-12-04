@@ -38,6 +38,8 @@ public final class WsBypassCore {
     public static final String LOCAL_PROXY_HOST = "127.0.0.1";
 
     private volatile long lastBridgeOkAtMs = 0L;
+    private volatile boolean lastRouteFailed;
+    public boolean hasRouteFailure() { return lastRouteFailed; }
     public long getLastBridgeOkAtMs() { return lastBridgeOkAtMs; }
     private final Object bridgeStateLock = new Object();
     private int activeBridges;
@@ -91,6 +93,7 @@ public final class WsBypassCore {
     private void invalidateBridgeGeneration() {
         synchronized (bridgeStateLock) {
             bridgeGeneration++;
+            lastRouteFailed = false;
             activeBridges = 0;
             lastBridgeOkAtMs = 0L;
         }
@@ -143,6 +146,8 @@ public final class WsBypassCore {
 
     private static final long KEEPALIVE_DEAD_MS = 40_000L;
     private static final long STALL_PROBE_MS = 3_500L;
+    private static final long FILES_VIA_VLESS_MS = 5 * 60_000L;
+    private static volatile long filesViaVlessUntil;
     private static final long STALL_PONG_MS = 2_500L;
     private static final int STALL_PING_WRITE_MS = 5_000;
     private static final long BULK_WINDOW_MS = 1_000L;
@@ -153,6 +158,16 @@ public final class WsBypassCore {
     private static final long SLOW_UPLINK_BYTES_PER_SEC = 16L * 1024L;
 
     private static final long WS_RELAY_BUDGET_MS = 3_500L;
+    private static final long VLESS_BUDGET_MS = 6_000L;
+    private static final long VLESS_OWN_BUDGET_MS = 7_000L;
+    private static final long RELAY_FALLBACK_MS = 4_000L;
+    private static final long RELAY_FRESH_MS = 60_000L;
+    private static volatile long relayOkAtMs;
+
+    public static boolean relayFallbackActive() {
+        long at = relayOkAtMs;
+        return at != 0 && android.os.SystemClock.elapsedRealtime() - at < RELAY_FRESH_MS;
+    }
     private static final long WS_TGWS_BUDGET_MS = 4_000L;
     private static final long ROUTE_HEDGE_MS = 900L;
     private static final long RELAY_HOST_MIN_BUDGET_MS = 2_500L;
@@ -401,6 +416,7 @@ public final class WsBypassCore {
         if (!running) {
             return;
         }
+        FGBypassVless.prewarm(true);
         resetResilienceState();
         try {
             wsPool.healthScan();
@@ -409,9 +425,11 @@ public final class WsBypassCore {
     }
 
     public void onNetworkChanged() {
+        FGBypassVless.stop();
         if (!running) {
             return;
         }
+        FGBypassVless.prewarm(false);
         resetResilienceState();
         wsPool.clear();
         final int lastDc = FGBypassConfig.lastDc;
@@ -434,6 +452,8 @@ public final class WsBypassCore {
 
     private void stopLocked() {
         running = false;
+        relayOkAtMs = 0;
+        FGBypassVless.stop();
         invalidateBridgeGeneration();
         ServerSocket s = listener;
         listener = null;
@@ -542,6 +562,7 @@ public final class WsBypassCore {
             MtprotoHandshake.HandshakeResult hr = MtprotoHandshake.tryHandshake(initPacket, connectionSecret);
             if (hr == null) { dbg("handshake: FAILED to parse tgnet init (" + initPacket.length + "B) — secret mismatch?"); return; }
 
+            if (!runIfBridgeGenerationCurrent(generation, () -> lastRouteFailed = false)) return;
             int dc = hr.dcId;
             boolean isMedia = hr.isMedia;
             FGBypassConfig.rememberDc(dc);
@@ -558,21 +579,81 @@ public final class WsBypassCore {
                     + TimeUnit.MILLISECONDS.toNanos(WS_ROUTE_DEADLINE_MS);
 
             byte[] firstPlain = NO_DATA;
-            final boolean mixed = FGBypassConfig.mixedRouting();
             boolean upload = hr.kind == MtprotoHandshake.KIND_UPLOAD;
-            boolean fileTransfer = isMedia || upload || hr.kind == MtprotoHandshake.KIND_DOWNLOAD;
-            if (mixed && hr.kind == MtprotoHandshake.KIND_UNKNOWN && !isMedia) {
-                firstPlain = peekFirstPlain(conn, ctx);
-                upload = firstFrameLength(firstPlain, hr.protoTag) >= UPLOAD_FIRST_FRAME_BYTES;
-                fileTransfer = upload;
+            final int source = FGBypassConfig.source;
+            final boolean filesFirst = source == FGBypassConfig.SOURCE_MIXED
+                    && (hr.kind == MtprotoHandshake.KIND_UPLOAD || hr.kind == MtprotoHandshake.KIND_DOWNLOAD)
+                    && System.currentTimeMillis() >= filesViaVlessUntil;
+            RawWebSocket ws = null;
+            if (filesFirst) {
+                ws = openRoute(dc, isMedia, Math.min(routeDeadline, System.nanoTime() + TimeUnit.SECONDS.toNanos(5)),
+                        generation, true, false);
+                if (ws != null && !isBridgeGenerationCurrent(generation)) {
+                    try { ws.close(); } catch (Throwable ignored) {}
+                    return;
+                }
             }
-            if (mixed && fileTransfer) {
-                dbg("mixed: " + (upload ? "отправка" : "загрузка") + " файла (dc=" + dc + ")");
+            if (ws == null && source != FGBypassConfig.SOURCE_TGWS) {
+                FGBypassVless.Connection vless = null;
+                if (FGBypassVless.onFallback()) {
+                    FGBypassVless.retryInBackground();
+                } else {
+                    try {
+                        long ownDeadline = filesFirst ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(VLESS_BUDGET_MS)
+                                : Math.min(routeDeadline, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(
+                                source == FGBypassConfig.SOURCE_MIXED ? VLESS_BUDGET_MS : VLESS_OWN_BUDGET_MS));
+                        vless = FGBypassVless.connect(dc, ownDeadline,
+                                () -> !running || !isBridgeGenerationCurrent(generation));
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (vless != null) {
+                    final FGBypassVless.Connection connection = vless;
+                    final boolean[] answered = {false};
+                    try (FGBypassVless.Connection owned = connection) {
+                        if (!trackIfGenerationCurrent(connection.socket, generation)) return;
+                        if (!markBridgeStarted(generation)) { untrack(connection.socket); return; }
+                        try {
+                            VlessTcpBridge.run(conn, connection.socket, relayInit, ctx, firstPlain,
+                                    connection.cancelled, () -> {
+                                        answered[0] = true;
+                                        markBridgeOk(generation);
+                                        FGBypassVless.noteHealthy();
+                                    });
+                        } finally {
+                            untrack(connection.socket);
+                            markBridgeStopped(generation);
+                            if (!answered[0] && running && isBridgeGenerationCurrent(generation)
+                                    && !connection.cancelled.getAsBoolean()) {
+                                FGBypassVless.suspect();
+                            }
+                        }
+                    }
+                    return;
+                }
+                if (!isBridgeGenerationCurrent(generation)) return;
+                final long relayDeadline = source == FGBypassConfig.SOURCE_RELAY || filesFirst
+                        ? Math.max(routeDeadline, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(RELAY_FALLBACK_MS))
+                        : System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WS_RELAY_BUDGET_MS);
+                ws = tryRelay(dc, isMedia, relayDeadline, generation, true);
+                if (ws == null && source == FGBypassConfig.SOURCE_RELAY) {
+                    runIfBridgeGenerationCurrent(generation, () -> lastRouteFailed = true);
+                    return;
+                }
+                if (!isBridgeGenerationCurrent(generation)) {
+                    if (ws != null) try { ws.close(); } catch (Throwable ignored) {}
+                    return;
+                }
             }
-            final boolean preferTgws = preferTgws(fileTransfer && !upload);
-            final boolean usePool = !mixed || isMedia || !fileTransfer;
-            RawWebSocket ws = openRoute(dc, isMedia, routeDeadline, generation, preferTgws, usePool);
+            if (ws == null && !filesFirst) {
+                long tgwsDeadline = source == FGBypassConfig.SOURCE_MIXED
+                        ? Math.max(routeDeadline, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WS_TGWS_BUDGET_MS))
+                        : routeDeadline;
+                ws = openRoute(dc, isMedia, tgwsDeadline, generation,
+                        true, source == FGBypassConfig.SOURCE_TGWS);
+            }
             if (ws == null) {
+                runIfBridgeGenerationCurrent(generation, () -> lastRouteFailed = true);
                 dbg("route: ни одна дорога не открылась (dc=" + dc + ")");
                 return;
             }
@@ -618,49 +699,6 @@ public final class WsBypassCore {
             closeQuietly(conn);
             untrack(conn);
         }
-    }
-
-    private static boolean preferTgws(boolean fileTransfer) {
-        return FGBypassConfig.mixedRouting() ? fileTransfer : FGBypassConfig.tgwsFirst();
-    }
-
-    private byte[] peekFirstPlain(Socket conn, CryptoCtx ctx) throws IOException {
-        conn.setSoTimeout(FIRST_FRAME_PEEK_MS);
-        try {
-            final byte[] buf = new byte[RECV_CHUNK];
-            final int n = conn.getInputStream().read(buf);
-            if (n < 0) {
-                throw new java.io.EOFException("client closed before the first frame");
-            }
-            if (n == 0) {
-                return NO_DATA;
-            }
-            return cipherUpdate(ctx.cltDec, Arrays.copyOf(buf, n));
-        } catch (java.net.SocketTimeoutException timeout) {
-            return NO_DATA;
-        } finally {
-            conn.setSoTimeout(0);
-        }
-    }
-
-    private static int firstFrameLength(byte[] plain, byte[] protoTag) {
-        if (plain == null || plain.length == 0) {
-            return 0;
-        }
-        if (Arrays.equals(protoTag, MtprotoHandshake.PROTO_TAG_ABRIDGED)) {
-            final int head = plain[0] & 0x7F;
-            if (head < 0x7F) {
-                return head * 4;
-            }
-            if (plain.length < 4) {
-                return 0;
-            }
-            return ((plain[1] & 0xFF) | (plain[2] & 0xFF) << 8 | (plain[3] & 0xFF) << 16) * 4;
-        }
-        if (plain.length < 4) {
-            return 0;
-        }
-        return (plain[0] & 0xFF) | (plain[1] & 0xFF) << 8 | (plain[2] & 0xFF) << 16 | (plain[3] & 0x7F) << 24;
     }
 
     private static void sendUp(RawWebSocket ws, MsgSplitter splitter, byte[] data,
@@ -713,122 +751,7 @@ public final class WsBypassCore {
 
     private RawWebSocket raceRoutes(int dc, boolean isMedia, long routeDeadline, long generation,
                                     boolean tgwsFirst) {
-        final ExecutorService executor = handlerPool;
-        if (executor == null) {
-            RawWebSocket ws = tgwsFirst
-                    ? tryTgws(dc, routeDeadline, generation, false)
-                    : tryRelay(dc, isMedia, routeDeadline, generation, false);
-            if (ws == null) {
-                ws = tgwsFirst
-                        ? tryRelay(dc, isMedia, routeDeadline, generation, true)
-                        : tryTgws(dc, routeDeadline, generation, true);
-            }
-            return ws;
-        }
-        final RouteRace race = new RouteRace();
-        final Runnable relay = () -> race.deliver(tryRelay(dc, isMedia, routeDeadline, generation, true),
-                dc, isMedia, generation);
-        final Runnable tgws = () -> race.deliver(tryTgws(dc, routeDeadline, generation, true),
-                dc, isMedia, generation);
-        if (!race.start(executor, tgwsFirst ? tgws : relay)) {
-            return null;
-        }
-        final long hedgeAt = Math.min(routeDeadline,
-                System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ROUTE_HEDGE_MS));
-        RawWebSocket ws = race.await(hedgeAt, 1);
-        if (ws != null) {
-            return ws;
-        }
-        if (isBridgeGenerationCurrent(generation) && System.nanoTime() < routeDeadline) {
-            race.start(executor, tgwsFirst ? relay : tgws);
-        }
-        return race.finish(routeDeadline);
-    }
-
-    private final class RouteRace {
-        private final Object lock = new Object();
-        private RawWebSocket winner;
-        private int started;
-        private int finished;
-        private boolean abandoned;
-
-        boolean start(ExecutorService executor, Runnable route) {
-            synchronized (lock) {
-                started++;
-            }
-            try {
-                executor.execute(route);
-                return true;
-            } catch (Throwable t) {
-                synchronized (lock) {
-                    started--;
-                    lock.notifyAll();
-                }
-                return false;
-            }
-        }
-
-        void deliver(RawWebSocket ws, int dc, boolean isMedia, long generation) {
-            synchronized (lock) {
-                finished++;
-                if (ws != null && winner == null && !abandoned) {
-                    winner = ws;
-                    ws = null;
-                }
-                lock.notifyAll();
-            }
-            if (ws != null) {
-                keepSpare(ws, dc, isMedia, generation);
-            }
-        }
-
-        RawWebSocket await(long untilNanos, int enoughFinished) {
-            synchronized (lock) {
-                while (winner == null && finished < enoughFinished && finished < started) {
-                    long left = untilNanos - System.nanoTime();
-                    if (left <= 0) break;
-                    try {
-                        TimeUnit.NANOSECONDS.timedWait(lock, left);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
-                return winner;
-            }
-        }
-
-        RawWebSocket finish(long untilNanos) {
-            synchronized (lock) {
-                while (winner == null && finished < started) {
-                    long left = untilNanos - System.nanoTime();
-                    if (left <= 0) break;
-                    try {
-                        TimeUnit.NANOSECONDS.timedWait(lock, left);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
-                if (winner == null) {
-                    abandoned = true;
-                }
-                return winner;
-            }
-        }
-    }
-
-    private void keepSpare(RawWebSocket ws, int dc, boolean isMedia, long generation) {
-        if (POOL_ENABLED && !FGBypassConfig.mixedRouting() && runIfBridgeGenerationCurrent(generation, () -> {
-            if (isRouteUsable(ws, generation) && wsPool.hasRoom(dc, isMedia, WARM_TARGET)) {
-                wsPool.put(dc, isMedia, ws);
-            } else {
-                try { ws.close(); } catch (Throwable ignored) {}
-            }
-        })) {
-            return;
-        }
-        try { ws.close(); } catch (Throwable ignored) {}
+        return tryTgws(dc, routeDeadline, generation, true);
     }
 
     private static final boolean POOL_ENABLED = true;
@@ -840,6 +763,7 @@ public final class WsBypassCore {
     private static final int WARM_TARGET = 3;
 
     private void warmUp(int dc, boolean isMedia, long generation) {
+        if (FGBypassConfig.source != FGBypassConfig.SOURCE_TGWS) return;
         final String key = generation + ":" + poolKey(dc, isMedia);
         ExecutorService executor = warmPool;
         if (executor == null || !running || !isBridgeGenerationCurrent(generation)) return;
@@ -882,16 +806,7 @@ public final class WsBypassCore {
     }
 
     private RawWebSocket openRouteOnce(int dc, boolean isMedia, long deadline, long generation) {
-        final boolean tgwsFirst = preferTgws(isMedia);
-        RawWebSocket ws = tgwsFirst
-                ? tryTgws(dc, deadline, generation, true)
-                : tryRelay(dc, isMedia, deadline, generation, true);
-        if (ws == null) {
-            ws = tgwsFirst
-                    ? tryRelay(dc, isMedia, deadline, generation, true)
-                    : tryTgws(dc, deadline, generation, true);
-        }
-        return ws;
+        return tryTgws(dc, deadline, generation, true);
     }
 
     private RawWebSocket tryRelay(int dc, boolean isMedia, long routeDeadline,
@@ -1020,9 +935,6 @@ public final class WsBypassCore {
         if (last != null) throw last;
         throw new IOException("cf websocket unavailable");
     }
-
-
-
 
     private void bridgeWs(final Socket client, final RawWebSocket ws, final CryptoCtx ctx,
                           final MsgSplitter splitter, final long generation, final byte[] firstPlain,
@@ -1205,6 +1117,9 @@ public final class WsBypassCore {
                         if (!done.get() && !clientEnded.get()) {
                             recordRelayFailure(ws, generation, null);
                             TgwsRoute.penalizeStalled(ws.routeTag());
+                            if (FGBypassConfig.source == FGBypassConfig.SOURCE_MIXED && ws.routeTag() != null) {
+                                filesViaVlessUntil = System.currentTimeMillis() + FILES_VIA_VLESS_MS;
+                            }
                         }
                         break;
                     }
@@ -1307,6 +1222,7 @@ public final class WsBypassCore {
                         && route.healthVersion == relayHealthVersion(route.host)) {
                     relayFailClear(route.host);
                     FGBypassLocations.markConnected(route.host);
+                    relayOkAtMs = android.os.SystemClock.elapsedRealtime();
                 }
             }
         });

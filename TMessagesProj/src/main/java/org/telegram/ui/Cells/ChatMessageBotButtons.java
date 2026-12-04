@@ -85,8 +85,8 @@ class ChatMessageBotButtons {
             cell.widthForButtons = Math.max(cell.backgroundWidth, Math.min(messageObject.wantedBotKeyboardWidth, maxButtonWidth));
         }
         if (cell.isCompactLayout()) {
-            // compact: under bare media the buttons match the media, otherwise they span the text width
-            // buttons fill widthForButtons minus 2dp, so add it back to end exactly at the target edge
+
+
             cell.widthForButtons = (cell.mediaBackground ? cell.backgroundWidth - dp(8) : cell.getCompactContentWidth()) + dp(2);
         }
 
@@ -230,7 +230,7 @@ class ChatMessageBotButtons {
             }
         }
         if (!cell.isCompactLayout()) {
-            // button positions are fractions of the width they were laid out in; shrinking it would pull the right edge in
+
             cell.widthForButtons = maxButtonsWidth;
         }
     }

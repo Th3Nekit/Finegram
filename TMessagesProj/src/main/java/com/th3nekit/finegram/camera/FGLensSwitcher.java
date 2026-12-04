@@ -29,6 +29,7 @@ import androidx.customview.widget.ExploreByTouchHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
@@ -91,7 +92,7 @@ public class FGLensSwitcher extends View {
         accessibility = new LensAccessibility();
         ViewCompat.setAccessibilityDelegate(this, accessibility);
         setFocusable(true);
-        setContentDescription(getContext().getString(org.telegram.messenger.R.string.CP_LensSwitcher));
+        setContentDescription(LocaleController.getString(org.telegram.messenger.R.string.CP_LensSwitcher));
     }
 
     public void setDelegate(Delegate delegate) {

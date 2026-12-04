@@ -112,7 +112,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
     private SimpleActionBarDoneButton doneButton;
     private RecyclerListView listView;
     private MessageCell messageCell;
-    // the hint of the preview is over the list, not in it: the glass of the screen captures the list
+
     private HintView2 previewHint;
     private final int[] previewHintLocation = new int[2];
 
@@ -666,7 +666,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     cameraDrawable.setCustomEndFrame(43);
                     setAvatarCell.imageView.playAnimation();
                 }
-            } else if (rulesType == PRIVACY_RULES_TYPE_MESSAGES && (position == myContactsRow && !getMessagesController().newNoncontactPeersRequirePremiumWithoutOwnpremium) && !getUserConfig().isPremium()) {
+            } else if (rulesType == PRIVACY_RULES_TYPE_MESSAGES && (position == myContactsRow && !getMessagesController().config.newNoncontactPeersRequirePremiumWithoutOwnpremium.get()) && !getUserConfig().isPremium()) {
                 BulletinFactory.of(this).createSimpleBulletin(
                     R.raw.star_premium_2,
                     LocaleController.getString(R.string.OptionPremiumRequiredTitle),
@@ -1267,7 +1267,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
             currentMinus = new ArrayList<>();
             currentPlus = new ArrayList<>();
             if (settings != null && (settings.flags & 32) != 0) {
-                initialStars = currentStars = Utilities.clamp(settings.noncontact_peers_paid_stars, getMessagesController().starsPaidMessageAmountMax, 1);
+                initialStars = currentStars = Utilities.clamp(settings.noncontact_peers_paid_stars, getMessagesController().config.starsPaidMessageAmountMax.get(), 1);
                 initialRulesType = currentType = TYPE_PAY;
             } else {
                 initialStars = currentStars = 10;
@@ -1544,7 +1544,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         ) {
             nobodyRow = rowCount++;
         }
-        if (getMessagesController().starsPaidMessagesAvailable && rulesType == PRIVACY_RULES_TYPE_MESSAGES) {
+        if (getMessagesController().config.starsPaidMessagesAvailable.get() && rulesType == PRIVACY_RULES_TYPE_MESSAGES) {
             payRow = rowCount++;
         }
         if (rulesType == PRIVACY_RULES_TYPE_PHONE && currentType == TYPE_NOBODY) {
@@ -1663,7 +1663,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         }
     }
 
-    /** Under the name of the forward in the preview, as the old hint was; hidden with the preview. */
+
     private void updatePreviewHint() {
         if (previewHint == null || messageCell == null || fragmentView == null) {
             return;
@@ -2139,9 +2139,9 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                     } else if (position == readPremiumDetailRow) {
                         privacyCell.setText(LocaleController.getString(getUserConfig().isPremium() ? R.string.PrivacyLastSeenPremiumInfoForPremium : R.string.PrivacyLastSeenPremiumInfo));
                     } else if (position == priceInfoRow) {
-                        final float revenuePercent = getMessagesController().starsPaidMessageCommissionPermille / 1000.0f;
-                        final String income = String.valueOf((int) ((currentStars * revenuePercent / 1000.0 * getMessagesController().starsUsdWithdrawRate1000)) / 100.0);
-                        privacyCell.setText(formatString(R.string.PrivateMessagesPriceInfo, percents(getMessagesController().starsPaidMessageCommissionPermille), income));
+                        final float revenuePercent = getMessagesController().config.starsPaidMessageCommissionPermille.get() / 1000.0f;
+                        final String income = String.valueOf((int) ((currentStars * revenuePercent / 1000.0 * getMessagesController().config.starsUsdWithdrawRate1000.get())) / 100.0);
+                        privacyCell.setText(formatString(R.string.PrivateMessagesPriceInfo, percents(getMessagesController().config.starsPaidMessageCommissionPermille.get()), income));
                     } else if (position == showGiftIconInfoRow) {
                         final SpannableString giftIcon = new SpannableString("g");
                         final ColoredImageSpan span = new ColoredImageSpan(R.drawable.msg_input_gift);
@@ -2210,7 +2210,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                                 radioCell.setText(LocaleController.getString(R.string.LastSeenEverybody), currentType == TYPE_EVERYBODY, true);
                             }
                         } else if (position == myContactsRow) {
-                            if (rulesType == PRIVACY_RULES_TYPE_VOICE_MESSAGES && !getUserConfig().isPremium() || rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getMessagesController().newNoncontactPeersRequirePremiumWithoutOwnpremium && !getUserConfig().isPremium()) {
+                            if (rulesType == PRIVACY_RULES_TYPE_VOICE_MESSAGES && !getUserConfig().isPremium() || rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getMessagesController().config.newNoncontactPeersRequirePremiumWithoutOwnpremium.get() && !getUserConfig().isPremium()) {
                                 radioCell.setRadioIcon(getContext().getResources().getDrawable(R.drawable.mini_switch_lock).mutate());
                             }
                             if (rulesType == PRIVACY_RULES_TYPE_P2P) {
@@ -2226,7 +2226,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                             }
                             radioCell.setText(getString(R.string.PrivateMessagesChargePrice), currentType == TYPE_PAY, false);
                         } else {
-                            if (rulesType == PRIVACY_RULES_TYPE_VOICE_MESSAGES && !getUserConfig().isPremium() || rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getMessagesController().newNoncontactPeersRequirePremiumWithoutOwnpremium && !getUserConfig().isPremium()) {
+                            if (rulesType == PRIVACY_RULES_TYPE_VOICE_MESSAGES && !getUserConfig().isPremium() || rulesType == PRIVACY_RULES_TYPE_MESSAGES && !getMessagesController().config.newNoncontactPeersRequirePremiumWithoutOwnpremium.get() && !getUserConfig().isPremium()) {
                                 radioCell.setRadioIcon(getContext().getResources().getDrawable(R.drawable.mini_switch_lock).mutate());
                             }
                             if (rulesType == PRIVACY_RULES_TYPE_P2P) {
@@ -2273,7 +2273,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 case 9:
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
                     if (position == priceRow) {
-                        final int[] steps = SlideIntChooseView.cut(new int[] { 1, 10, 50, 100, 200, 250, 400, 500, 1000, 2500, 5000, 7500, 9000, 10_000 }, (int) getMessagesController().starsPaidMessageAmountMax);
+                        final int[] steps = SlideIntChooseView.cut(new int[] { 1, 10, 50, 100, 200, 250, 400, 500, 1000, 2500, 5000, 7500, 9000, 10_000 }, (int) getMessagesController().config.starsPaidMessageAmountMax.get());
                         final SlideIntChooseView.Options options = SlideIntChooseView.Options.make(1, steps, 20, (type, val) -> {
                             if (type == 0) {
                                 if (!getUserConfig().isPremium()) {
@@ -2294,7 +2294,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                             }
                             return LocaleController.formatNumber(val, ',');
                         });
-                        cell.set((int) Utilities.clamp(currentStars, getMessagesController().starsPaidMessageAmountMax, 1), options, newValue -> {
+                        cell.set((int) Utilities.clamp(currentStars, getMessagesController().config.starsPaidMessageAmountMax.get(), 1), options, newValue -> {
                             currentStars = newValue;
                             AndroidUtilities.updateVisibleRow(listView, priceInfoRow);
                             updateDoneButton();
@@ -2428,15 +2428,6 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-//        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-
-
-
-
-
-
-
-
         themeDescriptions.add(new ThemeDescription(listView, 0, null, null, null, null, Theme.key_chat_messageTextIn));
         themeDescriptions.add(new ThemeDescription(listView, 0, null, null, null, null, Theme.key_chat_messageTextOut));
         themeDescriptions.add(new ThemeDescription(listView, 0, null, null, null, null, Theme.key_chat_inReplyLine));
@@ -2461,7 +2452,6 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
     }
 
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

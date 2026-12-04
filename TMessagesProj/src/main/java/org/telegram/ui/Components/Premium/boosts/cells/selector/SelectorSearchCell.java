@@ -72,7 +72,7 @@ public class SelectorSearchCell extends ScrollView implements Theme.Colorable {
 
     @Override
     public void updateColors() {
-        // editText hint / cursor / handles: ThemeBind bindings at creation
+
         updateEdgeEffectColor();
     }
 

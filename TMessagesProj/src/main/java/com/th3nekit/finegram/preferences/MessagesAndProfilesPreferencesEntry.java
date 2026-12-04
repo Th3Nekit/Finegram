@@ -104,6 +104,44 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
         return viewPager.getCurrentPosition() == 0 ? messagePage : profilePage;
     }
 
+    private String pendingRowSlug;
+    private Runnable pendingRowUnknown;
+
+    public void scrollToRow(String slug, Runnable unknown) {
+        pendingRowSlug = slug;
+        pendingRowUnknown = unknown;
+        if (viewPager != null) {
+            AndroidUtilities.runOnUIThread(this::scrollToPendingRow, 300);
+        }
+    }
+
+    private void scrollToPendingRow() {
+        final String slug = pendingRowSlug;
+        final Runnable unknown = pendingRowUnknown;
+        pendingRowSlug = null;
+        pendingRowUnknown = null;
+        if (slug == null || viewPager == null) {
+            return;
+        }
+        final Page[] pages = {messagePage, profilePage};
+        for (int i = 0; i < pages.length; i++) {
+            final Page page = pages[i];
+            final int position = page != null ? page.positionOf(slug) : -1;
+            if (position >= 0) {
+                viewPager.scrollToPosition(i);
+                if (tabsView != null) {
+                    tabsView.setSelected(i);
+                }
+                page.listView.scrollToPosition(position);
+                page.listView.highlightRow(() -> page.positionOf(slug));
+                return;
+            }
+        }
+        if (unknown != null) {
+            unknown.run();
+        }
+    }
+
     private class Page extends FrameLayout {
 
         private ProfilePreview profilePreview;
@@ -146,6 +184,8 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
         int profileEmojiSwitchRow = -1;
         int profileColorFadeSwitchRow = -1;
         int profileAccentPageSwitchRow = -1;
+        int profileModernSwitchRow = -1;
+        int profileButtonLabelsSwitchRow = -1;
 
         private final int VIEW_TYPE_MESSAGE = 0;
         private final int VIEW_TYPE_HEADER = 1;
@@ -155,6 +195,48 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
         private final int VIEW_TYPE_SHADOW = 6;
 
         private final int type;
+        String slugAt(int position) {
+            if (position < 0) {
+                return null;
+            }
+            for (java.lang.reflect.Field field : Page.class.getDeclaredFields()) {
+                final String name = field.getName();
+                if (field.getType() != int.class || !name.endsWith("Row") || name.contains("Divisor") || name.contains("Header")
+                        || name.equals("headerRow") || name.equals("previewRow") || name.equals("channelPreviewRow")) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    if (field.getInt(this) == position) {
+                        return name.endsWith("SwitchRow") ? name.substring(0, name.length() - 9) : name.substring(0, name.length() - 3);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            return null;
+        }
+
+        int positionOf(String slug) {
+            if (slug == null || !slug.matches("[A-Za-z0-9]{1,64}")) {
+                return -1;
+            }
+            for (String name : new String[]{slug + "SwitchRow", slug + "Row"}) {
+                try {
+                    java.lang.reflect.Field field = Page.class.getDeclaredField(name);
+                    if (field.getType() != int.class) {
+                        continue;
+                    }
+                    field.setAccessible(true);
+                    final int position = field.getInt(this);
+                    if (position >= 0) {
+                        return position;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            return -1;
+        }
+
         public Page(Context context, int type) {
             super(context);
             this.type = type;
@@ -277,6 +359,7 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
                         case VIEW_TYPE_SWITCH: {
                             TextCheckCell switchCell = (TextCheckCell) holder.itemView;
                             switchCell.updateRTL();
+                            switchCell.setEnabled(true, null);
                             if (position == timeWithSecondsSwitchRow) {
                                 switchCell.setTextAndValueAndCheck(getString(R.string.CP_ShowSeconds), getString(R.string.CP_ShowSeconds_Desc), FinegramAppearanceConfig.INSTANCE.getShowSeconds(), true, true);
                             } else if (position == premiumStatusSwitchRow) {
@@ -303,8 +386,15 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
                                 switchCell.setTextAndCheck(getString(R.string.CP_ProfileBackgroundEmoji), FinegramAppearanceConfig.INSTANCE.getProfileBackgroundEmoji(), true);
                             } else if (position == profileColorFadeSwitchRow) {
                                 switchCell.setTextAndValueAndCheck(getString(R.string.FG_ProfileColorFade), getString(R.string.FG_ProfileColorFadeDesc), FinegramAppearanceConfig.INSTANCE.getProfileColorFade(), true, true);
+                            } else if (position == profileModernSwitchRow) {
+                                switchCell.setTextAndValueAndCheck(getString(R.string.FG_ProfileModern), getString(R.string.FG_ProfileModernDesc), FinegramAppearanceConfig.INSTANCE.getProfileModern(), true, true);
+                                switchCell.setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance(), null);
                             } else if (position == profileAccentPageSwitchRow) {
-                                switchCell.setTextAndValueAndCheck(getString(R.string.FG_ProfileAccentPage), getString(R.string.FG_ProfileAccentPageDesc), FinegramAppearanceConfig.INSTANCE.getProfileAccentPage(), true, false);
+                                switchCell.setTextAndValueAndCheck(getString(R.string.FG_ProfileAccentPage), getString(R.string.FG_ProfileAccentPageDesc), FinegramAppearanceConfig.INSTANCE.getProfileAccentPage(), true, true);
+                                switchCell.setEnabled(FinegramAppearanceConfig.INSTANCE.getProfileModern(), null);
+                            } else if (position == profileButtonLabelsSwitchRow) {
+                                switchCell.setTextAndValueAndCheck(getString(R.string.FG_ProfileButtonLabels), getString(R.string.FG_ProfileButtonLabelsDesc), FinegramAppearanceConfig.INSTANCE.getProfileButtonLabels(), true, false);
+                                switchCell.setEnabled(FinegramAppearanceConfig.INSTANCE.getProfileModern(), null);
                             }
                             break;
                         }
@@ -386,7 +476,7 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
                         return VIEW_TYPE_HEADER;
                     }
                     if (position == timeWithSecondsSwitchRow || position == premiumStatusSwitchRow || position == replyBackgroundSwitchRow || position == replyColorSwitchRow || position == replyEmojiSwitchRow
-                            || position == hidePhoneSwitchRow || position == channelPreviewSwitchRow || position == showDcIdSwitchRow || position == birthdayPreviewSwitchRow || position == businessPreviewSwitchRow || position == profileBackgroundSwitchRow || position == profileEmojiSwitchRow || position == profileColorFadeSwitchRow || position == profileAccentPageSwitchRow) {
+                            || position == hidePhoneSwitchRow || position == channelPreviewSwitchRow || position == showDcIdSwitchRow || position == birthdayPreviewSwitchRow || position == businessPreviewSwitchRow || position == profileBackgroundSwitchRow || position == profileEmojiSwitchRow || position == profileColorFadeSwitchRow || position == profileAccentPageSwitchRow || position == profileModernSwitchRow || position == profileButtonLabelsSwitchRow) {
                         return VIEW_TYPE_SWITCH;
                     }
                     if (position == idDcPreviewRow || position == birthdayPreviewRow
@@ -398,6 +488,19 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
                     }
                     return VIEW_TYPE_SHADOW;
                 }
+            });
+            listView.setOnItemLongClickListener((view, position) -> {
+                final String slug = slugAt(position);
+                if (slug == null) {
+                    return false;
+                }
+                final String link = "https://t.me/fgSettings/messages_profiles?r=" + slug;
+                org.telegram.ui.Components.ItemOptions.makeOptions(MessagesAndProfilesPreferencesEntry.this, view)
+                        .add(R.drawable.msg_copy, getString(R.string.CopyLink), () -> {
+                            AndroidUtilities.addToClipboard(link);
+                            org.telegram.ui.Components.BulletinFactory.of(MessagesAndProfilesPreferencesEntry.this).createCopyLinkBulletin().show();
+                        }).setMinWidth(190).show();
+                return true;
             });
             listView.setOnItemClickListener((view, position) -> {
                 final TLRPC.User me = getUserConfig().getCurrentUser();
@@ -561,7 +664,39 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
                         ((TextCheckCell) view).setChecked(FinegramAppearanceConfig.INSTANCE.getProfileColorFade());
                     }
                     parentLayout.rebuildAllFragmentViews(false, false);
+                } else if (position == profileModernSwitchRow) {
+                    if (FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) {
+                        BaseCGPreferencesEntry.showClassicHint(MessagesAndProfilesPreferencesEntry.this);
+                        return;
+                    }
+                    FinegramAppearanceConfig.INSTANCE.setProfileModern(!FinegramAppearanceConfig.INSTANCE.getProfileModern());
+                    if (view instanceof TextCheckCell) {
+                        ((TextCheckCell) view).setChecked(FinegramAppearanceConfig.INSTANCE.getProfileModern());
+                    }
+                    if (listAdapter != null) {
+                        listAdapter.notifyItemChanged(profileAccentPageSwitchRow);
+                        listAdapter.notifyItemChanged(profileButtonLabelsSwitchRow);
+                    }
+                    parentLayout.rebuildAllFragmentViews(false, false);
+                } else if (position == profileButtonLabelsSwitchRow) {
+                    if (!FinegramAppearanceConfig.INSTANCE.getProfileModern()) {
+                        if (FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) {
+                            BaseCGPreferencesEntry.showClassicHint(MessagesAndProfilesPreferencesEntry.this);
+                        }
+                        return;
+                    }
+                    FinegramAppearanceConfig.INSTANCE.setProfileButtonLabels(!FinegramAppearanceConfig.INSTANCE.getProfileButtonLabels());
+                    if (view instanceof TextCheckCell) {
+                        ((TextCheckCell) view).setChecked(FinegramAppearanceConfig.INSTANCE.getProfileButtonLabels());
+                    }
+                    parentLayout.rebuildAllFragmentViews(false, false);
                 } else if (position == profileAccentPageSwitchRow) {
+                    if (!FinegramAppearanceConfig.INSTANCE.getProfileModern()) {
+                        if (FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) {
+                            BaseCGPreferencesEntry.showClassicHint(MessagesAndProfilesPreferencesEntry.this);
+                        }
+                        return;
+                    }
                     FinegramAppearanceConfig.INSTANCE.setProfileAccentPage(!FinegramAppearanceConfig.INSTANCE.getProfileAccentPage());
                     if (view instanceof TextCheckCell) {
                         ((TextCheckCell) view).setChecked(FinegramAppearanceConfig.INSTANCE.getProfileAccentPage());
@@ -751,7 +886,9 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
                 profileBackgroundSwitchRow = rowCount++;
                 profileEmojiSwitchRow = rowCount++;
                 profileColorFadeSwitchRow = rowCount++;
+                profileModernSwitchRow = rowCount++;
                 profileAccentPageSwitchRow = rowCount++;
+                profileButtonLabelsSwitchRow = rowCount++;
             }
         }
 
@@ -1034,6 +1171,9 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
         fragmentView = contentView = frameLayout;
 
 
+        if (pendingRowSlug != null) {
+            AndroidUtilities.runOnUIThread(this::scrollToPendingRow, 300);
+        }
         return contentView;
     }
 

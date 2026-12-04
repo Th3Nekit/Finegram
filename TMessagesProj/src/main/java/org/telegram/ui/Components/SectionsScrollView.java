@@ -253,7 +253,7 @@ public class SectionsScrollView extends ScrollView implements IBlur3Capture {
         sections[sectionsCount++] = from.getAlpha();
     }
 
-    // bottom paddings of the gathered parents that end with this child (e.g. under LinkActionView buttons)
+
     private float getTrailingPaddingBottom(View child) {
         float padding = 0.0f;
         while (child.getParent() instanceof ViewGroup && child.getParent() != contentView) {

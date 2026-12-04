@@ -239,6 +239,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
     public void addAdditionalIcon(View icon) {
         additionalIconsLayout.addView(icon);
+        checkUi_additionalIconsVisibility();
     }
 
     private Drawable bg;
@@ -299,12 +300,20 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         checkUi_editTextPaddings();
     }
 
+    private void checkUi_additionalIconsVisibility() {
+        boolean show = infoCards == null || infoCardsSuppressed || animatorInfoCardsVisible.getFloatValue() == 0f;
+        int visibility = show ? View.VISIBLE : View.GONE;
+        if (additionalIconsLayout.getVisibility() != visibility) additionalIconsLayout.setVisibility(visibility);
+    }
+
     private void checkUi_editTextPaddings() {
+        checkUi_additionalIconsVisibility();
         final int filtersWidth = (int) animatorSearchFiltersWidth.getFactor() + dp(6);
         final int pStart = Math.max(filtersWidth, dp(48));
-        final int cardsWidth = infoCards != null && !infoCardsSuppressed
-                ? Math.round(infoCards.getMeasuredWidth() * animatorInfoCardsVisible.getFloatValue()) : 0;
-        final int pEnd = Math.max(dp(48) + additionalIconsLayout.getMeasuredWidth(),
+        final int cardsWidth = infoCards != null && !infoCardsSuppressed && animatorInfoCardsVisible.getFloatValue() > 0f
+                ? infoCards.getMeasuredWidth() : 0;
+        final int iconsWidth = additionalIconsLayout.getVisibility() == View.VISIBLE ? additionalIconsLayout.getMeasuredWidth() : 0;
+        final int pEnd = Math.max(dp(48) + iconsWidth,
                 cardsWidth > 0 ? cardsWidth + dp(14) : 0);
 
         final int pLeft = LocaleController.isRTL ? pEnd : pStart;
@@ -355,6 +364,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             final View view = additionalIconsLayout.getChildAt(i);
             if (view instanceof ActionBarMenuItem) {
                 final ActionBarMenuItem item = (ActionBarMenuItem) view;
+                item.setIconColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
                 if (item.getIconView() != null) {
                     item.getIconView().setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
                 }
@@ -398,10 +408,21 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         checkMenuButtonVisible(false);
     }
 
+    private long closeButtonHideDuration = -1;
+
+
+    public void setCloseButtonHideDuration(long duration) {
+        closeButtonHideDuration = duration;
+    }
+
     private void checkCloseButtonVisible() {
-        boolean searching = closeButtonForcedVisible || editText.length() > 0;
-        animatorCloseIconVisible.setValue(searching, true);
-        animatorInfoCardsVisible.setValue(!searching, true);
+        final boolean visible = closeButtonForcedVisible || editText.length() > 0;
+        if (closeButtonHideDuration > 0 && visible != animatorCloseIconVisible.getValue()) {
+            animatorCloseIconVisible.setDuration(visible ? 380 : closeButtonHideDuration);
+            animatorCloseIconVisible.setInterpolator(visible ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
+        }
+        animatorCloseIconVisible.setValue(visible, true);
+        animatorInfoCardsVisible.setValue(!visible, true);
     }
 
     private void checkMenuButtonVisible(boolean showMenuIcon) {

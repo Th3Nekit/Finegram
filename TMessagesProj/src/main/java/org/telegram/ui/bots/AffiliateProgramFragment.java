@@ -84,6 +84,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
     public View createView(Context context) {
         useFillLastLayoutManager = false;
         particlesViewHeight = dp(32 + 190 + 16);
+
         emptyLayout = new View(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -317,6 +318,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
 
         new AlertDialog.Builder(getContext(), resourceProvider)
             .setTitle(getString(R.string.AffiliateProgramAlert))
+
             .setView(layout)
             .setPositiveButton(getString(R.string.AffiliateProgramStopButton), (d, w) -> {
                 TL_bots.updateStarRefProgram req = new TL_bots.updateStarRefProgram();
@@ -356,7 +358,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
 
     public TL_payments.starRefProgram getDefaultProgram() {
         final TL_payments.starRefProgram program = new TL_payments.starRefProgram();
-        program.commission_permille = Utilities.clamp(50, getMessagesController().starrefMaxCommissionPermille, getMessagesController().starrefMinCommissionPermille);
+        program.commission_permille = Utilities.clamp(50, getMessagesController().config.starrefMaxCommissionPermille.get(), getMessagesController().config.starrefMinCommissionPermille.get());
         program.duration_months = 1;
         return program;
     }
@@ -378,7 +380,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
         items.add(UItem.asHeader(getString(R.string.AffiliateProgramCommission)));
         items.add(UItem.asIntSlideView(
             1,
-            getMessagesController().starrefMinCommissionPermille, program.commission_permille, getMessagesController().starrefMaxCommissionPermille,
+            getMessagesController().config.starrefMinCommissionPermille.get(), program.commission_permille, getMessagesController().config.starrefMaxCommissionPermille.get(),
             val -> String.format(Locale.US, "%.1f%%", val / 10.0f),
             val -> { program.commission_permille = val; updateEnabled(); }
         ).setMinSliderValue(initialProgram == null ? -1 : initialProgram.commission_permille));
@@ -688,7 +690,7 @@ public class AffiliateProgramFragment extends GradientHeaderActivity implements 
             imageView.setImageResource(iconResId);
             final Drawable iconBackground = Theme.createRoundRectDrawable(dp(9), color);
             if (color == Theme.getColor(Theme.key_color_green, resourcesProvider)) {
-                // every caller passes key_color_green: follow theme changes
+
                 ThemeBind.fillBackground(imageView, iconBackground, ThemeBind.of(Theme.key_color_green), resourcesProvider);
             } else {
                 imageView.setBackground(iconBackground);

@@ -748,7 +748,7 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         }
     }
 
-    /** Whether a section item with content above its top starts at {@code top}, see RecyclerListView.SectionContentAboveTop. */
+
     private boolean isTopWithContentAbove(float top) {
         for (int i = 0; i < parent.getChildCount(); i++) {
             final View child = parent.getChildAt(i);

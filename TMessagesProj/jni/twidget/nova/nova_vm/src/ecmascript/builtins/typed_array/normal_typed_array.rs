@@ -1,0 +1,3016 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use core::{
+    cell::Cell,
+    hash::{Hash, Hasher},
+    marker::PhantomData,
+};
+
+use crate::ecmascript::Ordering;
+
+#[cfg(feature = "proposal-float16array")]
+use crate::ecmascript::FLOAT_16_ARRAY_DISCRIMINANT;
+use crate::{
+    ecmascript::{
+        Agent, AnyArrayBuffer, AnyTypedArray, ArgumentsList, ArrayBuffer,
+        BIGINT_64_ARRAY_DISCRIMINANT, BIGUINT_64_ARRAY_DISCRIMINANT, BigInt,
+        CachedBufferByteLength, DataBlock, FLOAT_32_ARRAY_DISCRIMINANT,
+        FLOAT_64_ARRAY_DISCRIMINANT, Function, INT_8_ARRAY_DISCRIMINANT, INT_16_ARRAY_DISCRIMINANT,
+        INT_32_ARRAY_DISCRIMINANT, InternalMethods, InternalSlots, JsResult, Number, Numeric,
+        Object, ObjectShape, OrdinaryObject, Primitive, PropertyDescriptor, PropertyKey,
+        PropertyLookupCache, PropertyOffset, ProtoIntrinsics, SetAtOffsetProps, SetResult,
+        TryError, TryGetResult, TryHasResult, TryResult, TypedArrayAbstractOperations,
+        TypedArrayArrayLength, TypedArrayRecord, U8Clamped, UINT_8_ARRAY_DISCRIMINANT,
+        UINT_8_CLAMPED_ARRAY_DISCRIMINANT, UINT_16_ARRAY_DISCRIMINANT, UINT_32_ARRAY_DISCRIMINANT,
+        Value, Viewable, ViewableSlice, ViewableSliceMut, ViewedArrayBufferByteLength,
+        ViewedArrayBufferByteOffset, call_function, canonicalize_numeric_index_string,
+        comparator_result_ordering, create_byte_data_block, js_result_into_try,
+        ordinary_define_own_property, ordinary_delete, ordinary_get, ordinary_get_own_property,
+        ordinary_has_property_entry, ordinary_prevent_extensions, ordinary_set, ordinary_try_get,
+        ordinary_try_has_property, ordinary_try_set, set, to_big_int, to_big_int_primitive,
+        to_boolean, to_number, to_number_primitive, try_merge_sort_by,
+        typed_array_create_from_data_block, typed_array_species_create_with_length, unwrap_try,
+    },
+    engine::{Bindable, GcScope, HeapRootData, NoGcScope, Scopable, Scoped},
+    heap::{
+        ArenaAccess, ArenaAccessMut, BaseIndex, CompactionLists, CreateHeapData, DirectArenaAccess,
+        DirectArenaAccessMut, Heap, HeapIndexHandle, HeapMarkAndSweep, HeapSweepWeakReference,
+        WorkQueues,
+    },
+};
+
+/// Where the elements of a TypedArray over an ArrayBuffer are, as an element
+/// read or write last found it: the buffer, the offset of the first element
+/// in it and how many there are.
+///
+/// IsValidIntegerIndex asks the TypedArray's record for its buffer, its
+/// offset and its length, each of which may be kept in a table beside the
+/// record, and the buffer for whether it is detached and how long it is, at
+/// every element read or written: a fifth of a loop that fills a
+/// `Uint8ClampedArray`. All of that follows from the record, which is not
+/// changed once the TypedArray is made, and from the length of the buffer in
+/// bytes. So what was found is good for as long as the handles name what
+/// they named (no collection has run) and the buffer is as long as it was;
+/// a detached buffer has no length. Nothing unsafe leans on it: the bytes
+/// are read and written through the buffer's own checked accessors.
+#[derive(Debug, Default)]
+pub(crate) struct TypedArrayViewSeen {
+    /// None where nothing is kept.
+    array: Cell<Option<VoidArray<'static>>>,
+    collections: Cell<u64>,
+    buffer: Cell<Option<ArrayBuffer<'static>>>,
+    buffer_byte_length: Cell<usize>,
+    byte_offset: Cell<usize>,
+    length: Cell<usize>,
+}
+
+/// The views kept at once ([`TypedArrayViewSeen`]): a loop over two or three
+/// TypedArrays finds each where it left it.
+pub(crate) const TYPED_ARRAY_VIEWS_SEEN: usize = 4;
+
+/// ## [23.2 TypedArray Objects](https://tc39.es/ecma262/#sec-typedarray-objects)
+///
+/// A generic TypedArray its concrete type encoded in a type parameter.
+#[allow(private_bounds)]
+pub struct GenericTypedArray<'a, T: Viewable>(
+    BaseIndex<'a, TypedArrayRecord<'static>>,
+    PhantomData<T>,
+);
+
+#[allow(private_bounds)]
+impl<'ta, T: Viewable> GenericTypedArray<'ta, T> {
+    /// Convert self into a VoidArray, losing type information.
+    #[inline(always)]
+    const fn into_void_array(self) -> VoidArray<'ta> {
+        GenericTypedArray(self.0, PhantomData)
+    }
+
+    /// Rebuild the handle with another element type from the same heap index.
+    ///
+    /// ## Correctness
+    ///
+    /// The element type must be the one the TypedArray was created with;
+    /// otherwise its bytes are read as the wrong type.
+    #[inline(always)]
+    pub(crate) const fn retype<U: Viewable>(self) -> GenericTypedArray<'ta, U> {
+        GenericTypedArray(self.0, PhantomData)
+    }
+
+    fn check_not_void_array() {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<()>() {
+            panic!("Invalid GenericTypedArray invocation using void type");
+        }
+    }
+
+    /// ### [10.4.5.18 TypedArraySetElement ( O, index, value )](https://tc39.es/ecma262/#sec-typedarraysetelement)
+    ///
+    /// The abstract operation TypedArraySetElement takes arguments O (a
+    /// TypedArray), index (a Number), and value (an ECMAScript language value) and
+    /// returns either a normal completion containing unused or a throw completion.
+    ///
+    /// > Note
+    /// >
+    /// > This operation always appears to succeed, but it has no effect when
+    /// > attempting to write past the end of a TypedArray or to a TypedArray which
+    /// > is backed by a detached ArrayBuffer.
+    #[inline(always)]
+    pub(crate) fn set_element<'gc>(
+        self,
+        agent: &mut Agent,
+        index: i64,
+        value: Value,
+        mut gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, ()> {
+        Self::check_not_void_array();
+
+        let mut o = self.bind(gc.nogc());
+        let value = value.bind(gc.nogc());
+        let num_value = if T::IS_BIGINT {
+            // 1. If O.[[ContentType]] is bigint, let numValue be ? ToBigInt(value).
+            if let Ok(bigint) = BigInt::try_from(value) {
+                bigint.into()
+            } else {
+                let scoped_o = o.scope(agent, gc.nogc());
+                let bigint = to_big_int(agent, value.unbind(), gc.reborrow())
+                    .unbind()?
+                    .bind(gc.nogc());
+                o = scoped_o.take(agent).bind(gc.nogc());
+                bigint.into()
+            }
+        } else {
+            // 2. Otherwise, let numValue be ? ToNumber(value).
+            if let Ok(number) = Number::try_from(value) {
+                number.into()
+            } else {
+                let scoped_o = o.scope(agent, gc.nogc());
+                let number = to_number(agent, value.unbind(), gc.reborrow())
+                    .unbind()?
+                    .bind(gc.nogc());
+                o = scoped_o.take(agent).bind(gc.nogc());
+                number.into()
+            }
+        };
+        o.typed_array_set_element(agent, index, num_value);
+        Ok(())
+    }
+
+    /// ### [10.4.5.18 Infallible TypedArraySetElement ( O, index, value )](https://tc39.es/ecma262/#sec-typedarraysetelement)
+    ///
+    /// The abstract operation TypedArraySetElement takes arguments O (a
+    /// TypedArray), index (a Number), and value (an ECMAScript language value) and
+    /// returns either a normal completion containing unused or a throw completion.
+    ///
+    /// > Note
+    /// >
+    /// > This operation always appears to succeed, but it has no effect when
+    /// > attempting to write past the end of a TypedArray or to a TypedArray which
+    /// > is backed by a detached ArrayBuffer.
+    #[inline(always)]
+    pub(crate) fn try_set_element<'gc>(
+        self,
+        agent: &mut Agent,
+        index: i64,
+        value: Value,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, ()> {
+        Self::check_not_void_array();
+
+        let o = self.bind(gc);
+        let value = value.bind(gc);
+        let Ok(value) = Primitive::try_from(value) else {
+            return TryError::GcError.into();
+        };
+        let num_value = if T::IS_BIGINT {
+            // 1. If O.[[ContentType]] is bigint, let numValue be ? ToBigInt(value).
+            js_result_into_try(to_big_int_primitive(agent, value, gc))?.into()
+        } else {
+            // 2. Otherwise, let numValue be ? ToNumber(value).
+            js_result_into_try(to_number_primitive(agent, value, gc))?.into()
+        };
+        o.typed_array_set_element(agent, index, num_value);
+        TryResult::Continue(())
+    }
+
+    /// View the elements of the TypedArray; the view is empty if they are
+    /// not all within the ArrayBuffer.
+    #[inline(always)]
+    pub(crate) fn as_slice(self, agent: &'ta Agent) -> ViewableSlice<'ta, T> {
+        Self::check_not_void_array();
+
+        let key = self.into_void_array();
+        let data = self.into_void_array().get(agent);
+        let byte_offset = data.get_byte_offset(key, &agent.heap.typed_array_byte_offsets);
+        let byte_length = data.get_byte_length(key, &agent.heap.typed_array_byte_lengths);
+        data.viewed_array_buffer
+            .as_viewable_slice(agent, byte_offset, byte_length)
+    }
+
+    /// View the elements of the TypedArray; the view is empty if they are
+    /// not all within the ArrayBuffer.
+    #[inline(always)]
+    pub(crate) fn as_mut_slice(self, agent: &'ta mut Agent) -> ViewableSliceMut<'ta, T> {
+        Self::check_not_void_array();
+
+        let key = self.into_void_array();
+        let data = self.into_void_array().get(agent);
+        let buffer = data.viewed_array_buffer;
+        let byte_offset = data.get_byte_offset(key, &agent.heap.typed_array_byte_offsets);
+        let byte_length = data.get_byte_length(key, &agent.heap.typed_array_byte_lengths);
+        buffer.as_mut_viewable_slice(agent, byte_offset, byte_length)
+    }
+
+    /// Initialise the heap data of a TypedArray.
+    ///
+    /// ## Correctness
+    ///
+    /// The TypedArray must be newly created; re-initialising is not allowed.
+    pub(crate) fn initialise_data(
+        self,
+        agent: &mut Agent,
+        ab: ArrayBuffer,
+        byte_offset: usize,
+        byte_and_array_length: Option<(usize, usize)>,
+    ) {
+        // Whatever was seen of the record as it was before this.
+        agent.heap.typed_array_views[self.into_void_array().get_index() % TYPED_ARRAY_VIEWS_SEEN]
+            .array
+            .set(None);
+        let heap_byte_offset = byte_offset.into();
+        let d = self.into_void_array().get_mut(agent);
+        d.viewed_array_buffer = ab.unbind();
+        d.byte_offset = heap_byte_offset;
+
+        if let Some((byte_length, array_length)) = byte_and_array_length {
+            let heap_byte_length = byte_length.into();
+            let heap_array_length = array_length.into();
+
+            d.byte_length = heap_byte_length;
+            d.array_length = heap_array_length;
+
+            if heap_byte_length.is_overflowing() {
+                self.set_overflowing_byte_length(agent, byte_length);
+                // Note: if byte length doesn't overflow then array length cannot
+                // overflow either.
+                if heap_array_length.is_overflowing() {
+                    self.set_overflowing_array_length(agent, array_length);
+                }
+            }
+        } else {
+            d.byte_length = ViewedArrayBufferByteLength::auto();
+            d.array_length = TypedArrayArrayLength::auto();
+        }
+
+        if heap_byte_offset.is_overflowing() {
+            self.set_overflowing_byte_offset(agent, byte_offset);
+        }
+    }
+
+    pub(crate) fn set_overflowing_byte_offset(self, agent: &mut Agent, byte_offset: usize) {
+        agent.heap.alloc_counter += core::mem::size_of::<(VoidArray, usize)>();
+        agent
+            .heap
+            .typed_array_byte_offsets
+            .insert(self.into_void_array().unbind(), byte_offset);
+    }
+
+    pub(crate) fn set_overflowing_byte_length(self, agent: &mut Agent, byte_length: usize) {
+        agent.heap.alloc_counter += core::mem::size_of::<(VoidArray, usize)>();
+        agent
+            .heap
+            .typed_array_byte_lengths
+            .insert(self.into_void_array().unbind(), byte_length);
+    }
+
+    pub(crate) fn set_overflowing_array_length(self, agent: &mut Agent, array_length: usize) {
+        agent.heap.alloc_counter += core::mem::size_of::<(VoidArray, usize)>();
+        agent
+            .heap
+            .typed_array_array_lengths
+            .insert(self.into_void_array().unbind(), array_length);
+    }
+}
+
+/// Type-erased TypedArray; used only as a marker type.
+pub(crate) type VoidArray<'a> = GenericTypedArray<'a, ()>;
+
+impl<'gc> VoidArray<'gc> {
+    /// Cast a VoidArray into a concrete TypedArray.
+    ///
+    /// ## Correctness
+    ///
+    /// The concrete type has to match the [[ArrayLength]] / [[ByteLength]]
+    /// relation in the heap data, and any previous representations of the
+    /// TypedArray.
+    pub(crate) fn cast<T: Viewable>(self) -> GenericTypedArray<'gc, T> {
+        GenericTypedArray(self.0, PhantomData)
+    }
+}
+
+/// ### [19.3.17 Int8Array ( . . . )](https://tc39.es/ecma262/#sec-int8array)
+///
+/// An `i8` view into an ArrayBuffer.
+pub type Uint8Array<'a> = GenericTypedArray<'a, u8>;
+/// ### [19.3.35 Uint8Array ( . . . )](https://tc39.es/ecma262/#sec-uint8array)
+///
+/// A `u8` view into an ArrayBuffer.
+pub type Uint8ClampedArray<'a> = GenericTypedArray<'a, U8Clamped>;
+/// ### [19.3.36 Uint8ClampedArray ( . . . )](https://tc39.es/ecma262/#sec-uint8clampedarray)
+///
+/// A `u8` view into an ArrayBuffer with clamping behaviour on assignment.
+pub type Int8Array<'a> = GenericTypedArray<'a, i8>;
+/// ### [19.3.18 Int16Array ( . . . )](https://tc39.es/ecma262/#sec-int16array)
+///
+/// An `i16` view into an ArrayBuffer.
+pub type Uint16Array<'a> = GenericTypedArray<'a, u16>;
+/// ### [19.3.37 Uint16Array ( . . . )](https://tc39.es/ecma262/#sec-uint16array)
+///
+/// A `u16` view into an ArrayBuffer.
+pub type Int16Array<'a> = GenericTypedArray<'a, i16>;
+/// ### [19.3.19 Int32Array ( . . . )](https://tc39.es/ecma262/#sec-int32array)
+///
+/// An `i32` view into an ArrayBuffer.
+pub type Uint32Array<'a> = GenericTypedArray<'a, u32>;
+/// ### [19.3.38 Uint32Array ( . . . )](https://tc39.es/ecma262/#sec-uint32array)
+///
+/// A `u32` view into an ArrayBuffer.
+pub type Int32Array<'a> = GenericTypedArray<'a, i32>;
+/// ### [19.3.5 BigInt64Array ( . . . )](https://tc39.es/ecma262/#sec-constructor-properties-of-the-global-object-bigint64array)
+///
+/// An `i64` view into an ArrayBuffer.
+pub type BigUint64Array<'a> = GenericTypedArray<'a, u64>;
+/// ### [19.3.6 BigUint64Array ( . . . )](https://tc39.es/ecma262/#sec-constructor-properties-of-the-global-object-biguint64array)
+///
+/// A `u64` view into an ArrayBuffer.
+pub type BigInt64Array<'a> = GenericTypedArray<'a, i64>;
+#[cfg(feature = "proposal-float16array")]
+/// ### [19.3.13 Float16Array ( . . . )](https://tc39.es/ecma262/#sec-float16array)
+///
+/// An `f16` view into an ArrayBuffer.
+pub type Float16Array<'a> = GenericTypedArray<'a, f16>;
+/// ### [19.3.13 Float32Array ( . . . )](https://tc39.es/ecma262/#sec-float32array)
+///
+/// An `f32` view into an ArrayBuffer.
+pub type Float32Array<'a> = GenericTypedArray<'a, f32>;
+/// ### [19.3.13 Float64Array ( . . . )](https://tc39.es/ecma262/#sec-float64array)
+///
+/// An `f64` view into an ArrayBuffer.
+pub type Float64Array<'a> = GenericTypedArray<'a, f64>;
+
+/// ## [23.2 TypedArray Objects](https://tc39.es/ecma262/#sec-typedarray-objects)
+///
+/// A TypedArray presents an array-like view of an underlying binary data
+/// buffer (25.1).
+///
+/// In Nova engine, TypedArrays view an ArrayBuffer. TypedArrays viewing a
+/// SharedArrayBuffer are represented by a different type.
+#[allow(clippy::enum_variant_names)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Bindable)]
+#[repr(u8)]
+pub enum TypedArray<'a> {
+    /// ### [19.3.17 Int8Array ( . . . )](https://tc39.es/ecma262/#sec-int8array)
+    ///
+    /// An `i8` view into an ArrayBuffer.
+    Int8Array(Int8Array<'a>) = INT_8_ARRAY_DISCRIMINANT,
+    /// ### [19.3.35 Uint8Array ( . . . )](https://tc39.es/ecma262/#sec-uint8array)
+    ///
+    /// A `u8` view into an ArrayBuffer.
+    Uint8Array(Uint8Array<'a>) = UINT_8_ARRAY_DISCRIMINANT,
+    /// ### [19.3.36 Uint8ClampedArray ( . . . )](https://tc39.es/ecma262/#sec-uint8clampedarray)
+    ///
+    /// A `u8` view into an ArrayBuffer with clamping behaviour on assignment.
+    Uint8ClampedArray(Uint8ClampedArray<'a>) = UINT_8_CLAMPED_ARRAY_DISCRIMINANT,
+    /// ### [19.3.18 Int16Array ( . . . )](https://tc39.es/ecma262/#sec-int16array)
+    ///
+    /// An `i16` view into an ArrayBuffer.
+    Int16Array(Int16Array<'a>) = INT_16_ARRAY_DISCRIMINANT,
+    /// ### [19.3.37 Uint16Array ( . . . )](https://tc39.es/ecma262/#sec-uint16array)
+    ///
+    /// A `u16` view into an ArrayBuffer.
+    Uint16Array(Uint16Array<'a>) = UINT_16_ARRAY_DISCRIMINANT,
+    /// ### [19.3.19 Int32Array ( . . . )](https://tc39.es/ecma262/#sec-int32array)
+    ///
+    /// An `i32` view into an ArrayBuffer.
+    Int32Array(Int32Array<'a>) = INT_32_ARRAY_DISCRIMINANT,
+    /// ### [19.3.38 Uint32Array ( . . . )](https://tc39.es/ecma262/#sec-uint32array)
+    ///
+    /// A `u32` view into an ArrayBuffer.
+    Uint32Array(Uint32Array<'a>) = UINT_32_ARRAY_DISCRIMINANT,
+    /// ### [19.3.5 BigInt64Array ( . . . )](https://tc39.es/ecma262/#sec-constructor-properties-of-the-global-object-bigint64array)
+    ///
+    /// An `i64` view into an ArrayBuffer.
+    BigInt64Array(BigInt64Array<'a>) = BIGINT_64_ARRAY_DISCRIMINANT,
+    /// ### [19.3.6 BigUint64Array ( . . . )](https://tc39.es/ecma262/#sec-constructor-properties-of-the-global-object-biguint64array)
+    ///
+    /// A `u64` view into an ArrayBuffer.
+    BigUint64Array(BigUint64Array<'a>) = BIGUINT_64_ARRAY_DISCRIMINANT,
+    #[cfg(feature = "proposal-float16array")]
+    /// ### [19.3.13 Float16Array ( . . . )](https://tc39.es/ecma262/#sec-float16array)
+    ///
+    /// An `f16` view into an ArrayBuffer.
+    Float16Array(Float16Array<'a>) = FLOAT_16_ARRAY_DISCRIMINANT,
+    /// ### [19.3.13 Float32Array ( . . . )](https://tc39.es/ecma262/#sec-float32array)
+    ///
+    /// An `f32` view into an ArrayBuffer.
+    Float32Array(Float32Array<'a>) = FLOAT_32_ARRAY_DISCRIMINANT,
+    /// ### [19.3.13 Float64Array ( . . . )](https://tc39.es/ecma262/#sec-float64array)
+    ///
+    /// An `f64` view into an ArrayBuffer.
+    Float64Array(Float64Array<'a>) = FLOAT_64_ARRAY_DISCRIMINANT,
+}
+macro_rules! for_normal_typed_array {
+    ($value: ident, $ta: ident, $expr: expr) => {
+        for_normal_typed_array($value, $ta, $expr, TA)
+    };
+    ($value: ident, $ta: ident, $expr: expr, $TA: ident) => {
+        match $value {
+            TypedArray::Int8Array($ta) => {
+                type $TA = i8;
+                $expr
+            }
+            TypedArray::Uint8Array($ta) => {
+                type $TA = u8;
+                $expr
+            }
+            TypedArray::Uint8ClampedArray($ta) => {
+                type $TA = U8Clamped;
+                $expr
+            }
+            TypedArray::Int16Array($ta) => {
+                type $TA = i16;
+                $expr
+            }
+            TypedArray::Uint16Array($ta) => {
+                type $TA = u16;
+                $expr
+            }
+            TypedArray::Int32Array($ta) => {
+                type $TA = i32;
+                $expr
+            }
+            TypedArray::Uint32Array($ta) => {
+                type $TA = u32;
+                $expr
+            }
+            TypedArray::BigInt64Array($ta) => {
+                type $TA = i64;
+                $expr
+            }
+            TypedArray::BigUint64Array($ta) => {
+                type $TA = u64;
+                $expr
+            }
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array($ta) => {
+                type $TA = f16;
+                $expr
+            }
+            TypedArray::Float32Array($ta) => {
+                type $TA = f32;
+                $expr
+            }
+            TypedArray::Float64Array($ta) => {
+                type $TA = f64;
+                $expr
+            }
+        }
+    };
+}
+pub(crate) use for_normal_typed_array;
+
+impl<'a> TypedArray<'a> {
+    #[inline(always)]
+    const fn into_void_array(self) -> VoidArray<'a> {
+        match self {
+            TypedArray::Int8Array(ta) => ta.into_void_array(),
+            TypedArray::Uint8Array(ta) => ta.into_void_array(),
+            TypedArray::Uint8ClampedArray(ta) => ta.into_void_array(),
+            TypedArray::Int16Array(ta) => ta.into_void_array(),
+            TypedArray::Uint16Array(ta) => ta.into_void_array(),
+            TypedArray::Int32Array(ta) => ta.into_void_array(),
+            TypedArray::Uint32Array(ta) => ta.into_void_array(),
+            TypedArray::BigInt64Array(ta) => ta.into_void_array(),
+            TypedArray::BigUint64Array(ta) => ta.into_void_array(),
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array(ta) => ta.into_void_array(),
+            TypedArray::Float32Array(ta) => ta.into_void_array(),
+            TypedArray::Float64Array(ta) => ta.into_void_array(),
+        }
+    }
+
+    /// Get the length of the TypedArray.
+    #[inline]
+    pub fn array_length(self, agent: &Agent) -> Option<usize> {
+        let array_length = self.into_void_array().get(agent).array_length;
+        if array_length == TypedArrayArrayLength::heap() {
+            Some(
+                *agent
+                    .heap
+                    .typed_array_array_lengths
+                    .get(&self.into_void_array().unbind())
+                    .unwrap(),
+            )
+        } else if array_length == TypedArrayArrayLength::auto() {
+            None
+        } else {
+            Some(array_length.0 as usize)
+        }
+    }
+
+    /// \[\[ByteOffset]]
+    #[inline]
+    pub fn byte_offset(self, agent: &Agent) -> usize {
+        let byte_offset = self.into_void_array().get(agent).byte_offset;
+        if byte_offset == ViewedArrayBufferByteOffset::heap() {
+            *agent
+                .heap
+                .typed_array_byte_offsets
+                .get(&self.into_void_array().unbind())
+                .unwrap()
+        } else {
+            byte_offset.0 as usize
+        }
+    }
+
+    /// \[\[ViewedArrayBuffer]]
+    #[inline]
+    pub fn get_viewed_array_buffer(self, agent: &Agent) -> ArrayBuffer<'a> {
+        self.into_void_array().get(agent).viewed_array_buffer
+    }
+}
+
+impl<'a, T: Viewable> InternalSlots<'a> for GenericTypedArray<'a, T> {
+    #[inline(always)]
+    fn get_backing_object(self, agent: &Agent) -> Option<OrdinaryObject<'static>> {
+        self.into_void_array().unbind().get(agent).object_index
+    }
+
+    fn set_backing_object(self, agent: &mut Agent, backing_object: OrdinaryObject<'static>) {
+        assert!(
+            self.into_void_array()
+                .unbind()
+                .get_mut(agent)
+                .object_index
+                .replace(backing_object.unbind())
+                .is_none()
+        );
+    }
+
+    fn object_shape(self, agent: &mut Agent) -> ObjectShape<'static> {
+        if let Some(bo) = self.get_backing_object(agent) {
+            bo.object_shape(agent)
+        } else {
+            let prototype = self.internal_prototype(agent);
+            ObjectShape::get_shape_for_prototype(agent, prototype)
+        }
+    }
+
+    fn internal_prototype(self, agent: &Agent) -> Option<Object<'static>> {
+        if let Some(object_index) = self.into_void_array().get(agent).object_index {
+            object_index.internal_prototype(agent)
+        } else {
+            let intrinsics = agent.current_realm_record().intrinsics();
+            let default_proto = match T::PROTO {
+                ProtoIntrinsics::BigInt64Array => intrinsics.big_int64_array_prototype(),
+                ProtoIntrinsics::BigUint64Array => intrinsics.big_uint64_array_prototype(),
+                ProtoIntrinsics::Float32Array => intrinsics.float32_array_prototype(),
+                ProtoIntrinsics::Float64Array => intrinsics.float64_array_prototype(),
+                ProtoIntrinsics::Int16Array => intrinsics.int16_array_prototype(),
+                ProtoIntrinsics::Int32Array => intrinsics.int32_array_prototype(),
+                ProtoIntrinsics::Int8Array => intrinsics.int8_array_prototype(),
+                ProtoIntrinsics::Uint16Array => intrinsics.uint16_array_prototype(),
+                ProtoIntrinsics::Uint32Array => intrinsics.uint32_array_prototype(),
+                ProtoIntrinsics::Uint8Array => intrinsics.uint8_array_prototype(),
+                ProtoIntrinsics::Uint8ClampedArray => intrinsics.uint8_clamped_array_prototype(),
+                _ => unreachable!(),
+            };
+            Some(default_proto.into())
+        }
+    }
+}
+
+impl<'a, T: Viewable> InternalMethods<'a> for GenericTypedArray<'a, T> {
+    /// ### [10.4.5.2 Infallible \[\[GetOwnProperty\]\] ( P )](https://tc39.es/ecma262/#sec-typedarray-getownproperty)
+    fn try_prevent_extensions<'gc>(
+        self,
+        agent: &mut Agent,
+        _: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        // 1. NOTE: The extensibility-related invariants specified in 6.1.7.3
+        //    do not allow this method to return true when O can gain (or lose
+        //    and then regain) properties, which might occur for properties
+        //    with integer index names when its underlying buffer is resized.
+        if !self.is_typed_array_fixed_length(agent) {
+            // 2. If IsTypedArrayFixedLength(O) is false, return false.
+            TryResult::Continue(false)
+        } else {
+            // 3. Return OrdinaryPreventExtensions(O).
+            TryResult::Continue(match self.get_backing_object(agent) {
+                Some(backing_object) => ordinary_prevent_extensions(agent, backing_object),
+                None => {
+                    self.internal_set_extensible(agent, false);
+                    true
+                }
+            })
+        }
+    }
+
+    /// ### [10.4.5.2 Infallible \[\[GetOwnProperty\]\] ( P )](https://tc39.es/ecma262/#sec-typedarray-getownproperty)
+    fn try_get_own_property<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, Option<PropertyDescriptor<'gc>>> {
+        let o = self.bind(gc);
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc);
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            // i. Let value be TypedArrayGetElement(O, numericIndex).
+            let value = self.typed_array_get_element(agent, numeric_index.into_i64(), gc);
+            if let Some(value) = value {
+                // iii. Return the PropertyDescriptor {
+                //          [[Value]]: value,
+                //          [[Writable]]: true,
+                //          [[Enumerable]]: true,
+                //          [[Configurable]]: true
+                //      }.
+                TryResult::Continue(Some(PropertyDescriptor {
+                    value: Some(value.unbind().into()),
+                    writable: Some(true),
+                    enumerable: Some(true),
+                    configurable: Some(true),
+                    ..Default::default()
+                }))
+            } else {
+                // ii. If value is undefined, return undefined.
+                TryResult::Continue(None)
+            }
+        } else {
+            // 2. Return OrdinaryGetOwnProperty(O, P).
+            TryResult::Continue(o.get_backing_object(agent).and_then(|backing_o| {
+                ordinary_get_own_property(agent, o.into(), backing_o, property_key, cache, gc)
+            }))
+        }
+    }
+
+    /// ### [10.4.5.3 Infallible \[\[HasProperty\]\] ( P )](https://tc39.es/ecma262/#sec-typedarray-hasproperty)
+    fn try_has_property<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, TryHasResult<'gc>> {
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc);
+        // b. If numericIndex is not undefined, return IsValidIntegerIndex(O, numericIndex).
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            let numeric_index = numeric_index.into_i64();
+            let result = self.is_valid_integer_index(agent, numeric_index);
+            if let Some(result) = result {
+                let o: Object = self.into();
+                TryHasResult::Custom(result.min(u32::MAX as usize) as u32, o.bind(gc)).into()
+            } else {
+                TryHasResult::Unset.into()
+            }
+        } else {
+            // 2. Return ? OrdinaryHasProperty(O, P).
+            ordinary_try_has_property(
+                agent,
+                self.into(),
+                self.get_backing_object(agent),
+                property_key,
+                cache,
+                gc,
+            )
+        }
+    }
+
+    /// ### [10.4.5.3 \[\[HasProperty\]\] ( P )](https://tc39.es/ecma262/#sec-typedarray-hasproperty)
+    fn internal_has_property<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc.nogc());
+        // b. If numericIndex is not undefined, return IsValidIntegerIndex(O, numericIndex).
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            let numeric_index = numeric_index.into_i64();
+            Ok(self.is_valid_integer_index(agent, numeric_index).is_some())
+        } else {
+            // 2. Return ? OrdinaryHasProperty(O, P).
+            ordinary_has_property_entry(agent, self, property_key, gc)
+        }
+    }
+
+    /// ### [10.4.5.4 Infallible \[\[DefineOwnProperty\]\] ( P, Desc )](https://tc39.es/ecma262/#sec-typedarray-defineownproperty)
+    fn try_define_own_property<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        property_descriptor: PropertyDescriptor,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc);
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            // i. If IsValidIntegerIndex(O, numericIndex) is false, return false.
+            let numeric_index = numeric_index.into_i64();
+            let numeric_index = self.is_valid_integer_index(agent, numeric_index);
+            let Some(numeric_index) = numeric_index else {
+                return TryResult::Continue(false);
+            };
+            // ii. If Desc has a [[Configurable]] field and
+            //     Desc.[[Configurable]] is false, return false.
+            if property_descriptor.configurable == Some(false) {
+                return TryResult::Continue(false);
+            }
+            // iii. If Desc has an [[Enumerable]] field and Desc.[[Enumerable]]
+            //      is false, return false.
+            if property_descriptor.enumerable == Some(false) {
+                return TryResult::Continue(false);
+            }
+            // iv. If IsAccessorDescriptor(Desc) is true, return false.
+            if property_descriptor.is_accessor_descriptor() {
+                return TryResult::Continue(false);
+            }
+            // v. If Desc has a [[Writable]] field and Desc.[[Writable]] is
+            //    false, return false.
+            if property_descriptor.writable == Some(false) {
+                return TryResult::Continue(false);
+            }
+            // vi. If Desc has a [[Value]] field, perform ?
+            //     TypedArraySetElement(O, numericIndex, Desc.[[Value]]).
+            if let Some(value) = property_descriptor.value {
+                let numeric_index = numeric_index as i64;
+                self.try_set_element(agent, numeric_index, value, gc)?;
+            }
+            // vii. Return true.
+            TryResult::Continue(true)
+        } else {
+            // 2. Return ! OrdinaryDefineOwnProperty(O, P, Desc).
+            let backing_object = self
+                .get_backing_object(agent)
+                .unwrap_or_else(|| self.create_backing_object(agent));
+            js_result_into_try(ordinary_define_own_property(
+                agent,
+                self.into(),
+                backing_object,
+                property_key,
+                property_descriptor,
+                cache,
+                gc,
+            ))
+        }
+    }
+
+    /// ### [10.4.5.4 \[\[DefineOwnProperty\]\] ( P, Desc )](https://tc39.es/ecma262/#sec-typedarray-defineownproperty)
+    fn internal_define_own_property<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        property_descriptor: PropertyDescriptor,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        let o = self.bind(gc.nogc());
+        let property_descriptor = property_descriptor.bind(gc.nogc());
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc.nogc());
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            let numeric_index = numeric_index.into_i64();
+            // i. If IsValidIntegerIndex(O, numericIndex) is false, return false.
+            let numeric_index = o.is_valid_integer_index(agent, numeric_index);
+            let Some(numeric_index) = numeric_index else {
+                return Ok(false);
+            };
+            // ii. If Desc has a [[Configurable]] field and
+            //     Desc.[[Configurable]] is false, return false.
+            if property_descriptor.configurable == Some(false) {
+                return Ok(false);
+            }
+            // iii. If Desc has an [[Enumerable]] field and Desc.[[Enumerable]]
+            //      is false, return false.
+            if property_descriptor.enumerable == Some(false) {
+                return Ok(false);
+            }
+            // iv. If IsAccessorDescriptor(Desc) is true, return false.
+            if property_descriptor.is_accessor_descriptor() {
+                return Ok(false);
+            }
+            // v. If Desc has a [[Writable]] field and Desc.[[Writable]] is
+            //    false, return false.
+            if property_descriptor.writable == Some(false) {
+                return Ok(false);
+            }
+            // vi. If Desc has a [[Value]] field, perform ?
+            //     TypedArraySetElement(O, numericIndex, Desc.[[Value]]).
+            if let Some(value) = property_descriptor.value {
+                let numeric_index = numeric_index as i64;
+                o.unbind()
+                    .set_element(agent, numeric_index, value.unbind(), gc)?;
+            }
+            // vii. Return true.
+            Ok(true)
+        } else {
+            // 2. Return ! OrdinaryDefineOwnProperty(O, P, Desc).
+            let backing_object = o
+                .get_backing_object(agent)
+                .unwrap_or_else(|| o.create_backing_object(agent));
+            ordinary_define_own_property(
+                agent,
+                self.into(),
+                backing_object,
+                property_key,
+                property_descriptor.unbind(),
+                None,
+                gc.into_nogc(),
+            )
+        }
+    }
+
+    /// ### [10.4.5.5 Infallible \[\[Get\]\] ( P, Receiver )](https://tc39.es/ecma262/#sec-typedarray-get)
+    fn try_get<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        receiver: Value,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, TryGetResult<'gc>> {
+        let o = self.bind(gc);
+        // 1. 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc);
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            // i. Return TypedArrayGetElement(O, numericIndex).
+            let numeric_index = numeric_index.into_i64();
+            let result = o.typed_array_get_element(agent, numeric_index, gc);
+            result
+                .map_or(TryGetResult::Unset, |v| TryGetResult::Value(v.into()))
+                .into()
+        } else {
+            // 2. Return ? OrdinaryGet(O, P, Receiver).
+            ordinary_try_get(
+                agent,
+                o.into(),
+                o.get_backing_object(agent),
+                property_key,
+                receiver,
+                cache,
+                gc,
+            )
+        }
+    }
+
+    /// ### [10.4.5.5 \[\[Get\]\] ( P, Receiver )](https://tc39.es/ecma262/#sec-typedarray-get)
+    fn internal_get<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        receiver: Value,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let o = self.bind(gc.nogc());
+        let mut property_key = property_key.bind(gc.nogc());
+        let receiver = receiver.bind(gc.nogc());
+
+        // 1. 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc.nogc());
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            Ok(o.unbind()
+                .typed_array_get_element(agent, numeric_index.into_i64(), gc.into_nogc())
+                .map_or(Value::Undefined, Into::into))
+        } else {
+            // 2. Return ? OrdinaryGet(O, P, Receiver).
+            match self.get_backing_object(agent) {
+                Some(backing_object) => ordinary_get(
+                    agent,
+                    backing_object,
+                    property_key.unbind(),
+                    receiver.unbind(),
+                    gc,
+                ),
+                None => {
+                    // a. Let parent be ? O.[[GetPrototypeOf]]().
+                    // Note: [[GetPrototypeOf]] of TypedArray cannot call into
+                    // JavaScript.
+                    let Some(parent) = unwrap_try(o.try_get_prototype_of(agent, gc.nogc())) else {
+                        // b. If parent is null, return undefined.
+                        return Ok(Value::Undefined);
+                    };
+
+                    // c. Return ? parent.[[Get]](P, Receiver).
+                    parent.unbind().internal_get(
+                        agent,
+                        property_key.unbind(),
+                        receiver.unbind(),
+                        gc,
+                    )
+                }
+            }
+        }
+    }
+
+    /// ### [10.4.5.6 Infallible \[\[Set\]\] ( P, V, Receiver )](https://tc39.es/ecma262/#sec-typedarray-set)
+    fn try_set<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        value: Value,
+        receiver: Value,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, SetResult<'gc>> {
+        let o = self.bind(gc);
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc);
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            let numeric_index = numeric_index.into_i64();
+            // i. If SameValue(O, Receiver) is true, then
+            if receiver == self.into() {
+                // 1. Perform ? TypedArraySetElement(O, numericIndex, V).
+                o.try_set_element(agent, numeric_index, value, gc)?;
+                // 2. Return true.
+                return SetResult::Done.into();
+            } else {
+                // ii. If IsValidIntegerIndex(O, numericIndex) is false, return true.
+                let result = o.is_valid_integer_index(agent, numeric_index);
+                if result.is_none() {
+                    return SetResult::Done.into();
+                }
+            }
+        }
+        // 2. Return ? OrdinarySet(O, P, V, Receiver).
+        ordinary_try_set(agent, self, property_key, value, receiver, cache, gc)
+    }
+
+    /// ### [10.4.5.6 \[\[Set\]\] ( P, V, Receiver )](https://tc39.es/ecma262/#sec-typedarray-set)
+    fn internal_set<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        value: Value,
+        receiver: Value,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        let o = self.bind(gc.nogc());
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc.nogc());
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            let numeric_index = numeric_index.into_i64();
+            // i. If SameValue(O, Receiver) is true, then
+            let ov: Value = self.into();
+            if ov == receiver {
+                // 1. Perform ? TypedArraySetElement(O, numericIndex, V).
+                o.unbind().set_element(agent, numeric_index, value, gc)?;
+                // 2. Return true.
+                return Ok(true);
+            } else {
+                // ii. If IsValidIntegerIndex(O, numericIndex) is false, return true.
+                let result = o.is_valid_integer_index(agent, numeric_index);
+                if result.is_none() {
+                    return Ok(true);
+                }
+            }
+        }
+        // 2. Return ? OrdinarySet(O, P, V, Receiver).
+        ordinary_set(agent, self.into(), property_key, value, receiver, gc)
+    }
+
+    /// ### [10.4.5.7 Infallible \[\[Delete\]\] ( P )](https://tc39.es/ecma262/#sec-typedarray-delete)
+    fn try_delete<'gc>(
+        self,
+        agent: &mut Agent,
+        mut property_key: PropertyKey,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        let o = self.bind(gc);
+        // 1. If P is a String, then
+        // a. Let numericIndex be CanonicalNumericIndexString(P).
+        canonicalize_numeric_index_string(agent, &mut property_key, gc);
+        // b. If numericIndex is not undefined, then
+        if let PropertyKey::Integer(numeric_index) = property_key {
+            let numeric_index = numeric_index.into_i64();
+            // i. If IsValidIntegerIndex(O, numericIndex) is false, return true; else return false.
+            let result = o.is_valid_integer_index(agent, numeric_index);
+            TryResult::Continue(result.is_none())
+        } else {
+            // 2. Return ! OrdinaryDelete(O, P).
+            TryResult::Continue(
+                self.get_backing_object(agent).is_none_or(|object| {
+                    ordinary_delete(agent, self.into(), object, property_key, gc)
+                }),
+            )
+        }
+    }
+
+    /// ### [10.4.5.8 \[\[OwnPropertyKeys\]\] ( )](https://tc39.es/ecma262/#sec-typedarray-ownpropertykeys)
+    fn try_own_property_keys<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, Vec<PropertyKey<'gc>>> {
+        let o = self.bind(gc);
+        // 1. Let taRecord be MakeTypedArrayWithBufferWitnessRecord(O, seq-cst).
+        let cached_byte_length = o.get_cached_buffer_byte_length(agent, Ordering::SeqCst);
+        // 3. If IsTypedArrayOutOfBounds(taRecord) is false, then
+        let length = if !o.is_typed_array_out_of_bounds(agent, cached_byte_length) {
+            // a. Let length be TypedArrayLength(taRecord).
+            o.typed_array_length(agent, cached_byte_length)
+        } else {
+            0
+        };
+        // 2. Let keys be a new empty List.
+        let mut keys = Vec::with_capacity(length);
+        // b. For each integer i such that 0 ≤ i < length, in ascending order, do
+        // i. Append ! ToString(𝔽(i)) to keys.
+        for i in 0..length {
+            keys.push(i.try_into().unwrap());
+        }
+        if let Some(backing_object) = self.get_backing_object(agent) {
+            // 4. For each own property key P of O such that P is a String and P is
+            //    not an integer index, in ascending chronological order of
+            //    property creation, do
+            // a. Append P to keys.
+            // 5. For each own property key P of O such that P is a Symbol, in
+            //    ascending chronological order of property creation, do
+            // a. Append P to keys.
+            keys.append(&mut unwrap_try(
+                backing_object.try_own_property_keys(agent, gc),
+            ));
+        }
+        // 6. Return keys.
+        TryResult::Continue(keys)
+    }
+}
+
+macro_rules! typed_array_delegate {
+    ($value: ident, $method: ident, $($arg:expr),*) => {
+        match $value {
+            #[cfg(feature = "array-buffer")]
+            Self::Int8Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Uint8Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Uint8ClampedArray(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Int16Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Uint16Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Int32Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Uint32Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::BigInt64Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::BigUint64Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "proposal-float16array")]
+            Self::Float16Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Float32Array(ta) => ta.$method($($arg),*),
+            #[cfg(feature = "array-buffer")]
+            Self::Float64Array(ta) => ta.$method($($arg),*),
+        }
+    };
+}
+
+impl<'a> InternalSlots<'a> for TypedArray<'a> {
+    fn get_backing_object(self, agent: &Agent) -> Option<OrdinaryObject<'static>> {
+        typed_array_delegate!(self, get_backing_object, agent)
+    }
+
+    fn set_backing_object(self, _agent: &mut Agent, _backing_object: OrdinaryObject<'static>) {
+        unreachable!("TypedArray should not try to set its backing object");
+    }
+
+    fn create_backing_object(self, _: &mut Agent) -> OrdinaryObject<'static> {
+        unreachable!("TypedArray should not try to create its backing object");
+    }
+
+    fn get_or_create_backing_object(self, agent: &mut Agent) -> OrdinaryObject<'static> {
+        typed_array_delegate!(self, get_or_create_backing_object, agent)
+    }
+
+    fn object_shape(self, agent: &mut Agent) -> ObjectShape<'static> {
+        typed_array_delegate!(self, object_shape, agent)
+    }
+
+    fn internal_extensible(self, agent: &Agent) -> bool {
+        typed_array_delegate!(self, internal_extensible, agent)
+    }
+
+    fn internal_set_extensible(self, agent: &mut Agent, value: bool) {
+        typed_array_delegate!(self, internal_set_extensible, agent, value)
+    }
+
+    fn internal_prototype(self, agent: &Agent) -> Option<Object<'static>> {
+        typed_array_delegate!(self, internal_prototype, agent)
+    }
+
+    fn internal_set_prototype(self, agent: &mut Agent, prototype: Option<Object>) {
+        typed_array_delegate!(self, internal_set_prototype, agent, prototype)
+    }
+}
+
+impl<'a> InternalMethods<'a> for TypedArray<'a> {
+    fn try_get_prototype_of<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, Option<Object<'gc>>> {
+        typed_array_delegate!(self, try_get_prototype_of, agent, gc)
+    }
+
+    fn internal_get_prototype_of<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Option<Object<'gc>>> {
+        typed_array_delegate!(self, internal_get_prototype_of, agent, gc)
+    }
+
+    fn try_set_prototype_of<'gc>(
+        self,
+        agent: &mut Agent,
+        prototype: Option<Object>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        typed_array_delegate!(self, try_set_prototype_of, agent, prototype, gc)
+    }
+
+    fn internal_set_prototype_of<'gc>(
+        self,
+        agent: &mut Agent,
+        prototype: Option<Object>,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        typed_array_delegate!(self, internal_set_prototype_of, agent, prototype, gc)
+    }
+
+    fn try_is_extensible<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        typed_array_delegate!(self, try_is_extensible, agent, gc)
+    }
+
+    fn internal_is_extensible<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        typed_array_delegate!(self, internal_is_extensible, agent, gc)
+    }
+
+    fn try_prevent_extensions<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        typed_array_delegate!(self, try_prevent_extensions, agent, gc)
+    }
+
+    fn internal_prevent_extensions<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        typed_array_delegate!(self, internal_prevent_extensions, agent, gc)
+    }
+
+    fn try_get_own_property<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, Option<PropertyDescriptor<'gc>>> {
+        typed_array_delegate!(self, try_get_own_property, agent, property_key, cache, gc)
+    }
+
+    fn internal_get_own_property<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Option<PropertyDescriptor<'gc>>> {
+        typed_array_delegate!(self, internal_get_own_property, agent, property_key, gc)
+    }
+
+    fn try_define_own_property<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        property_descriptor: PropertyDescriptor,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        typed_array_delegate!(
+            self,
+            try_define_own_property,
+            agent,
+            property_key,
+            property_descriptor,
+            cache,
+            gc
+        )
+    }
+
+    fn internal_define_own_property<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        property_descriptor: PropertyDescriptor,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        typed_array_delegate!(
+            self,
+            internal_define_own_property,
+            agent,
+            property_key,
+            property_descriptor,
+            gc
+        )
+    }
+
+    fn try_has_property<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, TryHasResult<'gc>> {
+        typed_array_delegate!(self, try_has_property, agent, property_key, cache, gc)
+    }
+
+    fn internal_has_property<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        typed_array_delegate!(self, internal_has_property, agent, property_key, gc)
+    }
+
+    fn try_get<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        receiver: Value,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, TryGetResult<'gc>> {
+        typed_array_delegate!(self, try_get, agent, property_key, receiver, cache, gc)
+    }
+
+    fn internal_get<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        receiver: Value,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        typed_array_delegate!(self, internal_get, agent, property_key, receiver, gc)
+    }
+
+    fn try_set<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        value: Value,
+        receiver: Value,
+        cache: Option<PropertyLookupCache>,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, SetResult<'gc>> {
+        typed_array_delegate!(
+            self,
+            try_set,
+            agent,
+            property_key,
+            value,
+            receiver,
+            cache,
+            gc
+        )
+    }
+
+    fn internal_set<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        value: Value,
+        receiver: Value,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        typed_array_delegate!(self, internal_set, agent, property_key, value, receiver, gc)
+    }
+
+    fn try_delete<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, bool> {
+        typed_array_delegate!(self, try_delete, agent, property_key, gc)
+    }
+
+    fn internal_delete<'gc>(
+        self,
+        agent: &mut Agent,
+        property_key: PropertyKey,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, bool> {
+        typed_array_delegate!(self, internal_delete, agent, property_key, gc)
+    }
+
+    fn try_own_property_keys<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, Vec<PropertyKey<'gc>>> {
+        typed_array_delegate!(self, try_own_property_keys, agent, gc)
+    }
+
+    fn internal_own_property_keys<'gc>(
+        self,
+        agent: &mut Agent,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Vec<PropertyKey<'gc>>> {
+        typed_array_delegate!(self, internal_own_property_keys, agent, gc)
+    }
+
+    fn get_own_property_at_offset<'gc>(
+        self,
+        agent: &Agent,
+        offset: PropertyOffset,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryGetResult<'gc> {
+        typed_array_delegate!(self, get_own_property_at_offset, agent, offset, gc)
+    }
+
+    fn set_at_offset<'gc>(
+        self,
+        agent: &mut Agent,
+        props: &SetAtOffsetProps,
+        offset: PropertyOffset,
+        gc: NoGcScope<'gc, '_>,
+    ) -> TryResult<'gc, SetResult<'gc>> {
+        typed_array_delegate!(self, set_at_offset, agent, props, offset, gc)
+    }
+}
+
+impl<'a, T: Viewable> GenericTypedArray<'a, T> {
+    /// The buffer of the TypedArray and the byte in it that the element at
+    /// `index` starts at, if IsValidIntegerIndex(O, index) is true.
+    #[inline]
+    fn element_place(self, agent: &Agent, index: i64) -> Option<(ArrayBuffer<'static>, usize)> {
+        // 2. If index is not an integral Number, return false.
+        // 3. If index is -0𝔽 or index < -0𝔽, return false.
+        let index = usize::try_from(index).ok()?;
+        let key = self.into_void_array().unbind();
+        let heap = &agent.heap;
+        let seen = &heap.typed_array_views[key.get_index() % TYPED_ARRAY_VIEWS_SEEN];
+        let (buffer, byte_offset, length) = match seen.buffer.get() {
+            Some(buffer)
+                if seen.array.get() == Some(key)
+                    && seen.collections.get() == heap.collections
+                    && buffer.byte_length(agent) == seen.buffer_byte_length.get() =>
+            {
+                (buffer, seen.byte_offset.get(), seen.length.get())
+            }
+            _ => self.see_view(agent)?,
+        };
+        // 8. If ℝ(index) ≥ length, return false.
+        // 9. Return true.
+        (index < length).then(|| (buffer, byte_offset + index * size_of::<T>()))
+    }
+
+    /// The buffer of the TypedArray and where in its bytes the element at
+    /// `index` starts, where the view is the one last seen
+    /// ([`TypedArrayViewSeen`]) and the index is within its length. None
+    /// for everything else, the view that was not seen included: nothing
+    /// here calls or can fail, so that the functions this is part of keep
+    /// no frame, and whoever asks goes on to [`Self::element_place`],
+    /// which sees the view.
+    #[inline(always)]
+    fn element_start_seen(
+        self,
+        agent: &Agent,
+        index: i64,
+    ) -> Option<(ArrayBuffer<'static>, usize)> {
+        let index = usize::try_from(index).ok()?;
+        let key = self.into_void_array().unbind();
+        let heap = &agent.heap;
+        let seen = &heap.typed_array_views[key.get_index() % TYPED_ARRAY_VIEWS_SEEN];
+        let buffer = seen.buffer.get()?;
+        if seen.array.get() != Some(key)
+            || seen.collections.get() != heap.collections
+            || heap.array_buffers.get(buffer.get_index())?.bytes().len()
+                != seen.buffer_byte_length.get()
+            || index >= seen.length.get()
+        {
+            return None;
+        }
+        Some((buffer, seen.byte_offset.get() + index * size_of::<T>()))
+    }
+
+    /// The element at `index` as it is in the buffer, where
+    /// [`Self::element_start_seen`] finds it.
+    #[inline(always)]
+    pub(crate) fn element_seen(self, agent: &Agent, index: i64) -> Option<T> {
+        let (buffer, start) = self.element_start_seen(agent, index)?;
+        let bytes = agent.heap.array_buffers.get(buffer.get_index())?.bytes();
+        let bytes = bytes.get(start..start.checked_add(size_of::<T>())?)?;
+        Some(T::read_ne(bytes))
+    }
+
+    /// Writes `element` at `index` where [`Self::element_start_seen`]
+    /// finds the place; false with nothing written where it does not.
+    #[inline(always)]
+    pub(crate) fn set_element_seen(self, agent: &mut Agent, index: i64, element: T) -> bool {
+        let Some((buffer, start)) = self.element_start_seen(agent, index) else {
+            return false;
+        };
+        let Some(bytes) = agent
+            .heap
+            .array_buffers
+            .get_mut(buffer.get_index())
+            .and_then(|buffer| {
+                buffer
+                    .bytes_mut()
+                    .get_mut(start..start.checked_add(size_of::<T>())?)
+            })
+        else {
+            return false;
+        };
+        element.write_ne(bytes);
+        true
+    }
+
+    /// Where the elements of the TypedArray are now, kept for the next
+    /// element read or written; None if its buffer is detached or it is out
+    /// of the buffer's bounds, when it has no element.
+    #[inline(never)]
+    fn see_view(self, agent: &Agent) -> Option<(ArrayBuffer<'static>, usize, usize)> {
+        let key = self.into_void_array().unbind();
+        let buffer = key.get(agent).viewed_array_buffer;
+        // 1. If IsDetachedBuffer(O.[[ViewedArrayBuffer]]) is true, return false.
+        // 4. Let taRecord be MakeTypedArrayWithBufferWitnessRecord(O, unordered).
+        let cached_buffer_byte_length: CachedBufferByteLength =
+            self.get_cached_buffer_byte_length(agent, Ordering::Unordered);
+        let buffer_byte_length = Option::<usize>::from(cached_buffer_byte_length)?;
+        // 6. If IsTypedArrayOutOfBounds(taRecord) is true, return false.
+        // 7. Let length be TypedArrayLength(taRecord).
+        let byte_offset = self.byte_offset(agent);
+        let element_size = size_of::<T>();
+        let length = if let Some(array_length) = self.array_length(agent) {
+            if byte_offset + array_length * element_size > buffer_byte_length {
+                return None;
+            }
+            array_length
+        } else {
+            if byte_offset > buffer_byte_length {
+                return None;
+            }
+            (buffer_byte_length - byte_offset) / element_size
+        };
+        debug_assert_eq!(buffer.byte_length(agent), buffer_byte_length);
+        let seen = &agent.heap.typed_array_views[key.get_index() % TYPED_ARRAY_VIEWS_SEEN];
+        seen.array.set(Some(key));
+        seen.collections.set(agent.heap.collections);
+        seen.buffer.set(Some(buffer.unbind()));
+        seen.buffer_byte_length.set(buffer_byte_length);
+        seen.byte_offset.set(byte_offset);
+        seen.length.set(length);
+        Some((buffer.unbind(), byte_offset, length))
+    }
+}
+
+impl<'a, T: Viewable> TypedArrayAbstractOperations<'a> for GenericTypedArray<'a, T> {
+    type ElementType = T;
+
+    /// ### [10.4.5.17 TypedArrayGetElement ( O, index )](https://tc39.es/ecma262/#sec-typedarraygetelement)
+    ///
+    /// As the trait has it, with the place of the element from what was
+    /// last seen of the view ([`TypedArrayViewSeen`]).
+    fn typed_array_get_element<'gc>(
+        self,
+        agent: &mut Agent,
+        index: i64,
+        gc: NoGcScope<'gc, '_>,
+    ) -> Option<Numeric<'gc>> {
+        Self::check_not_void_array();
+        // 1. If IsValidIntegerIndex(O, index) is false, return undefined.
+        let (buffer, byte_index_in_buffer) = self.element_place(agent, index)?;
+        debug_assert_eq!(
+            Some(byte_index_in_buffer),
+            self.is_valid_integer_index(agent, index)
+                .map(|index| index * size_of::<T>() + self.byte_offset(agent))
+        );
+        // 6. Return GetValueFromBuffer(O.[[ViewedArrayBuffer]], byteIndexInBuffer, elementType, true, unordered).
+        Some(crate::ecmascript::get_value_from_buffer::<T>(
+            agent,
+            buffer.into(),
+            byte_index_in_buffer,
+            true,
+            Ordering::Unordered,
+            None,
+            gc,
+        ))
+    }
+
+    /// ### [10.4.5.18 TypedArraySetElement ( O, index, value )](https://tc39.es/ecma262/#sec-typedarraysetelement)
+    ///
+    /// As the trait has it, with the place of the element from what was
+    /// last seen of the view ([`TypedArrayViewSeen`]).
+    fn typed_array_set_element(self, agent: &mut Agent, index: i64, num_value: Numeric) {
+        Self::check_not_void_array();
+        debug_assert_eq!(
+            self.element_place(agent, index).map(|(_, place)| place),
+            self.is_valid_integer_index(agent, index)
+                .map(|index| index * size_of::<T>() + self.byte_offset(agent))
+        );
+        // 3. If IsValidIntegerIndex(O, index) is true, then
+        if let Some((buffer, byte_index_in_buffer)) = self.element_place(agent, index) {
+            // e. Perform SetValueInBuffer(O.[[ViewedArrayBuffer]], byteIndexInBuffer, elementType, numValue, true, unordered).
+            crate::ecmascript::set_value_in_buffer::<T>(
+                agent,
+                buffer.into(),
+                byte_index_in_buffer,
+                num_value,
+                true,
+                Ordering::Unordered,
+                None,
+            );
+        }
+        // 4. Return UNUSED.
+    }
+
+    #[inline(always)]
+    fn is_detached(self, agent: &Agent) -> bool {
+        self.into_void_array()
+            .get(agent)
+            .viewed_array_buffer
+            .is_detached(agent)
+    }
+
+    #[inline(always)]
+    fn is_fixed_length(self, agent: &Agent) -> bool {
+        !self
+            .into_void_array()
+            .get(agent)
+            .viewed_array_buffer
+            .is_resizable(agent)
+    }
+
+    #[inline(always)]
+    fn is_shared(self) -> bool {
+        false
+    }
+
+    /// \[\[ByteOffset]]
+    #[inline(always)]
+    fn byte_offset(self, agent: &Agent) -> usize {
+        let ta = self.into_void_array();
+        ta.get(agent)
+            .get_byte_offset(ta, &agent.heap.typed_array_byte_offsets)
+    }
+
+    fn byte_length(self, agent: &Agent) -> Option<usize> {
+        let byte_length = self.into_void_array().get(agent).byte_length;
+        if byte_length == ViewedArrayBufferByteLength::heap() {
+            Some(
+                *agent
+                    .heap
+                    .typed_array_byte_lengths
+                    .get(&self.into_void_array().unbind())
+                    .unwrap(),
+            )
+        } else if byte_length == ViewedArrayBufferByteLength::auto() {
+            None
+        } else {
+            Some(byte_length.0 as usize)
+        }
+    }
+
+    // The four below are read at every element read or written, with the
+    // offset above: as functions of their own each looked the view's
+    // record up again, a fifth of what an element access took.
+    #[inline(always)]
+    fn array_length(self, agent: &Agent) -> Option<usize> {
+        let array_length = self.into_void_array().get(agent).array_length;
+        if array_length == TypedArrayArrayLength::heap() {
+            Some(
+                *agent
+                    .heap
+                    .typed_array_array_lengths
+                    .get(&self.into_void_array().unbind())
+                    .unwrap(),
+            )
+        } else if array_length == TypedArrayArrayLength::auto() {
+            None
+        } else {
+            Some(array_length.0 as usize)
+        }
+    }
+
+    #[inline(always)]
+    fn typed_array_element_size(self) -> usize {
+        size_of::<T>()
+    }
+
+    #[inline(always)]
+    fn viewed_array_buffer(self, agent: &Agent) -> AnyArrayBuffer<'a> {
+        self.into_void_array().get(agent).viewed_array_buffer.into()
+    }
+
+    #[inline(always)]
+    fn get_cached_buffer_byte_length(self, agent: &Agent, _: Ordering) -> CachedBufferByteLength {
+        // 1. Let buffer be obj.[[ViewedArrayBuffer]].
+        let buffer = self.into_void_array().get(agent).viewed_array_buffer;
+
+        // 2. If IsDetachedBuffer(buffer) is true, then
+        if buffer.is_detached(agent) {
+            // a. Let byteLength be detached.
+            CachedBufferByteLength::detached()
+        } else {
+            // 3. Else,
+            // a. Let byteLength be ArrayBufferByteLength(buffer, order).
+            CachedBufferByteLength::value(buffer.byte_length(agent))
+        }
+        // 4. Return [[CachedBufferByteLength]]: byteLength.
+    }
+
+    fn copy_within<'gc>(
+        self,
+        agent: &mut Agent,
+        start_index: usize,
+        target_index: usize,
+        count: usize,
+    ) {
+        self.as_mut_slice(agent)
+            .copy_within(start_index..start_index + count, target_index);
+        // let before_len = len as usize;
+        // if before_len != slice.len() {
+        //     let end_bound = (len - target_index).max(0).min(before_len - target_index);
+        //     slice.copy_within(start_bound..end_bound, target_index);
+        //     return Ok(ta);
+        // }
+        // if end_bound > 0 {
+        //     slice.copy_within(start_bound..start_bound + end_bound, target_index);
+        // }
+        // Ok(ta)
+    }
+
+    fn fill(self, agent: &mut Agent, value: Numeric, start_index: usize, count: usize) {
+        let value = T::from_ne_value(agent, value);
+        self.as_mut_slice(agent)
+            .into_slice(start_index..start_index + count)
+            .fill(value);
+    }
+
+    fn filter<'gc>(
+        self,
+        agent: &mut Agent,
+        callback: Function,
+        this_arg: Value,
+        len: usize,
+        mut gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let o = self.bind(gc.nogc());
+        let callback = callback.scope(agent, gc.nogc());
+        let this_arg = this_arg.scope(agent, gc.nogc());
+        let scoped_o = o.scope(agent, gc.nogc());
+
+        let byte_offset = o.byte_offset(agent);
+        let byte_length = o.byte_length(agent);
+        let buffer = o.into_void_array().get(agent).viewed_array_buffer;
+        let scoped_buffer = buffer.scope(agent, gc.nogc());
+
+        // 5. Let kept be a new empty List.
+        let mut kept =
+            create_byte_data_block(agent, len.saturating_mul(size_of::<T>()) as u64, gc.nogc())
+                .unbind()?
+                .bind(gc.nogc());
+        let mut kept_slice = ViewableSliceMut::<T>::new(&mut kept);
+
+        // 6. Let captured be 0.
+        let mut captured = 0;
+        // 7. Let k be 0.
+        // 8. Repeat, while k < len,
+        for k in 0..len {
+            let slice =
+                scoped_buffer
+                    .get(agent)
+                    .as_viewable_slice::<T>(agent, byte_offset, byte_length);
+            let value = slice.get(k);
+            // b. Let kValue be ! Get(O, Pk).
+            let k_value = value.map_or(Value::Undefined, |v| {
+                v.into_le_value(agent, gc.nogc()).into()
+            });
+            let result = call_function(
+                agent,
+                callback.get(agent),
+                this_arg.get(agent),
+                Some(ArgumentsList::from_mut_slice(&mut [
+                    k_value.unbind(),
+                    Number::try_from(k).unwrap().into(),
+                    scoped_o.get(agent).into(),
+                ])),
+                gc.reborrow(),
+            )
+            .unbind()?
+            .bind(gc.nogc());
+            let selected = to_boolean(agent, result);
+            if selected {
+                kept_slice.set(captured, value.unwrap_or(T::default()));
+                captured += 1;
+            }
+        }
+        // 9. Let A be ? TypedArraySpeciesCreate(O, « 𝔽(captured) »).
+        let a = typed_array_species_create_with_length(
+            agent,
+            scoped_o.take(agent).unbind().into(),
+            captured,
+            gc.reborrow(),
+        )
+        .unbind()?;
+        let gc = gc.into_nogc();
+        let a = a.bind(gc);
+
+        if captured != len {
+            kept.realloc(captured * size_of::<T>())
+        }
+
+        let byte_offset = a.byte_offset(agent);
+        let expected_byte_length = captured * size_of::<T>();
+        let buffer = a.viewed_array_buffer(agent);
+        match buffer {
+            AnyArrayBuffer::ArrayBuffer(ab) => {
+                let Ok(target) = TypedArray::try_from(a) else {
+                    unreachable!()
+                };
+                // A species constructor may return any type with the same
+                // content type: the kept elements then convert as Set does.
+                let same_type = for_normal_typed_array!(
+                    target,
+                    _ta,
+                    core::any::TypeId::of::<Target>() == core::any::TypeId::of::<T>(),
+                    Target
+                );
+                let is_resizable = buffer.is_resizable(agent);
+                let byte_length = buffer.byte_length(agent, Ordering::Unordered);
+
+                if same_type
+                    && byte_offset == 0
+                    && !is_resizable
+                    && byte_length == expected_byte_length
+                {
+                    // User cannot detect the switcharoo!
+                    let db = ab.get_mut(agent).get_data_block_mut();
+                    core::mem::swap(db, &mut kept);
+                } else {
+                    let bytes = ab.as_mut_slice(agent);
+                    let kept_bytes = &kept[..expected_byte_length];
+                    for_normal_typed_array!(
+                        target,
+                        _ta,
+                        copy_between_typed_arrays::<T, Target>(
+                            kept_bytes,
+                            view_bytes_mut::<Target>(bytes, byte_offset).into_slice(0..captured)
+                        ),
+                        Target
+                    );
+                }
+            }
+            #[cfg(feature = "shared-array-buffer")]
+            AnyArrayBuffer::SharedArrayBuffer(sab) => {
+                let slice = sab
+                    .as_slice(agent)
+                    .slice_from(byte_offset)
+                    .slice_to(expected_byte_length);
+                slice.copy_from_slice(&kept[..expected_byte_length]);
+            }
+        }
+
+        // 12. Return A.
+        Ok(a.into())
+    }
+
+    fn search<const ASCENDING: bool>(
+        self,
+        agent: &mut Agent,
+        search_element: Value,
+        start: usize,
+        end: usize,
+    ) -> Option<usize> {
+        let search_element = T::try_from_value(agent, search_element)?;
+        let slice = self.as_slice(agent);
+
+        if ASCENDING {
+            // Length of the TypedArray may have changed between when we measured it
+            // and here: We'll never try to access past the boundary of the slice if
+            // the backing ArrayBuffer shrank.
+            let end = end.min(slice.len());
+            if start >= end {
+                return None;
+            }
+            slice
+                .slice(start..end)
+                .iter()
+                .position(|r| r == search_element)
+                .map(|pos| pos + start)
+        } else {
+            let end = start.saturating_add(1).min(slice.len());
+            slice
+                .slice(0..end)
+                .iter()
+                .rposition(|r| r == search_element)
+        }
+    }
+
+    fn map<'gc>(
+        self,
+        agent: &mut Agent,
+        callback_fn: Function,
+        this_arg: Value,
+        len: usize,
+        mut gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let nogc = gc.nogc();
+        let o = self.bind(nogc);
+        let scoped_o = self.scope(agent, nogc);
+        let callback_fn = callback_fn.scope(agent, nogc);
+        let this_arg = this_arg.scope(agent, nogc);
+
+        let byte_offset = o.byte_offset(agent);
+        let byte_length = o.byte_length(agent);
+        let buffer = o.into_void_array().get(agent).viewed_array_buffer;
+        let scoped_buffer = buffer.scope(agent, gc.nogc());
+
+        // 5. Let A be ? TypedArraySpeciesCreate(O, « 𝔽(len) »).
+        let a =
+            typed_array_species_create_with_length(agent, o.unbind().into(), len, gc.reborrow())
+                .unbind()?
+                .bind(gc.nogc());
+        // 6. Let k be 0.
+        // 7. Repeat, while k < len,
+        let a = a.scope(agent, gc.nogc());
+        for k in 0..len {
+            // 𝔽(k)
+            // a. Let Pk be ! ToString(𝔽(k)).
+            let pk = PropertyKey::try_from(k).unwrap();
+            // b. Let kValue be ! Get(O, Pk).
+            let slice =
+                scoped_buffer
+                    .get(agent)
+                    .as_viewable_slice::<T>(agent, byte_offset, byte_length);
+            let value = slice.get(k);
+            let k_value = value.map_or(Value::Undefined, |v| {
+                v.into_ne_value(agent, gc.nogc()).into()
+            });
+            // c. Let mappedValue be ? Call(callback, thisArg, « kValue, 𝔽(k), O »).
+            let mapped_value = call_function(
+                agent,
+                callback_fn.get(agent),
+                this_arg.get(agent),
+                Some(ArgumentsList::from_mut_slice(&mut [
+                    k_value.unbind(),
+                    pk.into_value_unchecked(),
+                    scoped_o.get(agent).into(),
+                ])),
+                gc.reborrow(),
+            )
+            .unbind()?
+            .bind(gc.nogc());
+            // d. Perform ? Set(A, Pk, mappedValue, true).
+            set(
+                agent,
+                a.get(agent).into(),
+                pk,
+                mapped_value.unbind(),
+                true,
+                gc.reborrow(),
+            )
+            .unbind()?
+            // e. Set k to k + 1.
+        }
+        // 8. Return A.
+        Ok(a.get(agent).unbind().into())
+    }
+
+    fn reverse(self, agent: &mut Agent, len: usize) {
+        // 4. Let middle be floor(len / 2).
+        // 5. Let lower be 0.
+        // 6. Repeat, while lower ≠ middle,
+        //    a. Let upper be len - lower - 1.
+        //    b. Let upperP be ! ToString(𝔽(upper)).
+        //    c. Let lowerP be ! ToString(𝔽(lower)).
+        //    d. Let lowerValue be ! Get(O, lowerP).
+        //    e. Let upperValue be ! Get(O, upperP).
+        //    f. Perform ! Set(O, lowerP, upperValue, true).
+        //    g. Perform ! Set(O, upperP, lowerValue, true).
+        //    h. Set lower to lower + 1.
+        self.as_mut_slice(agent).into_slice(0..len).reverse();
+    }
+
+    fn set_into_data_block<'gc>(
+        self,
+        agent: &Agent,
+        target: &mut DataBlock,
+        start_index: usize,
+        count: usize,
+    ) {
+        // Precondition.
+        debug_assert!(target.len() >= count * self.typed_array_element_size());
+        let source = self.as_slice(agent).slice(start_index..start_index + count);
+        ViewableSliceMut::<T>::new(target)
+            .into_slice(0..count)
+            .copy_from(source);
+    }
+
+    fn set_from_typed_array<'gc>(
+        self,
+        agent: &mut Agent,
+        target_offset: usize,
+        source: AnyTypedArray,
+        source_offset: usize,
+        length: usize,
+        gc: NoGcScope<'gc, '_>,
+    ) -> JsResult<'gc, ()> {
+        let target = self;
+        // 1. Let targetBuffer be target.[[ViewedArrayBuffer]].
+        let target_buffer = target.into_void_array().get(agent).viewed_array_buffer;
+        // 5. Let srcBuffer be source.[[ViewedArrayBuffer]].
+        let src_buffer = source.viewed_array_buffer(agent);
+        // 9. Let targetType be TypedArrayElementType(target).
+        // 10. Let targetElementSize be TypedArrayElementSize(target).
+        // 11. Let targetByteOffset be target.[[ByteOffset]].
+        let target_byte_offset = target.byte_offset(agent);
+        // 12. Let srcType be TypedArrayElementType(source).
+        // 13. Let srcElementSize be TypedArrayElementSize(source).
+        let src_element_size = source.typed_array_element_size();
+        // 14. Let srcByteOffset be source.[[ByteOffset]].
+        let src_byte_offset = source_offset * src_element_size + source.byte_offset(agent);
+        // a. Let srcByteLength be TypedArrayByteLength(srcRecord).
+        let src_byte_length = length * src_element_size;
+        let src_byte_end_offset = src_byte_offset + src_byte_length;
+        // 18. If IsSharedArrayBuffer(srcBuffer) is true,
+        //     IsSharedArrayBuffer(targetBuffer) is true, and
+        //     srcBuffer.[[ArrayBufferData]] is targetBuffer.[[ArrayBufferData]],
+        //     let sameSharedArrayBuffer be true; otherwise, let
+        //     sameSharedArrayBuffer be false.
+        // 19. If SameValue(srcBuffer, targetBuffer) is true or
+        //     sameSharedArrayBuffer is true, then
+        match src_buffer {
+            AnyArrayBuffer::ArrayBuffer(src_buffer) => {
+                let Ok(source) = TypedArray::try_from(source) else {
+                    // Cannot get ArrayBuffer from SharedTypedArray.
+                    unreachable!()
+                };
+                if src_buffer == target_buffer {
+                    // b. Set srcBuffer to
+                    //    ? CloneArrayBuffer(srcBuffer, srcByteOffset, srcByteLength).
+                    let mut block = create_byte_data_block(agent, src_byte_length as u64, gc)?;
+                    block.copy_from_slice(
+                        &src_buffer.as_slice(agent)[src_byte_offset..src_byte_end_offset],
+                    );
+                    // c. Let srcByteIndex be 0.
+
+                    let target_slice = target_buffer
+                        .as_mut_viewable_slice::<T>(agent, target_byte_offset, None)
+                        .into_slice(target_offset..target_offset + length);
+
+                    for_normal_typed_array!(
+                        source,
+                        _ta,
+                        copy_between_typed_arrays::<Source, T>(&block, target_slice),
+                        Source
+                    );
+                } else {
+                    let (src_bytes, target_bytes) =
+                        ArrayBuffer::as_slice_and_mut_slice(agent, src_buffer, target_buffer);
+                    let src_slice = &src_bytes[src_byte_offset..src_byte_end_offset];
+                    let target_slice = view_bytes_mut::<T>(target_bytes, target_byte_offset)
+                        .into_slice(target_offset..target_offset + length);
+
+                    for_normal_typed_array!(
+                        source,
+                        _ta,
+                        copy_between_typed_arrays::<Source, T>(src_slice, target_slice),
+                        Source
+                    );
+                }
+            }
+            #[cfg(feature = "shared-array-buffer")]
+            AnyArrayBuffer::SharedArrayBuffer(sab) => {
+                use crate::ecmascript::builtins::typed_array::{
+                    SharedTypedArray, copy_from_shared_typed_array, for_shared_typed_array,
+                };
+
+                let Ok(source) = SharedTypedArray::try_from(source) else {
+                    // Cannot get ArrayBuffer from SharedTypedArray.
+                    unreachable!()
+                };
+                let sdb = sab.get_data_block(agent).clone();
+
+                let mut values = vec![T::default(); length];
+                for_shared_typed_array!(
+                    source,
+                    _ta,
+                    copy_from_shared_typed_array::<Source, T>(
+                        sdb.as_racy_slice()
+                            .slice(src_byte_offset, src_byte_end_offset),
+                        &mut values
+                    ),
+                    Source
+                );
+
+                target_buffer
+                    .as_mut_viewable_slice::<T>(agent, target_byte_offset, None)
+                    .into_slice(target_offset..target_offset + length)
+                    .copy_from_values(&values);
+            }
+        }
+        // 25. Return unused.
+        Ok(())
+    }
+
+    fn slice<'gc>(
+        self,
+        agent: &mut Agent,
+        source: AnyTypedArray,
+        source_offset: usize,
+        length: usize,
+    ) {
+        let target = self;
+        // 1. Let targetBuffer be target.[[ViewedArrayBuffer]].
+        let target_buffer = target.into_void_array().get(agent).viewed_array_buffer;
+        // 5. Let srcBuffer be source.[[ViewedArrayBuffer]].
+        let src_buffer = source.viewed_array_buffer(agent);
+        // 9. Let targetType be TypedArrayElementType(target).
+        // 10. Let targetElementSize be TypedArrayElementSize(target).
+        // 11. Let targetByteOffset be target.[[ByteOffset]].
+        let target_byte_offset = target.byte_offset(agent);
+        // 12. Let srcType be TypedArrayElementType(source).
+        // 13. Let srcElementSize be TypedArrayElementSize(source).
+        let src_element_size = source.typed_array_element_size();
+        // 14. Let srcByteOffset be source.[[ByteOffset]].
+        let src_byte_offset = source_offset * src_element_size + source.byte_offset(agent);
+        // a. Let srcByteLength be TypedArrayByteLength(srcRecord).
+        let src_byte_length = length * src_element_size;
+        let src_byte_end_offset = src_byte_offset + src_byte_length;
+        // 18. If IsSharedArrayBuffer(srcBuffer) is true,
+        //     IsSharedArrayBuffer(targetBuffer) is true, and
+        //     srcBuffer.[[ArrayBufferData]] is targetBuffer.[[ArrayBufferData]],
+        //     let sameSharedArrayBuffer be true; otherwise, let
+        //     sameSharedArrayBuffer be false.
+        // 19. If SameValue(srcBuffer, targetBuffer) is true or
+        //     sameSharedArrayBuffer is true, then
+        match src_buffer {
+            AnyArrayBuffer::ArrayBuffer(src_buffer) => {
+                let Ok(source) = TypedArray::try_from(source) else {
+                    // Cannot get ArrayBuffer from SharedTypedArray.
+                    unreachable!()
+                };
+                if src_buffer == target_buffer {
+                    let slice = src_buffer.as_mut_slice(agent);
+
+                    for_normal_typed_array!(
+                        source,
+                        _ta,
+                        copy_within_buffer::<Source, T>(
+                            slice,
+                            src_byte_offset,
+                            target_byte_offset,
+                            length
+                        ),
+                        Source
+                    );
+                } else {
+                    let (src_bytes, target_bytes) =
+                        ArrayBuffer::as_slice_and_mut_slice(agent, src_buffer, target_buffer);
+                    let src_slice = &src_bytes[src_byte_offset..src_byte_end_offset];
+                    let target_slice =
+                        view_bytes_mut::<T>(target_bytes, target_byte_offset).into_slice(0..length);
+
+                    for_normal_typed_array!(
+                        source,
+                        _ta,
+                        copy_between_typed_arrays::<Source, T>(src_slice, target_slice),
+                        Source
+                    );
+                }
+            }
+            #[cfg(feature = "shared-array-buffer")]
+            AnyArrayBuffer::SharedArrayBuffer(sab) => {
+                use crate::ecmascript::builtins::typed_array::{
+                    SharedTypedArray, copy_from_shared_typed_array, for_shared_typed_array,
+                };
+
+                let Ok(source) = SharedTypedArray::try_from(source) else {
+                    // Cannot get ArrayBuffer from SharedTypedArray.
+                    unreachable!()
+                };
+                let sdb = sab.get_data_block(agent).clone();
+
+                let mut values = vec![T::default(); length];
+                for_shared_typed_array!(
+                    source,
+                    _ta,
+                    copy_from_shared_typed_array::<Source, T>(
+                        sdb.as_racy_slice()
+                            .slice(src_byte_offset, src_byte_end_offset),
+                        &mut values
+                    ),
+                    Source
+                );
+
+                target_buffer
+                    .as_mut_viewable_slice::<T>(agent, target_byte_offset, None)
+                    .into_slice(0..length)
+                    .copy_from_values(&values);
+            }
+        }
+        // 25. Return unused.
+    }
+
+    fn sort_with_comparator<'gc>(
+        self,
+        agent: &mut Agent,
+        len: usize,
+        comparator: Scoped<Function>,
+        mut gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, ()> {
+        let ta = self.bind(gc.nogc());
+        let mut items: Vec<T> = ta.as_slice(agent).slice(0..len).to_vec();
+        let ta = ta.scope(agent, gc.nogc());
+        try_merge_sort_by(&mut items, |a, b| {
+            let a_val = a.into_ne_value(agent, gc.nogc());
+            let b_val = b.into_ne_value(agent, gc.nogc());
+            let result = call_function(
+                agent,
+                comparator.get(agent),
+                Value::Undefined,
+                Some(ArgumentsList::from_mut_slice(&mut [
+                    a_val.unbind().into(),
+                    b_val.unbind().into(),
+                ])),
+                gc.reborrow(),
+            )
+            .unbind()
+            .and_then(|v| v.to_number(agent, gc.reborrow()));
+            let num = result.map_err(|e| e.unbind())?;
+            Ok(comparator_result_ordering(num.into_f64_(agent)))
+        })?;
+        let ta = ta.take(agent).bind(gc.into_nogc());
+        if !ta.is_detached(agent) {
+            let slice = ta.as_mut_slice(agent);
+            let len = len.min(slice.len());
+            slice.into_slice(0..len).copy_from_values(&items[..len]);
+        }
+        Ok(())
+    }
+
+    fn sort<'gc>(self, agent: &mut Agent, len: usize) {
+        let mut slice = self.as_mut_slice(agent).into_slice(0..len);
+        let mut items = slice.as_slice().to_vec();
+        items.sort_by(|a, b| a.ecmascript_cmp(b));
+        slice.copy_from_values(&items);
+    }
+
+    fn typed_array_create_same_type_and_copy_data<'gc>(
+        self,
+        agent: &mut Agent,
+        len: usize,
+        gc: NoGcScope<'gc, '_>,
+    ) -> JsResult<'gc, TypedArray<'gc>> {
+        let byte_length = (len as u64).saturating_mul(self.typed_array_element_size() as u64);
+        let mut data_block = create_byte_data_block(agent, byte_length, gc)?;
+        // The array may have shrunk below len while the caller's arguments
+        // were converted; the elements past its end stay zero.
+        let source = self.as_slice(agent);
+        let copied = len.min(source.len());
+        let source = source.slice(0..copied);
+        let target = ViewableSliceMut::<T>::new(&mut data_block);
+        // The block holds exactly len T's.
+        debug_assert!(target.len() == len);
+        target.into_slice(0..copied).copy_from(source);
+        let result = typed_array_create_from_data_block(agent, self, data_block).bind(gc);
+        Ok(result.cast::<T>().into())
+    }
+}
+
+/// View the bytes of an ArrayBuffer from `byte_offset` to the end as T's; the
+/// view is empty if `byte_offset` is past the end.
+fn view_bytes_mut<T: Viewable>(bytes: &mut [u8], byte_offset: usize) -> ViewableSliceMut<'_, T> {
+    match bytes.get_mut(byte_offset..) {
+        Some(bytes) => ViewableSliceMut::new(bytes),
+        None => ViewableSliceMut::empty(),
+    }
+}
+
+/// Copy `len` elements within one ArrayBuffer's bytes, converting each from
+/// Source to Target, one element after the other in increasing index order.
+fn copy_within_buffer<Source: Viewable, Target: Viewable>(
+    buffer: &mut [u8],
+    source_byte_offset: usize,
+    target_byte_offset: usize,
+    len: usize,
+) {
+    let source_offset = source_byte_offset / size_of::<Source>();
+    let target_offset = target_byte_offset / size_of::<Target>();
+    if core::any::TypeId::of::<Target>() == core::any::TypeId::of::<Source>() {
+        let size = size_of::<Target>();
+        let element_count = buffer.len() / size;
+        assert!(
+            source_offset.saturating_add(len) <= element_count
+                && target_offset.saturating_add(len) <= element_count,
+            "copy range out of bounds"
+        );
+        let source = source_offset * size;
+        let target = target_offset * size;
+        let byte_count = len * size;
+        if target <= source || target >= source + byte_count {
+            buffer.copy_within(source..source + byte_count, target);
+        } else {
+            // The target overlaps the end of the source: an element copied
+            // early is read again later, as a forward element by element
+            // copy does. Copying a distance's worth of bytes at a time keeps
+            // that order.
+            let distance = target - source;
+            let mut copied = 0;
+            while copied < byte_count {
+                let chunk = distance.min(byte_count - copied);
+                buffer.copy_within(source + copied..source + copied + chunk, target + copied);
+                copied += chunk;
+            }
+        }
+    } else {
+        debug_assert!(Source::IS_BIGINT == Target::IS_BIGINT);
+        let source_size = size_of::<Source>();
+        let target_size = size_of::<Target>();
+        assert!(
+            source_offset.saturating_add(len) <= buffer.len() / source_size
+                && target_offset.saturating_add(len) <= buffer.len() / target_size,
+            "copy range out of bounds"
+        );
+        for i in 0..len {
+            let source_start = (source_offset + i) * source_size;
+            let value = Source::read_ne(&buffer[source_start..source_start + source_size]);
+            let value = if Target::IS_FLOAT || Source::IS_FLOAT {
+                Target::from_f64(value.into_f64())
+            } else {
+                Target::from_bits(value.into_bits())
+            };
+            let target_start = (target_offset + i) * target_size;
+            value.write_ne(&mut buffer[target_start..target_start + target_size]);
+        }
+    };
+}
+
+/// Copy the elements in `source`'s bytes into `target`, converting each from
+/// Source to Target.
+///
+/// Panics if `source` does not hold exactly `target.len()` elements.
+fn copy_between_typed_arrays<Source: Viewable, Target: Viewable>(
+    source: &[u8],
+    mut target: ViewableSliceMut<Target>,
+) {
+    if core::any::TypeId::of::<Target>() == core::any::TypeId::of::<Source>() {
+        target.copy_from(ViewableSlice::new(source));
+    } else {
+        debug_assert!(Source::IS_BIGINT == Target::IS_BIGINT);
+        let source = ViewableSlice::<Source>::new(source);
+        assert_eq!(target.len(), source.len());
+        if Target::IS_FLOAT || Source::IS_FLOAT {
+            target.write_from(source.iter().map(|src| Target::from_f64(src.into_f64())));
+        } else {
+            target.write_from(source.iter().map(|src| Target::from_bits(src.into_bits())));
+        }
+    };
+}
+
+impl<'a, T: Viewable> CreateHeapData<TypedArrayRecord<'a>, GenericTypedArray<'a, T>> for Heap {
+    fn create(&mut self, data: TypedArrayRecord<'a>) -> GenericTypedArray<'a, T> {
+        self.typed_arrays.push(data.unbind());
+        self.alloc_counter += core::mem::size_of::<TypedArrayRecord<'static>>();
+        // TODO: The type should be checked based on data or something equally stupid
+        GenericTypedArray(BaseIndex::last(&self.typed_arrays), PhantomData)
+    }
+}
+
+impl<T: Viewable> HeapMarkAndSweep for GenericTypedArray<'static, T> {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        queues.typed_arrays.push(self.into_void_array());
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        compactions.typed_arrays.shift_index(&mut self.0);
+    }
+}
+
+impl<T: Viewable> HeapSweepWeakReference for GenericTypedArray<'static, T> {
+    fn sweep_weak_reference(self, compactions: &CompactionLists) -> Option<Self> {
+        compactions
+            .typed_arrays
+            .shift_weak_index(self.0)
+            .map(|i| GenericTypedArray(i, PhantomData))
+    }
+}
+
+impl HeapMarkAndSweep for TypedArray<'static> {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        match self {
+            TypedArray::Int8Array(ta) => ta.mark_values(queues),
+            TypedArray::Uint8Array(ta) => ta.mark_values(queues),
+            TypedArray::Uint8ClampedArray(ta) => ta.mark_values(queues),
+            TypedArray::Int16Array(ta) => ta.mark_values(queues),
+            TypedArray::Uint16Array(ta) => ta.mark_values(queues),
+            TypedArray::Int32Array(ta) => ta.mark_values(queues),
+            TypedArray::Uint32Array(ta) => ta.mark_values(queues),
+            TypedArray::BigInt64Array(ta) => ta.mark_values(queues),
+            TypedArray::BigUint64Array(ta) => ta.mark_values(queues),
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array(ta) => ta.mark_values(queues),
+            TypedArray::Float32Array(ta) => ta.mark_values(queues),
+            TypedArray::Float64Array(ta) => ta.mark_values(queues),
+        }
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        match self {
+            TypedArray::Int8Array(ta) => ta.sweep_values(compactions),
+            TypedArray::Uint8Array(ta) => ta.sweep_values(compactions),
+            TypedArray::Uint8ClampedArray(ta) => ta.sweep_values(compactions),
+            TypedArray::Int16Array(ta) => ta.sweep_values(compactions),
+            TypedArray::Uint16Array(ta) => ta.sweep_values(compactions),
+            TypedArray::Int32Array(ta) => ta.sweep_values(compactions),
+            TypedArray::Uint32Array(ta) => ta.sweep_values(compactions),
+            TypedArray::BigInt64Array(ta) => ta.sweep_values(compactions),
+            TypedArray::BigUint64Array(ta) => ta.sweep_values(compactions),
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array(ta) => ta.sweep_values(compactions),
+            TypedArray::Float32Array(ta) => ta.sweep_values(compactions),
+            TypedArray::Float64Array(ta) => ta.sweep_values(compactions),
+        }
+    }
+}
+
+// === OUTPUT FROM object_handle! ADAPTED TO GenericTypedArray ===
+impl<T: Viewable> Bindable for GenericTypedArray<'_, T> {
+    type Of<'a> = GenericTypedArray<'a, T>;
+
+    fn unbind(self) -> Self::Of<'static> {
+        GenericTypedArray(self.0.unbind(), PhantomData)
+    }
+
+    fn bind<'a>(self, gc: NoGcScope<'a, '_>) -> Self::Of<'a> {
+        GenericTypedArray(self.0.bind(gc), PhantomData)
+    }
+}
+impl<T: Viewable> Clone for GenericTypedArray<'_, T> {
+    #[inline(always)]
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: Viewable> Copy for GenericTypedArray<'_, T> {}
+
+impl<T: Viewable> PartialEq for GenericTypedArray<'_, T> {
+    #[inline(always)]
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq(&other.0)
+    }
+}
+
+impl<T: Viewable> Eq for GenericTypedArray<'_, T> {}
+
+impl<T: Viewable> PartialOrd for GenericTypedArray<'_, T> {
+    #[inline(always)]
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl<T: Viewable> Ord for GenericTypedArray<'_, T> {
+    #[inline(always)]
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.0.cmp(&other.0)
+    }
+}
+
+impl<T: Viewable> Hash for GenericTypedArray<'_, T> {
+    #[inline(always)]
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+impl<T: Viewable> core::fmt::Debug for GenericTypedArray<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}({})", T::NAME, self.0.get_index_u32())
+    }
+}
+impl<T: Viewable> HeapIndexHandle for GenericTypedArray<'_, T> {
+    const _DEF: Self = Self(BaseIndex::MAX, PhantomData);
+
+    #[inline]
+    fn from_index_u32(index: u32) -> Self {
+        Self(BaseIndex::from_index_u32(index), PhantomData)
+    }
+
+    fn get_index_u32(self) -> u32 {
+        self.0.get_index_u32()
+    }
+}
+impl<'a, T: Viewable> DirectArenaAccess for GenericTypedArray<'a, T> {
+    type Data = TypedArrayRecord<'static>;
+    type Output = TypedArrayRecord<'a>;
+    #[inline]
+    fn get_direct(self, source: &Vec<Self::Data>) -> &Self::Output {
+        source
+            .get(HeapIndexHandle::get_index(self))
+            .unwrap_or_else(|| crate::heap::invalid_handle(self))
+    }
+}
+impl<'a, T: Viewable> DirectArenaAccessMut for GenericTypedArray<'a, T> {
+    #[inline]
+    fn get_direct_mut<'agent>(self, source: &'agent mut Vec<Self::Data>) -> &'agent mut Self::Data {
+        source
+            .get_mut(HeapIndexHandle::get_index(self))
+            .unwrap_or_else(|| crate::heap::invalid_handle(self))
+    }
+}
+#[doc(hidden)]
+impl AsRef<Vec<TypedArrayRecord<'static>>> for Agent {
+    #[inline(always)]
+    fn as_ref(&self) -> &Vec<TypedArrayRecord<'static>> {
+        &self.heap.typed_arrays
+    }
+}
+#[doc(hidden)]
+impl AsMut<Vec<TypedArrayRecord<'static>>> for Agent {
+    #[inline(always)]
+    fn as_mut(&mut self) -> &mut Vec<TypedArrayRecord<'static>> {
+        &mut self.heap.typed_arrays
+    }
+}
+
+impl<'a, T: Viewable> From<GenericTypedArray<'a, T>> for TypedArray<'a> {
+    #[inline(always)]
+    fn from(value: GenericTypedArray<'a, T>) -> Self {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u8>() {
+            Self::Uint8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<U8Clamped>() {
+            Self::Uint8ClampedArray(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i8>() {
+            Self::Int8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u16>() {
+            Self::Uint16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i16>() {
+            Self::Int16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u32>() {
+            Self::Uint32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i32>() {
+            Self::Int32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u64>() {
+            Self::BigUint64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i64>() {
+            Self::BigInt64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f32>() {
+            Self::Float32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f64>() {
+            Self::Float64Array(value.retype())
+        } else {
+            #[cfg(feature = "proposal-float16array")]
+            if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f16>() {
+                return Self::Float16Array(value.retype());
+            }
+            unreachable!()
+        }
+    }
+}
+impl<'a, T: Viewable> From<GenericTypedArray<'a, T>> for AnyTypedArray<'a> {
+    #[inline(always)]
+    fn from(value: GenericTypedArray<'a, T>) -> Self {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u8>() {
+            Self::Uint8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<U8Clamped>() {
+            Self::Uint8ClampedArray(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i8>() {
+            Self::Int8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u16>() {
+            Self::Uint16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i16>() {
+            Self::Int16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u32>() {
+            Self::Uint32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i32>() {
+            Self::Int32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u64>() {
+            Self::BigUint64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i64>() {
+            Self::BigInt64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f32>() {
+            Self::Float32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f64>() {
+            Self::Float64Array(value.retype())
+        } else {
+            #[cfg(feature = "proposal-float16array")]
+            if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f16>() {
+                return Self::Float16Array(value.retype());
+            }
+            unreachable!()
+        }
+    }
+}
+impl<'a, T: Viewable> From<GenericTypedArray<'a, T>> for Object<'a> {
+    #[inline(always)]
+    fn from(value: GenericTypedArray<'a, T>) -> Self {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u8>() {
+            Self::Uint8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<U8Clamped>() {
+            Self::Uint8ClampedArray(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i8>() {
+            Self::Int8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u16>() {
+            Self::Uint16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i16>() {
+            Self::Int16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u32>() {
+            Self::Uint32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i32>() {
+            Self::Int32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u64>() {
+            Self::BigUint64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i64>() {
+            Self::BigInt64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f32>() {
+            Self::Float32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f64>() {
+            Self::Float64Array(value.retype())
+        } else {
+            #[cfg(feature = "proposal-float16array")]
+            if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f16>() {
+                return Self::Float16Array(value.retype());
+            }
+            unreachable!()
+        }
+    }
+}
+impl<'a, T: Viewable> From<GenericTypedArray<'a, T>> for Value<'a> {
+    #[inline(always)]
+    fn from(value: GenericTypedArray<'a, T>) -> Self {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u8>() {
+            Self::Uint8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<U8Clamped>() {
+            Self::Uint8ClampedArray(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i8>() {
+            Self::Int8Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u16>() {
+            Self::Uint16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i16>() {
+            Self::Int16Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u32>() {
+            Self::Uint32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i32>() {
+            Self::Int32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u64>() {
+            Self::BigUint64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i64>() {
+            Self::BigInt64Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f32>() {
+            Self::Float32Array(value.retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f64>() {
+            Self::Float64Array(value.retype())
+        } else {
+            #[cfg(feature = "proposal-float16array")]
+            if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f16>() {
+                return Self::Float16Array(value.retype());
+            }
+            unreachable!()
+        }
+    }
+}
+impl<'a, T: Viewable> From<GenericTypedArray<'a, T>> for HeapRootData {
+    #[inline(always)]
+    fn from(value: GenericTypedArray<'a, T>) -> Self {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u8>() {
+            Self::Uint8Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<U8Clamped>() {
+            Self::Uint8ClampedArray(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i8>() {
+            Self::Int8Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u16>() {
+            Self::Uint16Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i16>() {
+            Self::Int16Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u32>() {
+            Self::Uint32Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i32>() {
+            Self::Int32Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u64>() {
+            Self::BigUint64Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i64>() {
+            Self::BigInt64Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f32>() {
+            Self::Float32Array(value.unbind().retype())
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f64>() {
+            Self::Float64Array(value.unbind().retype())
+        } else {
+            #[cfg(feature = "proposal-float16array")]
+            if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f16>() {
+                return Self::Float16Array(value.unbind().retype());
+            }
+            unreachable!()
+        }
+    }
+}
+impl<'a, T: Viewable> TryFrom<TypedArray<'a>> for GenericTypedArray<'a, T> {
+    type Error = ();
+
+    fn try_from(value: TypedArray<'a>) -> Result<Self, Self::Error> {
+        let value: Value = value.into();
+        Self::try_from(value)
+    }
+}
+impl<'a, T: Viewable> TryFrom<AnyTypedArray<'a>> for GenericTypedArray<'a, T> {
+    type Error = ();
+
+    fn try_from(value: AnyTypedArray<'a>) -> Result<Self, Self::Error> {
+        let value: Value = value.into();
+        Self::try_from(value)
+    }
+}
+impl<'a, T: Viewable> TryFrom<Object<'a>> for GenericTypedArray<'a, T> {
+    type Error = ();
+
+    fn try_from(value: Object<'a>) -> Result<Self, Self::Error> {
+        let value: Value = value.into();
+        Self::try_from(value)
+    }
+}
+impl<'a, T: Viewable> TryFrom<Value<'a>> for GenericTypedArray<'a, T> {
+    type Error = ();
+    #[inline]
+    fn try_from(value: Value<'a>) -> Result<Self, Self::Error> {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u8>() {
+            if let Value::Uint8Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<U8Clamped>() {
+            if let Value::Uint8ClampedArray(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i8>() {
+            if let Value::Int8Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u16>() {
+            if let Value::Uint16Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i16>() {
+            if let Value::Int16Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u32>() {
+            if let Value::Uint32Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i32>() {
+            if let Value::Int32Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u64>() {
+            if let Value::BigUint64Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i64>() {
+            if let Value::BigInt64Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f32>() {
+            if let Value::Float32Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f64>() {
+            if let Value::Float64Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else {
+            #[cfg(feature = "proposal-float16array")]
+            if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f16>() {
+                return if let Value::Float16Array(ta) = value {
+                    Ok(ta.retype())
+                } else {
+                    Err(())
+                };
+            }
+            unreachable!()
+        }
+    }
+}
+impl<T: Viewable> TryFrom<HeapRootData> for GenericTypedArray<'_, T> {
+    type Error = ();
+    #[inline]
+    fn try_from(value: HeapRootData) -> Result<Self, Self::Error> {
+        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u8>() {
+            if let HeapRootData::Uint8Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<U8Clamped>() {
+            if let HeapRootData::Uint8ClampedArray(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i8>() {
+            if let HeapRootData::Int8Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u16>() {
+            if let HeapRootData::Uint16Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i16>() {
+            if let HeapRootData::Int16Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u32>() {
+            if let HeapRootData::Uint32Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i32>() {
+            if let HeapRootData::Int32Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<u64>() {
+            if let HeapRootData::BigUint64Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<i64>() {
+            if let HeapRootData::BigInt64Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f32>() {
+            if let HeapRootData::Float32Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f64>() {
+            if let HeapRootData::Float64Array(ta) = value {
+                Ok(ta.retype())
+            } else {
+                Err(())
+            }
+        } else {
+            #[cfg(feature = "proposal-float16array")]
+            if core::any::TypeId::of::<T>() == core::any::TypeId::of::<f16>() {
+                return if let HeapRootData::Float16Array(ta) = value {
+                    Ok(ta.retype())
+                } else {
+                    Err(())
+                };
+            }
+            unreachable!()
+        }
+    }
+}
+// === END ===
+
+// === OUTPUT FROM object_handle! ADAPTED TO TypedArray ===
+impl<'a> From<TypedArray<'a>> for AnyTypedArray<'a> {
+    #[inline(always)]
+    fn from(value: TypedArray<'a>) -> Self {
+        match value {
+            TypedArray::Int8Array(ta) => Self::from(ta),
+            TypedArray::Uint8Array(ta) => Self::from(ta),
+            TypedArray::Uint8ClampedArray(ta) => Self::from(ta),
+            TypedArray::Int16Array(ta) => Self::from(ta),
+            TypedArray::Uint16Array(ta) => Self::from(ta),
+            TypedArray::Int32Array(ta) => Self::from(ta),
+            TypedArray::Uint32Array(ta) => Self::from(ta),
+            TypedArray::BigInt64Array(ta) => Self::from(ta),
+            TypedArray::BigUint64Array(ta) => Self::from(ta),
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array(ta) => Self::from(ta),
+            TypedArray::Float32Array(ta) => Self::from(ta),
+            TypedArray::Float64Array(ta) => Self::from(ta),
+        }
+    }
+}
+impl<'a> From<TypedArray<'a>> for Object<'a> {
+    #[inline(always)]
+    fn from(value: TypedArray<'a>) -> Self {
+        match value {
+            TypedArray::Int8Array(ta) => Self::from(ta),
+            TypedArray::Uint8Array(ta) => Self::from(ta),
+            TypedArray::Uint8ClampedArray(ta) => Self::from(ta),
+            TypedArray::Int16Array(ta) => Self::from(ta),
+            TypedArray::Uint16Array(ta) => Self::from(ta),
+            TypedArray::Int32Array(ta) => Self::from(ta),
+            TypedArray::Uint32Array(ta) => Self::from(ta),
+            TypedArray::BigInt64Array(ta) => Self::from(ta),
+            TypedArray::BigUint64Array(ta) => Self::from(ta),
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array(ta) => Self::from(ta),
+            TypedArray::Float32Array(ta) => Self::from(ta),
+            TypedArray::Float64Array(ta) => Self::from(ta),
+        }
+    }
+}
+impl<'a> From<TypedArray<'a>> for Value<'a> {
+    #[inline(always)]
+    fn from(value: TypedArray<'a>) -> Self {
+        match value {
+            TypedArray::Int8Array(ta) => Self::from(ta),
+            TypedArray::Uint8Array(ta) => Self::from(ta),
+            TypedArray::Uint8ClampedArray(ta) => Self::from(ta),
+            TypedArray::Int16Array(ta) => Self::from(ta),
+            TypedArray::Uint16Array(ta) => Self::from(ta),
+            TypedArray::Int32Array(ta) => Self::from(ta),
+            TypedArray::Uint32Array(ta) => Self::from(ta),
+            TypedArray::BigInt64Array(ta) => Self::from(ta),
+            TypedArray::BigUint64Array(ta) => Self::from(ta),
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array(ta) => Self::from(ta),
+            TypedArray::Float32Array(ta) => Self::from(ta),
+            TypedArray::Float64Array(ta) => Self::from(ta),
+        }
+    }
+}
+impl<'a> From<TypedArray<'a>> for HeapRootData {
+    #[inline(always)]
+    fn from(value: TypedArray<'a>) -> Self {
+        match value {
+            TypedArray::Int8Array(ta) => Self::from(ta),
+            TypedArray::Uint8Array(ta) => Self::from(ta),
+            TypedArray::Uint8ClampedArray(ta) => Self::from(ta),
+            TypedArray::Int16Array(ta) => Self::from(ta),
+            TypedArray::Uint16Array(ta) => Self::from(ta),
+            TypedArray::Int32Array(ta) => Self::from(ta),
+            TypedArray::Uint32Array(ta) => Self::from(ta),
+            TypedArray::BigInt64Array(ta) => Self::from(ta),
+            TypedArray::BigUint64Array(ta) => Self::from(ta),
+            #[cfg(feature = "proposal-float16array")]
+            TypedArray::Float16Array(ta) => Self::from(ta),
+            TypedArray::Float32Array(ta) => Self::from(ta),
+            TypedArray::Float64Array(ta) => Self::from(ta),
+        }
+    }
+}
+impl<'a> TryFrom<AnyTypedArray<'a>> for TypedArray<'a> {
+    type Error = ();
+
+    fn try_from(value: AnyTypedArray<'a>) -> Result<Self, Self::Error> {
+        match value {
+            AnyTypedArray::Int8Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Uint8Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Uint8ClampedArray(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Int16Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Uint16Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Int32Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Uint32Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::BigInt64Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::BigUint64Array(ta) => Ok(Self::from(ta)),
+            #[cfg(feature = "proposal-float16array")]
+            AnyTypedArray::Float16Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Float32Array(ta) => Ok(Self::from(ta)),
+            AnyTypedArray::Float64Array(ta) => Ok(Self::from(ta)),
+            #[cfg(feature = "shared-array-buffer")]
+            _ => Err(()),
+        }
+    }
+}
+impl<'a> TryFrom<Object<'a>> for TypedArray<'a> {
+    type Error = ();
+    #[inline]
+    fn try_from(value: Object<'a>) -> Result<Self, Self::Error> {
+        match value {
+            Object::Uint8Array(ta) => Ok(Self::from(ta)),
+            Object::Int8Array(ta) => Ok(Self::from(ta)),
+            Object::Uint8ClampedArray(ta) => Ok(Self::from(ta)),
+            Object::Int16Array(ta) => Ok(Self::from(ta)),
+            Object::Uint16Array(ta) => Ok(Self::from(ta)),
+            Object::Int32Array(ta) => Ok(Self::from(ta)),
+            Object::Uint32Array(ta) => Ok(Self::from(ta)),
+            Object::BigInt64Array(ta) => Ok(Self::from(ta)),
+            Object::BigUint64Array(ta) => Ok(Self::from(ta)),
+            #[cfg(feature = "proposal-float16array")]
+            Object::Float16Array(ta) => Ok(Self::from(ta)),
+            Object::Float32Array(ta) => Ok(Self::from(ta)),
+            Object::Float64Array(ta) => Ok(Self::from(ta)),
+            _ => Err(()),
+        }
+    }
+}
+impl<'a> TryFrom<Value<'a>> for TypedArray<'a> {
+    type Error = ();
+    #[inline]
+    fn try_from(value: Value<'a>) -> Result<Self, Self::Error> {
+        match value {
+            Value::Int8Array(ta) => Ok(Self::from(ta)),
+            Value::Uint8Array(ta) => Ok(Self::from(ta)),
+            Value::Uint8ClampedArray(ta) => Ok(Self::from(ta)),
+            Value::Int16Array(ta) => Ok(Self::from(ta)),
+            Value::Uint16Array(ta) => Ok(Self::from(ta)),
+            Value::Int32Array(ta) => Ok(Self::from(ta)),
+            Value::Uint32Array(ta) => Ok(Self::from(ta)),
+            Value::BigInt64Array(ta) => Ok(Self::from(ta)),
+            Value::BigUint64Array(ta) => Ok(Self::from(ta)),
+            #[cfg(feature = "proposal-float16array")]
+            Value::Float16Array(ta) => Ok(Self::from(ta)),
+            Value::Float32Array(ta) => Ok(Self::from(ta)),
+            Value::Float64Array(ta) => Ok(Self::from(ta)),
+            _ => Err(()),
+        }
+    }
+}
+impl TryFrom<HeapRootData> for TypedArray<'_> {
+    type Error = ();
+    #[inline]
+    fn try_from(value: HeapRootData) -> Result<Self, Self::Error> {
+        match value {
+            HeapRootData::Int8Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::Uint8Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::Uint8ClampedArray(ta) => Ok(Self::from(ta)),
+            HeapRootData::Int16Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::Uint16Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::Int32Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::Uint32Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::BigInt64Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::BigUint64Array(ta) => Ok(Self::from(ta)),
+            #[cfg(feature = "proposal-float16array")]
+            HeapRootData::Float16Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::Float32Array(ta) => Ok(Self::from(ta)),
+            HeapRootData::Float64Array(ta) => Ok(Self::from(ta)),
+            _ => Err(()),
+        }
+    }
+}
+// === END ===

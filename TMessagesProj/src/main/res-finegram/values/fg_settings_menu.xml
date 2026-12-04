@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Fonts_Title">Fonts</string>
+    <string name="FG_Fonts_Desc">Custom font, system font and emoji, tablet mode</string>
+    <string name="FG_Fonts_Custom">Custom</string>
+    <string name="FG_Fonts_Default">Default</string>
+    <string name="FG_NetworkSpeed_Title">Network speed</string>
+    <string name="FG_NetworkSpeed_Desc">Faster downloads and uploads, slow network mode</string>
+    <string name="FG_NetworkSpeed_Hint">Works without the bypass too. Changes apply after a restart.</string>
+    <string name="FG_Menu_Interface">Interface</string>
+    <string name="FG_Menu_Media">Media</string>
+    <string name="FG_Menu_Security">Network and security</string>
+    <string name="FG_Menu_More">More</string>
+    <string name="FG_Menu_Messages">Messages</string>
+    <string name="FG_Menu_Profiles">Profiles</string>
+    <string name="FG_Menu_Network">Network and bypass</string>
+    <string name="FG_Menu_Network_Desc">Blocking bypass, proxy and download speed</string>
+    <string name="FG_Menu_Plugins_Desc">Install, store and plugin check</string>
+    <string name="FG_NY_SnowHeader">Snow in the header</string>
+    <string name="FG_NY_SnowHeader_Desc">Snowflakes above the chat list</string>
+    <string name="FG_NY_SnowChats">Snow in chats</string>
+    <string name="FG_NY_SnowChats_Desc">Snowflakes over the chat background</string>
+    <string name="FG_Proxy_HeroTitle">Proxy</string>
+    <string name="FG_Proxy_ListHeader">Proxy servers</string>
+    <string name="FG_Proxy_ModeHeader">Mode</string>
+</resources>

@@ -13,10 +13,13 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 
+import java.lang.ref.WeakReference;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 
 public final class FGWrapped {
+
+    private static WeakReference<Dialog> activeDialog;
 
     private FGWrapped() {
     }
@@ -33,16 +36,24 @@ public final class FGWrapped {
         String previousName = capitalize(format.format(calendar.getTime()));
         String currentName = capitalize(format.format(Calendar.getInstance().getTime()));
         int year = Calendar.getInstance().get(Calendar.YEAR);
-        CharSequence[] items = {
-                previousName,
-                LocaleController.formatString(R.string.FG_Wrapped_ThisMonth, currentName),
-                LocaleController.formatString(R.string.FG_Wrapped_YearItem, year)
-        };
         int[] periods = {FGWrappedStats.PERIOD_PREVIOUS_MONTH, FGWrappedStats.PERIOD_CURRENT_MONTH, FGWrappedStats.PERIOD_YEAR};
+        CharSequence[] items = {
+                withProgress(previousName, account, periods[0]),
+                withProgress(LocaleController.formatString(R.string.FG_Wrapped_ThisMonth, currentName), account, periods[1]),
+                withProgress(LocaleController.formatString(R.string.FG_Wrapped_YearItem, year), account, periods[2])
+        };
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
         builder.setTitle(LocaleController.getString(R.string.FG_Wrapped_Pick));
         builder.setItems(items, (dialog, which) -> show(activity, account, periods[which]));
         builder.show();
+    }
+
+    private static CharSequence withProgress(String label, int account, int period) {
+        FGWrappedStats.Progress active = FGWrappedStats.getActiveProgress(account, period);
+        if (active == null) {
+            return label;
+        }
+        return label + " · " + Math.max(0, Math.min(100, Math.round(active.progress * 100f))) + "%";
     }
 
     private static String capitalize(String value) {
@@ -52,11 +63,24 @@ public final class FGWrapped {
         return value.substring(0, 1).toUpperCase(LocaleController.getInstance().getCurrentLocale()) + value.substring(1);
     }
 
-    private static void show(Activity activity, int account, int period) {
-        if (activity.isFinishing() || activity.isDestroyed()) {
+    public static void show(Activity activity, int account, int period) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
+        Dialog prev = activeDialog == null ? null : activeDialog.get();
+        if (prev != null && prev.isShowing()) {
+            try {
+                prev.dismiss();
+            } catch (Throwable ignored) {
+            }
+        }
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        activeDialog = new WeakReference<>(dialog);
+        dialog.setOnDismissListener(d -> {
+            if (activeDialog != null && activeDialog.get() == d) {
+                activeDialog = null;
+            }
+        });
         FrameLayout root = new FrameLayout(activity);
         root.setBackgroundColor(Color.BLACK);
         FGWrappedView view = new FGWrappedView(activity, account, period, dialog::dismiss);

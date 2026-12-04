@@ -266,7 +266,7 @@ public class StickerSetNameCell extends FrameLayout {
         return Theme.getColor(key, resourcesProvider);
     }
 
-    /** ColorSpanUnderline whose color is a theme key, read on every draw */
+
     private static class ThemedUnderlineSpan extends CharacterStyle implements UpdateAppearance {
         private final int colorKey;
         private final Theme.ResourcesProvider resourcesProvider;

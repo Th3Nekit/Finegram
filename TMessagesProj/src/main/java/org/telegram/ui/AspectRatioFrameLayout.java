@@ -33,7 +33,7 @@ public class AspectRatioFrameLayout extends FrameLayout {
         float targetAspectRatio, float naturalAspectRatio, boolean aspectRatioMismatch);
   }
 
-  // LINT.IfChange
+
   @Documented
   @Retention(RetentionPolicy.SOURCE)
   @IntDef({
@@ -50,7 +50,7 @@ public class AspectRatioFrameLayout extends FrameLayout {
   public static final int RESIZE_MODE_FIXED_HEIGHT = 2;
   public static final int RESIZE_MODE_FILL = 3;
   public static final int RESIZE_MODE_ZOOM = 4;
-  // LINT.ThenChange(../../../../../../res/values/attrs.xml)
+
 
   private static final float MAX_ASPECT_RATIO_DEFORMATION_FRACTION = 0.01f;
 

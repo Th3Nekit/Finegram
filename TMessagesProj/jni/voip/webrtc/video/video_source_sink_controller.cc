@@ -11,18 +11,25 @@
 #include "video/video_source_sink_controller.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
+#include <optional>
 #include <utility>
+#include <vector>
 
-#include "rtc_base/logging.h"
+#include "api/sequence_checker.h"
+#include "api/video/video_frame.h"
+#include "api/video/video_sink_interface.h"
+#include "api/video/video_source_interface.h"
+#include "call/adaptation/video_source_restrictions.h"
+#include "rtc_base/checks.h"
 #include "rtc_base/numerics/safe_conversions.h"
-#include "rtc_base/strings/string_builder.h"
-#include "tgnet/FileLog.h"
 
 namespace webrtc {
+
 VideoSourceSinkController::VideoSourceSinkController(
-    rtc::VideoSinkInterface<VideoFrame>* sink,
-    rtc::VideoSourceInterface<VideoFrame>* source)
+    VideoSinkInterface<VideoFrame>* sink,
+    VideoSourceInterface<VideoFrame>* source)
     : sink_(sink), source_(source) {
   RTC_DCHECK(sink_);
 }
@@ -32,12 +39,11 @@ VideoSourceSinkController::~VideoSourceSinkController() {
 }
 
 void VideoSourceSinkController::SetSource(
-    rtc::VideoSourceInterface<VideoFrame>* source) {
+    VideoSourceInterface<VideoFrame>* source) {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
 
-  rtc::VideoSourceInterface<VideoFrame>* old_source = source_;
+  VideoSourceInterface<VideoFrame>* old_source = source_;
   source_ = source;
-    DEBUG_D("$%d: SetSource(): new source as %ld", a, source_);
 
   if (old_source != source && old_source)
     old_source->RemoveSink(sink_);
@@ -61,14 +67,10 @@ void VideoSourceSinkController::RequestRefreshFrame() {
 
 void VideoSourceSinkController::PushSourceSinkSettings() {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
-  DEBUG_D("$%d: PushSourceSinkSettings(): 1", a);
   if (!source_)
     return;
-    DEBUG_D("$%d: PushSourceSinkSettings(): 2 src=%ld", a, source_);
-  rtc::VideoSinkWants wants = CurrentSettingsToSinkWants();
-    DEBUG_D("$%d: PushSourceSinkSettings(): 3", a);
+  VideoSinkWants wants = CurrentSettingsToSinkWants();
   source_->AddOrUpdateSink(sink_, wants);
-    DEBUG_D("$%d: PushSourceSinkSettings(): 4", a);
 }
 
 VideoSourceRestrictions VideoSourceSinkController::restrictions() const {
@@ -76,13 +78,13 @@ VideoSourceRestrictions VideoSourceSinkController::restrictions() const {
   return restrictions_;
 }
 
-absl::optional<size_t> VideoSourceSinkController::pixels_per_frame_upper_limit()
+std::optional<size_t> VideoSourceSinkController::pixels_per_frame_upper_limit()
     const {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
   return pixels_per_frame_upper_limit_;
 }
 
-absl::optional<double> VideoSourceSinkController::frame_rate_upper_limit()
+std::optional<double> VideoSourceSinkController::frame_rate_upper_limit()
     const {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
   return frame_rate_upper_limit_;
@@ -98,7 +100,7 @@ int VideoSourceSinkController::resolution_alignment() const {
   return resolution_alignment_;
 }
 
-const std::vector<rtc::VideoSinkWants::FrameSize>&
+const std::vector<VideoSinkWants::FrameSize>&
 VideoSourceSinkController::resolutions() const {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
   return resolutions_;
@@ -109,10 +111,10 @@ bool VideoSourceSinkController::active() const {
   return active_;
 }
 
-absl::optional<rtc::VideoSinkWants::FrameSize>
-VideoSourceSinkController::requested_resolution() const {
+std::optional<VideoSinkWants::FrameSize>
+VideoSourceSinkController::scale_resolution_down_to() const {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
-  return requested_resolution_;
+  return scale_resolution_down_to_;
 }
 
 void VideoSourceSinkController::SetRestrictions(
@@ -122,13 +124,13 @@ void VideoSourceSinkController::SetRestrictions(
 }
 
 void VideoSourceSinkController::SetPixelsPerFrameUpperLimit(
-    absl::optional<size_t> pixels_per_frame_upper_limit) {
+    std::optional<size_t> pixels_per_frame_upper_limit) {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
   pixels_per_frame_upper_limit_ = std::move(pixels_per_frame_upper_limit);
 }
 
 void VideoSourceSinkController::SetFrameRateUpperLimit(
-    absl::optional<double> frame_rate_upper_limit) {
+    std::optional<double> frame_rate_upper_limit) {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
   frame_rate_upper_limit_ = std::move(frame_rate_upper_limit);
 }
@@ -145,7 +147,7 @@ void VideoSourceSinkController::SetResolutionAlignment(
 }
 
 void VideoSourceSinkController::SetResolutions(
-    std::vector<rtc::VideoSinkWants::FrameSize> resolutions) {
+    std::vector<VideoSinkWants::FrameSize> resolutions) {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
   resolutions_ = std::move(resolutions);
 }
@@ -155,26 +157,25 @@ void VideoSourceSinkController::SetActive(bool active) {
   active_ = active;
 }
 
-void VideoSourceSinkController::SetRequestedResolution(
-    absl::optional<rtc::VideoSinkWants::FrameSize> requested_resolution) {
+void VideoSourceSinkController::SetScaleResolutionDownTo(
+    std::optional<VideoSinkWants::FrameSize> scale_resolution_down_to) {
   RTC_DCHECK_RUN_ON(&sequence_checker_);
-  requested_resolution_ = std::move(requested_resolution);
+  scale_resolution_down_to_ = std::move(scale_resolution_down_to);
 }
 
 // RTC_EXCLUSIVE_LOCKS_REQUIRED(sequence_checker_)
-rtc::VideoSinkWants VideoSourceSinkController::CurrentSettingsToSinkWants()
-    const {
-  rtc::VideoSinkWants wants;
+VideoSinkWants VideoSourceSinkController::CurrentSettingsToSinkWants() const {
+  VideoSinkWants wants;
   wants.rotation_applied = rotation_applied_;
   // `wants.black_frames` is not used, it always has its default value false.
   wants.max_pixel_count =
-      rtc::dchecked_cast<int>(restrictions_.max_pixels_per_frame().value_or(
+      dchecked_cast<int>(restrictions_.max_pixels_per_frame().value_or(
           std::numeric_limits<int>::max()));
   wants.target_pixel_count =
       restrictions_.target_pixels_per_frame().has_value()
-          ? absl::optional<int>(rtc::dchecked_cast<int>(
+          ? std::optional<int>(dchecked_cast<int>(
                 restrictions_.target_pixels_per_frame().value()))
-          : absl::nullopt;
+          : std::nullopt;
   wants.max_framerate_fps =
       restrictions_.max_frame_rate().has_value()
           ? static_cast<int>(restrictions_.max_frame_rate().value())
@@ -182,7 +183,7 @@ rtc::VideoSinkWants VideoSourceSinkController::CurrentSettingsToSinkWants()
   wants.resolution_alignment = resolution_alignment_;
   wants.max_pixel_count =
       std::min(wants.max_pixel_count,
-               rtc::dchecked_cast<int>(pixels_per_frame_upper_limit_.value_or(
+               dchecked_cast<int>(pixels_per_frame_upper_limit_.value_or(
                    std::numeric_limits<int>::max())));
   wants.max_framerate_fps =
       std::min(wants.max_framerate_fps,
@@ -191,7 +192,7 @@ rtc::VideoSinkWants VideoSourceSinkController::CurrentSettingsToSinkWants()
                    : std::numeric_limits<int>::max());
   wants.resolutions = resolutions_;
   wants.is_active = active_;
-  wants.requested_resolution = requested_resolution_;
+  wants.requested_resolution = scale_resolution_down_to_;
   return wants;
 }
 

@@ -74,7 +74,7 @@ class ChatMessageAudio {
                     timeMore += dp(20.5f);
                 }
                 timeMore += cell.getExtraTimeX();
-                if (cell.reactionsLayoutInBubble.lastLineX + timeMore >= cell.backgroundWidth) {
+                if (!cell.isCompactTimeInName() && cell.reactionsLayoutInBubble.lastLineX + timeMore >= cell.backgroundWidth) {
                     cell.reactionsLayoutInBubble.totalHeight += dp(12);
                     cell.reactionsLayoutInBubble.positionOffsetY -= dp(12);
                 }
@@ -331,7 +331,7 @@ class ChatMessageAudio {
                 cell.currentMessageObject != null && cell.currentMessageObject.isOutOwner() ?
                     cell.getCurrentBackgroundLeft() - dp(32 + 8) + dp(28) * playingRoundAlpha :
                     cell.isCompactLayout() ?
-                        // compact: next to the circle, also while it grows to its playing size
+
                         Math.min(cell.getPhotoImage().getImageX2() + dp(8), cell.getCompactRight() - dp(32)) :
                         cell.getCurrentBackgroundRight() + dp(8) - dp(40) * playingRoundAlpha,
                 1f - cell.getVideoTranscriptionProgress()

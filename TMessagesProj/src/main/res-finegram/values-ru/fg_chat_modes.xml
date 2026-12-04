@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_ChatMode_Split">Два чата</string>
+    <string name="FG_ChatMode_Floating">Плавающий чат</string>
+    <string name="FG_ChatMode_Select">Выберите второй чат</string>
+    <string name="FG_ChatMode_Divider">Изменить размеры чатов. Нажмите для действий с панелями.</string>
+    <string name="FG_ChatMode_Swap">Поменять чаты местами</string>
+    <string name="FG_ChatMode_CloseTop">Закрыть верхний чат</string>
+    <string name="FG_ChatMode_CloseBottom">Закрыть нижний чат</string>
+    <string name="FG_ChatMode_Recording">Завершите запись перед переключением чата</string>
+    <string name="FG_ChatMode_Unavailable">Этот чат сейчас недоступен</string>
+    <string name="FG_ChatMode_SelectFirst">Выберите первый чат</string>
+    <string name="FG_ChatMode_Help">Откройте два чата на одном экране. Кнопки «Верхний» и «Нижний» выбирают, куда писать. Потяните разделитель, чтобы изменить размеры, или нажмите «Размер · Действия». При закрытии панели оба черновика сохраняются.</string>
+    <string name="FG_ChatMode_Top">Верхний</string>
+    <string name="FG_ChatMode_Bottom">Нижний</string>
+    <string name="FG_ChatMode_Controls">Размер · Действия</string>
+    <string name="FG_ChatMode_Balance">Одинаковые размеры</string>
+    <string name="FG_ChatMode_Replace">Выбрать другой второй чат</string>
+    <string name="FG_ChatMode_ChooseOther">Выбрать другой чат</string>
+    <string name="FG_ChatMode_DifferentChat">Выберите другой чат: этот уже открыт в первой панели.</string>
+    <string name="FG_ChatMode_ReturnToChat">Вернитесь в чат, чтобы заменить вторую панель</string>
+</resources>

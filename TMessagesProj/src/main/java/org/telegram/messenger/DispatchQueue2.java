@@ -9,12 +9,7 @@ import android.os.SystemClock;
 import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 
-/**
- * DispatchQueue that never blocks the posting thread while its own thread is starting:
- * tasks posted before the looper is ready are kept in a pending list and handed over
- * to the handler, in the same order and with the same timing, once the thread runs.
- * Only {@link #getHandlerSync()} waits for the thread.
- */
+
 public class DispatchQueue2 extends DispatchQueue {
 
     private static final int THREAD_PRIORITY_DEFAULT = -1000;
@@ -37,12 +32,11 @@ public class DispatchQueue2 extends DispatchQueue {
         }
     }
 
-    // published under lock right after the pending tasks are handed over, so a non-null handler
-    // means every task posted before it is already in the looper's queue
+
     private volatile Handler handler;
     private final Object lock = new Object();
-    private ArrayList<Pending> pending = new ArrayList<>(); // guarded by lock, null once the handler is published
-    private boolean quitRequested; // guarded by lock
+    private ArrayList<Pending> pending = new ArrayList<>();
+    private boolean quitRequested;
     private final CountDownLatch readyLatch = new CountDownLatch(1);
     private volatile long lastTaskTime;
     private final int threadPriority;
@@ -180,7 +174,7 @@ public class DispatchQueue2 extends DispatchQueue {
         return handler != null;
     }
 
-    // blocks until the thread is started, never call it from the main thread before the queue is surely ready
+
     @Override
     public Handler getHandler() {
         return handler;

@@ -348,9 +348,6 @@ public class ProfileGooeyView extends FrameLayout {
             final float top = wholeOptimized.top;
 
             node.setPosition(0, 0, width, height);
-            blurNode.setPosition(0, 0, width, height);
-            effectNode.setPosition(0, 0, width, height);
-            effectNotchNode.setPosition(0, 0, width, height);
             wholeOptimized.set(0, 0, width, height);
 
 
@@ -364,12 +361,15 @@ public class ProfileGooeyView extends FrameLayout {
             node.endRecording();
 
             float blurScaleFactor = factorMult / 4f + 1f + blurIntensity * 0.5f * factorMult + (factorMult - 1f) * 2f;
+            blurNode.setPosition(0, 0, (int) Math.ceil(width / blurScaleFactor) + 1, (int) Math.ceil(height / blurScaleFactor) + 1);
             c = blurNode.beginRecording();
             c.scale(1f / blurScaleFactor, 1f / blurScaleFactor, 0, 0);
             c.drawRenderNode(node);
             blurNode.endRecording();
 
             float gooScaleFactor = 2f + factorMult;
+            effectNode.setPosition(0, 0, (int) Math.ceil(width / gooScaleFactor) + 1, (int) Math.ceil(height / gooScaleFactor) + 1);
+            effectNotchNode.setPosition(0, 0, (int) Math.ceil(width / gooScaleFactor) + 1, (int) Math.ceil(height / gooScaleFactor) + 1);
             c = effectNode.beginRecording();
             c.scale(1f / gooScaleFactor, 1f / gooScaleFactor, 0, 0);
             if (imageAlpha < 255) {

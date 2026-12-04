@@ -157,7 +157,7 @@ public class MessageAuthorView extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
-            // recolor the ripple in place: no new drawable per theme frame
+
             final int selectorColor = Theme.getColor(Theme.key_dialogButtonSelector);
             if (selectorColor != lastSelectorColor) {
                 lastSelectorColor = selectorColor;

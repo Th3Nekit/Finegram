@@ -661,7 +661,6 @@ public class TooManyCommunitiesActivity extends BaseFragment {
         themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SEARCHPLACEHOLDER, null, null, null, null, Theme.key_actionBarDefaultSearchPlaceholder));
 
 
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"textView"}, null, null, null, Theme.key_groupcreate_sectionText));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkbox));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{GroupCreateUserCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkboxDisabled));
@@ -685,7 +684,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
             super.onThemeColorsChanged();
             cellDelegateThemeColors();
             updateShadowSectionColors();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -726,9 +725,9 @@ public class TooManyCommunitiesActivity extends BaseFragment {
         if (buttonTextView != null) {
             final int color = Theme.getColor(Theme.key_featuredStickers_addButton);
             if (color != lastButtonColor || lastButtonColorDark != Theme.isCurrentThemeDark()) {
-                lastButtonColorDark = Theme.isCurrentThemeDark(); // the ripple shade depends on dark / light
+                lastButtonColorDark = Theme.isCurrentThemeDark();
                 lastButtonColor = color;
-                // recolor in place: content layer and ripple of the AdaptiveRipple.filledRect background
+
                 Theme.setSelectorDrawableColor(buttonTextView.getBackground(), color, false);
                 Theme.setSelectorDrawableColor(buttonTextView.getBackground(), Theme.AdaptiveRipple.calcRippleColor(color), true);
             }
@@ -738,7 +737,7 @@ public class TooManyCommunitiesActivity extends BaseFragment {
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_ChatMode_Split">Two chats</string>
+    <string name="FG_ChatMode_Floating">Floating chat</string>
+    <string name="FG_ChatMode_Select">Choose the second chat</string>
+    <string name="FG_ChatMode_Divider">Resize chats. Tap for panel actions.</string>
+    <string name="FG_ChatMode_Swap">Swap chats</string>
+    <string name="FG_ChatMode_CloseTop">Close top chat</string>
+    <string name="FG_ChatMode_CloseBottom">Close bottom chat</string>
+    <string name="FG_ChatMode_Recording">Finish recording before switching chats</string>
+    <string name="FG_ChatMode_Unavailable">This chat is currently unavailable</string>
+    <string name="FG_ChatMode_SelectFirst">Choose the first chat</string>
+    <string name="FG_ChatMode_Help">Open two chats on one screen. Tap Top or Bottom to choose where to write. Drag Resize to adjust the panels; tap it for actions. Closing a panel keeps both drafts.</string>
+    <string name="FG_ChatMode_Top">Top</string>
+    <string name="FG_ChatMode_Bottom">Bottom</string>
+    <string name="FG_ChatMode_Controls">Resize · Actions</string>
+    <string name="FG_ChatMode_Balance">Equal panel sizes</string>
+    <string name="FG_ChatMode_Replace">Choose another second chat</string>
+    <string name="FG_ChatMode_ChooseOther">Choose another chat</string>
+    <string name="FG_ChatMode_DifferentChat">Choose a different chat. This one is already in the first panel.</string>
+    <string name="FG_ChatMode_ReturnToChat">Return to a chat before replacing the second panel</string>
+</resources>

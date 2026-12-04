@@ -48,7 +48,7 @@ object FinegramCameraConfig {
     var cameraAspectRatio by sharedPreferences.int("CP_CameraAspectRatio", CameraAspectDefault)
 
     var cameraResolution by sharedPreferences.int("CP_CameraResolution", -1)
-    var startFromUltraWideCam by sharedPreferences.boolean("CP_StartFromUltraWideCam", true)
+    var startFromUltraWideCam by sharedPreferences.boolean("CP_StartFromUltraWideCam", false)
 
     const val CameraXFpsRangeDefault = 0
     const val CameraXFpsRange25to30 = 1

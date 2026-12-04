@@ -47,10 +47,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     private PorterDuff.Mode iconColorMode;
     private int selectorColor;
 
-    // theme keys the current colors came from (-1: custom color set by caller) and the colors they produced
+
     private int textColorKey = Theme.key_actionBarDefaultSubmenuItem, iconColorKey = Theme.key_actionBarDefaultSubmenuItemIcon, selectorColorKey = Theme.key_dialogButtonSelector;
     private int themedTextColor, themedIconColor, themedSelectorColor;
-    private boolean iconColorSet; // imageView filter mode is SRC_IN until setIconColor applies one
+    private boolean iconColorSet;
     private android.graphics.ColorFilter appliedIconFilter;
     private Drawable appliedSelectorBackground;
 
@@ -267,7 +267,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         return this;
     }
 
-    /** same as setColors(getThemedColor(textKey), getThemedColor(iconKey)), but follows theme changes */
+
     public ActionBarMenuSubItem setColorKeys(int textKey, int iconKey) {
         setColors(getThemedColor(textKey), getThemedColor(iconKey));
         textColorKey = textKey;
@@ -373,7 +373,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
     public void setSubtextColor(int color) {
         if (subtextView != null) {
-            // the caller owns the subtext color now: drop the default key binding
+
             ThemeBind.clear(subtextView);
             subtextView.setTextColor(color);
         }
@@ -403,6 +403,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         subtextView.setText(text);
     }
 
+    public TextView getSubtextView() {
+        return subtextView;
+    }
+
     public AnimatedEmojiSpan.TextViewEmojis getTextView() {
         return textView;
     }
@@ -413,7 +417,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
     private float selectorAlpha = 1f;
 
-    /** same as setSelectorColor(Theme.multAlpha(getThemedColor(key), alpha)), but follows theme changes */
+
     public void setSelectorColorKey(int key, float alpha) {
         selectorAlpha = alpha;
         setSelectorColor(Theme.multAlpha(getThemedColor(key), alpha));

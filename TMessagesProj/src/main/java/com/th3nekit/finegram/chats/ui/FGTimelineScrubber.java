@@ -699,8 +699,8 @@ public class FGTimelineScrubber extends View {
     public boolean onTouchEvent(MotionEvent event) {
         final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
-            if (!shown || visibility.get() < 0.5f || railBottom - railTop < dp(MIN_RAIL_DP) || event.getX() < getWidth() - dp(TOUCH_WIDTH_DP)
-                    || event.getY() < railTop - dp(SNAP_DP) || event.getY() > railBottom + dp(SNAP_DP)) {
+            if (!shown || visibility.get() < 0.5f || railBottom - railTop < dp(MIN_RAIL_DP) || event.getX() < Math.min(getWidth() - dp(TOUCH_WIDTH_DP), handleRect.left - dp(12))
+                    || event.getY() < handleRect.top - dp(SNAP_DP) || event.getY() > handleRect.bottom + dp(SNAP_DP)) {
                 return false;
             }
             scrubbing = true;

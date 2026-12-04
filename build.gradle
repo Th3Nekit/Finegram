@@ -6,10 +6,10 @@ buildscript {
         maven { url 'https://chaquo.com/maven' }
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.13.2'
-        classpath 'com.chaquo.python:gradle:17.0.0'
+        classpath 'com.android.tools.build:gradle:9.5.2'
+        classpath 'com.chaquo.python:gradle:17.2.0'
         classpath 'com.google.gms:google-services:4.5.0'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10'
 
         classpath "io.github.valacuz.proguard-dictionary-generator:io.github.valacuz.proguard-dictionary-generator.gradle.plugin:1.0.1"
     }
@@ -64,39 +64,6 @@ subprojects {
         android {
             androidResources {
                 ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~:!optional:!licences:!*stmary*:!*eufb*'
-            }
-        }
-    }
-
-    if (project.projectDir.absolutePath.contains('/TMessagesProj_Modules/media/')) {
-        project.plugins.withId('com.android.library') {
-            project.android {
-                if (namespace == null) {
-                    def manifestFile = file("${project.projectDir}/src/main/AndroidManifest.xml")
-
-                    if (manifestFile.exists()) {
-                        def manifest = new XmlSlurper().parse(manifestFile)
-                        def manifestPackage = manifest.@package.text()
-
-                        if (manifestPackage) {
-                            namespace manifestPackage
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-subprojects {
-    configurations.configureEach {
-        resolutionStrategy.dependencySubstitution {
-            ['common', 'container', 'muxer', 'datasource', 'decoder', 'effect',
-             'extractor', 'transformer', 'exoplayer', 'ui', 'session', 'database'].each { name ->
-                def target = rootProject.findProject(":TMessagesProj_Modules:media3:media-lib-${name}")
-                if (target != null) {
-                    substitute module("androidx.media3:media3-${name}") using project(target.path)
-                }
             }
         }
     }

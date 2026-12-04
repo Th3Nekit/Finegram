@@ -338,14 +338,14 @@ public class AvatarDrawable extends Drawable {
         avatarTypeColorsGeneration = ThemeBind.generation();
     }
 
-    // colors picked by id in setInfo: re-read from the theme after a theme change (on draw), while still shown
+
     private boolean idColorsThemed;
     private int idColorIndex, idColor, idColor2, idColorsGeneration;
 
     private boolean avatarTypeColorsThemed;
     private int avatarTypeColor, avatarTypeColor2, avatarTypeColorsGeneration;
 
-    // re-reads the theme colors set by setAvatarType after a theme change, unless they were replaced since
+
     private void refreshAvatarTypeColors() {
         try {
             if (color != avatarTypeColor || color2 != avatarTypeColor2) {
@@ -622,7 +622,7 @@ public class AvatarDrawable extends Drawable {
                 color = idColor = getThemedColor(Theme.keys_avatar_background[idColorIndex]);
                 color2 = idColor2 = getThemedColor(Theme.keys_avatar_background2[idColorIndex]);
             } else {
-                idColorsThemed = false; // colors replaced since (peer colors, setColor, avatar type): leave them
+                idColorsThemed = false;
             }
         }
         namePaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_text), alpha));
@@ -668,7 +668,15 @@ public class AvatarDrawable extends Drawable {
         if (avatarType == AVATAR_TYPE_ARCHIVED) {
             if (archivedAvatarProgress != 0) {
                 backgroundPaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_backgroundArchived), alpha));
-                canvas.drawCircle(size / 2.0f, size / 2.0f, size / 2.0f * archivedAvatarProgress, backgroundPaint);
+                final float archivedCorners = roundRadius > 0 ? roundRadius : com.th3nekit.finegram.core.ui.FGAvatars.corners(size, true);
+                if (archivedCorners < size / 2f) {
+                    final float half = size / 2.0f * archivedAvatarProgress;
+                    final float corner = archivedCorners * archivedAvatarProgress;
+                    AndroidUtilities.rectTmp.set(size / 2.0f - half, size / 2.0f - half, size / 2.0f + half, size / 2.0f + half);
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, corner, corner, backgroundPaint);
+                } else {
+                    canvas.drawCircle(size / 2.0f, size / 2.0f, size / 2.0f * archivedAvatarProgress, backgroundPaint);
+                }
                 if (Theme.dialogs_archiveAvatarDrawableRecolored) {
                     Theme.dialogs_archiveAvatarDrawable.beginApplyLayerColors();
                     Theme.dialogs_archiveAvatarDrawable.setLayerColor("Arrow1", Theme.getNonAnimatedColor(Theme.key_avatar_backgroundArchived));

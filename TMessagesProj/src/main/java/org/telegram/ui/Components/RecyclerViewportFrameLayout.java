@@ -14,7 +14,7 @@ import android.widget.FrameLayout;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
 
-/** A RecyclerView item whose height always equals the usable RecyclerView viewport height. */
+
 public class RecyclerViewportFrameLayout extends FrameLayout {
 
     private View viewportView;

@@ -135,7 +135,7 @@ public class RichButtonRowCell extends RichBlockCell implements Theme.Colorable 
         }
         lastAccentColor = accent;
         lastBaseColor = base;
-        // recolor in place (no per-frame allocations); page buttons are rebuilt once the theme settles
+
         final Drawable bg = emptyAddButton.getBackground();
         Theme.setSelectorDrawableColor(bg, Theme.blendOver(base, Theme.multAlpha(accent, .10f)), false);
         Theme.setSelectorDrawableColor(bg, Theme.multAlpha(accent, .16f), true);

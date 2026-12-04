@@ -15,6 +15,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.os.Build;
+import android.os.SystemClock;
 import android.util.Pair;
 import android.util.SparseArray;
 
@@ -1576,6 +1577,8 @@ public class DownloadController extends BaseController implements NotificationCe
 
     }
 
+    private static long lastMessageNotFoundBulletin;
+
     public void onDownloadFail(MessageObject parentObject, int reason) {
         if (parentObject == null) {
             return;
@@ -1595,7 +1598,13 @@ public class DownloadController extends BaseController implements NotificationCe
             if (removed) {
                 getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
                 if (reason == 0) {
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.formatString("MessageNotFound", R.string.MessageNotFound));
+                    final boolean keptDeleted = parentObject.deleted || com.th3nekit.finegram.privacy.FGDeletedStore.isDeleted(
+                            parentObject.currentAccount, parentObject.getDialogId(), parentObject.getId());
+                    final long now = SystemClock.elapsedRealtime();
+                    if (!keptDeleted && now - lastMessageNotFoundBulletin > 5000) {
+                        lastMessageNotFoundBulletin = now;
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_ERROR, LocaleController.formatString("MessageNotFound", R.string.MessageNotFound));
+                    }
                 } else if (reason == -1) {
                     LaunchActivity.checkFreeDiscSpaceStatic(2);
                 }

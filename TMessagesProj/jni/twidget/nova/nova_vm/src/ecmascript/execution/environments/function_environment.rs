@@ -1,0 +1,545 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use super::DECLARATIVE_ENVIRONMENT_RECORD_ALLOC_SIZE;
+use crate::{
+    ecmascript::{
+        Agent, DeclarativeEnvironment, DeclarativeEnvironmentRecord, ECMAScriptFunction,
+        Environment, ExceptionType, Function, FunctionEnvironment, InternalMethods, JsResult,
+        Object, String, ThisMode, Value, unwrap_try,
+    },
+    engine::{Bindable, NoGcScope},
+    heap::{ArenaAccess, ArenaAccessMut, CompactionLists, HeapMarkAndSweep, WorkQueues},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ThisBindingStatus {
+    /// Function is an ArrowFunction and does not have a local `this` value.
+    Lexical,
+    /// Function is a normal function and does not have a bound `this` value.
+    Initialized,
+    /// Function is a normal function and has a bound `this` value.
+    Uninitialized,
+}
+
+/// ### [9.1.1.3 Function Environment Records](https://tc39.es/ecma262/#sec-function-environment-records)
+///
+/// A Function Environment Record is a Declarative Environment Record that is
+/// used to represent the top-level scope of a function and, if the function is
+/// not an ArrowFunction, provides a this binding. If a function is not an
+/// ArrowFunction function and references super, its Function Environment
+/// Record also contains the state that is used to perform super method
+/// invocations from within the function.
+#[derive(Debug)]
+pub(crate) struct FunctionEnvironmentRecord {
+    /// ### \[\[ThisValue\]\]
+    ///
+    /// This is the this value used for this invocation of the function.
+    this_value: Option<Value<'static>>,
+
+    /// ### \[\[ThisBindingStatus\]\]
+    ///
+    /// If the value is LEXICAL, this is an ArrowFunction and does not have a
+    /// local this value.
+    this_binding_status: ThisBindingStatus,
+
+    /// A class field initializer or static element runs as a method of the
+    /// class, with a HomeObject (the prototype, or the class itself for
+    /// static elements) that the constructor does not have. Its environment
+    /// keeps that HomeObject in new_target's place: such code has no
+    /// new.target.
+    new_target_is_home_object: bool,
+
+    /// The VariableEnvironment of the code around a class static element,
+    /// which leaving the element restores: the element's environment is
+    /// both its LexicalEnvironment and its VariableEnvironment, and its
+    /// outer environment is the class scope, not that VariableEnvironment.
+    outer_variable_environment: Option<Environment<'static>>,
+
+    /// ### \[\[FunctionObject\]\]
+    ///
+    /// The function object whose invocation caused this Environment Record to
+    /// be created.
+    function_object: Function<'static>,
+
+    /// ### \[\[NewTarget\]\]
+    ///
+    /// If this Environment Record was created by the \[\[Construct\]\]
+    /// internal method, \[\[NewTarget\]\] is the value of the
+    /// \[\[Construct\]\] newTarget parameter. Otherwise, its value is
+    /// undefined.
+    new_target: Option<Object<'static>>,
+
+    /// Function Environment Records support all of the Declarative Environment
+    /// Record methods listed in Table 16 and share the same specifications for
+    /// all of those methods except for HasThisBinding and HasSuperBinding.
+    ///
+    /// TODO: Use Struct of Arrays to keep the DeclarativeEnvironment alignside
+    /// FunctionEnvironment
+    declarative_environment: DeclarativeEnvironment<'static>,
+}
+
+impl HeapMarkAndSweep for FunctionEnvironmentRecord {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        let Self {
+            this_value,
+            this_binding_status: _,
+            new_target_is_home_object: _,
+            outer_variable_environment,
+            function_object,
+            new_target,
+            declarative_environment,
+        } = self;
+        outer_variable_environment.mark_values(queues);
+        declarative_environment.mark_values(queues);
+        function_object.mark_values(queues);
+        new_target.mark_values(queues);
+        this_value.mark_values(queues);
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        let Self {
+            this_value,
+            this_binding_status: _,
+            new_target_is_home_object: _,
+            outer_variable_environment,
+            function_object,
+            new_target,
+            declarative_environment,
+        } = self;
+        outer_variable_environment.sweep_values(compactions);
+        declarative_environment.sweep_values(compactions);
+        function_object.sweep_values(compactions);
+        new_target.sweep_values(compactions);
+        this_value.sweep_values(compactions);
+    }
+}
+
+/// ### [9.1.2.4 NewFunctionEnvironment ( F, newTarget )](https://tc39.es/ecma262/#sec-newfunctionenvironment)
+///
+/// The abstract operation NewFunctionEnvironment takes arguments F (an
+/// ECMAScript function object) and newTarget (an Object or undefined) and
+/// returns a Function Environment Record.
+pub(crate) fn new_function_environment<'a>(
+    agent: &mut Agent,
+    f: ECMAScriptFunction,
+    new_target: Option<Object>,
+    gc: NoGcScope<'a, '_>,
+) -> FunctionEnvironment<'a> {
+    let ecmascript_function_object = &f.get(agent).ecmascript_function;
+    let this_mode = ecmascript_function_object.this_mode;
+    // 1. Let env be a new Function Environment Record containing no bindings.
+    let dcl_env = DeclarativeEnvironmentRecord::new(Some(ecmascript_function_object.environment));
+    let declarative_environment = agent
+        .heap
+        .environments
+        .push_declarative_environment(dcl_env, gc);
+    // 2. Set env.[[FunctionObject]] to F.
+    let function_object = f.unbind().into();
+    // 3. If F.[[ThisMode]] is LEXICAL, set env.[[ThisBindingStatus]] to LEXICAL.
+    let this_binding_status = if this_mode == ThisMode::Lexical {
+        ThisBindingStatus::Lexical
+    } else {
+        // 4. Else, set env.[[ThisBindingStatus]] to UNINITIALIZED.
+        ThisBindingStatus::Uninitialized
+    };
+    let env = FunctionEnvironmentRecord {
+        this_value: None,
+
+        function_object,
+
+        this_binding_status,
+
+        // 5. Set env.[[NewTarget]] to newTarget.
+        new_target: new_target.unbind(),
+        new_target_is_home_object: false,
+        outer_variable_environment: None,
+
+        // 6. Set env.[[OuterEnv]] to F.[[Environment]].
+        declarative_environment: declarative_environment.unbind(),
+    };
+    // 7. Return env.
+    agent.heap.alloc_counter += core::mem::size_of::<Option<FunctionEnvironmentRecord>>()
+        + DECLARATIVE_ENVIRONMENT_RECORD_ALLOC_SIZE;
+    agent.heap.environments.push_function_environment(env, gc)
+}
+
+/// ### NewClassStaticElementEnvironment ( classConstructor )
+///
+/// This is a non-standard abstract operation that performs the same steps as
+/// NewFunctionEnvironment, but for a class static element's evaluation
+/// function. These functions are never visible to ECMAScript code and thus we
+/// avoid creating them entirely. The only parameter is the class constructor,
+/// which is used as both the this value and the \[\[FunctionObject]] of the
+/// new function environment.
+pub(crate) fn new_class_static_element_environment<'a>(
+    agent: &mut Agent,
+    class_constructor: Function,
+    gc: NoGcScope<'a, '_>,
+) -> FunctionEnvironment<'a> {
+    // 1. Let env be a new Function Environment Record containing no bindings.
+    let dcl_env = DeclarativeEnvironmentRecord::new(Some(agent.current_lexical_environment(gc)));
+    let declarative_environment = agent
+        .heap
+        .environments
+        .push_declarative_environment(dcl_env, gc);
+
+    let env = FunctionEnvironmentRecord {
+        this_value: Some(class_constructor.unbind().into()),
+
+        function_object: class_constructor.unbind(),
+
+        this_binding_status: ThisBindingStatus::Initialized,
+
+        // 5. Set env.[[NewTarget]] to newTarget.
+        // Note: static elements are methods whose HomeObject is the class.
+        new_target: Some(class_constructor.unbind().into()),
+        new_target_is_home_object: true,
+        outer_variable_environment: Some(agent.current_variable_environment(gc).unbind()),
+
+        // 6. Set env.[[OuterEnv]] to F.[[Environment]].
+        declarative_environment: declarative_environment.unbind(),
+    };
+    // 7. Return env.
+    agent.heap.alloc_counter += core::mem::size_of::<Option<FunctionEnvironmentRecord>>()
+        + DECLARATIVE_ENVIRONMENT_RECORD_ALLOC_SIZE;
+    agent.heap.environments.push_function_environment(env, gc)
+}
+
+pub(crate) fn new_class_field_initializer_environment<'a>(
+    agent: &mut Agent,
+    class_constructor: Function,
+    class_instance: Object,
+    home_object: Option<Object>,
+    outer_env: Environment,
+    gc: NoGcScope<'a, '_>,
+) -> FunctionEnvironment<'a> {
+    let declarative_environment = agent
+        .heap
+        .environments
+        .push_declarative_environment(DeclarativeEnvironmentRecord::new(Some(outer_env)), gc);
+    agent.heap.alloc_counter += core::mem::size_of::<Option<FunctionEnvironmentRecord>>()
+        + DECLARATIVE_ENVIRONMENT_RECORD_ALLOC_SIZE;
+    agent.heap.environments.push_function_environment(
+        FunctionEnvironmentRecord {
+            this_value: Some(class_instance.unbind().into()),
+            this_binding_status: ThisBindingStatus::Initialized,
+            function_object: class_constructor.unbind(),
+            new_target: home_object.unbind(),
+            new_target_is_home_object: true,
+            outer_variable_environment: None,
+            declarative_environment: declarative_environment.unbind(),
+        },
+        gc,
+    )
+}
+
+impl FunctionEnvironmentRecord {
+    pub(super) fn declarative_environment(&self) -> DeclarativeEnvironment<'static> {
+        self.declarative_environment
+    }
+}
+
+impl<'e> FunctionEnvironment<'e> {
+    pub(crate) fn get_function_object(self, agent: &Agent) -> Function<'e> {
+        self.get(agent).function_object
+    }
+
+    /// Whether this is the environment of a class field initializer or a
+    /// static block, which stand in for functions of their own.
+    pub(crate) fn is_class_element_environment(self, agent: &Agent) -> bool {
+        self.get(agent).new_target_is_home_object
+    }
+
+    /// The VariableEnvironment to restore when leaving a class static
+    /// element.
+    pub(crate) fn get_outer_variable_environment(self, agent: &Agent) -> Option<Environment<'e>> {
+        self.get(agent).outer_variable_environment
+    }
+
+    pub(crate) fn get_new_target(self, agent: &Agent) -> Option<Object<'e>> {
+        let env_rec = self.get(agent);
+        if env_rec.new_target_is_home_object {
+            None
+        } else {
+            env_rec.new_target
+        }
+    }
+
+    /// \[\[FunctionObject\]\].\[\[HomeObject\]\], or the HomeObject a class
+    /// element's environment was given.
+    fn home_object(self, agent: &Agent) -> Option<Object<'e>> {
+        let env_rec = self.get(agent);
+        if env_rec.new_target_is_home_object {
+            return env_rec.new_target;
+        }
+        match env_rec.function_object {
+            Function::ECMAScriptFunction(func) => func.get(agent).ecmascript_function.home_object,
+            _ => None,
+        }
+    }
+
+    pub(crate) fn get_outer_env(self, agent: &Agent) -> Option<Environment<'e>> {
+        self.get(agent).declarative_environment.get_outer_env(agent)
+    }
+
+    pub(crate) fn get_this_binding_status(self, agent: &Agent) -> ThisBindingStatus {
+        self.get(agent).this_binding_status
+    }
+
+    /// The this value, where one is bound: what GetThisBinding returns
+    /// where it does not throw.
+    pub(crate) fn bound_this_value(self, agent: &Agent) -> Option<Value<'e>> {
+        let env_rec = self.get(agent);
+        if env_rec.this_binding_status == ThisBindingStatus::Initialized {
+            env_rec.this_value
+        } else {
+            None
+        }
+    }
+
+    /// ### [9.1.1.3.4 GetThisBinding ( )](https://tc39.es/ecma262/#sec-function-environment-records-getthisbinding)
+    /// The GetThisBinding concrete method of a Function Environment Record
+    /// envRec takes no arguments and returns either a normal completion
+    /// containing an ECMAScript language value or a throw completion.
+    pub(crate) fn get_this_binding<'a>(
+        self,
+        agent: &mut Agent,
+        gc: NoGcScope<'a, '_>,
+    ) -> JsResult<'a, Value<'a>> {
+        // 1. Assert: envRec.[[ThisBindingStatus]] is not lexical.
+        // 2. If envRec.[[ThisBindingStatus]] is uninitialized, throw a ReferenceError exception.
+        // 3. Return envRec.[[ThisValue]].
+        let env_rec = &self.get(agent);
+        match env_rec.this_binding_status {
+            ThisBindingStatus::Lexical => unreachable!(),
+            ThisBindingStatus::Initialized => Ok(env_rec.this_value.unwrap()),
+            ThisBindingStatus::Uninitialized => Err(agent.throw_exception_with_static_message(
+                ExceptionType::ReferenceError,
+                "Uninitialized this binding",
+                gc,
+            )),
+        }
+    }
+
+    /// ### [9.1.1.1.1 HasBinding ( N )](https://tc39.es/ecma262/#sec-declarative-environment-records-hasbinding-n)
+    pub(crate) fn has_binding(self, agent: &Agent, name: String) -> bool {
+        self.get(agent)
+            .declarative_environment
+            .has_binding(agent, name)
+    }
+
+    /// ### [9.1.1.1.2 CreateMutableBinding ( N, D )](https://tc39.es/ecma262/#sec-declarative-environment-records-createmutablebinding-n-d)
+    pub(crate) fn create_mutable_binding(
+        self,
+        agent: &mut Agent,
+        name: String,
+        is_deletable: bool,
+    ) {
+        self.get(agent)
+            .declarative_environment
+            .create_mutable_binding(agent, name, is_deletable)
+    }
+
+    /// ### [9.1.1.1.3 CreateImmutableBinding ( N, S )](https://tc39.es/ecma262/#sec-declarative-environment-records-createimmutablebinding-n-s)
+    pub(crate) fn create_immutable_binding(self, agent: &mut Agent, name: String, is_strict: bool) {
+        self.get(agent)
+            .declarative_environment
+            .create_immutable_binding(agent, name, is_strict)
+    }
+
+    /// ### [9.1.1.1.4 InitializeBinding ( N, V )](https://tc39.es/ecma262/#sec-declarative-environment-records-initializebinding-n-v)
+    pub(crate) fn initialize_binding(self, agent: &mut Agent, name: String, value: Value) {
+        self.get(agent)
+            .declarative_environment
+            .initialize_binding(agent, name, value)
+    }
+
+    /// ### [9.1.1.1.5 SetMutableBinding ( N, V, S )](https://tc39.es/ecma262/#sec-declarative-environment-records-setmutablebinding-n-v-s)
+    pub(crate) fn set_mutable_binding<'a>(
+        self,
+        agent: &mut Agent,
+        name: String,
+        value: Value,
+        mut is_strict: bool,
+        gc: NoGcScope<'a, '_>,
+    ) -> JsResult<'a, ()> {
+        let env_rec = &self.get(agent);
+        let dcl_rec = env_rec.declarative_environment;
+        // 1. If envRec does not have a binding for N, then
+        if !dcl_rec.has_binding(agent, name) {
+            // a. If S is true, throw a ReferenceError exception.
+            if is_strict {
+                let error_message = format!(
+                    "Could not set mutable binding '{}'.",
+                    name.to_string_lossy_(agent)
+                );
+                return Err(agent.throw_exception(
+                    ExceptionType::ReferenceError,
+                    error_message,
+                    gc,
+                ));
+            }
+
+            // b. Perform ! envRec.CreateMutableBinding(N, true).
+            dcl_rec.create_mutable_binding(agent, name, true);
+
+            // c. Perform ! envRec.InitializeBinding(N, V).
+            dcl_rec.initialize_binding(agent, name, value);
+
+            // d. Return UNUSED.
+            return Ok(());
+        };
+
+        let binding = dcl_rec.get_binding_mut(agent, name).unwrap();
+
+        // 2. If the binding for N in envRec is a strict binding, set S to true.
+        if binding.strict {
+            is_strict = true;
+        }
+
+        // 3. If the binding for N in envRec has not yet been initialized, then
+        if binding.value.is_none() {
+            // a. Throw a ReferenceError exception.
+            let error_message = format!(
+                "Identifier '{}' has not been initialized.",
+                name.to_string_lossy_(agent)
+            );
+            return Err(agent.throw_exception(ExceptionType::ReferenceError, error_message, gc));
+        }
+
+        // 4. Else if the binding for N in envRec is a mutable binding, then
+        if binding.mutable {
+            // a. Change its bound value to V.
+            binding.value = Some(value.unbind());
+        }
+        // 5. Else,
+        else {
+            // a. Assert: This is an attempt to change the value of an immutable binding.
+            debug_assert!(!binding.mutable);
+
+            // b. If S is true, throw a TypeError exception.
+            if is_strict {
+                let error_message = format!(
+                    "invalid assignment to const '{}'",
+                    name.to_string_lossy_(agent)
+                );
+                return Err(agent.throw_exception(ExceptionType::TypeError, error_message, gc));
+            }
+        }
+
+        // 6. Return UNUSED.
+        Ok(())
+    }
+
+    /// ### [9.1.1.1.6 GetBindingValue ( N, S )](https://tc39.es/ecma262/#sec-declarative-environment-records-getbindingvalue-n-s)
+    pub(crate) fn get_binding_value(
+        self,
+        agent: &mut Agent,
+        name: String,
+        is_strict: bool,
+        gc: NoGcScope<'e, '_>,
+    ) -> JsResult<'e, Value<'e>> {
+        self.get(agent)
+            .declarative_environment
+            .get_binding_value(agent, name, is_strict, gc)
+    }
+
+    /// ### [9.1.1.1.7 DeleteBinding ( N )](https://tc39.es/ecma262/#sec-declarative-environment-records-deletebinding-n)
+    pub(crate) fn delete_binding(self, agent: &mut Agent, name: String) -> bool {
+        self.get(agent)
+            .declarative_environment
+            .delete_binding(agent, name)
+    }
+
+    /// ### [9.1.1.3.1 BindThisValue ( V )](https://tc39.es/ecma262/#sec-bindthisvalue)
+    ///
+    /// The BindThisValue concrete method of a Function Environment Record
+    /// envRec takes argument V (an ECMAScript language value) and returns
+    /// either a normal completion containing an ECMAScript language value or a
+    /// throw completion.
+    pub(crate) fn bind_this_value<'a>(
+        self,
+        agent: &mut Agent,
+        value: Value,
+        gc: NoGcScope<'a, '_>,
+    ) -> JsResult<'a, Value<'a>> {
+        let env_rec = self.get_mut(agent);
+        // 1. Assert: envRec.[[ThisBindingStatus]] is not LEXICAL.
+        debug_assert!(env_rec.this_binding_status != ThisBindingStatus::Lexical);
+
+        // 2. If envRec.[[ThisBindingStatus]] is INITIALIZED, throw a
+        // ReferenceError exception.
+        if env_rec.this_binding_status == ThisBindingStatus::Initialized {
+            return Err(agent.throw_exception_with_static_message(
+                ExceptionType::ReferenceError,
+                "[[ThisBindingStatus]] is INITIALIZED",
+                gc,
+            ));
+        }
+
+        // 3. Set envRec.[[ThisValue]] to V.
+        env_rec.this_value = Some(value.unbind());
+
+        // 4. Set envRec.[[ThisBindingStatus]] to INITIALIZED.
+        env_rec.this_binding_status = ThisBindingStatus::Initialized;
+
+        // 5. Return V.
+        Ok(value.bind(gc))
+    }
+
+    /// ### [9.1.1.3.2 HasThisBinding ( )](https://tc39.es/ecma262/#sec-function-environment-records-hasthisbinding)
+    ///
+    /// The HasThisBinding concrete method of a Function Environment Record
+    /// envRec takes no arguments and returns a Boolean.
+    pub(crate) fn has_this_binding(self, agent: &Agent) -> bool {
+        let env_rec = &self.get(agent);
+        // 1. If envRec.[[ThisBindingStatus]] is LEXICAL, return false;
+        // otherwise, return true.
+        env_rec.this_binding_status != ThisBindingStatus::Lexical
+    }
+
+    /// ### [9.1.1.3.3 HasSuperBinding ( )](https://tc39.es/ecma262/#sec-function-environment-records-hassuperbinding)
+    ///
+    /// The HasSuperBinding concrete method of a Function Environment Record
+    /// envRec takes no arguments and returns a Boolean.
+    pub(crate) fn has_super_binding(self, agent: &Agent) -> bool {
+        let env_rec = &self.get(agent);
+        // 1. If envRec.[[ThisBindingStatus]] is LEXICAL, return false.
+        if env_rec.this_binding_status == ThisBindingStatus::Lexical {
+            return false;
+        }
+
+        // 2. If envRec.[[FunctionObject]].[[HomeObject]] is undefined, return
+        //    false; otherwise, return true.
+        self.home_object(agent).is_some()
+    }
+
+    /// ### [9.1.1.3.5 GetSuperBase ( )](https://tc39.es/ecma262/#sec-getsuperbase)
+    ///
+    /// The GetSuperBase concrete method of a Function Environment Record
+    /// envRec takes no arguments and returns either a normal completion
+    /// containing either an Object, null, or undefined.
+    pub(crate) fn get_super_base<'a>(self, agent: &mut Agent, gc: NoGcScope<'a, '_>) -> Value<'a> {
+        // 1. Let home be envRec.[[FunctionObject]].[[HomeObject]].
+        let home = self.home_object(agent);
+        // 2. If home is undefined, return undefined.
+        let Some(home) = home else {
+            return Value::Undefined;
+        };
+        // 3. Assert: home is an ordinary object.
+        // 4. Return ! home.[[GetPrototypeOf]]().
+        unwrap_try(home.try_get_prototype_of(agent, gc)).map_or(Value::Undefined, |o| o.into())
+    }
+}
+
+impl HeapMarkAndSweep for FunctionEnvironment<'static> {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        queues.function_environments.push(*self);
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        compactions.function_environments.shift_index(&mut self.0);
+    }
+}

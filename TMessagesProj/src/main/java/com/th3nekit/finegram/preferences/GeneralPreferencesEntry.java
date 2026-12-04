@@ -43,6 +43,7 @@ import java.util.Set;
 import com.th3nekit.finegram.core.FinegramLogger;
 import com.th3nekit.finegram.core.configs.FinegramCoreConfig;
 import com.th3nekit.finegram.core.helpers.PushHealth;
+import com.th3nekit.finegram.helpers.ui.FGCustomFont;
 import com.th3nekit.finegram.helpers.ui.PopupHelper;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
@@ -60,6 +61,7 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
 
     private final int defaultNotificationIconRow = 8;
     private final int residentNotificationRow = 9;
+    private final int backgroundWorkRow = 60;
 
     private final int hideStoriesRow = 10;
     private final int archiveStoriesRow = 11;
@@ -79,13 +81,37 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
     private final int notificationReactionsRow = 21;
     private final int notificationReactionEmojiRow = 22;
 
+    private final int customFontRow = 23;
+    private final int customFontPreviewRow = 24;
+
+    private static final int REQUEST_FONT = 7311;
+    private static final int REQUEST_FONT_ADD = 7312;
+    private static final int[][] FONT_PREVIEW_STYLES = {{400, 0}, {500, 0}, {700, 0}, {400, 1}, {700, 1}};
+    private static final int[] FONT_PREVIEW_NAMES = {R.string.FG_CustomFontRegular, R.string.FG_CustomFontMedium,
+            R.string.FG_CustomFontBold, R.string.FG_CustomFontItalic, R.string.FG_CustomFontBoldItalic};
+
+    private android.widget.LinearLayout fontPreview;
+    private android.widget.TextView[] fontPreviewLines;
+    private android.widget.TextView fontPreviewInfo;
+    private FGCustomFont.Loaded fontPreviewLoaded;
+
     private NotificationReactionCell notificationReactionCell;
     private SelectAnimatedEmojiDialog.SelectAnimatedEmojiDialogWindow selectReactionDialog;
 
     private boolean expandedArchiveStoriesSection = false;
 
+    public static final int SECTION_GENERAL = 0;
+    public static final int SECTION_FONTS = 1;
+    public static final int SECTION_NETWORK = 2;
+
+    protected int section() {
+        return SECTION_GENERAL;
+    }
+
     @Override
     protected CharSequence getTitle() {
+        if (section() == SECTION_FONTS) return getString(R.string.FG_Fonts_Title);
+        if (section() == SECTION_NETWORK) return getString(R.string.FG_NetworkSpeed_Title);
         return getString(R.string.AP_Header_General);
     }
 
@@ -103,6 +129,14 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        if (section() == SECTION_FONTS) {
+            fillFonts(items);
+            return;
+        }
+        if (section() == SECTION_NETWORK) {
+            fillNetwork(items);
+            return;
+        }
         items.add(UItem.asHeader(getString(R.string.LiteMode)));
         items.add(UItem.asButton(springAnimationRow, getString(R.string.EP_NavigationAnimation), getSpringValue()).slug("navigation"));
         if (FinegramCoreConfig.INSTANCE.getSpringAnimation() == FinegramCoreConfig.ANIMATION_SPRING) {
@@ -140,6 +174,11 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
             items.add(SettingsHelper.asSwitchCG(residentNotificationRow, getString(R.string.FG_ResidentNotification), pushStatus())
                     .setChecked(FinegramCoreConfig.INSTANCE.getResidentNotification())
             .slug("residentNotification"));
+            if (FinegramCoreConfig.INSTANCE.getResidentNotification()
+                    && com.th3nekit.finegram.core.helpers.BackgroundWork.restricted(getContext())) {
+                items.add(UItem.asButton(backgroundWorkRow, R.drawable.msg2_battery, getString(R.string.FG_BackgroundWork),
+                        getString(R.string.FG_BackgroundWork_Value)).slug("backgroundWork"));
+            }
         }
         items.add(UItem.asShadow(null));
 
@@ -205,7 +244,15 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
 
         items.add(UItem.asShadow(getString(R.string.CP_ArchiveStories_Desc)));
 
-        items.add(UItem.asHeader(getString(R.string.LocalMiscellaneousCache)));
+        items.add(UItem.asHeader(getString(R.string.PaymentCheckout)));
+        items.add(SettingsHelper.asSwitchCG(safeStarsRow, getString(R.string.FG_SafeStars_Switch))
+                .setChecked(FinegramCoreConfig.INSTANCE.getAllowSafeStars())
+        );
+        items.add(UItem.asShadow(getString(R.string.FG_SafeStars_Switch_Desc)));
+    }
+
+    private void fillFonts(ArrayList<UItem> items) {
+        items.add(UItem.asHeader(getString(R.string.FG_Fonts_Title)));
         items.add(SettingsHelper.asSwitchCG(useSystemEmojiRow, getString(R.string.AP_SystemEmoji))
                 .setChecked(FinegramCoreConfig.INSTANCE.getSystemEmoji())
         .slug("systemEmoji"));
@@ -213,8 +260,14 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
                 .setChecked(FinegramCoreConfig.INSTANCE.getSystemFonts())
         .slug("systemFonts"));
         items.add(UItem.asButton(tabledModeRow, getString(R.string.AP_Tablet_Mode), getTabletModeValue()).slug("tabletMode"));
-        items.add(UItem.asShadow(null));
+        items.add(UItem.asButton(customFontRow, getString(R.string.FG_CustomFont), getCustomFontValue()).slug("customFont"));
+        if (FGCustomFont.isEnabled()) {
+            items.add(UItem.asCustom(customFontPreviewRow, getFontPreview()));
+        }
+        items.add(UItem.asShadow(getString(R.string.FG_CustomFont_Desc)));
+    }
 
+    private void fillNetwork(ArrayList<UItem> items) {
         items.add(UItem.asHeader(getString(R.string.EP_Network)));
         items.add(UItem.asButton(downloadSpeedBoostRow, getString(R.string.EP_DownloadSpeedBoost), getDownloadSpeedBoostText()).slug("downloadSpeedBoost"));
         items.add(SettingsHelper.asSwitchCG(uploadSpeedBoostRow, getString(R.string.EP_UploadloadSpeedBoost))
@@ -223,13 +276,7 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(slowNetworkMode, getString(R.string.EP_SlowNetworkMode))
                 .setChecked(FinegramCoreConfig.INSTANCE.getSlowNetworkMode())
         .slug("slowNetworkMode"));
-        items.add(UItem.asShadow(null));
-
-        items.add(UItem.asHeader(getString(R.string.PaymentCheckout)));
-        items.add(SettingsHelper.asSwitchCG(safeStarsRow, getString(R.string.FG_SafeStars_Switch))
-                .setChecked(FinegramCoreConfig.INSTANCE.getAllowSafeStars())
-        );
-        items.add(UItem.asShadow(getString(R.string.FG_SafeStars_Switch_Desc)));
+        items.add(UItem.asShadow(getString(R.string.FG_NetworkSpeed_Hint)));
     }
 
     @Override
@@ -297,9 +344,12 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
             SettingsHelper.updateCheckState(view, FinegramCoreConfig.INSTANCE.getOldNotificationIcon());
 
             showRestartBulletin();
+        } else if (item.id == backgroundWorkRow) {
+            com.th3nekit.finegram.core.helpers.BackgroundWork.request(getParentActivity());
         } else if (item.id == residentNotificationRow) {
             FinegramCoreConfig.setResidentByUser(!FinegramCoreConfig.INSTANCE.getResidentNotification());
             SettingsHelper.updateCheckState(view, FinegramCoreConfig.INSTANCE.getResidentNotification());
+            updateRows(true);
 
             ApplicationLoader.applicationContext.stopService(new Intent(ApplicationLoader.applicationContext, NotificationsService.class));
             ApplicationLoader.startPushService();
@@ -332,6 +382,8 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
             SettingsHelper.updateCheckState(view, FinegramCoreConfig.INSTANCE.getSystemFonts());
 
             showRestartBulletin();
+        } else if (item.id == customFontRow) {
+            showCustomFontMenu();
         } else if (item.id == tabledModeRow) {
             showTabletModeSelector(() -> {
                 SettingsHelper.updateButtonValue(view, getTabletModeValue());
@@ -414,6 +466,149 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
         PopupHelper.show(configStringKeys, getString(R.string.AP_Tablet_Mode), configValues.indexOf(FinegramCoreConfig.INSTANCE.getTabletMode()), getContext(), i -> {
             FinegramCoreConfig.INSTANCE.setTabletMode(configValues.get(i));
             if (runnable != null) runnable.run();
+        });
+    }
+
+    private String getCustomFontValue() {
+        if (!FGCustomFont.isEnabled()) {
+            return getString(R.string.FG_CustomFontOff);
+        }
+        String name = FGCustomFont.getName();
+        return name != null ? name : getString(R.string.FG_CustomFont);
+    }
+
+    private View getFontPreview() {
+        if (fontPreview == null) {
+            Context context = getContext();
+            fontPreview = new android.widget.LinearLayout(context);
+            fontPreview.setOrientation(android.widget.LinearLayout.VERTICAL);
+            fontPreview.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(6), AndroidUtilities.dp(21), AndroidUtilities.dp(14));
+            fontPreviewLines = new android.widget.TextView[FONT_PREVIEW_STYLES.length];
+            for (int i = 0; i < FONT_PREVIEW_STYLES.length; i++) {
+                android.widget.TextView line = new android.widget.TextView(context);
+                line.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16);
+                line.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+                line.setSingleLine(true);
+                line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                fontPreviewLines[i] = line;
+                fontPreview.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, i == 0 ? 0 : 4, 0, 0));
+            }
+            fontPreviewInfo = new android.widget.TextView(context);
+            fontPreviewInfo.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
+            fontPreviewInfo.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, getResourceProvider()));
+            fontPreview.addView(fontPreviewInfo, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+        }
+        if (fontPreviewLoaded == null) {
+            fontPreviewLoaded = FGCustomFont.preview();
+        }
+        final FGCustomFont.Loaded loaded = fontPreviewLoaded;
+        final String sample = getString(R.string.FG_CustomFontSample);
+        for (int i = 0; i < FONT_PREVIEW_STYLES.length; i++) {
+            final int weight = FONT_PREVIEW_STYLES[i][0];
+            final boolean italic = FONT_PREVIEW_STYLES[i][1] == 1;
+            fontPreviewLines[i].setText(getString(FONT_PREVIEW_NAMES[i]) + " · " + sample);
+            if (loaded != null) {
+                fontPreviewLines[i].setTypeface(loaded.get(weight, italic));
+            }
+        }
+        if (loaded != null) {
+            fontPreviewInfo.setText(LocaleController.formatString(R.string.FG_CustomFontInfo, loaded.faces, loaded.weightsLabel(),
+                    getString(loaded.realItalic ? R.string.FG_CustomFontItalicOwn : R.string.FG_CustomFontItalicSynthetic)));
+        } else {
+            fontPreviewInfo.setText(getString(R.string.FG_CustomFontInvalid));
+        }
+        return fontPreview;
+    }
+
+    private void showCustomFontMenu() {
+        final boolean enabled = FGCustomFont.isEnabled();
+        ArrayList<CharSequence> titles = new ArrayList<>();
+        ArrayList<Integer> actions = new ArrayList<>();
+        titles.add(getString(R.string.FG_CustomFontPick));
+        actions.add(0);
+        if (enabled) {
+            titles.add(getString(R.string.FG_CustomFontAdd));
+            actions.add(1);
+            titles.add(getString(R.string.FG_CustomFontReset));
+            actions.add(2);
+        }
+        org.telegram.ui.ActionBar.AlertDialog.Builder builder = new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), getResourceProvider());
+        builder.setTitle(getString(R.string.FG_CustomFont));
+        builder.setItems(titles.toArray(new CharSequence[0]), (dialog, which) -> {
+            int action = actions.get(which);
+            if (action == 0) {
+                pickFontFile(REQUEST_FONT);
+            } else if (action == 1) {
+                pickFontFile(REQUEST_FONT_ADD);
+            } else {
+                FGCustomFont.reset();
+                fontPreviewLoaded = null;
+                updateRows(true);
+                showRestartBulletin();
+            }
+        });
+        showDialog(builder.create());
+    }
+
+    private void pickFontFile(int requestCode) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(intent, requestCode);
+        } catch (Throwable e) {
+            Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+            fallback.addCategory(Intent.CATEGORY_OPENABLE);
+            fallback.setType("*/*");
+            fallback.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try {
+                startActivityForResult(fallback, requestCode);
+            } catch (Throwable e2) {
+                FinegramLogger.e(e2);
+            }
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode != REQUEST_FONT && requestCode != REQUEST_FONT_ADD) {
+            return;
+        }
+        if (resultCode != android.app.Activity.RESULT_OK || data == null) {
+            return;
+        }
+        final ArrayList<android.net.Uri> uris = new ArrayList<>();
+        final android.content.ClipData clip = data.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                android.net.Uri uri = clip.getItemAt(i).getUri();
+                if (uri != null && !uris.contains(uri)) {
+                    uris.add(uri);
+                }
+            }
+        }
+        if (data.getData() != null && !uris.contains(data.getData())) {
+            uris.add(data.getData());
+        }
+        if (uris.isEmpty()) {
+            return;
+        }
+        final boolean replace = requestCode == REQUEST_FONT;
+        final Context context = ApplicationLoader.applicationContext;
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            final int result = FGCustomFont.importFont(context, uris, replace);
+            final FGCustomFont.Loaded loaded = result == FGCustomFont.RESULT_OK ? FGCustomFont.preview() : null;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (result == FGCustomFont.RESULT_OK) {
+                    fontPreviewLoaded = loaded;
+                    updateRows(true);
+                    showRestartBulletin();
+                } else {
+                    BulletinFactory.of(this).createErrorBulletin(getString(result == FGCustomFont.RESULT_TOO_BIG ? R.string.FG_CustomFontTooBig : R.string.FG_CustomFontInvalid)).show();
+                }
+            });
         });
     }
 
@@ -629,6 +824,8 @@ if (chat != null) {
 
     @Override
     protected String getKey() {
+        if (section() == SECTION_FONTS) return DeeplinkHelper.DeepLinksRepo.FG_Fonts;
+        if (section() == SECTION_NETWORK) return DeeplinkHelper.DeepLinksRepo.FG_NetworkSpeed;
         return DeeplinkHelper.DeepLinksRepo.FG_General;
     }
 }

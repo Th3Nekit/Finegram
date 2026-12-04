@@ -30,7 +30,9 @@ import com.th3nekit.finegram.core.configs.FinegramPrivacyConfig;
 import com.th3nekit.finegram.preferences.BaseCGPreferencesEntry;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 import com.th3nekit.finegram.privacy.FGDeletedExceptions;
+import com.th3nekit.finegram.privacy.FGDeletedRetention;
 import com.th3nekit.finegram.privacy.FGDeletedStore;
+import org.telegram.messenger.LocaleController;
 
 public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
 
@@ -41,6 +43,8 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
     private final int editsRow = 6;
     private final int exceptionsRow = 7;
     private final int customMarkRow = 8, markTextRow = 9, markColorRow = 10;
+    private final int selfDestructRow = 11;
+    private final int keepDaysRow = 12, doubleTapRow = 13, doubleTapConfirmRow = 14;
     private static final int[] MARK_COLORS = {0, 0xffe85b55, 0xffe68a2e, 0xff40a868, 0xff448fe5, 0xffa16ce0};
 
     @Override
@@ -80,6 +84,16 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
         if (on) {
             items.add(UItem.asButton(logRow, R.drawable.msg_viewchats,
                     getString(R.string.FG_Saved_Log), String.valueOf(FGDeletedStore.count(currentAccount))));
+            items.add(UItem.asButton(keepDaysRow, R.drawable.msg_autodelete,
+                    getString(R.string.FG_Saved_KeepFor), keepTitle(FinegramPrivacyConfig.INSTANCE.getSavedDeletedDays()))
+                    .slug("keepDeletedFor"));
+            items.add(UItem.asShadow(getString(R.string.FG_Saved_KeepFor_Desc)));
+            items.add(SettingsHelper.asSwitchCG(doubleTapRow, getString(R.string.FG_Saved_DoubleTap), getString(R.string.FG_Saved_DoubleTap_Desc))
+                    .setChecked(FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTap()).slug("deletedDoubleTap"));
+            items.add(UItem.asCheck(doubleTapConfirmRow, getString(R.string.FG_Saved_DoubleTapConfirm))
+                    .setChecked(FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTapConfirm())
+                    .setEnabled(FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTap()));
+            items.add(UItem.asShadow(null));
         }
 
         items.add(UItem.asButton(exceptionsRow, getString(R.string.FG_Saved_Exceptions),
@@ -89,6 +103,11 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(editsRow, getString(R.string.FG_KeepEdits))
                 .setChecked(FinegramPrivacyConfig.INSTANCE.getKeepEdits()));
         items.add(UItem.asShadow(getString(R.string.FG_KeepEdits_Desc)));
+
+        items.add(SettingsHelper.asSwitchCG(selfDestructRow, getString(R.string.FG_SaveSelfDestruct))
+                .setChecked(FinegramPrivacyConfig.INSTANCE.getSaveSelfDestruct())
+                .slug("saveSelfDestruct"));
+        items.add(UItem.asShadow(getString(R.string.FG_SaveSelfDestruct_Desc)));
     }
 
     @Override
@@ -115,6 +134,28 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
                 FinegramPrivacyConfig.INSTANCE.setDeletedMarkColor(MARK_COLORS[i]);
                 refreshMark();
             }, getResourceProvider());
+        } else if (item.id == keepDaysRow) {
+            final ArrayList<String> titles = new ArrayList<>();
+            int selected = 0;
+            for (int i = 0; i < FGDeletedRetention.DAYS.length; i++) {
+                titles.add(keepTitle(FGDeletedRetention.DAYS[i]));
+                if (FGDeletedRetention.DAYS[i] == FinegramPrivacyConfig.INSTANCE.getSavedDeletedDays()) selected = i;
+            }
+            PopupHelper.show(titles, getString(R.string.FG_Saved_KeepFor), selected, getContext(), i -> {
+                FinegramPrivacyConfig.INSTANCE.setSavedDeletedDays(FGDeletedRetention.DAYS[i]);
+                FGDeletedRetention.runNow();
+                updateRows(false);
+            }, getResourceProvider());
+        } else if (item.id == doubleTapRow) {
+            FinegramPrivacyConfig.INSTANCE.setDeletedDoubleTap(!FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTap());
+            updateRows(false);
+        } else if (item.id == doubleTapConfirmRow) {
+            if (!FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTap()) return;
+            FinegramPrivacyConfig.INSTANCE.setDeletedDoubleTapConfirm(!FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTapConfirm());
+            updateRows(false);
+        } else if (item.id == selfDestructRow) {
+            FinegramPrivacyConfig.INSTANCE.setSaveSelfDestruct(!FinegramPrivacyConfig.INSTANCE.getSaveSelfDestruct());
+            SettingsHelper.updateCheckState(view, FinegramPrivacyConfig.INSTANCE.getSaveSelfDestruct());
         } else if (item.id == editsRow) {
             FinegramPrivacyConfig.INSTANCE.setKeepEdits(!FinegramPrivacyConfig.INSTANCE.getKeepEdits());
             SettingsHelper.updateCheckState(view, FinegramPrivacyConfig.INSTANCE.getKeepEdits());
@@ -129,6 +170,10 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
             fragment.setCurrentAccount(currentAccount);
             presentFragment(fragment);
         }
+    }
+
+    private String keepTitle(int days) {
+        return days <= 0 ? getString(R.string.FG_Saved_KeepForever) : LocaleController.formatPluralString("Days", days);
     }
 
     private ArrayList<String> colorTitles() {

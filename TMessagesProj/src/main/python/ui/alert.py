@@ -46,6 +46,43 @@ def _item_listener(callback):
     return _item_listener_cls(callback)
 
 
+def _new_builder(alert_dialog, context, progress_style, resources_provider):
+    if resources_provider is not None:
+        return alert_dialog.Builder(context, int(progress_style or 0), resources_provider)
+    if progress_style:
+        return alert_dialog.Builder(context, int(progress_style))
+    return alert_dialog.Builder(context)
+
+
+def _on_main_thread(make):
+    try:
+        from android.os import Looper
+
+        if Looper.myLooper() == Looper.getMainLooper():
+            return make()
+    except Exception:
+        return make()
+    import threading
+
+    done = threading.Event()
+    box = {}
+
+    def run():
+        try:
+            box["value"] = make()
+        except Exception as error:
+            box["error"] = error
+        finally:
+            done.set()
+
+    runtime.run_on_ui_thread(run, 0)
+    if not done.wait(5.0):
+        return make()
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
 class AlertDialogBuilder:
 
     BUTTON_POSITIVE = -1
@@ -68,12 +105,7 @@ class AlertDialogBuilder:
                 context = fragment.getParentActivity() if fragment is not None else None
             self._context = context
             if context is not None:
-                if resources_provider is not None:
-                    self._builder = AlertDialog.Builder(context, int(progress_style or 0), resources_provider)
-                elif progress_style:
-                    self._builder = AlertDialog.Builder(context, int(progress_style))
-                else:
-                    self._builder = AlertDialog.Builder(context)
+                self._builder = _on_main_thread(lambda: _new_builder(AlertDialog, context, progress_style, resources_provider))
         except Exception as error:
             runtime.log("окно не создалось: " + str(error))
 

@@ -155,7 +155,12 @@ public final class FGMarkdown {
             final String label = matcher.group(1);
             final String url = matcher.group(2);
             out.replace(start, end, label);
-            out.setSpan(new URLSpan(url), start, start + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            out.setSpan(new URLSpan(url) {
+                @Override
+                public void onClick(android.view.View widget) {
+                    org.telegram.messenger.browser.Browser.openUrl(widget.getContext(), getURL());
+                }
+            }, start, start + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             out.setSpan(new ForegroundColorSpan(accentColor), start, start + label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             shift += (end - start) - label.length();
         }

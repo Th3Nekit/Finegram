@@ -151,7 +151,7 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
         super.onAttachedToWindow();
         NotificationCenter.getInstance(collections.currentAccount)
             .addWeakObserver(this, NotificationCenter.storyAlbumsCollectionsUpdate);
-        // collections might have been updated while we were detached and missed the notification
+
         if (visibilityValue == collections.collections.isEmpty() || adapter.canCreateNewAlbum != collections.canCreateNewAlbum()) {
             onCollectionsUpdate();
         }

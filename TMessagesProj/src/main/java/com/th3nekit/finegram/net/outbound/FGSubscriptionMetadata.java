@@ -55,7 +55,7 @@ public final class FGSubscriptionMetadata {
 
     FGSubscriptionMetadata merge(FGSubscriptionMetadata old) {
         return new FGSubscriptionMetadata(profileTitle.isEmpty() ? old.profileTitle : profileTitle,
-                hasUserInfo || old.hasUserInfo, hasUserInfo ? upload : old.upload,
-                hasUserInfo ? download : old.download, hasUserInfo ? total : old.total, hasUserInfo ? expire : old.expire);
+                hasUserInfo || old.hasUserInfo, upload >= 0 ? upload : old.upload,
+                download >= 0 ? download : old.download, total >= 0 ? total : old.total, expire >= 0 ? expire : old.expire);
     }
 }

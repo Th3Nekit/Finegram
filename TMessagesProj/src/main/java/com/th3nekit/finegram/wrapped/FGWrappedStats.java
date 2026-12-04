@@ -6,14 +6,18 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+
+import java.text.NumberFormat;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -24,6 +28,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 
 public final class FGWrappedStats {
 
@@ -37,10 +42,103 @@ public final class FGWrappedStats {
         public int count;
     }
 
+    public static final class Progress {
+        public static final int STAGE_DIALOGS = 0;
+        public static final int STAGE_MESSAGES = 1;
+        public static final int STAGE_CALLS = 2;
+        public static final int STAGE_ANALYZE = 3;
+        public static final int STAGE_DONE = 4;
+
+        public final float progress;
+        public final int stage;
+        public final int dialogsFound;
+        public final int checkedChats;
+        public final int totalChats;
+        public final int messagesFound;
+        public final int callsFound;
+        public final int floodWaitSeconds;
+        public final String currentChat;
+        private String cachedTitle;
+        private String cachedDetail;
+        private String cachedSecondary;
+
+        Progress(float progress, int stage, int dialogsFound, int checkedChats, int totalChats,
+                 int messagesFound, int callsFound, int floodWaitSeconds, String currentChat) {
+            this.progress = progress;
+            this.stage = stage;
+            this.dialogsFound = dialogsFound;
+            this.checkedChats = checkedChats;
+            this.totalChats = totalChats;
+            this.messagesFound = messagesFound;
+            this.callsFound = callsFound;
+            this.floodWaitSeconds = floodWaitSeconds;
+            this.currentChat = currentChat;
+        }
+
+        public String title() {
+            if (cachedTitle != null) {
+                return cachedTitle;
+            }
+            if (floodWaitSeconds > 0) {
+                return cachedTitle = LocaleController.getString(R.string.FG_Wrapped_Stage_Flood);
+            }
+            switch (stage) {
+                case STAGE_MESSAGES:
+                    return cachedTitle = LocaleController.getString(R.string.FG_Wrapped_Stage_Messages);
+                case STAGE_CALLS:
+                    return cachedTitle = LocaleController.getString(R.string.FG_Wrapped_Stage_Calls);
+                case STAGE_ANALYZE:
+                    return cachedTitle = LocaleController.getString(R.string.FG_Wrapped_Stage_Analyze);
+                case STAGE_DONE:
+                    return cachedTitle = LocaleController.getString(R.string.FG_Wrapped_Stage_Done);
+                default:
+                    return cachedTitle = LocaleController.getString(R.string.FG_Wrapped_Stage_Dialogs);
+            }
+        }
+
+        public String detail() {
+            if (cachedDetail != null) {
+                return cachedDetail;
+            }
+            String messagesText = NumberFormat.getIntegerInstance(LocaleController.getInstance().getCurrentLocale()).format(messagesFound);
+            if (floodWaitSeconds > 0) {
+                if (totalChats > 0 && stage == STAGE_MESSAGES) {
+                    return cachedDetail = LocaleController.formatString(R.string.FG_Wrapped_Detail_Flood, floodWaitSeconds, checkedChats, totalChats);
+                }
+                return cachedDetail = LocaleController.formatString(R.string.FG_Wrapped_Detail_FloodSimple, floodWaitSeconds);
+            }
+            switch (stage) {
+                case STAGE_MESSAGES:
+                    return cachedDetail = LocaleController.formatString(R.string.FG_Wrapped_Detail_Messages, checkedChats, totalChats, messagesText);
+                case STAGE_CALLS:
+                    return cachedDetail = LocaleController.formatString(R.string.FG_Wrapped_Detail_Calls, callsFound, messagesText);
+                case STAGE_ANALYZE:
+                    return cachedDetail = LocaleController.formatString(R.string.FG_Wrapped_Detail_Analyze, messagesText);
+                case STAGE_DONE:
+                    return cachedDetail = LocaleController.getString(R.string.FG_Wrapped_Notif_ReadyText);
+                default:
+                    return cachedDetail = LocaleController.formatString(R.string.FG_Wrapped_Detail_Dialogs, dialogsFound);
+            }
+        }
+
+        public String secondaryDetail() {
+            if (cachedSecondary != null) {
+                return cachedSecondary;
+            }
+            if (stage == STAGE_MESSAGES && floodWaitSeconds == 0 && currentChat != null && !currentChat.isEmpty()) {
+                return cachedSecondary = LocaleController.formatString(R.string.FG_Wrapped_Detail_CurrentChat, currentChat);
+            }
+            return cachedSecondary = "";
+        }
+    }
+
     public interface Listener {
-        void onProgress(float progress);
+        void onProgress(Progress progress);
 
         void onDone(FGWrappedStats stats);
+
+        default void onCancelled() {
+        }
     }
 
     public final int account;
@@ -78,9 +176,15 @@ public final class FGWrappedStats {
     public boolean chatsLimited;
     public int mediaChats;
     private long collectedAt;
-    private static final long CACHE_MS = 15 * 60_000L;
+    private static long cacheMs(FGWrappedStats stats) {
+        if (stats.partial) {
+            return 10 * 60_000L;
+        }
+        return stats.period == PERIOD_PREVIOUS_MONTH ? 12 * 60 * 60_000L : 30 * 60_000L;
+    }
 
     private static final HashMap<String, FGWrappedStats> cache = new HashMap<>();
+    private static final HashMap<String, Collector> activeCollectors = new HashMap<>();
 
     private static final HashSet<String> STOP = new HashSet<>();
 
@@ -153,92 +257,297 @@ public final class FGWrappedStats {
         return period == PERIOD_YEAR;
     }
 
+    private static String buildKey(FGWrappedStats stats) {
+        return stats.account + "_" + stats.userId + "_" + stats.period + "_" + stats.start
+                + "_" + stats.timeZone.getID();
+    }
+
+    private static Collector findActiveCollector(int account, int period) {
+        FGWrappedStats probe = new FGWrappedStats(account, period, System.currentTimeMillis());
+        Collector exact = activeCollectors.get(buildKey(probe));
+        if (exact != null) {
+            return exact;
+        }
+        for (Collector candidate : activeCollectors.values()) {
+            if (candidate.s.account == account && candidate.s.period == period) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    public static boolean isCollecting(int account, int period) {
+        return findActiveCollector(account, period) != null;
+    }
+
+    public static Progress getActiveProgress(int account, int period) {
+        Collector collector = findActiveCollector(account, period);
+        return collector != null ? collector.currentProgress() : null;
+    }
+
+    public static boolean hasUiListener(int account, int period) {
+        Collector collector = findActiveCollector(account, period);
+        return collector != null && collector.hasListeners();
+    }
+
+    public static void cancel(int account, int period) {
+        Collector collector = findActiveCollector(account, period);
+        if (collector != null) {
+            collector.cancel();
+        }
+        FGWrappedService.onCancelled(account, period);
+    }
+
     public static Runnable collect(int account, int period, Listener listener) {
         FGWrappedStats stats = new FGWrappedStats(account, period, System.currentTimeMillis());
         long now = SystemClock.elapsedRealtime();
-        cache.entrySet().removeIf(entry -> now - entry.getValue().collectedAt >= CACHE_MS);
+        cache.entrySet().removeIf(entry -> now - entry.getValue().collectedAt >= cacheMs(entry.getValue()));
         String prefix = account + "_";
-        String key = prefix + stats.userId + "_" + period + "_" + stats.start
-                + "_" + stats.timeZone.getID();
+        String key = buildKey(stats);
         FGWrappedStats cached = cache.get(key);
         if (cached != null) {
+            final boolean[] cancelled = new boolean[1];
             Runnable deliver = () -> {
-                if (UserConfig.getInstance(account).getClientUserId() != cached.userId) {
+                if (cancelled[0] || UserConfig.getInstance(account).getClientUserId() != cached.userId) {
                     return;
                 }
-                listener.onProgress(1f);
-                listener.onDone(cached);
+                if (listener != null) {
+                    listener.onProgress(new Progress(1f, Progress.STAGE_DONE, cached.chats, cached.checkedChats,
+                            cached.chats, cached.total, cached.calls, 0, null));
+                    if (!cancelled[0] && UserConfig.getInstance(account).getClientUserId() == cached.userId) {
+                        listener.onDone(cached);
+                    }
+                }
             };
             AndroidUtilities.runOnUIThread(deliver);
-            return () -> AndroidUtilities.cancelRunOnUIThread(deliver);
+            return () -> {
+                cancelled[0] = true;
+                AndroidUtilities.cancelRunOnUIThread(deliver);
+            };
+        }
+        Collector existing = activeCollectors.get(key);
+        if (existing != null) {
+            existing.addListener(listener);
+            Progress snapshot = existing.currentProgress();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (listener != null && existing.hasListener(listener)) {
+                    listener.onProgress(snapshot);
+                }
+            });
+            return () -> existing.removeListener(listener);
         }
         cache.entrySet().removeIf(entry -> entry.getKey().startsWith(prefix) && !entry.getKey().equals(key)
                 && (entry.getValue().period == period || entry.getValue().userId != stats.userId));
-        Collector collector = new Collector(stats, listener, key);
+        Collector collector = new Collector(stats, key);
+        collector.addListener(listener);
+        activeCollectors.put(key, collector);
+        FGWrappedService.start(account, period, collector.currentProgress());
         collector.start();
-        return collector::cancel;
-    }
-
-    private static int total(TLRPC.messages_Messages res) {
-        return res == null ? 0 : Math.max(res.count, res.messages.size());
+        return () -> collector.removeListener(listener);
     }
 
     private static final class Collector {
-        private static final int CONCURRENCY = 4;
-        private static final long REQUEST_TIMEOUT_MS = 15_000;
-        private static final long STALL_MS = 30_000;
+        private static final int CONCURRENCY = 3;
+        private static final long REQUEST_TIMEOUT_MS = 20_000;
+        private static final long STALL_MS = 60_000;
+        private static final int MAX_RETRIES = 3;
+        private static final int MAX_FLOOD_SECONDS = 240;
+        private static final int DIALOG_PAGE = 100;
+        private static final int DIALOG_PAGES = 60;
+        private static final int MESSAGE_PAGE = 100;
+        private static final int CHAT_PAGES = 400;
+
+        private static final class Request {
+            final TLObject req;
+            final Utilities.Callback<TLObject> callback;
+            final String chatTitle;
+            int retries;
+
+            Request(TLObject req, Utilities.Callback<TLObject> callback, String chatTitle) {
+                this.req = req;
+                this.callback = callback;
+                this.chatTitle = chatTitle;
+            }
+        }
+
+        private static final class WordStat {
+            int count;
+            final long[] days = new long[6];
+            long chat;
+            boolean manyChats;
+            int spread;
+        }
 
         private final FGWrappedStats s;
-        private final Listener listener;
         private final String key;
-        private final ArrayDeque<Runnable> pending = new ArrayDeque<>();
+        private final ArrayList<Listener> listeners = new ArrayList<>();
+        private final ArrayDeque<Request> pending = new ArrayDeque<>();
         private final ArrayList<Person> candidates = new ArrayList<>();
-        private final ArrayList<TLRPC.Message> sample = new ArrayList<>();
-        private final HashMap<Long, HashSet<Integer>> sampleIds = new HashMap<>();
+        private final ArrayList<Person> active = new ArrayList<>();
+        private final HashMap<Long, Integer> dialogDates = new HashMap<>();
         private final HashMap<Long, HashSet<Integer>> callIds = new HashMap<>();
         private final HashMap<Long, Integer> callTotals = new HashMap<>();
         private final ArrayList<Integer> requestIds = new ArrayList<>();
+        private final HashMap<Long, Integer> stickerCounts = new HashMap<>();
+        private final HashMap<Long, TLRPC.Message> stickerMessages = new HashMap<>();
+        private final HashMap<String, WordStat> words = new HashMap<>();
+        private final long[] activeDayBits = new long[6];
         private int inFlight;
+        private int concurrency = CONCURRENCY;
+        private long pausedUntil;
         private int stageLeft;
         private Runnable stageDone;
         private int stageCompleted;
-        private boolean details;
+        private int stage;
+        private int messagesFound;
+        private String currentChat;
         private float reportedProgress;
+        private Progress lastSnapshot;
+        private long lastNotifyAt;
+        private int lastNotifyStage = -1;
+        private int lastNotifyFlood = -1;
         private long startedAt;
         private final ArrayList<Runnable> scheduled = new ArrayList<>();
-        private Runnable analysisTask;
         private volatile boolean cancelled;
         private boolean finished;
         private long lastProgress;
 
+        private final Runnable resume = new Runnable() {
+            @Override
+            public void run() {
+                scheduled.remove(this);
+                pump();
+            }
+        };
+
         private final Runnable watchdog = new Runnable() {
             @Override
             public void run() {
-                if (cancelled || finished) {
+                if (isCancelled() || finished) {
                     return;
                 }
-                if (SystemClock.elapsedRealtime() - lastProgress >= STALL_MS || SystemClock.elapsedRealtime() - startedAt >= 180_000) {
+                long now = SystemClock.elapsedRealtime();
+                long budget = s.isYear() ? 15 * 60_000L : 8 * 60_000L;
+                if (now < pausedUntil) {
+                    lastProgress = now;
+                }
+                if (now - lastProgress >= STALL_MS || now - startedAt >= budget) {
                     s.partial = true;
                     finish();
                     return;
                 }
-                AndroidUtilities.runOnUIThread(this, 2000);
+                if (now < pausedUntil) {
+                    notifyProgress(true);
+                    AndroidUtilities.runOnUIThread(this, 1000);
+                } else {
+                    AndroidUtilities.runOnUIThread(this, 2000);
+                }
             }
         };
 
-        Collector(FGWrappedStats stats, Listener listener, String key) {
+        Collector(FGWrappedStats stats, String key) {
             this.s = stats;
-            this.listener = listener;
             this.key = key;
         }
 
+        void addListener(Listener listener) {
+            if (listener != null && !listeners.contains(listener)) {
+                listeners.add(listener);
+            }
+        }
+
+        void removeListener(Listener listener) {
+            listeners.remove(listener);
+        }
+
+        boolean hasListener(Listener listener) {
+            return listeners.contains(listener);
+        }
+
+        boolean hasListeners() {
+            return !listeners.isEmpty();
+        }
+
+        Progress currentProgress() {
+            if (lastSnapshot != null) {
+                return lastSnapshot;
+            }
+            long now = SystemClock.elapsedRealtime();
+            int floodWait = pausedUntil > now ? Math.max(1, (int) ((pausedUntil - now + 999L) / 1000L)) : 0;
+            return buildProgress(now, floodWait);
+        }
+
+        private Progress buildProgress(long now, int floodWait) {
+            return new Progress(reportedProgress, stage, dialogDates.size(), s.checkedChats,
+                    candidates.size(), messagesFound, s.calls, floodWait, currentChat);
+        }
+
+        private void notifyProgress() {
+            notifyProgress(false);
+        }
+
+        private void notifyProgress(boolean force) {
+            if (isCancelled()) {
+                return;
+            }
+            long now = SystemClock.elapsedRealtime();
+            int floodWait = pausedUntil > now ? Math.max(1, (int) ((pausedUntil - now + 999L) / 1000L)) : 0;
+            if (!force && stage == lastNotifyStage && floodWait == lastNotifyFlood && now - lastNotifyAt < 200) {
+                return;
+            }
+            lastNotifyAt = now;
+            lastNotifyStage = stage;
+            lastNotifyFlood = floodWait;
+            Progress snapshot = buildProgress(now, floodWait);
+            lastSnapshot = snapshot;
+            FGWrappedService.onProgress(s.account, s.period, snapshot);
+            if (!listeners.isEmpty()) {
+                ArrayList<Listener> copy = new ArrayList<>(listeners);
+                for (Listener item : copy) {
+                    if (item != null && listeners.contains(item)) {
+                        item.onProgress(snapshot);
+                    }
+                }
+            }
+        }
+
+        private static String chatTitle(TLObject peer) {
+            String raw = null;
+            if (peer instanceof TLRPC.User) {
+                raw = UserObject.getUserName((TLRPC.User) peer);
+            } else if (peer instanceof TLRPC.Chat) {
+                raw = ((TLRPC.Chat) peer).title;
+            }
+            if (raw == null) {
+                return "";
+            }
+            String trimmed = raw.trim();
+            return trimmed.length() > 28 ? trimmed.substring(0, 27) + "…" : trimmed;
+        }
+
         void cancel() {
+            if (cancelled) {
+                return;
+            }
             cancelled = true;
-            if (analysisTask != null) {
-                Utilities.searchQueue.cancelRunnable(analysisTask);
-                analysisTask = null;
+            if (activeCollectors.get(key) == this) {
+                activeCollectors.remove(key);
             }
             cleanup();
+            ArrayList<Listener> copy = new ArrayList<>(listeners);
+            listeners.clear();
+            for (Listener item : copy) {
+                if (item != null) {
+                    item.onCancelled();
+                }
+            }
+        }
+
+        private boolean isCancelled() {
+            if (!cancelled && UserConfig.getInstance(s.account).getClientUserId() != s.userId) {
+                cancel();
+            }
+            return cancelled;
         }
 
         private void cleanup() {
@@ -257,21 +566,109 @@ public final class FGWrappedStats {
         }
 
         void start() {
+            if (isCancelled()) {
+                return;
+            }
             lastProgress = SystemClock.elapsedRealtime();
             startedAt = lastProgress;
             AndroidUtilities.runOnUIThread(watchdog, 2000);
             MessagesController controller = MessagesController.getInstance(s.account);
-            s.partial = !controller.dialogsLoaded;
-            s.chatsLimited = !controller.isDialogsEndReached(0) || !controller.isDialogsEndReached(1);
-            long self = UserConfig.getInstance(s.account).getClientUserId();
-            int limit = s.isYear() ? 110 : 70;
-            ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(controller.getAllDialogs());
-            Collections.sort(dialogs, (a, b) -> Integer.compare(b.last_message_date, a.last_message_date));
-            for (TLRPC.Dialog dialog : dialogs) {
-                if (dialog.last_message_date != 0 && dialog.last_message_date < s.start) {
-                    continue;
+            for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
+                if (dialog.last_message_date >= s.start) {
+                    noteDialog(dialog.id, dialog.last_message_date);
                 }
-                long id = dialog.id;
+            }
+            stage = Progress.STAGE_DIALOGS;
+            notifyProgress(true);
+            beginStage(this::afterDialogs);
+            loadDialogs(0, 0, 0, new TLRPC.TL_inputPeerEmpty(), 0);
+            loadDialogs(1, 0, 0, new TLRPC.TL_inputPeerEmpty(), 0);
+            endStageSetup();
+        }
+
+        private void noteDialog(long dialogId, int date) {
+            Integer prev = dialogDates.get(dialogId);
+            if (prev == null || prev < date) {
+                dialogDates.put(dialogId, date);
+            }
+        }
+
+        private void loadDialogs(int folder, int offsetDate, int offsetId, TLRPC.InputPeer offsetPeer, int page) {
+            TLRPC.TL_messages_getDialogs req = new TLRPC.TL_messages_getDialogs();
+            req.flags |= 2;
+            req.folder_id = folder;
+            req.exclude_pinned = false;
+            req.offset_date = offsetDate;
+            req.offset_id = offsetId;
+            req.offset_peer = offsetPeer;
+            req.limit = DIALOG_PAGE;
+            req.hash = 0;
+            enqueue(req, response -> {
+                if (!(response instanceof TLRPC.messages_Dialogs) || response instanceof TLRPC.TL_messages_dialogsNotModified) {
+                    s.chatsLimited = true;
+                    return;
+                }
+                TLRPC.messages_Dialogs res = (TLRPC.messages_Dialogs) response;
+                MessagesController controller = MessagesController.getInstance(s.account);
+                controller.putUsers(res.users, false);
+                controller.putChats(res.chats, false);
+                HashMap<Long, TLRPC.Message> tops = new HashMap<>();
+                for (TLRPC.Message message : res.messages) {
+                    if (message != null) {
+                        long dialogId = MessageObject.getDialogId(message);
+                        TLRPC.Message prev = tops.get(dialogId);
+                        if (prev == null || message.id > prev.id) {
+                            tops.put(dialogId, message);
+                        }
+                    }
+                }
+                TLRPC.Message last = null;
+                long lastDialog = 0;
+                boolean older = false;
+                for (TLRPC.Dialog dialog : res.dialogs) {
+                    if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder || dialog.peer == null) {
+                        continue;
+                    }
+                    long dialogId = DialogObject.getPeerDialogId(dialog.peer);
+                    TLRPC.Message top = tops.get(dialogId);
+                    if (top == null || top.id != dialog.top_message) {
+                        continue;
+                    }
+                    if (top.date >= s.start) {
+                        noteDialog(dialogId, top.date);
+                    }
+                    if (!dialog.pinned) {
+                        last = top;
+                        lastDialog = dialogId;
+                        if (top.date < s.start) {
+                            older = true;
+                        }
+                    }
+                }
+                boolean more = res instanceof TLRPC.TL_messages_dialogsSlice && !res.dialogs.isEmpty();
+                if (!more || older || last == null) {
+                    return;
+                }
+                if (page + 1 >= DIALOG_PAGES || last.date == offsetDate && last.id == offsetId) {
+                    s.chatsLimited = true;
+                    return;
+                }
+                TLRPC.InputPeer peer = controller.getInputPeer(lastDialog);
+                if (peer == null) {
+                    peer = new TLRPC.TL_inputPeerEmpty();
+                }
+                loadDialogs(folder, last.date, last.id, peer, page + 1);
+            });
+        }
+
+        private void afterDialogs() {
+            MessagesController controller = MessagesController.getInstance(s.account);
+            long self = UserConfig.getInstance(s.account).getClientUserId();
+            int limit = s.isYear() ? 1500 : 600;
+            ArrayList<Map.Entry<Long, Integer>> dialogs = new ArrayList<>(dialogDates.entrySet());
+            Collections.sort(dialogs, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
+            for (Map.Entry<Long, Integer> entry : dialogs) {
+                long id = entry.getKey();
                 if (id == self || DialogObject.isEncryptedDialog(id)) {
                     continue;
                 }
@@ -296,44 +693,88 @@ public final class FGWrappedStats {
                 }
                 candidates.add(person);
             }
-            beginStage(this::afterCounts);
+            stage = Progress.STAGE_MESSAGES;
+            reportedProgress = Math.max(reportedProgress, 0.1f);
+            beginStage(this::afterMessages);
             for (Person person : candidates) {
                 TLRPC.InputPeer peer = controller.getInputPeer(person.dialogId);
                 if (peer == null) {
                     s.partial = true;
                     continue;
                 }
-                countMessages(peer, new TLRPC.TL_inputMessagesFilterEmpty(), value -> {
-                    person.count = value;
-                    s.checkedChats++;
-                });
+                loadMessages(person, peer, 0, 0, chatTitle(person.peer));
             }
+            notifyProgress(true);
             endStageSetup();
         }
 
-        private TLRPC.TL_messages_search search(TLRPC.InputPeer peer, TLRPC.MessagesFilter filter, int maxDate, int offsetId, int limit) {
+        private void loadMessages(Person person, TLRPC.InputPeer peer, int offsetId, int page, String title) {
             TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
             req.peer = peer;
             req.q = "";
             req.from_id = new TLRPC.TL_inputPeerSelf();
-            req.filter = filter;
+            req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
             req.min_date = s.start - 1;
-            req.max_date = maxDate;
+            req.max_date = s.end;
             req.offset_id = offsetId;
-            req.limit = limit;
-            return req;
-        }
-
-        private void countMessages(TLRPC.InputPeer peer, TLRPC.MessagesFilter filter, Utilities.Callback<Integer> result) {
-            enqueue(search(peer, filter, s.end, 0, 1), res -> {
-                if (res != null) {
-                    result.run(total(res));
+            req.limit = MESSAGE_PAGE;
+            enqueue(req, response -> {
+                if (!(response instanceof TLRPC.messages_Messages)) {
+                    if (page == 0) {
+                        s.checkedChats++;
+                    }
+                    return;
                 }
-            });
+                if (page == 0) {
+                    s.checkedChats++;
+                }
+                ArrayList<TLRPC.Message> messages = ((TLRPC.messages_Messages) response).messages;
+                if (messages.isEmpty()) {
+                    return;
+                }
+                ArrayList<TLRPC.Message> mine = new ArrayList<>();
+                boolean older = false;
+                for (TLRPC.Message message : messages) {
+                    if (message == null) {
+                        continue;
+                    }
+                    if (message.date < s.start) {
+                        older = true;
+                        continue;
+                    }
+                    if (message.date >= s.end || !message.out) {
+                        continue;
+                    }
+                    mine.add(message);
+                }
+                person.count += mine.size();
+                messagesFound += mine.size();
+                if (!mine.isEmpty()) {
+                    final long dialogId = person.dialogId;
+                    Utilities.searchQueue.postRunnable(() -> {
+                        if (!cancelled) {
+                            try {
+                                analyze(dialogId, mine);
+                            } catch (Throwable error) {
+                                FileLog.e(error);
+                            }
+                        }
+                    });
+                }
+                int last = messages.get(messages.size() - 1).id;
+                if (older || last == offsetId) {
+                    return;
+                }
+                if (page + 1 >= CHAT_PAGES) {
+                    s.partial = true;
+                    return;
+                }
+                loadMessages(person, peer, last, page + 1, title);
+            }, title);
         }
 
-        private void afterCounts() {
-            ArrayList<Person> active = new ArrayList<>();
+        private void afterMessages() {
+            active.clear();
             for (Person person : candidates) {
                 if (person.count > 0) {
                     s.total += person.count;
@@ -341,48 +782,17 @@ public final class FGWrappedStats {
                 }
             }
             s.chats = active.size();
+            s.mediaChats = active.size();
             Collections.sort(active, (a, b) -> Integer.compare(b.count, a.count));
             for (int i = 0; i < Math.min(5, active.size()); i++) {
                 s.top.add(active.get(i));
             }
-            MessagesController controller = MessagesController.getInstance(s.account);
+            stage = Progress.STAGE_CALLS;
+            currentChat = null;
+            reportedProgress = Math.max(reportedProgress, 0.92f);
             beginStage(this::finish);
-            int sampleChats = Math.min(14, active.size());
-            int mediaChats = Math.min(10, active.size());
-            s.mediaChats = mediaChats;
-            details = true;
-            int span = Math.max(1, s.end - s.start);
-            for (int i = 0; i < sampleChats; i++) {
-                Person person = active.get(i);
-                TLRPC.InputPeer peer = controller.getInputPeer(person.dialogId);
-                if (peer == null) {
-                    s.partial = true;
-                    continue;
-                }
-                int slices = s.isYear() ? 12 : 4;
-                for (int k = 1; k <= slices; k++) {
-                    int maxDate = s.start + (int) ((long) span * k / slices);
-                    TLRPC.TL_messages_search req = search(peer, new TLRPC.TL_inputMessagesFilterEmpty(), maxDate, 0, 40);
-                    req.min_date = s.start + (int) ((long) span * (k - 1) / slices) - 1;
-                    enqueue(req, res -> {
-                        if (res != null) {
-                            addSample(res.messages);
-                        }
-                    });
-                }
-            }
-            for (int i = 0; i < mediaChats; i++) {
-                Person person = active.get(i);
-                TLRPC.InputPeer peer = controller.getInputPeer(person.dialogId);
-                if (peer == null) {
-                    s.partial = true;
-                    continue;
-                }
-                countMessages(peer, new TLRPC.TL_inputMessagesFilterVoice(), value -> s.voice += value);
-                countMessages(peer, new TLRPC.TL_inputMessagesFilterRoundVideo(), value -> s.rounds += value);
-                countMessages(peer, new TLRPC.TL_inputMessagesFilterPhotos(), value -> s.photos += value);
-            }
             loadCalls(0, 0);
+            notifyProgress(true);
             endStageSetup();
         }
 
@@ -395,17 +805,6 @@ public final class FGWrappedStats {
             return messages.add(message.id);
         }
 
-        private void addSample(ArrayList<TLRPC.Message> messages) {
-            for (TLRPC.Message message : messages) {
-                if (message == null || message.date < s.start || message.date >= s.end) {
-                    continue;
-                }
-                if (firstMessage(sampleIds, message)) {
-                    sample.add(message);
-                }
-            }
-        }
-
         private void loadCalls(int offsetId, int page) {
             TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
             req.peer = new TLRPC.TL_inputPeerEmpty();
@@ -415,10 +814,11 @@ public final class FGWrappedStats {
             req.max_date = s.end;
             req.offset_id = offsetId;
             req.limit = 100;
-            enqueue(req, res -> {
-                if (res == null) {
+            enqueue(req, response -> {
+                if (!(response instanceof TLRPC.messages_Messages)) {
                     return;
                 }
+                TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
                 int last = 0;
                 boolean older = false;
                 for (TLRPC.Message message : res.messages) {
@@ -440,8 +840,8 @@ public final class FGWrappedStats {
                     Integer prev = callTotals.get(dialogId);
                     callTotals.put(dialogId, (prev == null ? 0 : prev) + duration);
                 }
-                if (!older && res.messages.size() >= 100 && last != 0) {
-                    if (page < 6 && last != offsetId) {
+                if (!older && !res.messages.isEmpty() && last != 0 && last != offsetId) {
+                    if (page < 40) {
                         loadCalls(last, page + 1);
                     } else {
                         s.partial = true;
@@ -451,13 +851,13 @@ public final class FGWrappedStats {
         }
 
         private void finish() {
-            if (cancelled || finished) {
+            if (isCancelled() || finished) {
                 return;
             }
             finished = true;
             cleanup();
             if (s.top.isEmpty() && s.total == 0) {
-                ArrayList<Person> active = new ArrayList<>();
+                active.clear();
                 for (Person person : candidates) {
                     if (person.count > 0) {
                         s.total += person.count;
@@ -465,6 +865,7 @@ public final class FGWrappedStats {
                     }
                 }
                 s.chats = active.size();
+                s.mediaChats = active.size();
                 Collections.sort(active, (a, b) -> Integer.compare(b.count, a.count));
                 for (int i = 0; i < Math.min(5, active.size()); i++) {
                     s.top.add(active.get(i));
@@ -483,42 +884,55 @@ public final class FGWrappedStats {
                 s.callPeer = DialogObject.isUserDialog(best) ? controller.getUser(best) : controller.getChat(-best);
                 s.callPeerSeconds = bestSeconds;
             }
-            analysisTask = () -> {
+            stage = Progress.STAGE_ANALYZE;
+            currentChat = null;
+            reportedProgress = Math.max(reportedProgress, 0.98f);
+            notifyProgress(true);
+            Utilities.searchQueue.postRunnable(() -> {
                 if (cancelled) {
                     return;
                 }
                 try {
-                    analyzeSample();
+                    summarize();
                 } catch (Throwable error) {
                     s.partial = true;
                     FileLog.e(error);
                 }
-                AndroidUtilities.runOnUIThread(() -> {
-                    analysisTask = null;
-                    if (cancelled || UserConfig.getInstance(s.account).getClientUserId() != s.userId) {
-                        return;
+                AndroidUtilities.runOnUIThread(this::deliver);
+            });
+        }
+
+        private void deliver() {
+            if (isCancelled()) {
+                return;
+            }
+            if (activeCollectors.get(key) == this) {
+                activeCollectors.remove(key);
+            }
+            if (s.sticker != null && s.stickerParent == null) {
+                TLRPC.Message message = stickerMessages.get(s.sticker.id);
+                if (message != null) {
+                    try {
+                        s.stickerParent = new MessageObject(s.account, message, false, false);
+                    } catch (Throwable error) {
+                        FileLog.e(error);
                     }
-                    if (s.sticker != null && s.stickerParent == null) {
-                        for (TLRPC.Message message : sample) {
-                            if (message.media instanceof TLRPC.TL_messageMediaDocument && message.media.document == s.sticker) {
-                                try {
-                                    s.stickerParent = new MessageObject(s.account, message, false, false);
-                                } catch (Throwable error) {
-                                    FileLog.e(error);
-                                }
-                                break;
-                            }
-                        }
-                    }
-                    if (!s.partial) {
-                        s.collectedAt = SystemClock.elapsedRealtime();
-                        cache.put(key, s);
-                    }
-                    listener.onProgress(1f);
-                    listener.onDone(s);
-                });
-            };
-            Utilities.searchQueue.postRunnable(analysisTask);
+                }
+            }
+            s.collectedAt = SystemClock.elapsedRealtime();
+            cache.put(key, s);
+            stage = Progress.STAGE_DONE;
+            reportedProgress = 1f;
+            boolean hadUi = !listeners.isEmpty();
+            notifyProgress(true);
+            ArrayList<Listener> copy = new ArrayList<>(listeners);
+            listeners.clear();
+            for (Listener item : copy) {
+                if (item != null) {
+                    item.onDone(s);
+                }
+            }
+            FGWrappedService.onFinished(s.account, s.period, hadUi);
         }
 
         private static boolean looksLikeCode(String text) {
@@ -538,36 +952,54 @@ public final class FGWrappedStats {
             return symbols > 6 && symbols * 4 > letters;
         }
 
+        private static final Pattern LAUGH_1 = Pattern.compile("(а?х+а+)+х*");
+        private static final Pattern LAUGH_2 = Pattern.compile("(хе)+");
+        private static final Pattern LAUGH_3 = Pattern.compile("(хи)+");
+        private static final Pattern LAUGH_4 = Pattern.compile("(ah|ha)+h*");
+        private static final Pattern LAUGH_5 = Pattern.compile("(lol)+");
+        private static final Pattern LAUGH_6 = Pattern.compile(".*(.)\\1{2,}.*");
+
         private static boolean isLaugh(String word) {
-            return word.matches("(а?х+а+)+х*") || word.matches("(хе)+") || word.matches("(хи)+")
-                    || word.matches("(ah|ha)+h*") || word.matches("(lol)+") || word.matches(".*(.)\\1{2,}.*");
+            return LAUGH_1.matcher(word).matches() || LAUGH_2.matcher(word).matches()
+                    || LAUGH_3.matcher(word).matches() || LAUGH_4.matcher(word).matches()
+                    || LAUGH_5.matcher(word).matches() || LAUGH_6.matcher(word).matches();
         }
 
-        private void analyzeSample() {
-            HashMap<Long, Integer> stickerMap = new HashMap<>();
-            HashMap<Long, TLRPC.Message> stickerMessages = new HashMap<>();
-            HashMap<String, Integer> wordCounts = new HashMap<>();
-            HashMap<String, HashSet<Integer>> daysByWord = new HashMap<>();
-            HashMap<String, HashSet<Long>> chatsByWord = new HashMap<>();
-            HashSet<Integer> days = new HashSet<>();
+        private static boolean mark(long[] bits, int index) {
+            if (index < 0 || index >= bits.length * 64) {
+                return false;
+            }
+            long bit = 1L << (index & 63);
+            boolean fresh = (bits[index >> 6] & bit) == 0;
+            bits[index >> 6] |= bit;
+            return fresh;
+        }
+
+        private void analyze(long chat, ArrayList<TLRPC.Message> messages) {
             Calendar calendar = Calendar.getInstance(s.timeZone);
-            for (TLRPC.Message message : sample) {
-                if (cancelled) {
-                    return;
-                }
+            for (TLRPC.Message message : messages) {
                 calendar.setTimeInMillis(message.date * 1000L);
                 s.hours[calendar.get(Calendar.HOUR_OF_DAY)]++;
-                int day = calendar.get(Calendar.YEAR) * 400 + calendar.get(Calendar.DAY_OF_YEAR);
-                days.add(day);
+                int day = Math.max(0, (message.date - s.start) / 86400);
+                if (mark(activeDayBits, day)) {
+                    s.activeDays++;
+                }
                 s.sampled++;
-                long chat = MessageObject.getDialogId(message);
-                if (message.media instanceof TLRPC.TL_messageMediaDocument && message.media.document != null) {
+                if (message.media instanceof TLRPC.TL_messageMediaPhoto) {
+                    s.photos++;
+                } else if (MessageObject.isRoundVideoMessage(message)) {
+                    s.rounds++;
+                } else if (MessageObject.isVoiceMessage(message)) {
+                    s.voice++;
+                } else if (message.media instanceof TLRPC.TL_messageMediaDocument && message.media.document != null) {
                     TLRPC.Document document = message.media.document;
                     if (MessageObject.isStickerDocument(document) || MessageObject.isAnimatedStickerDocument(document, true) || MessageObject.isVideoStickerDocument(document)) {
                         s.stickersSampled++;
-                        Integer prev = stickerMap.get(document.id);
-                        stickerMap.put(document.id, (prev == null ? 0 : prev) + 1);
-                        stickerMessages.put(document.id, message);
+                        Integer prev = stickerCounts.get(document.id);
+                        stickerCounts.put(document.id, (prev == null ? 0 : prev) + 1);
+                        if (!stickerMessages.containsKey(document.id)) {
+                            stickerMessages.put(document.id, message);
+                        }
                     }
                 }
                 String text = message.message;
@@ -583,8 +1015,7 @@ public final class FGWrappedStats {
                 boolean[] covered = new boolean[text.length()];
                 if (message.entities != null) {
                     for (TLRPC.MessageEntity entity : message.entities) {
-                        boolean customEmoji = entity instanceof TLRPC.TL_messageEntityCustomEmoji;
-                        if (customEmoji || entity instanceof TLRPC.TL_messageEntityCode || entity instanceof TLRPC.TL_messageEntityPre
+                        if (entity instanceof TLRPC.TL_messageEntityCustomEmoji || entity instanceof TLRPC.TL_messageEntityCode || entity instanceof TLRPC.TL_messageEntityPre
                                 || entity instanceof TLRPC.TL_messageEntityUrl || entity instanceof TLRPC.TL_messageEntityTextUrl
                                 || entity instanceof TLRPC.TL_messageEntityMention || entity instanceof TLRPC.TL_messageEntityHashtag
                                 || entity instanceof TLRPC.TL_messageEntityBotCommand || entity instanceof TLRPC.TL_messageEntityEmail) {
@@ -603,30 +1034,31 @@ public final class FGWrappedStats {
                         continue;
                     }
                     if (current.length() >= 4 && current.length() <= 18) {
-                        String lower = current.toString().toLowerCase(Locale.ROOT).replace('ё', 'е');
-                        if (!STOP.contains(lower) && !isLaugh(lower)) {
-                            String word = lower;
-                            Integer prev = wordCounts.get(word);
-                            wordCounts.put(word, (prev == null ? 0 : prev) + 1);
-                            HashSet<Integer> wordDays = daysByWord.get(word);
-                            if (wordDays == null) {
-                                daysByWord.put(word, wordDays = new HashSet<>());
+                        String word = current.toString().toLowerCase(Locale.ROOT).replace('ё', 'е');
+                        if (!STOP.contains(word) && !isLaugh(word)) {
+                            WordStat stat = words.get(word);
+                            if (stat == null) {
+                                words.put(word, stat = new WordStat());
+                                stat.chat = chat;
                             }
-                            wordDays.add(day);
-                            HashSet<Long> wordChats = chatsByWord.get(word);
-                            if (wordChats == null) {
-                                chatsByWord.put(word, wordChats = new HashSet<>());
+                            stat.count++;
+                            if (mark(stat.days, day)) {
+                                stat.spread++;
                             }
-                            wordChats.add(chat);
+                            if (stat.chat != chat) {
+                                stat.manyChats = true;
+                            }
                         }
                     }
                     current.setLength(0);
                 }
             }
-            s.activeDays = days.size();
+        }
+
+        private void summarize() {
             long bestSticker = 0;
             int bestStickerCount = 0;
-            for (Map.Entry<Long, Integer> entry : stickerMap.entrySet()) {
+            for (Map.Entry<Long, Integer> entry : stickerCounts.entrySet()) {
                 if (entry.getValue() > bestStickerCount) {
                     bestStickerCount = entry.getValue();
                     bestSticker = entry.getKey();
@@ -634,20 +1066,20 @@ public final class FGWrappedStats {
             }
             if (bestSticker != 0 && bestStickerCount >= 2) {
                 TLRPC.Message message = stickerMessages.get(bestSticker);
-                s.sticker = message.media.document;
-                s.stickerCount = bestStickerCount;
+                if (message != null && message.media != null) {
+                    s.sticker = message.media.document;
+                    s.stickerCount = bestStickerCount;
+                }
             }
-            int minDays = s.isYear() ? 6 : Math.max(3, Math.min(5, days.size() / 6));
+            int minDays = s.isYear() ? 6 : Math.max(3, Math.min(5, s.activeDays / 6));
             String bestWord = null;
             double bestScore = 0;
-            for (Map.Entry<String, Integer> entry : wordCounts.entrySet()) {
-                int count = entry.getValue();
-                int spread = daysByWord.get(entry.getKey()).size();
-                int chats = chatsByWord.get(entry.getKey()).size();
-                if (count < 5 || spread < minDays) {
+            for (Map.Entry<String, WordStat> entry : words.entrySet()) {
+                WordStat stat = entry.getValue();
+                if (stat.count < 5 || stat.spread < minDays) {
                     continue;
                 }
-                double score = count * Math.sqrt(spread) * (chats > 1 ? 1.25 : 1.0);
+                double score = stat.count * Math.sqrt(stat.spread) * (stat.manyChats ? 1.25 : 1.0);
                 if (score > bestScore || score == bestScore && bestWord != null && entry.getKey().compareTo(bestWord) < 0) {
                     bestScore = score;
                     bestWord = entry.getKey();
@@ -655,7 +1087,7 @@ public final class FGWrappedStats {
             }
             if (bestWord != null) {
                 s.word = bestWord;
-                s.wordCount = wordCounts.get(bestWord);
+                s.wordCount = words.get(bestWord).count;
             }
         }
 
@@ -670,84 +1102,117 @@ public final class FGWrappedStats {
             pump();
         }
 
-        private void enqueue(TLRPC.TL_messages_search req, Utilities.Callback<TLRPC.messages_Messages> callback) {
-            stageLeft++;
-            pending.add(() -> send(req, callback, 0));
+        private void enqueue(TLObject req, Utilities.Callback<TLObject> callback) {
+            enqueue(req, callback, null);
         }
 
-        private void send(TLRPC.TL_messages_search req, Utilities.Callback<TLRPC.messages_Messages> callback, int attempt) {
-            if (cancelled || finished) {
+        private void enqueue(TLObject req, Utilities.Callback<TLObject> callback, String chatTitle) {
+            stageLeft++;
+            pending.add(new Request(req, callback, chatTitle));
+        }
+
+        private static boolean isRetryable(TLRPC.TL_error error) {
+            if (error == null) {
+                return true;
+            }
+            if (error.code == 400 || error.code == 403 || error.code == 406) {
+                return false;
+            }
+            return error.code < 0 || error.code >= 500 || error.code == 420;
+        }
+
+        private void complete(Request request, TLObject response, boolean failed) {
+            inFlight--;
+            if (failed) {
+                s.partial = true;
+            }
+            try {
+                request.callback.run(response);
+            } catch (Throwable error) {
+                s.partial = true;
+                FileLog.e(error);
+            }
+            stageCompleted++;
+            stageLeft--;
+            lastProgress = SystemClock.elapsedRealtime();
+            float stageProgress = stageCompleted / (float) Math.max(1, stageCompleted + stageLeft);
+            float from = stage == 0 ? 0f : stage == 1 ? 0.1f : 0.92f;
+            float to = stage == 0 ? 0.1f : stage == 1 ? 0.92f : 0.98f;
+            reportedProgress = Math.max(reportedProgress, from + (to - from) * stageProgress);
+            notifyProgress();
+            pump();
+        }
+
+        private void requeue(Request request, long delayMs) {
+            inFlight--;
+            pending.addFirst(request);
+            long until = SystemClock.elapsedRealtime() + delayMs;
+            if (until > pausedUntil) {
+                pausedUntil = until;
+            }
+            lastProgress = SystemClock.elapsedRealtime();
+            notifyProgress(true);
+            pump();
+        }
+
+        private void send(Request request) {
+            if (isCancelled() || finished) {
                 return;
+            }
+            if (request.chatTitle != null && !request.chatTitle.isEmpty()) {
+                currentChat = request.chatTitle;
             }
             final boolean[] answered = new boolean[1];
             final int[] id = new int[1];
             final Runnable[] timeout = new Runnable[1];
-            final Utilities.Callback<TLObject> complete = response -> {
-                if (answered[0]) {
+            id[0] = ConnectionsManager.getInstance(s.account).sendRequest(request.req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                if (answered[0] || isCancelled() || finished) {
                     return;
                 }
                 answered[0] = true;
                 AndroidUtilities.cancelRunOnUIThread(timeout[0]);
                 scheduled.remove(timeout[0]);
                 requestIds.remove((Integer) id[0]);
-                if (cancelled || finished) {
+                if (error == null) {
+                    if (stage != Progress.STAGE_MESSAGES && response instanceof TLRPC.messages_Messages) {
+                        MessagesController controller = MessagesController.getInstance(s.account);
+                        controller.putUsers(((TLRPC.messages_Messages) response).users, false);
+                        controller.putChats(((TLRPC.messages_Messages) response).chats, false);
+                    }
+                    complete(request, response, false);
                     return;
                 }
-                TLRPC.messages_Messages res = response instanceof TLRPC.messages_Messages ? (TLRPC.messages_Messages) response : null;
-                if (res == null || res.inexact) {
-                    s.partial = true;
-                }
-                if (res != null) {
-                    MessagesController controller = MessagesController.getInstance(s.account);
-                    controller.putUsers(res.users, false);
-                    controller.putChats(res.chats, false);
-                }
-                try {
-                    callback.run(res);
-                } catch (Throwable error) {
-                    s.partial = true;
-                    FileLog.e(error);
-                }
-                inFlight--;
-                stageCompleted++;
-                stageLeft--;
-                lastProgress = SystemClock.elapsedRealtime();
-                float stageProgress = stageCompleted / (float) Math.max(1, stageCompleted + stageLeft);
-                reportedProgress = Math.max(reportedProgress, details ? 0.6f + 0.36f * stageProgress : 0.6f * stageProgress);
-                listener.onProgress(reportedProgress);
-                pump();
-            };
-            id[0] = ConnectionsManager.getInstance(s.account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (answered[0] || cancelled || finished) {
-                    return;
-                }
-                if (error != null && error.text != null && error.text.startsWith("FLOOD_WAIT_") && attempt < 2) {
-                    int seconds = Utilities.parseInt(error.text);
-                    if (seconds > 0 && seconds <= 12) {
-                        answered[0] = true;
-                        AndroidUtilities.cancelRunOnUIThread(timeout[0]);
-                        scheduled.remove(timeout[0]);
-                        requestIds.remove((Integer) id[0]);
-                        lastProgress = SystemClock.elapsedRealtime();
-                        Runnable retry = new Runnable() {
-                            @Override
-                            public void run() {
-                                scheduled.remove(this);
-                                send(req, callback, attempt + 1);
-                            }
-                        };
-                        scheduled.add(retry);
-                        AndroidUtilities.runOnUIThread(retry, seconds * 1000L + 300);
+                if (error.text != null && error.text.startsWith("FLOOD_WAIT_")) {
+                    int seconds = Math.max(1, Utilities.parseInt(error.text));
+                    if (seconds <= MAX_FLOOD_SECONDS) {
+                        concurrency = 1;
+                        requeue(request, seconds * 1000L + 500);
                         return;
                     }
+                    complete(request, null, true);
+                    return;
                 }
-                complete.run(error == null ? response : null);
+                if (isRetryable(error) && request.retries < MAX_RETRIES) {
+                    request.retries++;
+                    requeue(request, 1500L * request.retries);
+                    return;
+                }
+                complete(request, null, isRetryable(error));
             }));
             requestIds.add(id[0]);
             timeout[0] = () -> {
-                if (!answered[0] && !cancelled && !finished) {
-                    ConnectionsManager.getInstance(s.account).cancelRequest(id[0], true);
-                    complete.run(null);
+                scheduled.remove(timeout[0]);
+                if (answered[0] || isCancelled() || finished) {
+                    return;
+                }
+                answered[0] = true;
+                requestIds.remove((Integer) id[0]);
+                ConnectionsManager.getInstance(s.account).cancelRequest(id[0], true);
+                if (request.retries < MAX_RETRIES) {
+                    request.retries++;
+                    requeue(request, 1000L);
+                } else {
+                    complete(request, null, true);
                 }
             };
             scheduled.add(timeout[0]);
@@ -755,12 +1220,20 @@ public final class FGWrappedStats {
         }
 
         private void pump() {
-            if (cancelled || finished) {
+            if (isCancelled() || finished) {
                 return;
             }
-            while (inFlight < CONCURRENCY && !pending.isEmpty()) {
+            long now = SystemClock.elapsedRealtime();
+            if (now < pausedUntil) {
+                AndroidUtilities.cancelRunOnUIThread(resume);
+                scheduled.remove(resume);
+                scheduled.add(resume);
+                AndroidUtilities.runOnUIThread(resume, pausedUntil - now);
+                return;
+            }
+            while (inFlight < concurrency && !pending.isEmpty()) {
                 inFlight++;
-                pending.poll().run();
+                send(pending.poll());
             }
             if (stageLeft <= 0 && inFlight == 0 && pending.isEmpty() && stageDone != null) {
                 Runnable done = stageDone;

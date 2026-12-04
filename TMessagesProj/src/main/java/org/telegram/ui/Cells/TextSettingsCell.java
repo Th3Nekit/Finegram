@@ -184,12 +184,12 @@ public class TextSettingsCell extends FrameLayout {
     }
 
     public void setTextColor(int color) {
-        ThemeBind.clear(textView); // custom color from the caller: no longer follows the theme key
+        ThemeBind.clear(textView);
         textView.setTextColor(color);
     }
 
     public void setTextValueColor(int color) {
-        ThemeBind.clear(valueTextView); // custom color from the caller: no longer follows the theme key
+        ThemeBind.clear(valueTextView);
         valueTextView.setTextColor(color);
     }
 

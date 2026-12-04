@@ -1425,7 +1425,7 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
         @Override
         public void updateColors() {
             try {
-                // updateColor() creates a color filter: only when a theme color it reads actually changed
+
                 final int iconColor = Theme.getColor(Theme.key_chat_emojiPanelIcon, resourcesProvider);
                 final int iconSelectedColor = Theme.getColor(Theme.key_chat_emojiPanelIconSelected, resourcesProvider);
                 final int selector = selectorColor();

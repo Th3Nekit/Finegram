@@ -914,14 +914,12 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-
-
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, null, null, null, Theme.key_chat_attachPhotoBackground));
 
         return themeDescriptions;
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

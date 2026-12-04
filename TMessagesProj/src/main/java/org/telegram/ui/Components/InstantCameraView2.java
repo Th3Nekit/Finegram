@@ -71,7 +71,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private static final long UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L;
     private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 580L;
 
-    private final InstantCameraView.Delegate delegate;
+    private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
     private final int currentAccount = UserConfig.selectedAccount;
     private final int recordingGuid;
@@ -107,6 +107,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private VideoEditedInfo videoEditedInfo;
     private SendOptions pendingSend;
     private boolean finishRequested;
+
+    private boolean sendDetached;
     private AnimatorSet visibilityAnimator;
     private ValueAnimator zoomAnimator;
     private RoundZoomControl roundZoomControl;
@@ -159,7 +161,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     public InstantCameraView2(
             Context context,
-            InstantCameraView.Delegate delegate,
+            Delegate delegate,
             Theme.ResourcesProvider resourcesProvider,
             boolean isNewDesign
     ) {
@@ -389,11 +391,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         roundZoomControl.cancelGesture();
         roundZoomControl.setPresented(false);
         cancelCameraFlipAnimation();
-        if (session != null) {
+        if (session != null && isSendFinishing()) {
+
+
+            sendDetached = true;
+            session.release();
+        } else if (session != null) {
             session.release();
             session = null;
         }
-        if (upload != null) {
+        if (upload != null && !sendDetached) {
             upload.release(!sent);
             upload = null;
         }
@@ -408,7 +415,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (stateInfo.getState() == RoundVideoSession.State.RECORDING) {
             pauseForPreview();
         } else if (stateInfo.getState() == RoundVideoSession.State.PREVIEWING) {
-            // Refused at the duration limit: the host keeps showing the paused preview.
+
             if (!session.resumeRecording()) return;
             videoEditedInfo = null;
             resumeNotificationPending = true;
@@ -479,8 +486,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             visibilityAnimator.removeAllListeners();
             visibilityAnimator.cancel();
         }
-        PipRoundVideoView pipRoundVideoView = PipRoundVideoView.getInstance();
-        if (pipRoundVideoView != null) pipRoundVideoView.showTemporary(!open);
+        MediaController.getInstance().setRoundPipHidden(open);
         if (open && !opened) {
             cameraContainer.setTranslationX(0f);
             animationTranslationY = fromPaused ? 0f : getMeasuredHeight() * 0.5f;
@@ -589,7 +595,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (stateInfo.getState() == RoundVideoSession.State.RECORDING) {
             postRecordStopped(5);
         }
-        // A resume in progress must not bring the host back into the recording state.
+
         resumeNotificationPending = false;
         pendingSend = new SendOptions(
                 notify,
@@ -602,7 +608,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         finishPendingSend();
     }
 
-    /** Finishes a requested send once the session can finish: PAUSING and RESUMING defer it. */
+    private boolean isSendFinishing() {
+        return pendingSend != null
+                && finishRequested
+                && session != null
+                && session.getStateInfo().getState() == RoundVideoSession.State.FINISHING;
+    }
+
+
     private void finishPendingSend() {
         if (pendingSend == null || finishRequested || session == null || stateInfo == null) return;
         RoundVideoSession.State state = stateInfo.getState();
@@ -616,7 +629,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     public void cancel(boolean byGesture) {
-        // Refused once the result was delivered: the recording is being sent.
+
+        if (isSendFinishing()) return;
+
         if (session == null || !session.cancel()) return;
         pendingSend = null;
         postRecordStopped(byGesture ? 0 : 6);
@@ -706,10 +721,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (visibility != VISIBLE) pauseForHiddenWindow();
     }
 
-    /**
-     * The camera is evicted and the microphone silenced in the background, so an active recording
-     * is kept as a paused preview, and preview playback stops.
-     */
+
     private void pauseForHiddenWindow() {
         if (session == null || stateInfo == null) return;
         if (stateInfo.getState() == RoundVideoSession.State.RECORDING) {
@@ -873,8 +885,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             progressView.setProgress(durationMs / 60_000f);
             muted = false;
             muteImageView.setAlpha(0f);
-            // A send deferred while pausing finishes right away; the host already left the
-            // recording UI and must not switch to the preview.
+
+
             if (pendingSend != null) return;
             File previewFile = session == null ? null : session.getPreviewFile();
             if (previewFile == null) return;
@@ -908,6 +920,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             FileLog.e(error);
             if (upload != null) upload.release(true);
             upload = null;
+            if (sendDetached) {
+
+                sendDetached = false;
+                session = null;
+                return;
+            }
             MediaController.getInstance().requestRecordAudioFocus(false);
             if (startedNotificationSent) {
                 postRecordStopped(6);
@@ -1015,6 +1033,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (upload != null) upload.release(false);
         upload = null;
         MediaController.getInstance().requestRecordAudioFocus(false);
+        if (sendDetached) {
+
+            sendDetached = false;
+            session = null;
+        }
     }
 
     private VideoEditedInfo createVideoEditedInfo(
@@ -1187,7 +1210,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         cancelZoomAnimation();
         float target = RoundZoomScale.clamp(ratio, capabilities.getMinimumZoomRatio(),
                 capabilities.getMaximumZoomRatio());
-        if (!animate) {
+        if (!animate || com.th3nekit.finegram.camera.CameraXRoundLensTransition.crossesWideBoundary(
+                currentZoomRatio(), target, capabilities.getMinimumZoomRatio())) {
             applyZoomRatio(target);
             return;
         }
@@ -1204,7 +1228,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         });
         zoomAnimator.start();
     }
-
 
 
     private void togglePreviewMuted() {

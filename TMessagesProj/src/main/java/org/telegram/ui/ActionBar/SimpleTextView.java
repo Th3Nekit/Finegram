@@ -364,6 +364,9 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 }
             }
             textDoesNotFit = textWidth + rightDrawableWidth > (width - paddingRight);
+            if (textDoesNotFit && (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
+                offsetX = -(int) layout.getLineLeft(0) + getPaddingLeft();
+            }
             checkUi_layerType();
 
             if (fullLayout != null && fullLayoutAdditionalWidth > 0) {

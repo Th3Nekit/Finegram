@@ -56,6 +56,7 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
     private final int centerTitleRow = 1;
     private final int hideSearchBar = 2;
     private final int snowflakesRow = 3;
+    private final int fontsRow = 970;
 
     private final int iconPackRow = 4;
     private final int oneUISwitchesRow = 5;
@@ -69,6 +70,7 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
     private final int folderTitleRow = 66;
     private final int headerTitleMarqueeRow = 67;
     private final int dialogIdentityAnimationRow = 68;
+    private final int classicAppearanceRow = 69;
     private final int foldersRow = 18;
     private final int bottomTabsRow = 19;
     private final int messagesAndProfilesRow = 20;
@@ -84,6 +86,10 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        items.add(UItem.asButton(fontsRow, R.drawable.msg_text_outlined, getString(R.string.FG_Fonts_Title),
+                com.th3nekit.finegram.helpers.ui.FGCustomFont.isEnabled() ? getString(R.string.FG_Fonts_Custom) : getString(R.string.FG_Fonts_Default)).slug("fonts"));
+        items.add(UItem.asShadow(getString(R.string.FG_Fonts_Desc)));
+
         items.add(UItem.asHeader(getString(R.string.AP_Header)));
         items.add(SettingsHelper.asSwitchCG(centerTitleRow, getString(R.string.AP_CenterTitle))
                 .setChecked(FinegramAppearanceConfig.INSTANCE.getCenterTitle())
@@ -91,12 +97,13 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(hideSearchBar, getString(R.string.AP_HideSearchBar))
                 .setChecked(FinegramAppearanceConfig.INSTANCE.getHideSearchFiled())
         .slug("hideSearchBar"));
-        items.add(SettingsHelper.asSwitchCG(snowflakesRow, getString(R.string.CP_Snowflakes_Header))
-                .setChecked(FinegramAppearanceConfig.INSTANCE.getDrawSnowInActionBar())
-        .slug("snowflakes"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
+        items.add(SettingsHelper.asSwitchCG(classicAppearanceRow, getString(R.string.FG_ClassicAppearance),
+                        getString(R.string.FG_ClassicAppearance_Desc))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+                .slug("classicAppearance"));
         items.add(UItem.asButton(iconPackRow, getString(R.string.AP_IconReplacements), getIconPackValueText()));
         items.add(UItem.asButton(oneUISwitchesRow, getString(R.string.FG_SwitchStyle), getSwitchStyleValueText()).slug("oneUI_Switches"));
         items.add(UItem.asButton(avatarCornersRow, getString(R.string.FG_AvatarCorners), getAvatarCornersValueText()));
@@ -142,7 +149,8 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asHeader(getString(R.string.LocalMiscellaneousCache)));
         items.add(UItem.asButton(chatListStyleRow, getString(R.string.FG_ChatListStyle),
                 getString(FinegramAppearanceConfig.INSTANCE.getIosChatList()
-                        ? R.string.FG_ChatListStyle_IOS : R.string.FG_SwitchStyle_Telegram)));
+                        ? R.string.FG_ChatListStyle_IOS : R.string.FG_SwitchStyle_Telegram))
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
                         foldersRow,
@@ -199,7 +207,13 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == centerTitleRow) {
+        if (item.id == classicAppearanceRow) {
+            FinegramAppearanceConfig.INSTANCE.setClassicAppearance(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getClassicAppearance());
+            org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
+            updateRows(true);
+            getParentLayout().rebuildAllFragmentViews(true, true);
+        } else if (item.id == centerTitleRow) {
             FinegramAppearanceConfig.INSTANCE.setCenterTitle(!FinegramAppearanceConfig.INSTANCE.getCenterTitle());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getCenterTitle());
 
@@ -214,6 +228,8 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getDrawSnowInActionBar());
 
             showRestartBulletin();
+        } else if (item.id == fontsRow) {
+            presentFragment(new FontsPreferencesEntry());
         } else if (item.id == iconPackRow) {
             showIconPackChooser(view);
         } else if (item.id == customTitleRow) {

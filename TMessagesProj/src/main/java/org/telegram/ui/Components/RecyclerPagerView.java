@@ -8,49 +8,43 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import org.telegram.ui.ActionBar.Theme;
 
-/**
- * ViewPagerFixed bridge for sibling-list coordination, without modifying ViewPagerFixed.
- * Use on the UI thread as a fullscreen pager in the coordinator's pager layer. Pages may contain nested
- * containers and overlays; containers on the list's ancestor path must allow vertical overscan.
- * Every adapter binding must call onPageBound() with the page root, not its nested list.
- */
+
 public class RecyclerPagerView extends ViewPagerFixed {
     private final SiblingRecyclerPagerLayout coordinator;
     private boolean touchStartedOnCommon;
     private View cancelledCurrentPage;
     private View cancelledOtherPage;
 
-    /** Creates a pager bound to one coordinator; install it with the coordinator's setPager(). */
+
     public RecyclerPagerView(Context context, Theme.ResourcesProvider resourcesProvider,
                              SiblingRecyclerPagerLayout coordinator) {
         super(context, resourcesProvider);
         this.coordinator = coordinator;
-        // Allow vertical blur overscan; drawChild still isolates adjacent pages horizontally.
+
         setClipChildren(false);
         setClipToPadding(false);
     }
 
-    /** Reports the fully bound adapter page root, including reuse; Pages resolves the list to reset. */
+
     public void onPageBound(@NonNull View page) {
         clearCancelledPagePair();
         coordinator.onPageBound(page);
     }
 
-    /** Starts a fresh drag, including another attempt after reversing at a pager boundary. */
+
     @Override
     public void onStartTracking() {
         clearCancelledPagePair();
         super.onStartTracking();
     }
 
-    /** Observes synchronous drag cancellation without mistaking release/settling for cancellation. */
+
     @Override
     public boolean onTouchEventInternal(MotionEvent event) {
         boolean wasTracking = isTouch();
         boolean handled = super.onTouchEventInternal(event);
-        // ViewPagerFixed can abandon tracking on MOVE when reversing past the first/last
-        // page. It restores translations but retains slot 1 and emits no scroll-end callback.
-        // UP/CANCEL instead start an animator: those must keep the transition alive.
+
+
         if (wasTracking && !isTouch() && event != null
                 && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
             rememberCancelledPagePair();
@@ -58,7 +52,7 @@ public class RecyclerPagerView extends ViewPagerFixed {
         return handled;
     }
 
-    /** Restores vertical coordination when a caller synchronously resets a tracked drag. */
+
     @Override
     public void resetTouch() {
         boolean wasTracking = isTouch();
@@ -88,8 +82,7 @@ public class RecyclerPagerView extends ViewPagerFixed {
         cancelledOtherPage = null;
     }
 
-    // Retained offscreen slots are not evidence of an active transition. Identity and
-    // translation checks also let a subsequent programmatic animation proceed normally.
+
     boolean isCancelledPagePair(View current, View other) {
         return current != null && other != null && current == cancelledCurrentPage
                 && other == cancelledOtherPage && !isTouch()
@@ -97,7 +90,7 @@ public class RecyclerPagerView extends ViewPagerFixed {
                 && Math.abs(other.getTranslationX()) >= current.getMeasuredWidth();
     }
 
-    /** Updates shared-list presentation after either a gesture or programmatic pager animation. */
+
     @Override
     public void onTabAnimationUpdate(boolean manual) {
         super.onTabAnimationUpdate(manual);
@@ -123,16 +116,15 @@ public class RecyclerPagerView extends ViewPagerFixed {
         return Math.max(1, getMeasuredWidth());
     }
 
-    /** Re-records the parent display list when a page moves its parent-space drawing clip. */
+
     @Override
     protected void setTranslationX(View view, float translationX) {
         if (view.getTranslationX() == translationX) {
             return;
         }
         super.setTranslationX(view, translationX);
-        // drawChild records a clip in pager coordinates. A child's RenderNode translation
-        // can change without re-recording that parent display list, leaving the incoming
-        // page clipped at its original offscreen position. Invalidate drawing, not layout.
+
+
         invalidate();
     }
 
@@ -148,15 +140,15 @@ public class RecyclerPagerView extends ViewPagerFixed {
         }
     }
 
-    /** Prevents pager interception for a gesture whose initial down hit common content. */
+
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
         rememberTouchOrigin(event);
-        // Also prevent taking over a settling animation from a DOWN on common rows.
+
         return !touchStartedOnCommon && super.onInterceptTouchEvent(event);
     }
 
-    /** Rejects common-origin gestures; a null event still forwards ViewPagerFixed's cancellation. */
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (event == null) {

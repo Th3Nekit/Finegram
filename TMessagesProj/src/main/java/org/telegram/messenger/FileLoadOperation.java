@@ -300,7 +300,7 @@ public class FileLoadOperation {
     }
 
     private void updateParams() {
-        if ((FinegramCoreConfig.INSTANCE.getDownloadSpeedBoost() == FinegramCoreConfig.BOOST_AVERAGE || preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).getfileExperimentalParams) && !forceSmallChunk) {
+        if ((FinegramCoreConfig.INSTANCE.getDownloadSpeedBoost() == FinegramCoreConfig.BOOST_AVERAGE || preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get()) && !forceSmallChunk) {
             downloadChunkSizeBig = 1024 * 512;
             maxDownloadRequests = 8;
             maxDownloadRequestsBig = 8;
@@ -849,11 +849,10 @@ public class FileLoadOperation {
     }
 
     private void updateDownloadByteBudget() {
-        useDownloadByteBudget = !MessagesController.getInstance(currentAccount).downloadImprovementKillswitch &&
-                ConnectionsManager.isProxyApplied() &&
+        useDownloadByteBudget = !MessagesController.getInstance(currentAccount).config.downloadImprovementKillswitch.get() &&
                 totalBytesCount > 0 && key == null && !encryptFile && !isPreloadVideoOperation && preloadPrefixSize == 0;
         if (useDownloadByteBudget) {
-            boolean premium = UserConfig.getInstance(currentAccount).isPremium();
+            boolean premium = UserConfig.getInstance(currentAccount).isPremiumReal();
             final boolean bypass = !premium && com.th3nekit.finegram.net.bypass.FGBypassController.getInstance().isRunning();
             downloadConnectionsCount = premium ? ConnectionsManager.DownloadConnectionsCount : bypass ? 4 : 2;
             int byteBudget = (premium ? 16 : bypass ? 4 : 2) * 1024 * 1024;

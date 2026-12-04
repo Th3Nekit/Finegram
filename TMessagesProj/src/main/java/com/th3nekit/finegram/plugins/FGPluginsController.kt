@@ -22,11 +22,21 @@ import org.telegram.messenger.DispatchQueue
 import org.telegram.messenger.Utilities
 import com.th3nekit.finegram.core.FinegramLogger
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 object FGPluginsController {
 
+    private val pluginMutationLocks = ConcurrentHashMap<String, Any>()
+
+    private inline fun <T> withPluginMutation(pluginId: String, mutation: () -> T): T {
+        val lock = pluginMutationLocks.computeIfAbsent(sanitize(pluginId)) { Any() }
+        return synchronized(lock) { mutation() }
+    }
+
     private const val PLUGINS_DIR = "plugins"
     private const val LIBS_DIR = "libs"
+    private const val ELYX_DIR = "ElyxPlugins"
 
     private const val SETTINGS_FILE = "plugin-settings.json"
 
@@ -48,6 +58,11 @@ object FGPluginsController {
 
     private var runtime: PyObject? = null
 
+    @JvmStatic
+    @Volatile
+    var runtimeError: String = ""
+        private set
+
     data class Plugin(
         val id: String,
         val name: String,
@@ -67,6 +82,30 @@ object FGPluginsController {
         return root
     }
 
+    private fun bundlesRoot(): File {
+        val root = File(pluginsRoot(), ELYX_DIR)
+        if (!root.exists()) root.mkdirs()
+        return root
+    }
+
+    private fun moveLegacyBundles() {
+        val root = pluginsRoot()
+        val bundles = bundlesRoot()
+        root.listFiles()?.forEach { dir ->
+            if (!dir.isDirectory || dir.name == ELYX_DIR || dir.name == LIBS_DIR) return@forEach
+            if (!FGPluginBundle.isUnpacked(dir)) return@forEach
+            val meta = FGPluginBundle.readMeta(dir) ?: return@forEach
+            withPluginMutation(meta.id) {
+                if (!FGPluginBundle.isUnpacked(dir) || FGPluginBundle.readMeta(dir)?.id != meta.id) return@withPluginMutation
+                val target = File(bundles, dir.name)
+                if (target.exists()) return@withPluginMutation
+                if (!dir.renameTo(target)) {
+                    FinegramLogger.e("FGPlugins", { "не удалось перенести сборку ${dir.name}" })
+                }
+            }
+        }
+    }
+
     private fun runtime(): PyObject? {
         runtime?.let { return it }
         return try {
@@ -84,10 +123,20 @@ object FGPluginsController {
             )
 
             module.callAttr("set_bridge", FGHookBridge)
+            module.callAttr("set_security_enforced", FGPluginSecuritySettings.checkOnInstall())
+            try {
+                FGMvel.init()
+            } catch (e: Throwable) {
+                FinegramLogger.e("FGPlugins", { "MVEL не запустился" }, e)
+            }
             runtime = module
+            runtimeError = ""
             module
         } catch (e: Throwable) {
             FinegramLogger.e("FGPlugins", { "не удалось запустить Python" }, e)
+            var cause: Throwable = e
+            while (cause.cause != null && cause.cause !== cause) cause = cause.cause!!
+            runtimeError = (cause.javaClass.simpleName + ": " + (cause.message ?: "")).trim().take(300)
             null
         }
     }
@@ -176,24 +225,31 @@ object FGPluginsController {
 
     fun installed(): List<Plugin> {
         val root = pluginsRoot()
-        val stamp = root.lastModified()
+        val bundles = bundlesRoot()
+        val stamp = maxOf(root.lastModified(), bundles.lastModified())
         val cached = installedCache
         if (cached != null && installedStamp == stamp) {
             return cached
         }
-        val list = root.listFiles()
-            ?.mapNotNull { file ->
-                when {
-                    file.isFile && file.name.endsWith(".plugin") -> readHeader(file)
-                    file.isDirectory && FGPluginBundle.isUnpacked(file) -> FGPluginBundle.readMeta(file)
-                    else -> null
-                }
-            }
-            ?.sortedBy { it.name.lowercase() }
-            ?: emptyList()
+        val list = scanInstalled()
+            .distinctBy { it.id }
+            .sortedBy { it.name.lowercase() }
         installedCache = list
         installedStamp = stamp
         return list
+    }
+
+    private fun scanInstalled(): List<Plugin> {
+        val root = pluginsRoot()
+        val bundles = bundlesRoot()
+        val files = (root.listFiles()?.toList() ?: emptyList()) + (bundles.listFiles()?.toList() ?: emptyList())
+        return files.mapNotNull { file ->
+            when {
+                file.isFile && file.name.endsWith(".plugin") -> readHeader(file)
+                file.isDirectory && file.name != ELYX_DIR && FGPluginBundle.isUnpacked(file) -> FGPluginBundle.readMeta(file)
+                else -> null
+            }
+        }
     }
 
     @Volatile
@@ -337,32 +393,12 @@ object FGPluginsController {
         if (FGPluginBundle.looksLikeBundle(bytes)) {
             return installBundle(bytes, installDisabled)
         }
-        val temp = File.createTempFile("source-", ".tmp", FGPluginFiles.staging(ApplicationLoader.applicationContext.cacheDir))
+        val temp = File.createTempFile("source-", ".plugin", ApplicationLoader.getFilesDirFixed())
         try {
             temp.writeBytes(bytes)
-
-            val meta = readHeader(temp)
-            if (meta == null || meta.id.isEmpty()) {
-                temp.delete()
-                return null
-            }
+            val meta = readHeader(temp) ?: return null
             val target = File(pluginsRoot(), sanitize(meta.id) + ".plugin")
-            val wasEnabled = target.exists() && isEnabled(meta.id)
-            if (installDisabled) {
-                installed().firstOrNull { it.id == meta.id }?.let { disable(it) }
-                setEnabled(meta.id, false)
-            }
-            temp.copyTo(target, overwrite = true)
-            temp.delete()
-
-            val installed = readHeader(target) ?: return null
-            forgetInstalled()
-
-            if (!installDisabled && wasEnabled && isRunning(installed.id)) {
-                disable(installed)
-                enable(installed)
-            }
-
+            val installed = replaceInstalled(temp, target, meta, installDisabled)
             FinegramLogger.d("FGPlugins") { "установлен плагин ${installed.id}" }
             return installed
         } finally {
@@ -377,29 +413,13 @@ object FGPluginsController {
         return try {
             archive.writeBytes(bytes)
             val meta = FGPluginBundle.readMeta(archive) ?: return null
-            val unpacked = File.createTempFile("unpack-", ".tmp", cache)
+            val unpacked = File.createTempFile("unpack-", ".tmp", ApplicationLoader.getFilesDirFixed())
             staging = unpacked
-            if (!unpacked.delete()) return null
-            if (!FGPluginBundle.unpack(archive, unpacked)) {
-                return null
-            }
-            val target = File(pluginsRoot(), sanitize(meta.id))
-            val wasEnabled = target.exists() && isEnabled(meta.id)
-            if (wasEnabled) {
-                installed().firstOrNull { it.id == meta.id }?.let { disable(it) }
-            }
-            if (target.exists() && !target.deleteRecursively()) {
-                unpacked.deleteRecursively()
-                return null
-            }
-            if (!unpacked.renameTo(target)) {
-                unpacked.copyRecursively(target, overwrite = true)
-                unpacked.deleteRecursively()
-            }
-            val installed = FGPluginBundle.readMeta(target) ?: return null
-            forgetInstalled()
-            if (installDisabled) setEnabled(installed.id, false)
-            else if (wasEnabled) enable(installed)
+            if (!unpacked.delete() || !FGPluginBundle.unpack(archive, unpacked)) return null
+            val prepared = FGPluginBundle.readMeta(unpacked) ?: return null
+            if (prepared.id != meta.id) return null
+            val target = File(bundlesRoot(), sanitize(meta.id))
+            val installed = replaceInstalled(unpacked, target, prepared, installDisabled)
             FinegramLogger.d("FGPlugins") { "установлена сборка ${installed.id}" }
             installed
         } catch (e: Throwable) {
@@ -411,18 +431,90 @@ object FGPluginsController {
         }
     }
 
-    fun delete(plugin: Plugin) {
-        disable(plugin)
-        if (FGBundledPlugins.isBundled(plugin.id)) {
+    private fun replaceInstalled(prepared: File, target: File, meta: Plugin, installDisabled: Boolean): Plugin {
+        return withPluginMutation(meta.id) {
+            val previous = scanInstalled().filter { it.id == meta.id }
+            val occupying = target.takeIf { it.exists() }?.let {
+                if (it.isDirectory) FGPluginBundle.readMeta(it) else readHeader(it)
+            }
+            if (occupying != null && occupying.id != meta.id) throw IOException("путь занят другим плагином")
+            val wasEnabled = isEnabled(meta.id)
+            val wasRunning = isRunning(meta.id)
+            val backupRoot = File.createTempFile("plugin-backup-", ".tmp", ApplicationLoader.getFilesDirFixed())
+            if (!backupRoot.delete() || !backupRoot.mkdir()) throw IOException("не создать резервную папку плагина")
+            val backups = ArrayList<Pair<File, File>>()
+            var placed = false
+            var committed = false
+            try {
+                if (wasRunning) disable(previous.firstOrNull() ?: meta)
+                val files = (previous.map { it.file } + listOfNotNull(target.takeIf { it.exists() })).distinct()
+                files.forEachIndexed { index, file ->
+                    val backup = File(backupRoot, "previous-$index")
+                    if (!file.renameTo(backup)) throw IOException("не сохранить предыдущую версию плагина")
+                    backups.add(file to backup)
+                }
+                if (!prepared.renameTo(target)) throw IOException("не разместить новую версию плагина")
+                placed = true
+                val installed = (if (target.isDirectory) FGPluginBundle.readMeta(target) else readHeader(target))
+                    ?.takeIf { it.id == meta.id } ?: throw IOException("не прочитать установленный плагин")
+                forgetInstalled()
+                if (!installDisabled && wasRunning && !enable(installed)) {
+                    throw IOException("новая версия плагина не включилась")
+                }
+                setEnabled(meta.id, !installDisabled && wasEnabled)
+                committed = true
+                return installed
+            } catch (e: Throwable) {
+                var restored = true
+                if (placed) {
+                    try {
+                        if (isRunning(meta.id)) disable(meta)
+                        if (!target.deleteRecursively()) restored = false
+                    } catch (rollbackError: Throwable) {
+                        restored = false
+                        if (rollbackError !== e) e.addSuppressed(rollbackError)
+                    }
+                }
+                for ((file, backup) in backups.asReversed()) {
+                    try {
+                        if (!backup.renameTo(file)) restored = false
+                    } catch (rollbackError: Throwable) {
+                        restored = false
+                        if (rollbackError !== e) e.addSuppressed(rollbackError)
+                    }
+                }
+                setEnabled(meta.id, wasEnabled)
+                if (restored && wasRunning) {
+                    previous.firstOrNull()?.let { enable(it) }
+                    setEnabled(meta.id, wasEnabled)
+                }
+                if (!restored) FinegramLogger.e("FGPlugins", { "не удалось откатить установку ${meta.id}" }, e)
+                throw e
+            } finally {
+                if (committed || backups.none { it.second.exists() }) backupRoot.deleteRecursively()
+            }
+            }
+    }
 
-            return
-        }
-        if (plugin.file.isDirectory) {
-            plugin.file.deleteRecursively()
-        } else {
-            plugin.file.delete()
-        }
-        forgetInstalled()
+    fun delete(plugin: Plugin) {
+        withPluginMutation(plugin.id) {
+            val current = scanInstalled().filter { it.id == plugin.id }
+            val selected = current.firstOrNull() ?: plugin
+            disable(selected)
+            if (FGBundledPlugins.isBundled(plugin.id)) {
+
+                return
+            }
+            FGPluginPins.clearAfterUninstall(FGPluginPins.key(plugin.id, false), selected.file, {
+                (current.ifEmpty { listOf(plugin) }).forEach { installed ->
+                    if (installed.file.isDirectory) installed.file.deleteRecursively()
+                    else installed.file.delete()
+                }
+                forgetInstalled()
+            }, {
+                scanInstalled().any { it.id == plugin.id }
+            })
+            }
     }
 
     private const val LOADING_KEY = "loading_plugin"
@@ -524,50 +616,62 @@ object FGPluginsController {
     private const val CRASH_STREAK_LIMIT = 2
 
     fun enable(plugin: Plugin): Boolean {
+        return withPluginMutation(plugin.id) {
 
-        if (blockedByBypass(plugin.id)) {
-            FinegramLogger.d("FGPlugins") { "плагин ${plugin.id} не включён: занят встроенный обход" }
-            return false
-        }
-
-        if (isRunning(plugin.id)) {
-            setEnabled(plugin.id, true)
-            return true
-        }
-        val module = runtime() ?: return false
-        preferences().edit().putString(LOADING_KEY, plugin.id).commit()
-        return try {
-            val id = module.callAttr("load", plugin.file.absolutePath).toString()
-            val ok = id.isNotEmpty()
-            if (ok) {
-                setEnabled(plugin.id, true)
-
-                setCrashStreak(plugin.id, 0)
-                FGPluginsMenu.invalidate()
-
-                FGPluginPanel.warmUp(plugin)
-            } else if (JSONObject(securityReport(plugin.file)).optBoolean("requires_review")) {
-                setEnabled(plugin.id, false)
+            if (blockedByBypass(plugin.id)) {
+                FinegramLogger.d("FGPlugins") { "плагин ${plugin.id} не включён: занят встроенный обход" }
+                return false
             }
-            ok
-        } catch (e: Throwable) {
-            FinegramLogger.e("FGPlugins", { "плагин ${plugin.id} не включился" }, e)
-            false
-        } finally {
 
-            preferences().edit().remove(LOADING_KEY).apply()
-        }
+            if (isRunning(plugin.id)) {
+                setEnabled(plugin.id, true)
+                return true
+            }
+            val module = runtime() ?: return false
+            preferences().edit().putString(LOADING_KEY, plugin.id).commit()
+            return try {
+                val id = module.callAttr("load", plugin.file.absolutePath).toString()
+                val ok = id.isNotEmpty()
+                if (!ok) {
+                    val reason = try {
+                        module.callAttr("last_error", plugin.id)?.toString().orEmpty()
+                    } catch (e: Throwable) {
+                        ""
+                    }
+                    note("плагин ${plugin.id} не запустился" + if (reason.isBlank()) "" else ": ${reason.trim().takeLast(1500)}")
+                }
+                if (ok) {
+                    setEnabled(plugin.id, true)
+
+                    setCrashStreak(plugin.id, 0)
+                    FGPluginsMenu.invalidate()
+
+                    FGPluginPanel.warmUp(plugin)
+                } else if (JSONObject(securityReport(plugin.file)).optBoolean("requires_review")) {
+                    setEnabled(plugin.id, false)
+                }
+                ok
+            } catch (e: Throwable) {
+                FinegramLogger.e("FGPlugins", { "плагин ${plugin.id} не включился" }, e)
+                false
+            } finally {
+
+                preferences().edit().remove(LOADING_KEY).apply()
+            }
+            }
     }
 
     fun disable(plugin: Plugin) {
-        try {
-            com.exteragram.messenger.plugins.PythonPluginsEngine.getInstance().unloadPlugin(plugin.id)
-        } catch (e: Throwable) {
-            FinegramLogger.e("FGPlugins", { "плагин ${plugin.id} не выключился" }, e)
-        }
-        setEnabled(plugin.id, false)
-        FGPluginsMenu.invalidate()
-        FGPluginPanel.forget()
+        withPluginMutation(plugin.id) {
+            try {
+                com.exteragram.messenger.plugins.PythonPluginsEngine.getInstance().unloadPlugin(plugin.id)
+            } catch (e: Throwable) {
+                FinegramLogger.e("FGPlugins", { "плагин ${plugin.id} не выключился" }, e)
+            }
+            setEnabled(plugin.id, false)
+            FGPluginsMenu.invalidate()
+            FGPluginPanel.forget()
+            }
     }
 
     fun lastError(pluginId: String): String {
@@ -864,6 +968,12 @@ object FGPluginsController {
         queue.postRunnable({
 
             cleanupLegacyImports()
+            try {
+                moveLegacyBundles()
+            } catch (e: Throwable) {
+                FinegramLogger.e("FGPlugins", { "не удалось перенести сборки" }, e)
+            }
+            forgetInstalled()
             FGBundledPlugins.unpack()
 
             val hasEnabled = try {

@@ -100,7 +100,7 @@ public class FoundStickerPackCell extends FrameLayout implements FactorAnimator.
     @Override
     public void updateColors() {
         if (bgSelected != null) {
-            // recolor in place (called on every theme frame)
+
             Theme.setDrawableColor(bgSelected, ColorUtils.setAlphaComponent(
                 Theme.getColor(Theme.key_glass_defaultIcon, resourcesProvider),
                 (int) (255 * 0.1f)));

@@ -1,9 +1,11 @@
 import ast
+import builtins
 import collections
 import contextvars
 import importlib.machinery
 import importlib.util
 import json
+import marshal
 import os
 import re
 import sys
@@ -12,6 +14,7 @@ import tokenize
 import unicodedata
 import threading
 import traceback
+import types
 from finegram import security
 
 _META_PATTERN = re.compile(
@@ -49,6 +52,9 @@ def configure(settings_path, log_sink=None, libs_path=None, libs_progress=None):
     if libs_path:
         from finegram import libs
         libs.configure(libs_path, libs_progress)
+
+def set_security_enforced(value):
+    security.set_enforce(value)
 
 def last_error(plugin_id):
 
@@ -130,12 +136,16 @@ def _module_name(plugin_id):
 _plugins_dir = None
 _ids_by_file = {}
 _bundle_roots = {}
+_bundle_scopes = {}
 _plugin_aliases = {}
 _root_packages = {}
+_root_inits = {}
 
 def _remember_dir(path):
     global _plugins_dir
     parent = os.path.dirname(os.path.abspath(path))
+    if os.path.basename(parent) == "ElyxPlugins":
+        parent = os.path.dirname(parent)
     if parent and os.path.isdir(parent):
         _plugins_dir = parent
 
@@ -273,40 +283,245 @@ def _plugin_file_for(plugin_id):
             return path
     return None
 
+_BUNDLE_PACKAGE = "__bundle__"
+_MODULE_SUFFIXES = (".py", ".pyc")
+_DATA_SUFFIXES = (".json", ".yaml", ".yml", ".txt")
+_EXTERNAL_ROOTS = frozenset((
+    "android", "androidx", "android_utils", "base_plugin", "builtins", "client_utils", "com", "dalvik", "de",
+    "elyx", "elyxcore", "file_utils", "finegram", "hook_utils", "importlib", "java", "javax", "kotlin", "org",
+    "plugin_settings", "sys", "ui",
+))
+
+class _BundleScope:
+    def __init__(self, top, root, package="", main=None):
+        self.top = top
+        self.root = os.path.abspath(root)
+        self.package = tuple(part for part in package.split("/") if part)
+        self.main = main
+        self.alias = top + "." + _BUNDLE_PACKAGE if self.package else top
+        self.builtins = dict(vars(builtins))
+        self.builtins["__import__"] = self._import
+
+    def has(self, parts):
+        if any(not part or part == "__pycache__" for part in parts):
+            return False
+        path = os.path.join(self.root, *parts)
+        if any(os.path.isfile(path + suffix) for suffix in _MODULE_SUFFIXES + _DATA_SUFFIXES):
+            return True
+        if not os.path.isdir(path):
+            return False
+        try:
+            return any(name.endswith(_MODULE_SUFFIXES) for name in os.listdir(path))
+        except OSError:
+            return False
+
+    def is_local(self, name, fromlist=()):
+        parts = name.split(".")
+        if parts[0] in _EXTERNAL_ROOTS:
+            return False
+        if self.has(parts):
+            return True
+        if not os.path.isdir(os.path.join(self.root, *parts)):
+            return False
+        return any(isinstance(item, str) and self.has(parts + item.split(".")) for item in fromlist or ())
+
+    def canonical(self, fullname):
+        prefix = self.top + "." + _BUNDLE_PACKAGE + "."
+        if fullname.startswith(prefix):
+            parts = tuple(fullname[len(prefix):].split("."))
+            size = len(self.package)
+            if not size or parts[:size] != self.package:
+                return fullname
+            rest = parts[size:]
+            return self.top if rest in ((), (self.main,)) else ".".join((self.top,) + rest)
+        if self.main and fullname == self.top + "." + self.main:
+            return self.top
+        return fullname
+
+    def _beyond(self, name, package, level):
+        if not self.package or package != self.top and not package.startswith(self.top + "."):
+            return None
+        inner = tuple(package.split(".")[1:])
+        if inner[:1] == (_BUNDLE_PACKAGE,) or level - 1 <= len(inner):
+            return None
+        parts = self.package + inner
+        if level - 1 > len(parts):
+            return None
+        target = parts[:len(parts) - level + 1] + tuple(part for part in name.split(".") if part)
+        return ".".join((self.alias,) + target)
+
+    def _import(self, name, globals=None, locals=None, fromlist=(), level=0):
+        original = builtins.__import__
+        if level > 0:
+            package = (globals or {}).get("__package__") or ""
+            target = self._beyond(name, package, level)
+            if target is None:
+                return original(name, globals, locals, fromlist, level)
+            return original(target, globals, locals, fromlist, 0)
+        if not name or not self.is_local(name, fromlist):
+            return original(name, globals, locals, fromlist, level)
+        target = self.alias + "." + name
+        module = original(target, globals, locals, fromlist, 0)
+        return module if fromlist else sys.modules[self.alias + "." + name.split(".", 1)[0]]
+
+    def import_module(self, name):
+        if self.is_local(name):
+            return importlib.import_module(self.canonical(self.alias + "." + name))
+        return importlib.import_module(name)
+
+def _open_scope(top, root, package="", main=None):
+    scope = _BundleScope(top, root, package, main)
+    _bundle_roots[top] = scope.root
+    _bundle_scopes[top] = scope
+    if scope.package:
+        name = scope.alias
+        module = types.ModuleType(name)
+        module.__path__ = [scope.root]
+        module.__package__ = name
+        module.__spec__ = importlib.machinery.ModuleSpec(name, None, is_package=True)
+        module.__spec__.submodule_search_locations = module.__path__
+        sys.modules[name] = module
+    return scope
+
+def _close_scope(top):
+    _bundle_roots.pop(top, None)
+    _bundle_scopes.pop(top, None)
+
+def import_bundle_module(plugin_id, name, package=None):
+    if name.startswith("."):
+        if not package:
+            raise TypeError("package is required for a relative import")
+        return importlib.import_module(name, package)
+    scope = _bundle_scopes.get(_module_name(plugin_id)) if plugin_id else None
+    return scope.import_module(name) if scope is not None else importlib.import_module(name, package)
+
+def owns_root_package(name):
+    return name in _root_packages
+
+class _DataModule(types.ModuleType):
+    def __getitem__(self, key):
+        return self._data[key]
+
+    def get(self, key, default=None):
+        return self._data.get(key, default)
+
+    def __contains__(self, key):
+        return key in self._data
+
+    def __str__(self):
+        return str(self._data)
+
+class _BundleDataLoader:
+    def __init__(self, path):
+        self.path = path
+
+    def create_module(self, spec):
+        return None
+
+    def exec_module(self, module):
+        from finegram import bundle
+        text = bundle._read_text(self.path)
+        if self.path.endswith(".txt"):
+            module.content = text
+            return
+        from elyxcore.utils import LazyDict
+        data = bundle.parse_data(text, self.path)
+        if not isinstance(data, dict):
+            raise ImportError(f"{os.path.basename(self.path)}: данные должны быть словарём")
+        module.__class__ = _DataModule
+        module._data = data
+        for key, value in data.items():
+            setattr(module, str(key), LazyDict(value) if isinstance(value, dict) else value)
+
+class _SameModuleLoader:
+    def __init__(self, module):
+        self._module = module
+        self._spec = getattr(module, "__spec__", None)
+
+    def create_module(self, spec):
+        return self._module
+
+    def exec_module(self, module):
+        module.__spec__ = self._spec
+
 class _ReviewedPluginLoader(importlib.machinery.SourceFileLoader):
     def __init__(self, fullname, path, root=None):
         super().__init__(fullname, path)
         self.review_root = root
 
+    def exec_module(self, module):
+        scope = _bundle_scopes.get(module.__name__.split(".", 1)[0]) if self.review_root else None
+        if scope is not None:
+            module.__dict__["__builtins__"] = scope.builtins
+        super().exec_module(module)
+
     def get_code(self, fullname):
         source = self.get_data(self.path)
         if self.review_root:
-            relative = os.path.relpath(self.path, self.review_root).replace(os.sep, "/")
+            relative = os.path.relpath(os.path.realpath(self.path), os.path.realpath(self.review_root)).replace(os.sep, "/")
             report = security.require_reviewed(self.review_root, {relative: source})
         else:
             report = security.require_reviewed(self.path, source)
         self.fingerprint = report["fingerprint"]
+        if _is_bytecode(self.path):
+            return _bytecode(source, self.path)
         return self.source_to_code(source, self.path)
+
+    def get_source(self, fullname):
+        if _is_bytecode(self.path):
+            return None
+        return super().get_source(fullname)
+
+def _is_bytecode(path):
+    return os.path.splitext(path)[1].lower() == ".pyc"
+
+def _bytecode(data, path):
+    if len(data) < 16 or data[:4] != importlib.util.MAGIC_NUMBER:
+        raise ImportError(
+            f"{os.path.basename(path)}: байткод собран под другую версию Python, "
+            f"в клиенте Python {sys.version_info.major}.{sys.version_info.minor}")
+    code = marshal.loads(memoryview(data)[16:])
+    if not isinstance(code, types.CodeType):
+        raise ImportError(f"{os.path.basename(path)}: файл не содержит байткод модуля")
+    return _located(code, os.path.splitext(path)[0] + ".py")
+
+def _located(code, path):
+    constants = tuple(_located(value, path) if isinstance(value, types.CodeType) else value
+                      for value in code.co_consts)
+    return code.replace(co_filename=path, co_consts=constants)
 
 class _ReviewedBundleFinder:
     def find_spec(self, fullname, path=None, target=None):
+        if path is None:
+            init = _root_inits.get(fullname)
+            root = _bundle_roots.get(fullname)
+            if init is None or root is None or not os.path.isfile(init):
+                return None
+            security.require_reviewed(root)
+            return importlib.util.spec_from_file_location(
+                fullname, init, loader=_ReviewedPluginLoader(fullname, init, root), submodule_search_locations=[root])
         root = _bundle_roots.get(fullname.split(".", 1)[0])
-        if root is None or path is None:
+        if root is None:
             return None
         from finegram import bundle
         if "__pycache__" in fullname.split("."):
             raise ImportError("Plugin bytecode caches cannot be imported")
         def contained(value):
-            relative = os.path.relpath(value, root)
+            relative = os.path.relpath(os.path.realpath(value), os.path.realpath(root))
             return ("__pycache__" not in relative.replace(os.sep, "/").split("/")
                     and bundle._resolve(root, relative) is not None)
         if any(not contained(value) for value in path):
             raise ImportError("Plugin module is outside its reviewed bundle")
         security.require_reviewed(root)
+        scope = _bundle_scopes.get(fullname.split(".", 1)[0])
+        if scope is not None:
+            same = scope.canonical(fullname)
+            if same != fullname:
+                return importlib.util.spec_from_loader(fullname, _SameModuleLoader(importlib.import_module(same)))
         spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
         if spec is None:
-            return None
-        if isinstance(spec.loader, importlib.machinery.SourceFileLoader):
+            return _data_spec(fullname, path, contained)
+        if isinstance(spec.loader, (importlib.machinery.SourceFileLoader, importlib.machinery.SourcelessFileLoader)):
             if not contained(spec.origin):
                 raise ImportError("Plugin module is outside its reviewed bundle")
             spec.loader = _ReviewedPluginLoader(fullname, spec.origin, root)
@@ -316,6 +531,15 @@ class _ReviewedBundleFinder:
             if any(not contained(value) for value in spec.submodule_search_locations):
                 raise ImportError("Plugin package is outside its reviewed bundle")
         return spec
+
+def _data_spec(fullname, path, contained):
+    tail = fullname.rpartition(".")[2]
+    for directory in path:
+        for suffix in _DATA_SUFFIXES:
+            file = os.path.join(directory, tail + suffix)
+            if os.path.isfile(file) and contained(file):
+                return importlib.util.spec_from_loader(fullname, _BundleDataLoader(file), origin=file)
+    return None
 
 def _execute_plugin_file(plugin_id, path):
 
@@ -500,6 +724,7 @@ def load(path):
     meta = read_metadata(path)
     plugin_id = meta.get("id") or ""
     if not plugin_id:
+        log(f"плагин {os.path.basename(path)}: в метаданных нет id")
         return ""
     _remember_dir(path)
     _security_blocked.pop(os.path.abspath(path), None)
@@ -603,7 +828,8 @@ def _load_bundle(root, plugin_id, module_name, meta):
     try:
         init = os.path.join(root, "__init__.py")
         if plugin_id.isidentifier() and os.path.isfile(init) and sys.modules.get(plugin_id) is None:
-            _bundle_roots[plugin_id] = os.path.abspath(root)
+            _open_scope(plugin_id, root)
+            _root_inits[plugin_id] = init
             package_loader = _ReviewedPluginLoader(plugin_id, init, root)
             package_spec = importlib.util.spec_from_file_location(
                 plugin_id, init, loader=package_loader, submodule_search_locations=[os.path.abspath(root)])
@@ -611,7 +837,9 @@ def _load_bundle(root, plugin_id, module_name, meta):
             sys.modules[plugin_id] = package
             _root_packages[plugin_id] = package
             package_loader.exec_module(package)
-        _bundle_roots[module_name] = os.path.abspath(root)
+        relative = os.path.relpath(package_dir, os.path.realpath(root)).replace(os.sep, "/")
+        _open_scope(module_name, root, "" if relative == "." else relative,
+                    os.path.splitext(os.path.basename(main))[0])
         loader = _ReviewedPluginLoader(module_name, main, root)
         spec = importlib.util.spec_from_file_location(
             module_name, main, loader=loader, submodule_search_locations=[package_dir])
@@ -624,6 +852,7 @@ def _load_bundle(root, plugin_id, module_name, meta):
     except security.ReviewRequired as error:
         _security_blocked[os.path.abspath(root)] = error.path
         _errors[plugin_id] = str(error)
+        log(f"плагин {plugin_id}: {error}")
         _forget_package(module_name)
         _forget_root_package(plugin_id)
         return ""
@@ -634,9 +863,16 @@ def _load_bundle(root, plugin_id, module_name, meta):
         _forget_root_package(plugin_id)
         return ""
 
-    _adapt_plugin_module(plugin_id, _root_packages.get(plugin_id, module))
+    _adapt_plugin_module(plugin_id, _live_root_package(plugin_id) or module)
     _alias(plugin_id, module)
     return _activate(module, meta, root)
+
+def _live_root_package(plugin_id):
+    init = _root_inits.get(plugin_id)
+    current = sys.modules.get(plugin_id)
+    if init is not None and current is not None and getattr(current, "__file__", None) == init:
+        return current
+    return _root_packages.get(plugin_id)
 
 def _activate(module, meta, path):
     plugin_id = meta["id"]
@@ -646,7 +882,7 @@ def _activate(module, meta, path):
     module.__fg_activation__ = (plugin_id, activation)
     context = _callback_owner.set(module.__fg_activation__)
     try:
-        instance = _instantiate(module, meta)
+        instance = _instantiate(module, meta, path)
         if instance is None:
             raise ValueError("в файле нет класса плагина")
         instance.on_load()
@@ -683,44 +919,53 @@ def _forget_plugin_module(plugin_id):
     owned = _plugin_aliases.pop(plugin_id, None)
     alias = sys.modules.get(plugin_id)
     if alias is not None and (alias is module or alias is owned):
-        sys.modules.pop(plugin_id, None)
+        _forget_package(plugin_id)
     _forget_package(module_name)
     _forget_root_package(plugin_id)
 
 def _forget_root_package(plugin_id):
     package = _root_packages.pop(plugin_id, None)
-    if package is None:
+    init = _root_inits.pop(plugin_id, None)
+    if package is None and init is None:
         return
-    if sys.modules.get(plugin_id) is package:
+    current = sys.modules.get(plugin_id)
+    if current is not None and (current is package or init is not None and getattr(current, "__file__", None) == init):
         sys.modules.pop(plugin_id, None)
     prefix = plugin_id + "."
     for name in [name for name in sys.modules if name.startswith(prefix)]:
         sys.modules.pop(name, None)
-    _bundle_roots.pop(plugin_id, None)
+    _close_scope(plugin_id)
 
 def _forget_package(module_name):
 
     prefix = module_name + "."
     for name in [name for name in sys.modules if name == module_name or name.startswith(prefix)]:
         sys.modules.pop(name, None)
-    _bundle_roots.pop(module_name, None)
+    _close_scope(module_name)
 
-def _instantiate(module, meta):
+def _instantiate(module, meta, path):
 
     from finegram.plugin import FinegramPlugin
     from base_plugin import BasePlugin
 
     bases = (FinegramPlugin, BasePlugin)
-    for attr in vars(module).values():
-        if isinstance(attr, type) and issubclass(attr, bases) and attr not in bases:
-            instance = attr()
-            instance.id = meta.get("id", "")
-            instance.name = meta.get("name", "")
-            instance.version = meta.get("version", "")
-            instance.author = meta.get("author", "")
-            instance.description = meta.get("description", "")
-            return instance
-    return None
+    candidates = [attr for attr in vars(module).values()
+                  if isinstance(attr, type) and issubclass(attr, bases) and attr not in bases]
+    if not candidates:
+        return None
+    attr = next((candidate for candidate in candidates if candidate.__module__ == module.__name__), candidates[0])
+    instance = attr()
+    instance.id = meta.get("id", "")
+    instance.name = meta.get("name", "")
+    instance.version = meta.get("version", "")
+    instance.author = meta.get("author", "")
+    instance.description = meta.get("description", "")
+    if os.path.isdir(path) and not hasattr(instance, "strings"):
+        import elyx
+        tables = elyx.strings_of(instance.id)
+        if tables:
+            instance.strings = tables
+    return instance
 
 def unload(plugin_id):
     flush_settings()
@@ -1904,6 +2149,8 @@ _JAVA_ITEM_RENAME = {
     "defaultValue": "default",
     "maxLength": "max_length",
     "linkAlias": "link_alias",
+    "min": "minimum",
+    "max": "maximum",
 }
 
 def _java_item_to_dict(item):
@@ -2066,8 +2313,42 @@ def settings_click(plugin_id, index, screen=0, view=None, title=None):
         return
     handler = getattr(item, "on_click", None)
     if handler is None:
+        if getattr(item, "factory", None) is not None:
+            _factory_click(plugin_id, item, view)
         return
     _fire(plugin_id, handler, view)
+
+def _factory_owner(factory):
+    try:
+        owner = factory.owner()
+    except Exception:
+        return None
+    return owner
+
+def _factory_view(plugin_id, item, context):
+    from java import jclass
+    factory = item.factory
+    try:
+        setting = jclass("com.exteragram.messenger.plugins.models.CustomSetting")(item.factory_args)
+        uitem = factory.create(None, setting, item.factory_args)
+        account = int(jclass("org.telegram.messenger.UserConfig").selectedAccount)
+        view = factory.createView(context, None, account, 0, None)
+        if view is None:
+            return None
+        factory.bindView(view, uitem, bool(getattr(item, "divider", False)), None, None)
+        item.__dict__["_fg_factory_item"] = uitem
+        return view
+    except Exception:
+        _report("плагин " + str(plugin_id) + ": строка настроек от фабрики не нарисовалась\n" + traceback.format_exc())
+        return None
+
+def _factory_click(plugin_id, item, view):
+    owner = _factory_owner(item.factory)
+    handler = getattr(owner, "onClick", None) if owner is not None else None
+    if handler is None:
+        return
+    uitem = item.__dict__.get("_fg_factory_item")
+    _fire(plugin_id, lambda: handler(None, uitem, view))
 
 def settings_long_click(plugin_id, index, screen=0, view=None):
 
@@ -2103,6 +2384,8 @@ def settings_view(plugin_id, screen, index, context):
     item = items[index]
     builder = getattr(item, "create_view", None)
     if builder is None:
+        if getattr(item, "factory", None) is not None:
+            return _factory_view(plugin_id, item, context)
         return None
     try:
         view = builder(context)

@@ -55,7 +55,6 @@ public class SpeedLineParticles {
         }
 
 
-
         public void resetPositions() {
             long time = System.currentTimeMillis();
             for (int i = 0; i < particles.size(); i++) {
@@ -64,7 +63,7 @@ public class SpeedLineParticles {
         }
 
         public void onDraw(Canvas canvas) {
-            updateColors(); // follow theme switches (cheap: recolors only when the color changed)
+            updateColors();
             long time = System.currentTimeMillis();
             for (int i = 0; i < particles.size(); i++) {
                 Drawable.Particle particle = particles.get(i);

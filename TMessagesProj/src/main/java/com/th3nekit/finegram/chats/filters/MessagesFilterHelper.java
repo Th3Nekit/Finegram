@@ -48,40 +48,50 @@ public class MessagesFilterHelper {
             (char) 10280, (char) 10277, (char) 10286, (char) 10321
     };
 
-    private static final char[] TRANSLIT_KEYS;
-    private static final char[] TRANSLIT_VALUES;
+    private static final char[] ASCII_TRANSLIT = new char[128];
     static {
-        
-        char[][] pairs = {
-                {'a', 1072}, {'@', 1072}, {'b', 1073}, {'c', 1089}, {231,  1089},
-                {'d', 1076}, {'e', 1077}, {1105, 1077}, {233,  1077},
-                {'f', 1092}, {'g', 1075}, {'h', 1093}, {'i', 1080}, {'1', 1080}, {'!', 1080},
-                {'j', 1078}, {'k', 1082}, {'l', 1083}, {'m', 1084}, {'n', 1085},
-                {'o', 1086}, {'0', 1086}, {'p', 1088}, {'q', 1082}, {'r', 1088},
-                {'s', 1089}, {'$', 1089}, {'t', 1090}, {'7', 1090},
-                {'u', 1091}, {'v', 1074}, {'w', 1074}, {'x', 1093}, {'y', 1091},
-                {'z', 1079}, {'3', 1079},
-                
-                {1072,1072},{1073,1073},{1074,1074},{1075,1075},{1076,1076},
-                {1077,1077},{1078,1078},{1079,1079},{1080,1080},{1081,1081},
-                {1082,1082},{1083,1083},{1084,1084},{1085,1085},{1086,1086},
-                {1087,1087},{1088,1088},{1089,1089},{1090,1090},{1091,1091},
-                {1092,1092},{1093,1093},{1094,1094},{1095,1095},{1096,1096},
-                {1097,1097},{1098,1098},{1099,1099},{1100,1100},{1101,1101},
-                {1102,1102},{1103,1103}
-        };
-        TRANSLIT_KEYS = new char[pairs.length];
-        TRANSLIT_VALUES = new char[pairs.length];
-        for (int i = 0; i < pairs.length; i++) {
-            TRANSLIT_KEYS[i] = pairs[i][0];
-            TRANSLIT_VALUES[i] = pairs[i][1];
+        for (int i = 0; i < ASCII_TRANSLIT.length; i++) {
+            ASCII_TRANSLIT[i] = (char) i;
         }
+        ASCII_TRANSLIT['a'] = 1072;
+        ASCII_TRANSLIT['@'] = 1072;
+        ASCII_TRANSLIT['b'] = 1073;
+        ASCII_TRANSLIT['c'] = 1089;
+        ASCII_TRANSLIT['d'] = 1076;
+        ASCII_TRANSLIT['e'] = 1077;
+        ASCII_TRANSLIT['f'] = 1092;
+        ASCII_TRANSLIT['g'] = 1075;
+        ASCII_TRANSLIT['h'] = 1093;
+        ASCII_TRANSLIT['i'] = 1080;
+        ASCII_TRANSLIT['1'] = 1080;
+        ASCII_TRANSLIT['!'] = 1080;
+        ASCII_TRANSLIT['j'] = 1078;
+        ASCII_TRANSLIT['k'] = 1082;
+        ASCII_TRANSLIT['l'] = 1083;
+        ASCII_TRANSLIT['m'] = 1084;
+        ASCII_TRANSLIT['n'] = 1085;
+        ASCII_TRANSLIT['o'] = 1086;
+        ASCII_TRANSLIT['0'] = 1086;
+        ASCII_TRANSLIT['p'] = 1088;
+        ASCII_TRANSLIT['q'] = 1082;
+        ASCII_TRANSLIT['r'] = 1088;
+        ASCII_TRANSLIT['s'] = 1089;
+        ASCII_TRANSLIT['$'] = 1089;
+        ASCII_TRANSLIT['t'] = 1090;
+        ASCII_TRANSLIT['7'] = 1090;
+        ASCII_TRANSLIT['u'] = 1091;
+        ASCII_TRANSLIT['v'] = 1074;
+        ASCII_TRANSLIT['w'] = 1074;
+        ASCII_TRANSLIT['x'] = 1093;
+        ASCII_TRANSLIT['y'] = 1091;
+        ASCII_TRANSLIT['z'] = 1079;
+        ASCII_TRANSLIT['3'] = 1079;
     }
 
     private static int translitLookup(int c) {
-        for (int i = 0; i < TRANSLIT_KEYS.length; i++) {
-            if (TRANSLIT_KEYS[i] == c) return TRANSLIT_VALUES[i];
-        }
+        if (c >= 0 && c < ASCII_TRANSLIT.length) return ASCII_TRANSLIT[c];
+        if (c == 1105 || c == 233) return 1077;
+        if (c == 231) return 1089;
         return c;
     }
 

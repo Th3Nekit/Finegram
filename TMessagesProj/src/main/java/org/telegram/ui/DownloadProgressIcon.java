@@ -63,7 +63,7 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
         }
         final int color = Theme.getColor(Theme.key_actionBarDefaultIcon);
         if (color == lastIconColor && downloadDrawable.getColorFilter() != null) {
-            return; // every theme frame (Theme.Colorable): allocate filters only when the color changed
+            return;
         }
         lastIconColor = color;
         downloadDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));

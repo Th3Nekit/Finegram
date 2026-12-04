@@ -139,6 +139,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.helpers.SleepHelper;
+import com.th3nekit.finegram.core.ui.MusicLyricsView;
 import com.th3nekit.finegram.core.ui.MusicPlayerLayout;
 import com.th3nekit.finegram.core.ui.MusicPlayerSurface;
 import com.th3nekit.finegram.core.ui.PlayerButtonDrawable;
@@ -174,6 +175,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private FrameLayout playerLayout;
     private FrameLayout transportLayout;
     private TextView queueButton;
+    private TextView lyricsButton;
+    private MusicLyricsView lyricsView;
+    private boolean showLyrics;
     private boolean showPlaylist;
     private ValueAnimator playlistAnimator;
     private float playlistProgress;
@@ -187,7 +191,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private int transportSurfaceInset = -1;
     private boolean musicContainerMode;
     private PlayerButtonDrawable playBackground, prevBackground, nextBackground, shuffleBackground, repeatBackground;
-    private PlayerButtonDrawable optionsBackground, speedBackground, queueBackground;
+    private PlayerButtonDrawable optionsBackground, speedBackground, queueBackground, lyricsBackground;
     private boolean playerButtonsStyled;
     private boolean speedIconPlain;
     private int playerAccent;
@@ -214,6 +218,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private ActionBarMenuItem playbackSpeedButton;
     private SpeedIconDrawable speedIcon;
     private ActionBarMenuSlider.SpeedSlider speedSlider;
+    private ActionBarMenuSubItem musicPitchItem;
     private boolean slidingSpeed;
     private ActionBarMenuSubItem[] speedItems = new ActionBarMenuSubItem[6];
     private TextView durationTextView;
@@ -278,9 +283,28 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private boolean wasLight;
     private float lastStatusBarRad = -1f;
 
+    private static final int SPEED_PITCH_ITEM = 6;
+
     private final static float[] speeds = new float[] {
             .5f, 1f, 1.2f, 1.5f, 1.7f, 2f
     };
+
+    public static boolean showLyrics(BaseFragment host) {
+        MessageObject message = MediaController.getInstance().getPlayingMessageObject();
+        if (host == null || !(host.getParentActivity() instanceof LaunchActivity)
+                || host.getParentLayout() == null || host.getParentActivity().isFinishing() || SharedConfig.appLocked || SharedConfig.isWaitingForPasscodeEnter
+                || message == null || !message.isMusic() || message.currentAccount != host.getCurrentAccount()
+                || message.currentAccount != UserConfig.selectedAccount
+                || !UserConfig.getInstance(message.currentAccount).isClientActivated()) return false;
+        AudioPlayerAlert alert = instance;
+        if (alert == null || alert.isDismissed() || alert.currentAccount != message.currentAccount) {
+            if (alert != null && !alert.isDismissed()) alert.dismiss();
+            alert = new AudioPlayerAlert(host.getParentActivity(), host.getResourceProvider());
+            if (host.showDialog(alert) == null) { alert.dismiss(); return false; }
+        }
+        alert.setLyricsVisible(true);
+        return true;
+    }
 
     public AudioPlayerAlert(final Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, true, resourcesProvider);
@@ -377,7 +401,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 }
 
 
-
                 if (padWithItem || musicContainerMode) {
                     padding = 0;
                 }
@@ -426,8 +449,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 if (musicContainerMode) {
                     shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
                     shadowDrawable.draw(canvas);
-                    musicSurface.drawBackground(canvas, getMeasuredWidth(), getMeasuredHeight(), AndroidUtilities.density,
-                            getThemedColor(Theme.key_player_background), musicLayout != null && !FinegramPlayerConfig.themeBackground());
+                    drawMusicBackground(canvas, getMeasuredWidth(), getMeasuredHeight());
                 } else if (playlist.size() <= 1) {
                     shadowDrawable.setBounds(0, getMeasuredHeight() - playerViewport.getMeasuredHeight() - backgroundPaddingTop, getMeasuredWidth(), getMeasuredHeight());
                     shadowDrawable.draw(canvas);
@@ -487,8 +509,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
                     if (isProfilePlaylist) {
                         actionBar.setVisibility(View.VISIBLE);
-                        actionBar.setTranslationY(Math.max(0, top - backgroundPaddingTop - dp(10) + dp(6) * (1.0f - actionBarSlide) - actionBar.getTop()));
-                        actionBarShadow.setTranslationY(Math.max(0, top - backgroundPaddingTop - dp(10) + dp(6) * (1.0f - actionBarSlide) - actionBar.getTop()));
+
+                        final float actionBarY = Math.max(0, top - AndroidUtilities.statusBarHeight - backgroundPaddingTop + dp(20) + dp(6) * (1.0f - actionBarSlide) - actionBar.getTop());
+                        actionBar.setTranslationY(actionBarY);
+                        actionBarShadow.setTranslationY(actionBarY);
                     }
                 }
             }
@@ -571,7 +595,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         playerShadow = new View(context);
         ThemeBind.backgroundColor(playerShadow, Theme.key_dialogShadowLine, resourcesProvider);
-        
+
         playerLayout = new FrameLayout(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -824,6 +848,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playbackSpeedButton.setAdditionalYOffset(-dp(224));
         playbackSpeedButton.setContentDescription(LocaleController.getString(R.string.AccDescrPlayerSpeed));
         playbackSpeedButton.setDelegate(id -> {
+            if (id == SPEED_PITCH_ITEM) {
+                if (isPlayingMusic()) {
+                    MediaController media = MediaController.getInstance();
+                    media.setMusicPitchFollowsSpeed(!media.getMusicPitchFollowsSpeed());
+                    musicPitchItem.setChecked(media.getMusicPitchFollowsSpeed());
+                }
+                return;
+            }
             if (id < 0 || id >= speeds.length) {
                 return;
             }
@@ -845,6 +877,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         speedItems[3] = playbackSpeedButton.addSubItem(3, R.drawable.msg_speed_fast, LocaleController.getString(R.string.SpeedFast));
         speedItems[4] = playbackSpeedButton.addSubItem(4, R.drawable.msg_speed_veryfast, LocaleController.getString(R.string.SpeedVeryFast));
         speedItems[5] = playbackSpeedButton.addSubItem(5, R.drawable.msg_speed_superfast, LocaleController.getString(R.string.SpeedSuperFast));
+        musicPitchItem = playbackSpeedButton.addSubItem(SPEED_PITCH_ITEM, 0, null, getString(R.string.FG_Player_Pitch), false, true);
+        musicPitchItem.setVisibility(View.GONE);
         if (AndroidUtilities.density >= 3.0f) {
             playbackSpeedButton.setPadding(0, 1, 0, 0);
         }
@@ -853,7 +887,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playbackSpeedButton.setShowedFromBottom(true);
         playerLayout.addView(playbackSpeedButton, LayoutHelper.createFrame(36, 36, Gravity.TOP | Gravity.RIGHT, 0, 86, 20, 0));
         playbackSpeedButton.setOnClickListener(v -> {
-            float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(isPlayingMusic());
+            if (isPlayingMusic()) {
+                showSpeedMenu();
+                return;
+            }
+            float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(false);
             int index = -1;
             for (int i = 0; i < toggleSpeeds.length; ++i) {
                 if (currentPlaybackSpeed - 0.1F <= toggleSpeeds[i]) {
@@ -870,13 +908,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             checkSpeedHint();
         });
         playbackSpeedButton.setOnLongClickListener(view -> {
-            final float speed = MediaController.getInstance().getPlaybackSpeed(isPlayingMusic());
-            speedSlider.setSpeed(speed, false);
-            ThemeBind.backgroundColor(speedSlider, Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
-            updatePlaybackButton(false);
-            playbackSpeedButton.setDimMenu(.15f);
-            playbackSpeedButton.toggleSubMenu(speedSlider, null);
-            MessagesController.getGlobalNotificationsSettings().edit().putInt("speedhint", -15).apply();
+            showSpeedMenu();
             return true;
         });
         queueButton = new TextView(context) {
@@ -904,6 +936,20 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         queueButton.setContentDescription(getString(R.string.FG_PlaybackQueue));
         queueButton.setOnClickListener(v -> setPlaylistVisible(!showPlaylist, true));
         playerLayout.addView(queueButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP | Gravity.LEFT, 20, 183, 20, 0));
+
+        lyricsButton = new TextView(context);
+        lyricsButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        lyricsButton.setTypeface(AndroidUtilities.bold());
+        lyricsButton.setIncludeFontPadding(false);
+        lyricsButton.setSingleLine(true);
+        lyricsButton.setEllipsize(TextUtils.TruncateAt.END);
+        lyricsButton.setGravity(Gravity.CENTER);
+        lyricsButton.setText(getString(R.string.FG_Player_Lyrics));
+        lyricsButton.setContentDescription(lyricsButton.getText());
+        lyricsButton.setOnClickListener(v -> setLyricsVisible(!showLyrics));
+        playerLayout.addView(lyricsButton, LayoutHelper.createFrame(MusicPlayerLayout.LYRICS_BUTTON_WIDTH, 48));
+        lyricsView = new MusicLyricsView(context, resourcesProvider);
+        playerLayout.addView(lyricsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0));
         updatePlaybackButton(false);
 
         FrameLayout bottomView = transportLayout = new FrameLayout(context) {
@@ -1636,7 +1682,38 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         return 179 + (!isMyList() && !noforwards ? 52 : 0);
     }
 
+    private void setLyricsVisible(boolean visible) {
+        if (showLyrics == visible || isDismissed() || visible && !isPlayingMusic()) return;
+        if (visible && showPlaylist) setPlaylistVisible(false, false);
+        showLyrics = visible;
+        if (showLyrics) {
+            if (blurredView.getTag() != null) showAlbumCover(false, false);
+            updateLyrics(MediaController.getInstance().getPlayingMessageObject());
+        } else {
+            lyricsView.setTrack(null, null, false, false);
+        }
+        playerViewport.scrollTo(0, 0);
+        updatePlayerColors();
+        updatePlayingVisuals(false);
+        containerView.requestLayout();
+    }
+
+    private void updateLyrics(MessageObject message) {
+        if (!showLyrics) return;
+        if (message != null && message.currentAccount != currentAccount) { dismiss(); return; }
+        if (message == null) { lyricsView.setTrack(null, null, false, false); return; }
+        if (!message.isMusic()) {
+            setLyricsVisible(false);
+            return;
+        }
+        boolean searchOnline = !DialogObject.isEncryptedDialog(message.getDialogId())
+                && !message.hasProtectedContent()
+                && !MessagesController.getInstance(message.currentAccount).isPeerNoForwards(message.getDialogId());
+        lyricsView.setTrack(message, MediaController.getInstance().getAudioInfo(), currentAudioFinishedLoading, searchOnline);
+    }
+
     private void setPlaylistVisible(boolean visible, boolean animated) {
+        if (visible && showLyrics) setLyricsVisible(false);
         if (showPlaylist == visible || isDismissed()) return;
         boolean animate = animated && isPlayingMusic() && !searching && !searchWas && !keyboardVisible
                 && containerView.isLaidOut() && containerView.isAttachedToWindow()
@@ -1711,6 +1788,20 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
     }
 
+    private void drawMusicBackground(Canvas canvas, int width, int height) {
+        boolean ambient = musicLayout != null && !FinegramPlayerConfig.themeBackground();
+        int base = getThemedColor(Theme.key_player_background);
+        if (ambient && FinegramPlayerConfig.liveBackground()) {
+            int save = canvas.save();
+            canvas.clipRect(0, 0, width, height);
+            canvas.translate(-width / 2f, -height / 2f);
+            musicSurface.drawBackground(canvas, width * 2f, height * 2f, AndroidUtilities.density, base, true);
+            canvas.restoreToCount(save);
+        } else {
+            musicSurface.drawBackground(canvas, width, height, AndroidUtilities.density, base, ambient);
+        }
+    }
+
     private void updatePlayerLayout(int width, int availableHeight) {
         if (isDismissed()) return;
         musicPlayerWidth = width;
@@ -1730,7 +1821,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         int w = Math.round(width / AndroidUtilities.density);
         float fontScale = getContext().getResources().getConfiguration().fontScale;
         int queueWidth = (int) Math.ceil(queueButton.getPaint().measureText(getString(R.string.Next)) / AndroidUtilities.density) + 54;
-        MusicPlayerLayout.ToolRow toolRow = MusicPlayerLayout.toolRow(w, queueWidth);
+        MusicPlayerLayout.ToolRow toolRow = MusicPlayerLayout.toolRow(w, queueWidth, MusicPlayerLayout.LYRICS_BUTTON_WIDTH);
+        final boolean lyricsVisible = showLyrics && musicControls && !searching && !searchWas && !keyboardVisible;
         boolean stackQueue = toolRow.stacked;
         int queueExtra = Math.max(48, (int) Math.ceil(20 * fontScale)) + 8;
         musicLayout = playing != null && playing.isMusic() && FinegramPlayerConfig.INSTANCE.getFullscreenPlayer()
@@ -1738,7 +1830,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 ? MusicPlayerLayout.createScrollable(w, Math.round(availableHeight / AndroidUtilities.density) - (stackQueue ? queueExtra : 0), fontScale, !isMyList() && !noforwards)
                 : null;
         boolean expanded = musicLayout != null;
-        compactMusicLayout = !expanded && musicControls ? MusicPlayerLayout.compact(fontScale, !isMyList() && !noforwards) : null;
+        boolean profileActions = !isMyList() && !noforwards;
+        compactMusicLayout = !expanded && musicControls ? MusicPlayerLayout.compact(fontScale, profileActions) : null;
+        int compactLyricsHeight = 0;
+        if (lyricsVisible && compactMusicLayout != null) {
+            compactLyricsHeight = Math.max(136 + Math.round(72 * Math.max(0, fontScale - 1)), Math.min(236,
+                    Math.round(availableHeight / AndroidUtilities.density) - compactMusicLayout.height));
+            compactMusicLayout = MusicPlayerLayout.compact(fontScale, profileActions, compactLyricsHeight);
+        }
         musicQueueExtra = expanded && stackQueue ? queueExtra : 0;
         if (expanded != wasExpanded) {
             if (!playlistTransition) {
@@ -1747,9 +1846,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
             playerViewport.scrollTo(0, 0);
         }
-        int height = expanded ? dp(musicLayout.height + musicQueueExtra) : dp(getCompactPlayerHeight());
+        int height = dp(expanded ? musicLayout.height + musicQueueExtra
+                : compactMusicLayout != null ? compactMusicLayout.height : getCompactPlayerHeight());
         playerLayout.getLayoutParams().height = height;
-        boolean queueVisible = !expanded && (playlist.size() > 1 || showPlaylist || searching || playlistTransition);
+        boolean queueVisible = !expanded && !lyricsVisible && (playlist.size() > 1 || showPlaylist || searching || playlistTransition);
         int viewportSpace = Math.max(0, availableHeight);
         if (musicControls && queueVisible && playerViewport.getVisibility() == View.VISIBLE) {
             viewportSpace = Math.max(0, viewportSpace - dp(56));
@@ -1774,12 +1874,18 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
             playerLayout.setBackgroundColor(Color.TRANSPARENT);
         }
-        queueButton.setVisibility(playing != null && playing.isMusic() ? View.VISIBLE : View.GONE);
+        queueButton.setVisibility(musicControls ? View.VISIBLE : View.GONE);
+        lyricsButton.setVisibility(musicControls ? View.VISIBLE : View.GONE);
+        lyricsView.setVisibility(lyricsVisible ? View.VISIBLE : View.GONE);
+        coverContainer.setVisibility(lyricsVisible && expanded ? View.INVISIBLE : View.VISIBLE);
         shuffleButton.setVisibility(expanded ? View.VISIBLE : View.GONE);
         if (expanded) {
             int artLeft = (w - musicLayout.artwork) / 2;
             int contentInset = MusicPlayerLayout.contentSideInset(w);
             placePlayerView(coverContainer, musicLayout.artwork, musicLayout.artwork, artLeft, musicLayout.artworkTop, artLeft);
+            if (lyricsVisible) {
+                placePlayerView(lyricsView, LayoutHelper.MATCH_PARENT, musicLayout.artwork, contentInset, musicLayout.artworkTop, contentInset);
+            }
             placePlayerView(titleTextView, LayoutHelper.MATCH_PARENT, musicLayout.authorTop - musicLayout.titleTop, contentInset, musicLayout.titleTop, contentInset);
             placePlayerView(authorTextView, LayoutHelper.MATCH_PARENT, musicLayout.seekTop - musicLayout.authorTop - 4, contentInset - 6, musicLayout.authorTop, contentInset);
             placePlayerView(seekBarView, LayoutHelper.MATCH_PARENT, 44, contentInset - 16, musicLayout.seekTop, contentInset - 16);
@@ -1790,6 +1896,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             placePlayerView(transportLayout, LayoutHelper.MATCH_PARENT, musicLayout.controlsHeight, 0, musicLayout.controlsTop, 0);
             placePlayerView(playbackSpeedButton, 72, musicLayout.toolsHeight, toolRow.speedLeft, musicLayout.toolsTop,
                     w - toolRow.speedLeft - 72);
+            placePlayerView(lyricsButton, MusicPlayerLayout.LYRICS_BUTTON_WIDTH, musicLayout.toolsHeight, toolRow.lyricsLeft, musicLayout.toolsTop,
+                    w - toolRow.lyricsLeft - MusicPlayerLayout.LYRICS_BUTTON_WIDTH);
             placePlayerView(optionsButton, 48, musicLayout.toolsHeight, toolRow.optionsLeft, musicLayout.toolsTop,
                     w - toolRow.optionsLeft - 48);
             placePlayerView(queueButton, toolRow.queueWidth, musicLayout.toolsHeight, toolRow.queueLeft,
@@ -1798,6 +1906,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             placePlayerView(coverContainer, 44, 44, w - 64, 20, 20);
             placePlayerView(titleTextView, LayoutHelper.MATCH_PARENT, compactMusicLayout.titleHeight, 20, compactMusicLayout.titleTop, 84);
             placePlayerView(authorTextView, LayoutHelper.MATCH_PARENT, compactMusicLayout.authorHeight, 14, compactMusicLayout.authorTop, 84);
+            if (lyricsVisible) {
+                placePlayerView(lyricsView, LayoutHelper.MATCH_PARENT, compactLyricsHeight - 12, 20, compactMusicLayout.lyricsTop + 8, 20);
+            }
             placePlayerView(seekBarView, LayoutHelper.MATCH_PARENT, 44, 5, compactMusicLayout.seekTop, 5);
             placePlayerView(progressView, LayoutHelper.MATCH_PARENT, 2, 21, compactMusicLayout.seekTop + 22, 21);
             placePlayerView(timeTextView, (w - 40) / 2, compactMusicLayout.timeHeight, 20, compactMusicLayout.timeTop, 0);
@@ -1805,7 +1916,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             durationTextView.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             placePlayerView(transportLayout, LayoutHelper.MATCH_PARENT, 66, 0, compactMusicLayout.controlsTop, 0);
             placePlayerView(playbackSpeedButton, 48, compactMusicLayout.toolsHeight, 20, compactMusicLayout.toolsTop, 0);
-            placePlayerView(queueButton, w - 108, compactMusicLayout.toolsHeight, 88, compactMusicLayout.toolsTop, 20);
+            placePlayerView(lyricsButton, MusicPlayerLayout.LYRICS_BUTTON_WIDTH, compactMusicLayout.toolsHeight, MusicPlayerLayout.COMPACT_LYRICS_LEFT, compactMusicLayout.toolsTop, 0);
+            int queueLeft = MusicPlayerLayout.COMPACT_QUEUE_LEFT;
+            placePlayerView(queueButton, Math.max(0, w - queueLeft - 20), compactMusicLayout.toolsHeight, queueLeft, compactMusicLayout.toolsTop, 20);
             placePlayerView(optionsButton, 48, 48, w - 52, compactMusicLayout.controlsTop + 9, 4);
         } else {
             placePlayerView(coverContainer, 44, 44, w - 64, 20, 20);
@@ -1912,7 +2025,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 playerLayout.invalidate();
             }
         }
-        boolean spin = expanded && playing && motion && FinegramPlayerConfig.INSTANCE.getCoverStyle() == FinegramPlayerConfig.COVER_VINYL;
+        boolean spin = expanded && !showLyrics && playing && motion && FinegramPlayerConfig.INSTANCE.getCoverStyle() == FinegramPlayerConfig.COVER_VINYL;
         coverContainer.removeCallbacks(coverSpinTick);
         coverSpinFrame = 0;
         if (spin) coverContainer.postOnAnimation(coverSpinTick);
@@ -1947,7 +2060,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
     private int resolvePlayerAccent(int surface) {
         int accent = getThemedColor(Theme.key_player_buttonActive);
-        if (FinegramPlayerConfig.INSTANCE.getAccent() == FinegramPlayerConfig.ACCENT_ARTWORK && musicSurface.getAccent() != 0) {
+        if (FinegramPlayerConfig.artworkAccent() && musicSurface.getAccent() != 0) {
             accent = musicSurface.getAccent();
         }
         int contrast = ColorUtils.calculateLuminance(surface) > .5 ? Color.BLACK : Color.WHITE;
@@ -1963,7 +2076,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         int surface = ColorUtils.blendARGB(base, getThemedColor(Theme.key_player_buttonActive), .07f);
         int accent = resolvePlayerAccent(surface);
         playerAccent = accent;
-        int tonal = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(surface, neutral, .13f), 255);
+        int tonal = FinegramPlayerConfig.artworkAccentAll()
+                ? ColorUtils.setAlphaComponent(ColorUtils.blendARGB(surface, accent, .18f), 255)
+                : ColorUtils.setAlphaComponent(ColorUtils.blendARGB(surface, neutral, .13f), 255);
         if (playBackground == null) {
             playBackground = new PlayerButtonDrawable(accent);
             prevBackground = new PlayerButtonDrawable(tonal);
@@ -1973,6 +2088,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             optionsBackground = new PlayerButtonDrawable(tonal);
             speedBackground = new PlayerButtonDrawable(tonal);
             queueBackground = new PlayerButtonDrawable(tonal);
+            lyricsBackground = new PlayerButtonDrawable(tonal);
         }
         playBackground.setColor(accent);
         prevBackground.setColor(tonal);
@@ -1982,6 +2098,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         optionsBackground.setColor(tonal);
         speedBackground.setColor(tonal);
         queueBackground.setColor(tonal);
+        lyricsBackground.setColor(showLyrics ? accent : tonal);
+        lyricsButton.setSelected(showLyrics);
+        int lyricsInk = ColorUtils.calculateLuminance(accent) > .179 ? Color.BLACK : Color.WHITE;
+        lyricsButton.setTextColor(showLyrics ? lyricsInk : playerIconColor());
+        lyricsView.setSurfaceColor(surface);
+        lyricsView.setAccentColor(accent);
         for (PlayerButtonDrawable drawable : new PlayerButtonDrawable[]{playBackground, prevBackground, nextBackground, shuffleBackground, repeatBackground}) {
             drawable.setInset(transportSurfaceInset);
         }
@@ -1993,10 +2115,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (optionsButton.getBackground() != optionsBackground) optionsButton.setBackground(optionsBackground);
         if (playbackSpeedButton.getBackground() != speedBackground) playbackSpeedButton.setBackground(speedBackground);
         if (queueButton.getBackground() != queueBackground) queueButton.setBackground(queueBackground);
+        if (lyricsButton.getBackground() != lyricsBackground) lyricsButton.setBackground(lyricsBackground);
         playButton.setColorFilter(new PorterDuffColorFilter(ColorUtils.calculateLuminance(accent) > .45 ? 0xff141414 : Color.WHITE, PorterDuff.Mode.SRC_IN));
         if (!playerButtonsStyled) {
             playerButtonsStyled = true;
-            for (View button : new View[]{playButton, prevButton, nextButton, shuffleButton, repeatButton, optionsButton, playbackSpeedButton, queueButton}) {
+            for (View button : new View[]{playButton, prevButton, nextButton, shuffleButton, repeatButton, optionsButton, playbackSpeedButton, queueButton, lyricsButton}) {
                 ScaleStateListAnimator.apply(button, .06f, 1.4f);
             }
         }
@@ -2055,7 +2178,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         transportSurfaceInset = expanded && Math.round(musicPlayerWidth / AndroidUtilities.density) < 360 ? dp(4) : 0;
         if (expanded || compactMusicLayout != null) {
             styleExpandedButtons();
-            int neutral = getThemedColor(Theme.key_player_button);
+            int neutral = playerIconColor();
             queueButton.setTextColor(neutral);
             for (Drawable drawable : queueButton.getCompoundDrawablesRelative()) {
                 if (drawable != null) drawable.setColorFilter(new PorterDuffColorFilter(neutral, PorterDuff.Mode.SRC_IN));
@@ -2065,6 +2188,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     : Theme.createRoundRectDrawable(dp(expanded ? 28 : 4), Theme.multAlpha(neutral, .08f)));
             playerLayout.setBackgroundColor(Color.TRANSPARENT);
             playerLayout.invalidate();
+            applyPlayerIconColors();
             updateRepeatButton();
             return;
         }
@@ -2100,7 +2224,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playerLayout.setBackgroundColor(Color.TRANSPARENT);
         playerLayout.invalidate();
     }
-
 
 
     private void updateEmptyViewPosition() {
@@ -2244,6 +2367,19 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (music) {
             AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_player_background)) > .721f);
         }
+    }
+
+    private void showSpeedMenu() {
+        final boolean music = isPlayingMusic();
+        musicPitchItem.setVisibility(music ? View.VISIBLE : View.GONE);
+        musicPitchItem.setChecked(MediaController.getInstance().getMusicPitchFollowsSpeed());
+        playbackSpeedButton.setSubMenuOpenSide(music ? 1 : 0);
+        playbackSpeedButton.setAdditionalYOffset(-dp(music ? 448 : 400));
+        ThemeBind.backgroundColor(speedSlider, Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+        updatePlaybackButton(false);
+        playbackSpeedButton.setDimMenu(.15f);
+        playbackSpeedButton.toggleSubMenu(speedSlider, null);
+        MessagesController.getGlobalNotificationsSettings().edit().putInt("speedhint", -15).apply();
     }
 
     private void updatePlaybackButton(boolean animated) {
@@ -2514,8 +2650,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         } else if (id == NotificationCenter.fileLoaded) {
             String name = (String) args[0];
             if (name.equals(currentFile)) {
-                updateTitle(false);
                 currentAudioFinishedLoading = true;
+                updateTitle(false);
             }
         } else if (id == NotificationCenter.fileLoadProgressChanged) {
             String name = (String) args[0];
@@ -2730,6 +2866,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
         cancelTransportGesture();
         stopCoverMotion();
+        lyricsView.setTrack(null, null, false, false);
         musicSurface.clear();
         seekBarBufferSpring.cancel();
         super.dismiss();
@@ -2757,6 +2894,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
         if (blurredView.getTag() != null) {
             showAlbumCover(false, true);
+            return;
+        }
+        if (showLyrics) {
+            setLyricsVisible(false);
             return;
         }
         if (showPlaylist) {
@@ -2791,19 +2932,45 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         return TAG;
     }
 
+    private int playerIconColor() {
+        return FinegramPlayerConfig.artworkAccentAll() && playerAccent != 0 && (musicLayout != null || compactMusicLayout != null)
+                ? playerAccent : getThemedColor(Theme.key_player_button);
+    }
+
+    private void applyPlayerIconColors() {
+        final int color = playerIconColor();
+        if (prevButton != null) {
+            prevButton.setLayerColor("Triangle 3", color);
+            prevButton.setLayerColor("Triangle 4", color);
+            prevButton.setLayerColor("Rectangle 4", color);
+        }
+        if (nextButton != null) {
+            nextButton.setLayerColor("Triangle 3", color);
+            nextButton.setLayerColor("Triangle 4", color);
+            nextButton.setLayerColor("Rectangle 4", color);
+        }
+        if (optionsButton != null) {
+            optionsButton.setIconColor(color);
+        }
+        if (seekBarView != null) {
+            seekBarView.setOuterColor(FinegramPlayerConfig.artworkAccentAll() && playerAccent != 0 && (musicLayout != null || compactMusicLayout != null)
+                    ? playerAccent : getThemedColor(Theme.key_player_progress));
+        }
+    }
+
     public void updateRepeatButton() {
         int mode = SharedConfig.repeatMode;
         int activeColor = musicLayout != null && playerAccent != 0 ? playerAccent : getThemedColor(Theme.key_player_buttonActive);
         if (shuffleButton != null) {
             shuffleButton.setSelected(SharedConfig.shuffleMusic);
-            shuffleButton.setColorFilter(new PorterDuffColorFilter(SharedConfig.shuffleMusic ? activeColor : getThemedColor(Theme.key_player_button), PorterDuff.Mode.SRC_IN));
+            shuffleButton.setColorFilter(new PorterDuffColorFilter(SharedConfig.shuffleMusic ? activeColor : playerIconColor(), PorterDuff.Mode.SRC_IN));
             if (shuffleBackground != null) shuffleBackground.setFilled(SharedConfig.shuffleMusic, true);
         }
         if (musicLayout != null) {
             if (repeatBackground != null) repeatBackground.setFilled(mode != 0, true);
             repeatButton.setIcon(mode == 2 ? R.drawable.player_new_repeatone : R.drawable.player_new_repeatall);
             repeatButton.setTag(mode == 0 ? Theme.key_player_button : Theme.key_player_buttonActive);
-            repeatButton.setIconColor(mode == 0 ? getThemedColor(Theme.key_player_button) : activeColor);
+            repeatButton.setIconColor(mode == 0 ? playerIconColor() : activeColor);
             repeatButton.setContentDescription(getString(mode == 0 ? R.string.AccDescrRepeatOff : mode == 1 ? R.string.AccDescrRepeatList : R.string.AccDescrRepeatOne));
             return;
         }
@@ -2937,6 +3104,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         } else {
             if (messageObject == null) {
                 lastMessageObject = null;
+                updateLyrics(null);
                 return;
             }
             final boolean sameMessageObject = messageObject == lastMessageObject;
@@ -2979,6 +3147,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             optionsButton.setSubItemShown(1391, isMyList() || noforwards);
 
             checkIfMusicDownloaded(messageObject);
+            updateLyrics(messageObject);
             updateProgress(messageObject, !sameMessageObject);
             updateCover(messageObject, !sameMessageObject);
 
@@ -3012,6 +3181,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
 
             if (!sameMessageObject) {
+                if (!messageObject.isMusic() && playbackSpeedButton.isSubMenuShowing()) playbackSpeedButton.closeSubMenu();
                 preloadNeighboringThumbs();
             }
         }
@@ -3384,10 +3554,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         themeDescriptions.add(new ThemeDescription(nextButton, ThemeDescription.FLAG_IMAGECOLOR | ThemeDescription.FLAG_USEBACKGROUNDDRAWABLE, null, null, null, null, Theme.key_listSelector));
 
 
-
         themeDescriptions.add(new ThemeDescription(emptyTitleTextView, ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_dialogEmptyText));
         themeDescriptions.add(new ThemeDescription(emptySubtitleTextView, ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_dialogEmptyText));
-
 
 
         themeDescriptions.add(new ThemeDescription(progressView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
@@ -4464,7 +4632,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             lastSheetBackgroundColor = sheetBackground;
             setBackgroundColor(sheetBackground);
         }
-        final int iconColor = getThemedColor(Theme.key_player_button);
+        final int iconColor = playerIconColor();
         if (prevButton != null) {
             prevButton.setLayerColor("Triangle 3", iconColor);
             prevButton.setLayerColor("Triangle 4", iconColor);
@@ -4476,7 +4644,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             nextButton.setLayerColor("Rectangle 4", iconColor);
         }
         if (seekBarView != null) {
-            seekBarView.setOuterColor(getThemedColor(Theme.key_player_progress));
+            seekBarView.setOuterColor(FinegramPlayerConfig.artworkAccentAll() && playerAccent != 0 && (musicLayout != null || compactMusicLayout != null)
+                    ? playerAccent : getThemedColor(Theme.key_player_progress));
         }
         if (playbackSpeedButton != null) {
             final float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(true);
@@ -4502,8 +4671,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
     private void delegateThemeColors() {
         updateColors();
-        final int repeatColor = getThemedColor((Integer) repeatButton.getTag());
-        final int optionsColor = getThemedColor(Theme.key_player_button);
+        final int repeatColor = SharedConfig.repeatMode == 0 ? playerIconColor()
+                : musicLayout != null && playerAccent != 0 ? playerAccent : getThemedColor(Theme.key_player_buttonActive);
+        final int optionsColor = playerIconColor();
         final int selectorColor = getThemedColor(Theme.key_listSelector);
         if (!delegateColorsApplied || repeatColor != lastRepeatIconColor) {
             lastRepeatIconColor = repeatColor;

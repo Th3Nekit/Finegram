@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Tools_LyricsStart">Включите аудиозапись в чате, затем откройте «Текст» в плеере. Сейчас можно выбрать чат с музыкой.</string>
+    <string name="FG_Tools_ChooseChat">Выбрать чат</string>
+    <string name="FG_Tools_MusicChoose">Выберите чат с музыкой</string>
+</resources>

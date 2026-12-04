@@ -272,7 +272,7 @@ public class PollAttachedMediaFile extends PollAttachedMedia {
         @Override
         public void draw(@NonNull Canvas canvas) {
             if (themedColors) {
-                // follow theme changes: same as the colors set in createMessagePreviewDrawable, keeping the drawable alpha
+
                 final int titleAlpha = titlePaint.getAlpha(), subtitleAlpha = subtitlePaint.getAlpha();
                 titlePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
                 titlePaint.setAlpha(titleAlpha);

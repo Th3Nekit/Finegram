@@ -142,7 +142,7 @@ public final class PluginsController {
             return null;
         }
         final String name = file.getName().toLowerCase();
-        final boolean known = name.endsWith(".plugin") || name.endsWith(".eaf")
+        final boolean known = name.endsWith(".plugin") || name.endsWith(".eaf") || name.endsWith(".elyx")
                 || name.endsWith(".dex") || name.endsWith(".jar") || name.endsWith(".py");
         return known ? PythonPluginsEngine.getInstance() : null;
     }
@@ -167,7 +167,11 @@ public final class PluginsController {
 
     public java.io.File getPluginsDir() {
         final String path = getPluginPath(firstInstalledId());
-        return path != null ? new java.io.File(path).getParentFile()
+        java.io.File parent = path != null ? new java.io.File(path).getParentFile() : null;
+        if (parent != null && "ElyxPlugins".equals(parent.getName())) {
+            parent = parent.getParentFile();
+        }
+        return parent != null ? parent
                 : new java.io.File(org.telegram.messenger.ApplicationLoader.getFilesDirFixed(), "plugins");
     }
 
@@ -187,7 +191,8 @@ public final class PluginsController {
             return false;
         }
         final String lower = name.toLowerCase();
-        return lower.endsWith(".plugin") || lower.endsWith(".eaf") || lower.endsWith(".dex");
+        return lower.endsWith(".plugin") || lower.endsWith(".eaf") || lower.endsWith(".elyx")
+                || lower.endsWith(".dex");
     }
 
     public static boolean isPlugin(java.io.File file, org.telegram.messenger.MessageObject message) {

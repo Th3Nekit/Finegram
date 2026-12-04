@@ -623,7 +623,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 invalidate();
             }
         }
-        // inside a section the preview has no shadow edge
+
         if (!(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
             shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
             shadowDrawable.draw(canvas);

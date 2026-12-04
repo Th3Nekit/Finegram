@@ -14,6 +14,7 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
 
+
 final class AudioRecorderV2Controller {
 
     interface Listener {
@@ -78,6 +79,10 @@ final class AudioRecorderV2Controller {
                                 listener.onRecordingResumed();
                             }
                             completePendingFinish(state);
+                            if (pendingPause && !finishRequested) {
+                                pendingPause = false;
+                                session.pauseRecording();
+                            }
                         }
                     }
 
@@ -184,8 +189,16 @@ final class AudioRecorderV2Controller {
         return session.start();
     }
 
+
+    private boolean pendingPause;
+
     boolean togglePause() {
         AudioRecordingSession.State state = session.getStateInfo().getState();
+        if (state == AudioRecordingSession.State.RESUMING) {
+            pendingPause = !pendingPause;
+            return true;
+        }
+        pendingPause = false;
         if (state == AudioRecordingSession.State.RECORDING) {
             return session.pauseRecording();
         }

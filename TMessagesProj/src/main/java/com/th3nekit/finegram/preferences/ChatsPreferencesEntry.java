@@ -40,6 +40,7 @@ import java.util.function.Supplier;
 
 import com.th3nekit.finegram.chats.helpers.ChatsHelper2;
 import com.th3nekit.finegram.core.VibrateUtil;
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 import com.th3nekit.finegram.core.helpers.DeeplinkHelper;
 import com.th3nekit.finegram.helpers.ui.PopupHelper;
@@ -69,6 +70,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int lastSeenExactTimeRow = 35, showIdSearchRow = 36;
     private final int glassPeerTintRow = 48;
     private final int glassSolidStrokeRow = 45, joinedInputRow = 46, menuBeforeAttachRow = 47;
+    private final int swipeDictationRow = 49;
     private final int liquidGlassRow = 37;
     private final int headerRadiusRow = 38;
     private final int livingGlassRow = 39, headerAutoHideRow = 41, timelineScrubberRow = 42, pauseAnimationsRow = 43, invisibleInkRow = 44;
@@ -79,6 +81,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
 
     private final int weekdayNearDateRow = 28, hideActionBarStatusRow = 29, hideMuteButtonRow = 30, disableSendHintsRow = 31;
     private final int hideSponsoredRow = 32;
+    private final int hideVideoAdsRow = 50;
 
     private boolean expandedHeaderSettingsSection = false;
     private boolean expandedBottomBarSettingsSection = false;
@@ -119,12 +122,14 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
         items.add(SettingsHelper.asSwitchCG(glareEffectsRow, applyNewSpan(getString(R.string.CP_StrokeOnViews)))
                 .setChecked(FinegramChatsConfig.INSTANCE.getGlareEffects())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
         .slug("glareEffects"));
         items.add(SettingsHelper.asSwitchCG(glassSolidStrokeRow, getString(R.string.FG_GlassSolidStroke), getString(R.string.FG_GlassSolidStroke_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getGlassSolidStroke())
                 .setEnabled(FinegramChatsConfig.INSTANCE.getGlareEffects()).slug("glassSolidStroke"));
         items.add(SettingsHelper.asSwitchCG(glassPeerTintRow, getString(R.string.FG_GlassPeerTint), getString(R.string.FG_GlassPeerTint_Desc))
-                .setChecked(FinegramChatsConfig.INSTANCE.getGlassPeerTint()).slug("glassPeerTint"));
+                .setChecked(FinegramChatsConfig.INSTANCE.getGlassPeerTint())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()).slug("glassPeerTint"));
         if (FinegramChatsConfig.INSTANCE.getGlareEffects()) {
             items.add(SettingsHelper.asSwitchCG(livingGlassRow,
                             applyNewSpan(getString(R.string.FG_LivingGlass)),
@@ -136,7 +141,8 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(liquidGlassRow,
                         applyNewSpan(getString(R.string.FG_LiquidGlass)),
                         getString(R.string.FG_LiquidGlass_Desc))
-                .setChecked(isGlassBlurOn())
+                .setChecked(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance() && isGlassBlurOn())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
         );
         items.add(
                 SettingsHelper.asExpandableSwitch(
@@ -173,6 +179,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             if (FinegramChatsConfig.INSTANCE.getUnreadBadgeOnBackButton()) {
                 items.add(SettingsHelper.asSwitchCG(iOSUnreadBadgeRow, applyNewSpan(getString(R.string.CP_UnreadBadgeOnBackButton_IOS)))
                         .setChecked(FinegramChatsConfig.INSTANCE.getUnreadBadgeOnBackButton_iOS())
+                        .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
                 .slug("unreadBadgeIOS"));
             }
             items.add(SettingsHelper.asSwitchCG(headerAutoHideRow,
@@ -203,12 +210,10 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asButton(chatMenuShortcutsRow, R.drawable.msg_list, getString(R.string.CP_ChatMenuShortcuts)).slug("chatMenuShortcuts"));
+        items.add(UItem.asShadow(null));
         items.add(SettingsHelper.asSwitchCG(customBackgroundInChatsRow, getString(R.string.CP_CustomWallpapers), getString(R.string.CP_CustomWallpapers_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getCustomWallpapers())
         .slug("customBackground"));
-        items.add(SettingsHelper.asSwitchCG(snowflakesRow, getString(R.string.CP_Snowflakes_Header))
-                .setChecked(FinegramChatsConfig.INSTANCE.getDrawSnowInChat())
-        .slug("snowflakes"));
         items.add(UItem.asShadow(null));
 
         items.add(
@@ -231,6 +236,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             }
             items.add(SettingsHelper.asSwitchCG(iOSMessageInputField, applyNewSpan(getString(R.string.CP_iOSMessageInputField)), getString(R.string.CP_iOSMessageInputField_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getIOSMessageInputField())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
             .slug("iosInputField"));
             items.add(SettingsHelper.asSwitchCG(joinedInputRow, getString(R.string.FG_JoinedInput), getString(R.string.FG_JoinedInput_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getJoinedInputBubbles())
@@ -238,6 +244,8 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             items.add(SettingsHelper.asSwitchCG(menuBeforeAttachRow, getString(R.string.FG_MenuBeforeAttach), getString(R.string.FG_MenuBeforeAttach_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getMenuBeforeAttach())
                     .setEnabled(FinegramChatsConfig.INSTANCE.getIOSMessageInputField()).slug("menuBeforeAttach"));
+            items.add(SettingsHelper.asSwitchCG(swipeDictationRow, getString(R.string.FG_Dictation), getString(R.string.FG_Dictation_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getSwipeDictation()).slug("dictation"));
             items.add(SettingsHelper.asSwitchCG(sendAsChannelButtonRow, getString(R.string.CP_HideSendAsChannel), getString(R.string.CP_HideSendAsChannelDesc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getHideSendAsChannel())
             .slug("hideSendAs"));
@@ -282,6 +290,9 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(hideSponsoredRow, getString(R.string.FG_HideSponsored), getString(R.string.FG_HideSponsored_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getHideSponsoredMessages())
         );
+        items.add(SettingsHelper.asSwitchCG(hideVideoAdsRow, applyNewSpan(getString(R.string.FG_HideVideoAds)), getString(R.string.FG_HideVideoAds_Desc))
+                .setChecked(FinegramChatsConfig.INSTANCE.getHideVideoAds())
+        .slug("hideVideoAds"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.ActionsChartTitle)));
@@ -469,6 +480,9 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             updateRows(true);
         } else if (item.id == chatMenuShortcutsRow) {
             showChatMenuItemsConfigurator(this);
+        } else if (item.id == swipeDictationRow) {
+            FinegramChatsConfig.INSTANCE.setSwipeDictation(!FinegramChatsConfig.INSTANCE.getSwipeDictation());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getSwipeDictation());
         } else if (item.id == customBackgroundInChatsRow) {
             FinegramChatsConfig.INSTANCE.setCustomWallpapers(!FinegramChatsConfig.INSTANCE.getCustomWallpapers());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getCustomWallpapers());
@@ -561,6 +575,9 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == hideSponsoredRow) {
             FinegramChatsConfig.INSTANCE.setHideSponsoredMessages(!FinegramChatsConfig.INSTANCE.getHideSponsoredMessages());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getHideSponsoredMessages());
+        } else if (item.id == hideVideoAdsRow) {
+            FinegramChatsConfig.INSTANCE.setHideVideoAds(!FinegramChatsConfig.INSTANCE.getHideVideoAds());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getHideVideoAds());
         } else if (item.id == hideMuteButtonRow) {
             FinegramChatsConfig.INSTANCE.setHideMuteButton(!FinegramChatsConfig.INSTANCE.getHideMuteButton());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getHideMuteButton());
@@ -612,7 +629,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     public BaseCGPreferencesEntry openAtSetting(int itemId) {
-        if (itemId == joinedInputRow || itemId == menuBeforeAttachRow || itemId == iOSMessageInputField) expandedBottomBarSettingsSection = true;
+        if (itemId == joinedInputRow || itemId == menuBeforeAttachRow || itemId == iOSMessageInputField || itemId == swipeDictationRow) expandedBottomBarSettingsSection = true;
         return super.openAtSetting(itemId);
     }
 
@@ -702,6 +719,38 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                         R.drawable.msg_saved,
                         FinegramChatsConfig.INSTANCE::getShortcut_SavedMessages,
                         () -> FinegramChatsConfig.INSTANCE.setShortcut_SavedMessages(!FinegramChatsConfig.INSTANCE.getShortcut_SavedMessages()),
+                        false,
+                        false
+                ),
+                new MenuItemConfig(
+                        getString(R.string.FG_ChatMode_Split),
+                        R.drawable.menu_sidebar_right,
+                        FinegramChatsConfig.INSTANCE::getShortcut_SplitChat,
+                        () -> FinegramChatsConfig.INSTANCE.setShortcut_SplitChat(!FinegramChatsConfig.INSTANCE.getShortcut_SplitChat()),
+                        false,
+                        false
+                ),
+                new MenuItemConfig(
+                        getString(R.string.FG_ChatMode_Floating),
+                        R.drawable.msg_openin,
+                        FinegramChatsConfig.INSTANCE::getShortcut_FloatingChat,
+                        () -> FinegramChatsConfig.INSTANCE.setShortcut_FloatingChat(!FinegramChatsConfig.INSTANCE.getShortcut_FloatingChat()),
+                        false,
+                        false
+                ),
+                new MenuItemConfig(
+                        getString(R.string.FG_Plugins),
+                        R.drawable.msg_settings,
+                        FinegramChatsConfig.INSTANCE::getShortcut_Plugins,
+                        () -> FinegramChatsConfig.INSTANCE.setShortcut_Plugins(!FinegramChatsConfig.INSTANCE.getShortcut_Plugins()),
+                        false,
+                        false
+                ),
+                new MenuItemConfig(
+                        getString(R.string.FG_ClearDeletedInChat),
+                        R.drawable.msg_clear,
+                        FinegramChatsConfig.INSTANCE::getShortcut_ClearDeleted,
+                        () -> FinegramChatsConfig.INSTANCE.setShortcut_ClearDeleted(!FinegramChatsConfig.INSTANCE.getShortcut_ClearDeleted()),
                         false,
                         false
                 ),

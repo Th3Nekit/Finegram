@@ -15,8 +15,6 @@ import java.lang.ref.WeakReference;
 
 import me.vkryl.core.reference.ReferenceList;
 
-import com.th3nekit.finegram.appearance.FGLivingGlass;
-
 public class BlurredBackgroundDrawableViewFactory {
 
     private final GlassSource glassSource;
@@ -28,10 +26,7 @@ public class BlurredBackgroundDrawableViewFactory {
         this(source, source, source);
     }
 
-    /**
-     * The drawables pick one by the glass settings: {@code glassSource} under the liquid glass, {@code frostedSource} with
-     * the blur only, {@code staticSource} without the blur, it does not use a capture (a color, a bitmap).
-     */
+
     public BlurredBackgroundDrawableViewFactory(GlassSource glassSource, GlassSource frostedSource, GlassSource staticSource) {
         this.glassSource = glassSource;
         this.frostedSource = frostedSource;
@@ -107,28 +102,29 @@ public class BlurredBackgroundDrawableViewFactory {
 
     public void release(View view, BlurredBackgroundDrawable drawable) {
         if (linkedDrawables != null) linkedDrawables.remove(drawable);
+        if (engine != null && drawable != null) engine.unregisterDrawable(drawable);
         if (view != null) {
             if (linkedViews != null) linkedViews.remove(view);
             if (viewPositionWatcher != null) viewPositionWatcher.unsubscribe(view);
         }
-        drawable.setCallback(null);
+        if (drawable != null) drawable.setCallback(null);
     }
 
     public BlurredBackgroundDrawable create(View view) {
         return create(view, null);
     }
 
-    /** A {@link GlassSource} that makes its own drawables, e.g. render node ones that it keeps track of. */
+
     public interface DrawableOwner {
         BlurredBackgroundDrawable createDrawable();
 
-        /** A drawable made with several sources, this one among them: to be kept track of as its own ones. */
+
         default void attachDrawable(BlurredBackgroundDrawable drawable) {
 
         }
     }
 
-    /** The source's own drawable, otherwise one drawing the source through a canvas. */
+
     public static BlurredBackgroundDrawable createDrawable(GlassSource source) {
         if (source instanceof DrawableOwner) {
             return ((DrawableOwner) source).createDrawable();
@@ -166,21 +162,28 @@ public class BlurredBackgroundDrawableViewFactory {
     }
 
     public BlurredBackgroundDrawable create(View view, BlurredBackgroundColorProvider provider, boolean multiwindow) {
+        return createInternal(view, provider, multiwindow, true);
+    }
+
+    public BlurredBackgroundDrawable createWithoutEngine(View view, BlurredBackgroundColorProvider provider) {
+        return createInternal(view, provider, false, false);
+    }
+
+    private BlurredBackgroundDrawable createInternal(View view, BlurredBackgroundColorProvider provider, boolean multiwindow, boolean registerEngine) {
         final BlurredBackgroundDrawable drawable = createDrawable();
         if (isLiquidGlassEffectAllowed) {
-            // drawn while the glass settings have it on
+
             drawable.setLiquidGlassEffectAllowed();
         }
 
         drawable.setColorProvider(provider);
         drawable.setOutset(outsetX, outsetY);
-        FGLivingGlass.track(view);
 
         if (linkedViews != null && view != null) {
             linkedViews.add(view);
         }
 
-        if (engine != null && view != null) {
+        if (registerEngine && engine != null && view != null) {
             engine.registerDrawable(view, drawable);
         }
 

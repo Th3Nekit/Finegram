@@ -306,8 +306,8 @@ public class RichEditText extends EditTextCaption implements Theme.Colorable {
 
     @Override
     public void setInputType(int type) {
-        // TextView restarts the IME input on every call, and a restart cancels a held backspace:
-        // skip no-op calls and defer real changes until deletions stop.
+
+
         if (getInputType() == type) {
             pendingInputType = -1;
             return;
@@ -386,8 +386,7 @@ public class RichEditText extends EditTextCaption implements Theme.Colorable {
         updateColors();
     }
 
-    // text color set by callers (setTextColor from outside updateColors) is kept on theme updates;
-    // TextView.setHintTextColor(int) is final: the hint is refreshed only while it still is the last color applied here
+
     private boolean customTextColor, forceHintColor, applyingColors;
     private int lastAppliedHintColor;
 
@@ -425,8 +424,8 @@ public class RichEditText extends EditTextCaption implements Theme.Colorable {
         }
         setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         setHandlesColor(Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated, resourcesProvider));
-        // re-creating the inline button renderers is heavy: not on every frame of an animated theme switch,
-        // the update after the animation re-binds them
+
+
         if (!Theme.isAnimatingColor()) {
             removeCallbacks(rebindInlineButtonsWhenIdle);
             bindInlineButtons();

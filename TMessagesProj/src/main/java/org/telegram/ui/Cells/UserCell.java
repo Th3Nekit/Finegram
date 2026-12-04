@@ -835,7 +835,7 @@ if (mutualView != null) {
     @Override
     public void updateColors() {
         try {
-            // recolor in place (a full update(0) re-bind every theme frame is too heavy)
+
             final int oldStatusColor = statusColor, oldStatusOnlineColor = statusOnlineColor;
             refreshStatusColors();
             if (statusTextView != null) {
@@ -1018,7 +1018,6 @@ if (mutualView != null) {
     private ImageView mutualView;
 
     private final boolean addEditButton;
-
 
 
     private int joinDate;

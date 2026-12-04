@@ -12,6 +12,8 @@ import android.os.SystemClock;
 import androidx.annotation.RequiresApi;
 import androidx.core.math.MathUtils;
 
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
+
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -47,6 +49,7 @@ public class LiteMode {
     public static final int FLAG_CHAT_SCALE = 32768;
     public static final int FLAG_CHAT_THANOS = 65536;
     public static final int FLAG_LIQUID_GLASS = 1 << 18;
+    private static final int GLASS_FLAGS = FLAG_CHAT_BLUR | FLAG_LIQUID_GLASS;
     public static final int FLAGS_CHAT = FLAG_CHAT_BACKGROUND | FLAG_CHAT_FORUM_TWOCOLUMN | FLAG_CHAT_SPOILER | FLAG_CHAT_BLUR | FLAG_CHAT_SCALE | FLAG_CHAT_THANOS | FLAG_LIQUID_GLASS;
 
     public static final int FLAG_CALLS_ANIMATIONS = 512;
@@ -209,7 +212,11 @@ public class LiteMode {
         if (flag == FLAG_CHAT_FORUM_TWOCOLUMN && AndroidUtilities.isTablet()) {
             return true;
         }
-        return (getValue() & preprocessFlag(flag)) > 0;
+        int enabled = getValue() & preprocessFlag(flag);
+        if ((enabled & GLASS_FLAGS) != 0 && FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) {
+            enabled &= ~GLASS_FLAGS;
+        }
+        return enabled > 0;
     }
 
     public static boolean isEnabledSetting(int flag) {

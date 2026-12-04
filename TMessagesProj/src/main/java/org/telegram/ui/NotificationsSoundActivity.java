@@ -211,7 +211,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
     @Override
     public void onThemeColorsChanged() {
         try {
-            // CreationTextCell icons: recolor only when the colors changed (no per-frame allocation)
+
             final int backgroundColor = Theme.getColor(Theme.key_switchTrackChecked, resourcesProvider);
             final int iconColor = Theme.getColor(Theme.key_checkboxCheck, resourcesProvider);
             if (listView != null && (backgroundColor != creationCellsBackgroundColor || iconColor != creationCellsIconColor)) {
@@ -363,7 +363,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
                 simpleActionBar.setTitle(LocaleController.getString(R.string.NotificationsSoundReactions));
             }
         } else {
-            // the title and the subtitle are centered, the avatar is shown on the right side of the header
+
             avatarContainer = new ChatAvatarContainer(context, null, false, resourcesProvider);
             if (dialogId < 0) {
                 if (topicId != 0) {
@@ -512,7 +512,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
         getMediaDataController().ringtoneDataStore.loadUserRingtones(false);
         serverTones.clear();
         systemTones.clear();
-        
+
         for (int i = 0; i < getMediaDataController().ringtoneDataStore.userRingtones.size(); i++) {
             RingtoneDataStore.CachedTone cachedTone = getMediaDataController().ringtoneDataStore.userRingtones.get(i);
             Tone tone = new Tone();

@@ -274,10 +274,14 @@ object FGDexPlugins {
 
     fun delete(plugin: Plugin) {
         disable(plugin.id)
-        plugin.file.setWritable(true)
-        plugin.file.delete()
-        setEnabled(plugin.id, false)
-        preferences().edit().remove("metadata_${plugin.file.name}").apply()
+        FGPluginPins.clearAfterUninstall(FGPluginPins.key(plugin.id, true), plugin.file, {
+            plugin.file.setWritable(true)
+            plugin.file.delete()
+            setEnabled(plugin.id, false)
+            preferences().edit().remove("metadata_${plugin.file.name}").apply()
+        }, {
+            installed().any { it.id == plugin.id }
+        })
     }
 
     fun enable(plugin: Plugin): Boolean {

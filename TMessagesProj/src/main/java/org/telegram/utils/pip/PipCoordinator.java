@@ -15,15 +15,7 @@ import org.telegram.messenger.utils.WindowVisibilityManager;
 
 import java.util.ArrayList;
 
-/**
- * Process-wide owner of all PiP sessions and the only bridge between PiP and the activity.
- *
- * Host rules:
- * - overlay permission → floating window above everything, it never moves to system PiP;
- * - no overlay → in-app floating window while the app is visible; on leaving the app the content
- *   moves to system PiP if it needs to be shown outside the app ({@link PipContent#needsPipOutsideApp})
- *   and system PiP is allowed, otherwise it is paused.
- */
+
 public final class PipCoordinator {
     static final String TAG = "PIP_DEBUG";
 
@@ -79,8 +71,9 @@ public final class PipCoordinator {
     void dismissOtherFloating(PipSession except) {
         for (int i = sessions.size() - 1; i >= 0; i--) {
             final PipSession session = sessions.get(i);
-            // only the host's own windows: content with its own floating window (calls) stays
-            if (session != except && session.isFloating()) {
+
+
+            if (session != except && session.isFloating() && session.content.getFloatingShape() == except.content.getFloatingShape()) {
                 session.dismiss();
             }
         }
@@ -95,10 +88,6 @@ public final class PipCoordinator {
 
     boolean enterSystemPip(PipSession session) {
         return systemHost.enterNow(session);
-    }
-
-    public static boolean canEnterSystemPip() {
-        return PipEnvironment.canUseSystemPip(ApplicationLoader.applicationContext);
     }
 
     void invalidateSystem() {
@@ -122,12 +111,10 @@ public final class PipCoordinator {
         }
     }
 
-    /* Activity bridge, called by LaunchActivity */
 
-    /** @param contentVisibility hides the activity content while it is in system PiP */
     public void onActivityCreate(@NonNull Activity activity, @Nullable WindowVisibilityManager.Controller contentVisibility) {
         if (this.activity != null && this.activity != activity) {
-            // recreated: callbacks of the old instance (onStop, onDestroy) may come after the new onStart
+
             systemHost.detach();
         }
         this.activity = activity;
@@ -188,7 +175,7 @@ public final class PipCoordinator {
         }
         activityResumed = false;
         systemHost.onPause();
-        // still visible here: keep the last frame of in-app windows that stay in the app
+
         for (int i = 0; i < sessions.size(); i++) {
             final PipSession session = sessions.get(i);
             if (session.state == PipSession.STATE_FLOATING && session.floating != null && !session.floating.isOverlay()) {
@@ -203,10 +190,10 @@ public final class PipCoordinator {
         }
         activityStarted = false;
         systemHost.onStop();
-        // in-app windows are not visible outside the app: pause, keep the window
+
         for (int i = 0; i < sessions.size(); i++) {
             final PipSession session = sessions.get(i);
-            if (session.state == PipSession.STATE_FLOATING && session.floating != null && !session.floating.isOverlay()) {
+            if (session.state == PipSession.STATE_FLOATING && session.floating != null && !session.floating.isOverlay() && session.content.pausesWhenAppHidden()) {
                 session.content.pause();
                 session.invalidate();
             }
@@ -243,7 +230,7 @@ public final class PipCoordinator {
 
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         if (activity != null && AndroidUtilities.isInPictureInPictureMode(activity)) {
-            // the PiP window size is not the display size
+
             return;
         }
         for (int i = 0; i < sessions.size(); i++) {
@@ -252,6 +239,11 @@ public final class PipCoordinator {
                 session.floating.onConfigurationChanged();
             }
         }
+    }
+
+
+    public static boolean isFloatingWindow(@Nullable android.view.View view) {
+        return FloatingHost.isWindowRoot(view);
     }
 
     static void log(String message) {

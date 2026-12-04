@@ -411,7 +411,7 @@ public class LinkActionView extends LinearLayout {
 
     public void updateColors() {
         if (colorsBound) {
-            // already bound (callers run this on every theme frame): recolor in place, no new drawables
+
             ThemeBind.update(copyView);
             ThemeBind.update(shareView);
             ThemeBind.update(removeView);
@@ -426,7 +426,7 @@ public class LinkActionView extends LinearLayout {
             return;
         }
         colorsBound = true;
-        // bindings: re-applied on theme switches
+
         ThemeBind.textColor(copyView, Theme.key_featuredStickers_buttonText);
         ThemeBind.textColor(shareView, Theme.key_featuredStickers_buttonText);
         ThemeBind.textColor(removeView, Theme.key_featuredStickers_buttonText);
@@ -436,7 +436,7 @@ public class LinkActionView extends LinearLayout {
         ThemeBind.selectorBackground(frameLayout, Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(21), Theme.getColor(Theme.key_graySection), ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_listSelector), (int) (255 * 0.3f))), ThemeBind.of(Theme.key_graySection), ThemeBind.alpha(Theme.key_listSelector, (int) (255 * 0.3f)));
         ThemeBind.textColor(linkView, Theme.key_windowBackgroundWhiteBlackText);
         ThemeBind.colorFilter(optionsView, Theme.key_dialogTextGray3, PorterDuff.Mode.SRC_ATOP);
-        //optionsView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 1));
+
         ThemeBind.textColor(avatarsContainer.countTextView, Theme.key_windowBackgroundWhiteBlueText);
         ThemeBind.selectorBackground(avatarsContainer, Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(6), 0, ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText), (int) (255 * 0.3f))), null, ThemeBind.alpha(Theme.key_windowBackgroundWhiteBlueText, (int) (255 * 0.3f)));
 

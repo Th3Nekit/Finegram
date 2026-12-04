@@ -46,7 +46,7 @@ public class LetterSectionCell extends FrameLayout {
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp);
     }
 
-    /** Appearance of the letter: it fades in, grows and slides from the left. */
+
     public void setLetterProgress(float progress) {
         textView.setAlpha(progress);
         final float scale = 0.6f + 0.4f * progress;

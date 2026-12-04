@@ -1,6 +1,10 @@
 package com.th3nekit.finegram.core.ui;
 
 public final class MusicPlayerLayout {
+    public static final int LYRICS_BUTTON_WIDTH = 64;
+    public static final int COMPACT_LYRICS_LEFT = 76;
+    public static final int COMPACT_QUEUE_LEFT = COMPACT_LYRICS_LEFT + LYRICS_BUTTON_WIDTH + 8;
+
     public final int artwork;
     public final int artworkTop;
     public final int panelTop;
@@ -67,7 +71,11 @@ public final class MusicPlayerLayout {
     }
 
     public static Compact compact(float fontScale, boolean profileActions) {
-        return new Compact(Float.isFinite(fontScale) && fontScale > 0 ? Math.max(1f, fontScale) : 1f, profileActions);
+        return compact(fontScale, profileActions, 0);
+    }
+
+    public static Compact compact(float fontScale, boolean profileActions, int lyricsHeight) {
+        return new Compact(Float.isFinite(fontScale) && fontScale > 0 ? Math.max(1f, fontScale) : 1f, profileActions, lyricsHeight);
     }
 
     public static int panelSideInset(int width) {
@@ -79,26 +87,35 @@ public final class MusicPlayerLayout {
     }
 
     public static ToolRow toolRow(int width, int minimumQueueWidth) {
+        return toolRow(width, minimumQueueWidth, 0);
+    }
+
+    public static ToolRow toolRow(int width, int minimumQueueWidth, int lyricsWidth) {
         int side = contentSideInset(width);
         int speedWidth = 72;
         int optionsWidth = 48;
         int gap = 8;
-        int inlineQueueWidth = Math.max(0, width - side * 2 - speedWidth - optionsWidth - gap * 2);
+        int lyricsLeft = side + speedWidth + gap;
+        int optionsLeft = lyricsLeft + (lyricsWidth > 0 ? lyricsWidth + gap : 0);
+        int queueStart = optionsLeft + optionsWidth + gap;
+        int inlineQueueWidth = Math.max(0, width - side - queueStart);
         boolean stacked = minimumQueueWidth > inlineQueueWidth;
-        int queueLeft = stacked ? side : side + speedWidth + gap + optionsWidth + gap;
+        int queueLeft = stacked ? side : queueStart;
         int queueWidth = stacked ? Math.max(0, width - side * 2) : inlineQueueWidth;
-        return new ToolRow(side, side + speedWidth + gap, queueLeft, queueWidth, stacked);
+        return new ToolRow(side, lyricsLeft, optionsLeft, queueLeft, queueWidth, stacked);
     }
 
     public static final class ToolRow {
         public final int speedLeft;
+        public final int lyricsLeft;
         public final int optionsLeft;
         public final int queueLeft;
         public final int queueWidth;
         public final boolean stacked;
 
-        private ToolRow(int speedLeft, int optionsLeft, int queueLeft, int queueWidth, boolean stacked) {
+        private ToolRow(int speedLeft, int lyricsLeft, int optionsLeft, int queueLeft, int queueWidth, boolean stacked) {
             this.speedLeft = speedLeft;
+            this.lyricsLeft = lyricsLeft;
             this.optionsLeft = optionsLeft;
             this.queueLeft = queueLeft;
             this.queueWidth = queueWidth;
@@ -111,6 +128,7 @@ public final class MusicPlayerLayout {
         public final int titleHeight;
         public final int authorTop;
         public final int authorHeight;
+        public final int lyricsTop;
         public final int seekTop;
         public final int timeTop;
         public final int timeHeight;
@@ -119,11 +137,12 @@ public final class MusicPlayerLayout {
         public final int toolsHeight;
         public final int height;
 
-        private Compact(float font, boolean profileActions) {
+        private Compact(float font, boolean profileActions, int lyricsHeight) {
             titleHeight = (int) Math.ceil(24 * font);
             authorTop = titleTop + titleHeight + 3;
             authorHeight = (int) Math.ceil(20 * font);
-            seekTop = authorTop + authorHeight;
+            lyricsTop = authorTop + authorHeight;
+            seekTop = lyricsTop + lyricsHeight;
             timeTop = seekTop + 44;
             timeHeight = Math.max(24, (int) Math.ceil(20 * font));
             controlsTop = timeTop + timeHeight + 8;

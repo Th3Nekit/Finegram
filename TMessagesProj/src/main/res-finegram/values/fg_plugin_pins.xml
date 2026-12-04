@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Plugins_Pin">Pin</string>
+    <string name="FG_Plugins_Unpin">Unpin</string>
+    <string name="FG_Plugins_PinHint">Tap a plugin to open its settings. To pin it, touch and hold it and select Pin.</string>
+</resources>

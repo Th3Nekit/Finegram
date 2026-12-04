@@ -17,15 +17,22 @@ Copyright github.com/arsLan4k1390, 2022-2026, лицензия GNU GPL v2 или
   (https://git.kangel.xyz/KangelPlugins/Plugins-Store).
   Лицензии отдельных плагинов определяются их авторами.
 
-В дереве лежат три собранные библиотеки:
+В дереве лежат собранные компоненты:
 
 - `TMessagesProj/libs/libbox.aar` — урезанное ядро sing-box (https://github.com/SagerNet/sing-box),
   лицензия GNU GPL v3 или новее. Исходники и порядок сборки — `native/sources/`.
 - `TMessagesProj/libs/fghook-core.aar` — движок перехватов на LSPlant
   (https://github.com/LSPosed/LSPlant, лицензия GNU LGPL v3) и ShadowHook
   (https://github.com/bytedance/android-inline-hook, лицензия MIT). Свой код в
-  `native/fghook/`, исходники LSPlant, ShadowHook и xz-embedded в `native/sources/`.
+  `native/fghook/`, исходники LSPlant, ShadowHook и xz-embedded в `native/sources/`,
+  сборка — `sh native/fghook/build.sh`.
 - `TMessagesProj/libs/libgsaverification-client.aar` — досталась от Telegram для Android
   вместе с остальным деревом.
+- `TMessagesProj/src/main/jniLibs/<abi>/libxray.so` — официальная сборка Xray-core для Android
+  (https://github.com/XTLS/Xray-core), лицензия Mozilla Public License 2.0. Запускается
+  отдельным процессом только для VLESS-серверов с транспортом XHTTP.
+- `TMessagesProj/src/main/python/elyxcore/` — слой совместимости для `.eaf` и `.elyx` плагинов
+  на базе исходников exteraGram (https://github.com/exteraSquad/exteraGram), лицензия GNU GPL v3
+  или новее (с дополнительными условиями в `ADDITIONAL_TERMS.md`).
 
 Finegram не связан с Telegram Messenger Inc. и не одобрен им.

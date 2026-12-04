@@ -1,5 +1,5 @@
 // Copyright (c) 2012, Rick Maddy
-// All rights reserved.
+
 // * Redistributions of source code must retain the above copyright notice, this
 // * Redistributions in binary form must reproduce the above copyright notice,
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND

@@ -1,16 +1,12 @@
 package org.telegram.ui.Components;
 
-/**
- * Pixel accounting for a fullscreen pager in an outer RecyclerView. No Android dependencies.
- * The source RecyclerView performs its own native step between preScroll and postScroll.
- * Host scroll methods are used ONLY for the other RecyclerView, never for the source.
- */
+
 public final class NestedScrollCoupling {
     public interface Host {
         float viewportTop();
         float outerStopTop();
         float sharedStartTop();
-        /** Exact near the start; positive infinity is allowed when item 0 is recycled. */
+
         float innerOffset();
         int virtualOffset();
         void virtualOffset(int offset);
@@ -38,12 +34,12 @@ public final class NestedScrollCoupling {
         }
         if (!sourceIsOuter) {
             if (dy > 0) {
-                // Before tabs pin only the outer list consumes the input.
+
                 return host.scrollOuter(Math.min(dy,
                         distance(host.viewportTop(), host.sharedStartTop())));
             }
-            // A short page may not have enough real scroll range for the shared interval.
-            // Undo that render-only part before giving a reverse step to the source.
+
+
             int release = Math.min(-dy, host.virtualOffset());
             if (release > 0) {
                 host.virtualOffset(host.virtualOffset() - release);
@@ -56,15 +52,15 @@ public final class NestedScrollCoupling {
                     ? host.scrollInner(dy) : 0;
         }
 
-        // Keep the shared prefix until the outer list itself starts expanding.
+
         int shared = collapse(host.viewportTop());
         float offset = host.innerOffset() + host.virtualOffset();
         int request = Float.isInfinite(offset) ? dy
                 : -Math.min(-dy, distance(offset, shared));
         int used = host.scrollInner(request);
         if (used < 0) {
-            // item 0 may have been recycled before the step. Now its exact offset is known.
-            // Correct only the non-source list, synchronously, before returning consumption.
+
+
             float after = host.innerOffset() + host.virtualOffset();
             if (!Float.isInfinite(after) && after < shared) {
                 used += host.scrollInner(Math.min(-used, distance(shared, after)));
@@ -85,7 +81,7 @@ public final class NestedScrollCoupling {
                 host.virtualOffset(host.virtualOffset() - release);
                 host.scrollInner(sharedDelta + release);
             }
-            // Mirrored sharedDelta is a projection of dyConsumed, NOT extra consumption.
+
             return dyUnconsumed > 0
                     && distance(host.viewportTop(), host.outerStopTop()) == 0
                     ? host.scrollInner(dyUnconsumed) : 0;

@@ -49,6 +49,7 @@ public class HighlightMessageSheet {
 
     public static int[] getDefaultTiers() {
         return new int[] {
+
             10_000,     3600,        400,         20,          0xFF5B6676, 0xFF7B899D, 0xFF252C36,
             2_000,      1800,        280,         10,          0xFFE14741, 0xFFE96139, 0xFF8B0503,
             500,        900,         200,         7,           0xFFED771E, 0xFFED771E, 0xFF9B3100,
@@ -247,7 +248,7 @@ public class HighlightMessageSheet {
         commentView.set(message);
 
         int[] steps_arr = new int[] { 1, 50, 100, 500, 1_000, 2_000, 5_000, 7_500, 10_000 };
-        final int max = MessagesController.getInstance(currentAccount).starsGroupcallMessageAmountMax;
+        final int max = MessagesController.getInstance(currentAccount).config.starsGroupcallMessageAmountMax.get();
         ArrayList<Integer> steps = new ArrayList<>();
         for (int i = 0; i < steps_arr.length; ++i) {
             if (steps_arr[i] < minStars) {

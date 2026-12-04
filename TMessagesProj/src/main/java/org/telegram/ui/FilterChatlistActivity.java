@@ -540,6 +540,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
                         AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
                         builder.setDialogButtonColorKey(Theme.key_dialogButton);
                         builder.setTitle(LocaleController.getString(R.string.FilterInviteEditName));
+
                         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), (dialog, which) -> AndroidUtilities.hideKeyboard(editText));
 
                         LinearLayout linearLayout = new LinearLayout(getContext());
@@ -596,6 +597,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
                         }
                         builder.setPositiveButton(LocaleController.getString(R.string.Save), (dialog, which) -> {
                             AndroidUtilities.hideKeyboard(editText);
+
                             builder.getDismissRunnable().run();
 
                             invite.title = editText.getText().toString();
@@ -757,7 +759,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
     }
 
     private int getMaxChats() {
-        return getUserConfig().isPremium() ? getMessagesController().dialogFiltersChatsLimitPremium : getMessagesController().dialogFiltersChatsLimitDefault;
+        return getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersChatsLimitPremium.get() : getMessagesController().config.dialogFiltersChatsLimitDefault.get();
     }
 
     private void deselectAll(FolderBottomSheet.HeaderCell headerCell, boolean deselect) {
@@ -838,6 +840,7 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
     }
 
     private void checkDoneButton() {
+
         doneButton.setActive(peersChanged && !selectedPeers.isEmpty(), true);
     }
 
@@ -923,13 +926,13 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
                 path.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
                 canvas.drawPath(path, paint);
             }
-        
+
             @Override
             public void updateColors() {
                 try {
                     paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton));
                     invalidate();
-            
+
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -1175,6 +1178,8 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
             });
 
             subItem = new ActionBarMenuSubItem(getContext(), false, true);
+
+
             subItem.setTextAndIcon(LocaleController.getString(R.string.DeleteLink), R.drawable.msg_delete);
             subItem.setColorKeys(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
             subItem.setSelectorColorKey(Theme.key_text_RedRegular, .12f);

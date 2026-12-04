@@ -7,6 +7,7 @@ package com.exteragram.messenger.utils.ui;
 
 import android.graphics.Typeface;
 
+import com.th3nekit.finegram.helpers.ui.FGCustomFont;
 import com.th3nekit.finegram.helpers.ui.FontHelper;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -17,6 +18,18 @@ public final class FontUtils {
     public static Typeface getSystemTypeface(String name) {
         if (name == null) {
             return null;
+        }
+        if (FGCustomFont.isActive()) {
+            switch (name) {
+                case AndroidUtilities.TYPEFACE_ROBOTO_REGULAR:
+                    return FGCustomFont.typeface(400, false);
+                case "fonts/rcondensedbold.ttf":
+                case "fonts/num.otf":
+                    return FGCustomFont.typeface(700, false);
+                case AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD:
+                case FontHelper.TYPEFACE_GILROY_EXTRABOLD:
+                    return FGCustomFont.typeface(800, false);
+            }
         }
         switch (name) {
             case AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM:

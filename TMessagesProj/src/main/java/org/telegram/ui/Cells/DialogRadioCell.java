@@ -87,7 +87,7 @@ public class DialogRadioCell extends FrameLayout {
         updateLayout();
     }
 
-    /** Horizontal text padding: 23 in dialogs, 21 in settings lists to line up with headers and switches. */
+
     public void setHorizontalPadding(int paddingDp) {
         if (padding != paddingDp) {
             padding = paddingDp;

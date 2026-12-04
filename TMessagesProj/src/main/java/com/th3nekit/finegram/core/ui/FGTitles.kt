@@ -8,7 +8,6 @@
 
 package com.th3nekit.finegram.core.ui
 
-import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig
@@ -34,7 +33,9 @@ object FGTitles {
     fun appName(): String {
         cachedAppName?.let { return it }
         val name = try {
-            ApplicationLoader.applicationContext.resources.getString(R.string.FG_AppName)
+            LocaleController.getString(R.string.FG_AppName).takeIf {
+                it.isNotBlank() && !it.startsWith("LOC_ERR")
+            } ?: "Finegram"
         } catch (e: Throwable) {
             "Finegram"
         }

@@ -88,7 +88,7 @@ public abstract class BaseLocationAdapter extends AdapterWithDiffUtils {
         return lastFoundQuery;
     }
 
-    // Addresses come from the Geocoder: the venue bot (Foursquare) is gone
+
     private void searchLocations(final String query) {
         final int id = ++searchId;
         final Locale locale = LocaleController.getInstance().getCurrentLocale();

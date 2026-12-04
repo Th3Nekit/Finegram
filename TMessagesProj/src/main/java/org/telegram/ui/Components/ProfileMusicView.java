@@ -96,6 +96,69 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
     private Drawable placeholder;
     private float currentHeight, parentExpanded, progress;
     private boolean attached, playing, selectedTrack, touchStarted, framePosted;
+    private boolean seeking;
+    private float seekProgress;
+    private MessagesController.SavedMusicList ownList;
+
+    public void setOwnList(MessagesController.SavedMusicList list) {
+        ownList = list;
+        updatePlayback();
+    }
+
+    public boolean isPlayingTrack() {
+        return playing;
+    }
+
+    private float seekAt(float x) {
+        float start = dp(layout.progressLeft), end = dp(layout.progressRight);
+        float value = Math.max(0f, Math.min(1f, (x - start) / Math.max(1f, end - start)));
+        return LocaleController.isRTL ? 1f - value : value;
+    }
+
+    private boolean seekTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        boolean allowed = layout != null && selectedTrack && !FinegramPlayerConfig.capsuleProfileCard()
+                && FinegramPlayerConfig.INSTANCE.getProfileProgress() != FinegramPlayerConfig.PROGRESS_NONE;
+        if (!allowed) {
+            if (seeking && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+                seeking = false;
+                invalidate();
+            }
+            return false;
+        }
+        float y = dp(layout.progressY);
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                if (Math.abs(event.getY() - y) <= dp(18) && event.getX() >= dp(layout.progressLeft) - dp(12)
+                        && event.getX() <= dp(layout.progressRight) + dp(12) && event.getY() <= Math.min(currentHeight, getHeight())) {
+                    seeking = true;
+                    seekProgress = seekAt(event.getX());
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    invalidate();
+                    return true;
+                }
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (!seeking) return false;
+                seekProgress = seekAt(event.getX());
+                invalidate();
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (!seeking) return false;
+                seeking = false;
+                MessageObject message = MediaController.getInstance().getPlayingMessageObject();
+                if (message != null) MediaController.getInstance().seekToProgress(message, seekProgress);
+                progress = seekProgress;
+                invalidate();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                if (!seeking) return false;
+                seeking = false;
+                invalidate();
+                return true;
+        }
+        return seeking;
+    }
     private boolean ignoreBlur;
     private int cardStyle = -1;
     private MessagesController.PeerColor peerColor;
@@ -559,6 +622,10 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         MediaController controller = MediaController.getInstance();
         MessageObject message = controller.getPlayingMessageObject();
         TLRPC.Document current = message == null ? null : message.getDocument();
+        if (ownList != null && controller.currentSavedMusicList == ownList && current != null && document != null
+                && message.currentAccount == currentAccount && current.id != document.id) {
+            setMusicDocument(current);
+        }
         selectedTrack = message != null && current != null && document != null
                 && ProfileMusicLayout.isCurrentTrack(currentAccount, document.id, message.currentAccount, current.id);
         playing = selectedTrack && !controller.isMessagePaused() && !controller.isDownloadingCurrentMessage();
@@ -654,6 +721,10 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
                     && event.getY() <= Math.min(currentHeight, getHeight()) && rect.contains(event.getX(), event.getY());
         }
         if (!touchStarted) return false;
+        if (seekTouch(event)) {
+            if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) touchStarted = false;
+            return true;
+        }
         boolean handled = super.dispatchTouchEvent(event);
         if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) touchStarted = false;
         return handled;
@@ -725,8 +796,9 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         }
         if (progressStyle != FinegramPlayerConfig.PROGRESS_NONE) {
             float start = dp(layout.progressLeft), end = dp(layout.progressRight), y = dp(layout.progressY);
-            float activeEnd = start + (end - start) * progress;
-            float point = LocaleController.isRTL ? end - (end - start) * progress : activeEnd;
+            float shown = seeking ? seekProgress : progress;
+            float activeEnd = start + (end - start) * shown;
+            float point = LocaleController.isRTL ? end - (end - start) * shown : activeEnd;
             float halfThickness = AndroidUtilities.dpf2(1);
             paint.setColor(Theme.multAlpha(textColor, .12f));
             trackRect.set(start, y - halfThickness, end, y + halfThickness);
@@ -754,6 +826,10 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
                     trackRect.set(activeLeft, y - halfThickness, activeRight, y + halfThickness);
                     canvas.drawRoundRect(trackRect, halfThickness, halfThickness, paint);
                 }
+            }
+            if (seeking) {
+                paint.setColor(progressColor);
+                canvas.drawCircle(point, y, dp(6), paint);
             }
         }
         canvas.restoreToCount(save);

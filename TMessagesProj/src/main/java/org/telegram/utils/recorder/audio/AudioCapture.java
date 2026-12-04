@@ -17,12 +17,16 @@ import java.nio.ByteOrder;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
+
 final class AudioCapture {
 
     interface Callback {
+
         void onStarted();
 
+
         void onProgress(long capturedSamples, double amplitude);
+
 
         void onOutputCommitted(long committedFileSize);
 
@@ -55,9 +59,11 @@ final class AudioCapture {
     private volatile boolean stopRequested;
     private volatile boolean captureStopped;
 
+
     private AudioRecord audioRecord;
     private long capturedSamples;
     private long lastProgressMs;
+
 
     private final ByteBuffer frameBuffer = ByteBuffer.allocateDirect(FRAME_BYTES)
             .order(ByteOrder.nativeOrder());
@@ -70,6 +76,7 @@ final class AudioCapture {
     private long noiseProcessingCount;
     private long noiseProcessingTotalNs;
     private long noiseProcessingMaxNs;
+
 
     AudioCapture(
             @NonNull File outputFile,
@@ -161,6 +168,7 @@ final class AudioCapture {
                 throw new IllegalStateException("AudioRecord read failed: " + bytesRead);
             }
             chunk.limit(bytesRead);
+            org.telegram.messenger.VoiceLiveTap.feed(chunk, bytesRead, SAMPLE_RATE, org.telegram.messenger.VoiceLiveTap.SOURCE_V2);
             long sum = 0L;
             int sampleCount = bytesRead / 2;
             for (int offset = 0; offset + 1 < bytesRead; offset += 2) {

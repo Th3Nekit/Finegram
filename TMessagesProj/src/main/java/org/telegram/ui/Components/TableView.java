@@ -158,7 +158,7 @@ public class TableView extends TableLayout implements Theme.Colorable {
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         ThemeBind.textColor(textView, Theme.key_dialogTextBlack, resourcesProvider);
         ThemeBind.linkTextColor(textView, Theme.key_chat_messageLinkIn, resourcesProvider);
-//        textView.setMaxLines(4);
+
         textView.setMaxLines(1);
         textView.setSingleLine();
         textView.setEllipsize(TextUtils.TruncateAt.MIDDLE);

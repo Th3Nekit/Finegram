@@ -241,11 +241,7 @@ class ChatMessageFactCheck {
         x += cell.transitionParams.deltaLeft;
         x -= dp(1.33f);
         y = cell.factCheckY;
-//        if (transitionParams.animateLinkPreviewY) {
-//            final int animatedStartY = AndroidUtilities.lerp(transitionParams.animateFromLinkPreviewY, startY, transitionParams.animateChangeProgress);
-//            linkPreviewYDiff = animatedStartY - startY;
-//            y = animatedStartY;
-//        }
+
 
         final int width = (int) (right - x);
         int smallImageStartY = 0;
@@ -435,8 +431,7 @@ class ChatMessageFactCheck {
         return visible ? 1f : 0f;
     }
 
-    // Whether layout() can find a fact check. When false, layout() would only reset to defaults and return 0,
-    // so the cell skips creating this object. Doesn't call getFactCheck(): it has side effects and layout() calls it.
+
     static boolean isNeeded(ChatMessageCell cell) {
         final MessageObject msg = cell.getPrimaryMessageObject();
         return (cell.currentPosition == null || (cell.currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0) && msg != null && msg.messageOwner != null && msg.messageOwner.factcheck != null;
@@ -478,7 +473,7 @@ class ChatMessageFactCheck {
                     textLayoutRight = (int) Math.max(textLayoutRight, textLayout.getLineRight(a));
                 }
                 int textLayoutWidth = Math.abs(textLayoutRight - textLayoutLeft);
-//                factCheckTextLayoutLastLineEnd = factCheckLarge && factCheckTextLayout.getLineRight(factCheckTextLayout.getLineCount() - 1) - factCheckTextLayoutLeft > factCheckTextLayoutWidth - dp(30);
+
                 contentWidth = Math.max(contentWidth, textLayoutWidth + dp(20));
 
                 footerLayoutLeft = footerLayout.getWidth();

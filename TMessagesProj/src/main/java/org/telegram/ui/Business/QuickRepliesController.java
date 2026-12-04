@@ -90,7 +90,7 @@ public class QuickRepliesController {
             if (containsGreeting && containsAway) break;
         }
         final int currentCount = replies.size() + (containsGreeting ? 0 : 1) + (containsAway ? 0 : 1);
-        return currentCount < MessagesController.getInstance(currentAccount).quickRepliesLimit;
+        return currentCount < MessagesController.getInstance(currentAccount).config.quickRepliesLimit.get();
     }
 
     public final ArrayList<QuickReply> replies = new ArrayList<>();
@@ -110,6 +110,7 @@ public class QuickRepliesController {
     private boolean loading;
     private boolean loaded;
     public void load() {
+
         load(true, null);
     }
     private void load(boolean cache) {
@@ -552,6 +553,7 @@ public class QuickRepliesController {
                 }
             }
         });
+
     }
 
     public boolean processUpdate(TLRPC.Update update, String quick_reply_shortcut, int quick_reply_shortcut_id) {

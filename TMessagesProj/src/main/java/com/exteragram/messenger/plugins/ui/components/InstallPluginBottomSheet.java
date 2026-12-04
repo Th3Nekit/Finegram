@@ -53,8 +53,6 @@ public class InstallPluginBottomSheet extends BottomSheet {
     private static final int ABILITY_CHIP_DP = 32;
     private static final int ABILITY_ROW_DP = 40;
 
-    private static final float GLOW_LENGTH = 0.78f;
-    private static final float GLOW_CORNER = 0.15f;
 
     private static final int ABILITY_ROWS_VISIBLE = 4;
 
@@ -221,40 +219,7 @@ public class InstallPluginBottomSheet extends BottomSheet {
     }
 
     private View createHeader(Context context, InstallParams params) {
-        final int accent = FGPluginIcon.accentFor(params == null ? null : params.id);
-
-        FrameLayout header = new FrameLayout(context) {
-            private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final RectF glow = new RectF();
-
-            @Override
-            protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-                super.onSizeChanged(w, h, oldw, oldh);
-                if (w == 0 || h == 0) {
-                    return;
-                }
-                glow.set(0, 0, w, h);
-                glowPaint.setShader(new LinearGradient(0, 0, w * GLOW_LENGTH, 0,
-                        new int[]{
-                                ColorUtils.setAlphaComponent(accent, 72),
-                                ColorUtils.setAlphaComponent(accent, 44),
-                                ColorUtils.setAlphaComponent(accent, 16),
-                                Color.TRANSPARENT
-                        },
-                        new float[]{0f, 0.35f, 0.7f, 1f},
-                        Shader.TileMode.CLAMP));
-            }
-
-            @Override
-            protected void onDraw(android.graphics.Canvas canvas) {
-                if (glowPaint.getShader() != null) {
-                    final float radius = glow.height() * GLOW_CORNER;
-                    canvas.drawRoundRect(glow, radius, radius, glowPaint);
-                }
-                super.onDraw(canvas);
-            }
-        };
-        header.setWillNotDraw(false);
+        FrameLayout header = new FrameLayout(context);
 
         String name = params == null || params.name == null || params.name.isEmpty()
                 ? LocaleController.getString(R.string.FG_Plugins_Install) : params.name;
@@ -588,6 +553,10 @@ public class InstallPluginBottomSheet extends BottomSheet {
             } else {
                 addSecurityText(LocaleController.getString(R.string.FG_Plugins_Security_Unreadable),
                         getThemedColor(Theme.key_dialogTextBlack), 10);
+                final String engineError = securityReport.optString("engine_error");
+                if (!engineError.isEmpty()) {
+                    addSecurityText(engineError, getThemedColor(Theme.key_dialogTextGray2), 8);
+                }
             }
         } else {
             securityCard.setBackground(null);

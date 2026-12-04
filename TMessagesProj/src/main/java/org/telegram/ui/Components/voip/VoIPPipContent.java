@@ -19,16 +19,11 @@ import org.telegram.utils.pip.PipCoordinator;
 import org.telegram.utils.pip.PipSession;
 import org.telegram.utils.pip.PipTextureView;
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer;
 
 import java.util.List;
 
-/**
- * One-to-one call in utils.pip. The call keeps its own UI: the call screen ({@link VoIPFragment},
- * primary) and the call bubble ({@link VoIPPiPView}, own floating window, overlay or in-app).
- * Without the overlay permission, leaving the app moves the remote video into system PiP.
- * Closing PiP never ends the call.
- */
+
 public class VoIPPipContent implements PipContent {
     private static final int PRIORITY = 10;
 
@@ -36,7 +31,7 @@ public class VoIPPipContent implements PipContent {
 
     private PipSession session;
 
-    /** The call screen or the bubble appeared or disappeared, or the video state changed. */
+
     public static void update() {
         final VoIPService service = VoIPService.getSharedInstance();
         final boolean hasUi = VoIPFragment.getInstance() != null || VoIPPiPView.getInstance() != null;
@@ -87,12 +82,10 @@ public class VoIPPipContent implements PipContent {
         return null;
     }
 
-    /* Geometry */
 
-    /** The system PiP view while the call is shown there. */
     private @Nullable CallSystemPipView systemView;
 
-    /** Video proportions while the remote video is on, a square for the avatar otherwise. */
+
     @Override
     public int getContentWidth() {
         if (!CallSystemPipView.hasRemoteVideo(VoIPService.getSharedInstance())) {
@@ -111,7 +104,7 @@ public class VoIPPipContent implements PipContent {
         return renderer != null && renderer.rotatedFrameHeight > 0 ? renderer.rotatedFrameHeight : 16;
     }
 
-    /** The system view's renderer once it has frames, the call screen's before (it keeps the last size). */
+
     private @Nullable TextureViewRenderer getSizeRenderer() {
         if (systemView != null && systemView.textureView.renderer.rotatedFrameWidth > 0) {
             return systemView.textureView.renderer;
@@ -124,9 +117,7 @@ public class VoIPPipContent implements PipContent {
         return PRIORITY;
     }
 
-    /* Policy */
 
-    /** Any ongoing call: system PiP shows the remote video, or the avatar of an audio call. */
     @Override
     public boolean needsPipOutsideApp() {
         final VoIPService service = VoIPService.getSharedInstance();
@@ -139,13 +130,12 @@ public class VoIPPipContent implements PipContent {
         return fragment != null && fragment.getCallingUserVideoView().isAttachedToWindow();
     }
 
-    /** No source rect hint for calls: the call screen does not need the system's enter animation. */
+
     @Override
     public void getPrimaryVideoRect(@NonNull Rect outScreenRect) {
         outScreenRect.setEmpty();
     }
 
-    /* Actions */
 
     @Override
     public void getSystemActions(@NonNull List<PipAction> out, int maxActions) {
@@ -158,10 +148,7 @@ public class VoIPPipContent implements PipContent {
         AndroidUtilities.runOnUIThread(VoIPPipContent::update, 300);
     }
 
-    /**
-     * While in system PiP: video or avatar, own mic state, buttons (mic or camera changed from the
-     * notification or a PiP button) and proportions (the remote video turned on or off).
-     */
+
     private long actionsKey;
     private boolean lastRemoteVideo;
     private final Runnable actionsTick = new Runnable() {
@@ -183,7 +170,6 @@ public class VoIPPipContent implements PipContent {
         }
     };
 
-    /* System PiP */
 
     @Override
     public View createSystemView(@NonNull Context context) {
@@ -200,14 +186,14 @@ public class VoIPPipContent implements PipContent {
         AndroidUtilities.cancelRunOnUIThread(actionsTick);
         AndroidUtilities.runOnUIThread(actionsTick, 500);
         fragmentInSystem = false;
-        // the bubble goes at once (it would be drawn inside the shrinking window); the call screen
-        // stays until the window is in PiP, the system shrinks it under the app icon
+
+
         if (VoIPFragment.getInstance() == null && VoIPPiPView.getInstance() != null) {
             VoIPPiPView.getInstance().enterSystemPip(this.systemView.textureView);
         }
     }
 
-    /** The call screen handed its frames to the system view. */
+
     private boolean fragmentInSystem;
 
     @Override
@@ -244,7 +230,7 @@ public class VoIPPipContent implements PipContent {
 
     @Override
     public void onDismissed() {
-        // system PiP closed by the user: the call goes on, its own UI is dropped
+
         session = null;
         if (instance == this) {
             instance = null;
@@ -256,7 +242,6 @@ public class VoIPPipContent implements PipContent {
         VoIPPiPView.finish();
     }
 
-    /* Not used: the call has its own UI */
 
     @Override
     public boolean isPlaying() {

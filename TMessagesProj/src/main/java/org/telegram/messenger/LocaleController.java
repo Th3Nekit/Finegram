@@ -18,7 +18,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.icu.text.RelativeDateTimeFormatter;
 import android.os.Build;
 import android.os.Looper;
@@ -40,6 +39,7 @@ import androidx.annotation.RequiresApi;
 import androidx.annotation.StringRes;
 
 import org.telegram.localization.Localization;
+import org.telegram.localization.LocalizationUtils;
 import org.telegram.messenger.time.FastDateFormat;
 import org.telegram.tgnet.Vector;
 import org.telegram.ui.Components.TypefaceSpan;
@@ -973,7 +973,7 @@ public class LocaleController {
 
     public void checkForcePatchLangpack(int currentAccount, Runnable ifDone) {
         String lng = LocaleController.getCurrentLanguageName();
-        boolean shouldPatch = MessagesController.getInstance(currentAccount).checkResetLangpack > 0 && !MessagesController.getGlobalMainSettings().getBoolean("langpack_patched" + lng, false) && !patching;
+        boolean shouldPatch = MessagesController.getInstance(currentAccount).config.checkResetLangpack.get() > 0 && !MessagesController.getGlobalMainSettings().getBoolean("langpack_patched" + lng, false) && !patching;
         if (shouldPatch) {
             patching = true;
             reloadCurrentRemoteLocale(currentAccount, null, true, () -> AndroidUtilities.runOnUIThread(() -> {
@@ -2149,6 +2149,7 @@ public class LocaleController {
             currentSystemLocale = newSystemLocale;
             ConnectionsManager.setSystemLangCode(currentSystemLocale);
         }
+        checkLocalizationInternal();
     }
 
     public static String formatDateChat(long date) {
@@ -4539,7 +4540,7 @@ public class LocaleController {
     }
 
     private boolean shouldReinstallLangpack(String lng) {
-        int mustBeCount = MessagesController.getInstance(UserConfig.selectedAccount).checkResetLangpack;
+        int mustBeCount = MessagesController.getInstance(UserConfig.selectedAccount).config.checkResetLangpack.get();
         if (mustBeCount <= 0) {
             return false;
         }
@@ -4802,8 +4803,6 @@ public class LocaleController {
             return f.format(value, dir, unit);
         }
     }
-    private volatile Resources localizedResources;
-    private volatile Locale localizedResourcesLocale;
 
     public static String formatDateOnlineIOS(long date, boolean[] madeShorter) {
         return formatDateOnlineIOS(UserConfig.selectedAccount, date, madeShorter);
@@ -4913,14 +4912,13 @@ public class LocaleController {
         if (key == null) {
             return null;
         }
-        Resources resources = getLocalizedResources();
-        int resId = resources.getIdentifier(key, "string", ApplicationLoader.applicationContext.getPackageName());
-        return resId == 0 ? null : getLocalizedString(resId);
+        checkLocalizationInternal();
+        return localizationInternal.getByResName(key);
     }
 
     @Nullable
     private String getStringV2(String key, @StringRes int stringRes, String fallback) {
-        Context context = ApplicationLoader.applicationContext;
+        final Context context = ApplicationLoader.applicationContext;
         String value;
         if (BuildVars.USE_CLOUD_STRINGS) {
             Localization localization = localizationExternal.localization;
@@ -4933,29 +4931,12 @@ public class LocaleController {
                 return value;
             }
         }
-        value = getLocalizedString(key);
-        if (value == null && stringRes != 0) {
-            value = getLocalizedString(stringRes);
+        checkLocalizationInternal();
+        value = localizationInternal.getByResNameOrResId(context, key, stringRes);
+        if (value != null) {
+            return value;
         }
-        return value != null ? value : getLocalizedString(fallback);
-    }
-
-    private Resources getLocalizedResources() {
-        Locale locale = currentLocale != null ? currentLocale : Locale.getDefault();
-        Resources cached = localizedResources;
-        if (cached == null || localizedResourcesLocale == null || !localizedResourcesLocale.equals(locale)) {
-            synchronized (this) {
-                if (localizedResources == null || localizedResourcesLocale == null || !localizedResourcesLocale.equals(locale)) {
-                    Configuration config = new Configuration(ApplicationLoader.applicationContext.getResources().getConfiguration());
-                    config.setLocale(locale);
-                    Context localizedContext = ApplicationLoader.applicationContext.createConfigurationContext(config);
-                    localizedResources = localizedContext.getResources();
-                    localizedResourcesLocale = locale;
-                }
-                cached = localizedResources;
-            }
-        }
-        return cached;
+        return localizationInternal.getByResName(fallback);
     }
 
     public static int getStringResId(String key) {
@@ -4966,8 +4947,48 @@ public class LocaleController {
         return ApplicationLoader.applicationContext.getResources().getIdentifier(key, "string", ApplicationLoader.applicationContext.getPackageName());
     }
 
-    private String getLocalizedString(@StringRes int stringRes) {
-        return getLocalizedResources().getString(stringRes);
+    private Localization localizationInternalDefault;
+    private volatile Locale localizationInternalLastLocale;
+    private volatile Localization localizationInternal;
+    private volatile boolean localizationInternalPending;
+
+    private void checkLocalizationInternal() {
+        if (ApplicationLoader.applicationContext == null) {
+            if (localizationInternal == null) {
+                localizationInternal = Localization.EMPTY;
+            }
+            return;
+        }
+        Locale currentLocale = this.currentLocale;
+        boolean localeChanged = !Objects.equals(localizationInternalLastLocale, currentLocale);
+
+        if (localeChanged || localizationInternal == null || localizationInternal == Localization.EMPTY || localizationInternalPending) {
+            localizationInternalPending = true;
+            synchronized (this) {
+                currentLocale = this.currentLocale;
+                localeChanged = !Objects.equals(localizationInternalLastLocale, currentLocale);
+                if (localeChanged || localizationInternal == null || localizationInternal == Localization.EMPTY) {
+                    if (localizationInternalDefault == null) {
+                        localizationInternalDefault = new Localization.Builder()
+                            .addResLocalization(ApplicationLoader.applicationContext, LocalizationUtils.DEFAULT_LOCALIZATION)
+                            .build();
+                    }
+
+                    final String assetPath = LocalizationUtils.getLocalizationAsset(currentLocale);
+                    if (assetPath == null || TextUtils.equals(assetPath, LocalizationUtils.DEFAULT_LOCALIZATION)) {
+                        localizationInternal = localizationInternalDefault;
+                    } else {
+                        localizationInternal = new Localization.Builder()
+                            .addLocalization(localizationInternalDefault)
+                            .addResLocalization(ApplicationLoader.applicationContext, assetPath)
+                            .build();
+                    }
+
+                    localizationInternalLastLocale = currentLocale;
+                }
+            }
+            localizationInternalPending = false;
+        }
     }
 
     private static final class LocalizationPackage {

@@ -45,7 +45,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
@@ -68,32 +67,28 @@ import org.telegram.ui.Components.Forum.ForumUtilities;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 
-/**
- * The topics as a panel that slides in from the right, over the chat it pushes aside: the sidebar, apart from the
- * topics tabs, opened from the action bar or by a swipe. In saved messages it has the saved chats.
- */
+
 public class TopicsSidePanel extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
 
     public static final int PANEL_WIDTH = 288;
     private static final int PANEL_RADIUS = 24;
 
     public interface Delegate {
-        /** 0 for all messages; a topic id, or the peer's dialog id in a monoforum or saved messages. */
+
         void onTopicSelected(long topicId);
-        /** The button over the chat, in a bot forum: back from the sidebar to the tabs. */
+
         void onProgressChanged(float progress);
         void onNewTopic();
-        /** The avatar and the title: the profile of whose topics they are. */
+
         void onOpenProfile();
-        /** The chat's own menu, from the button at the right of the title. */
+
         void onOpenMenu(View button);
-        /** The topic's menu, as on its tab. */
+
         default boolean onTopicLongClick(TLRPC.TL_forumTopic topic, View row) { return false; }
-        /** Drawn over the dim, under the panel: the sidebar's button of the action bar stays seen. */
+
         default void drawOverDim(Canvas canvas) {}
-        /** The room at the right of the screen the sidebar's button needs when pushed with the chat: the panel leaves it. */
+
         default int getButtonReserve() { return 0; }
     }
 
@@ -119,21 +114,24 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
     private ValueAnimator animator;
     private long currentTopicId;
     private String query = "";
-    // the server's matches for the query, under the local ones (not in saved messages or direct messages: no search there)
+
     private final ArrayList<TLRPC.TL_forumTopic> serverResults = new ArrayList<>();
     private int serverSearchReqId;
     private Runnable serverSearch;
+    private TopicsController.TopicsSearchOffset serverOffset;
+    private boolean serverEnd;
 
-    // topics' icons shared by two or more topics, as tags under the search: one chosen shows only its topics
+
     private static final int TAGS_HEIGHT = 36;
     private final RecyclerListView tagsView;
     private final TagsAdapter tagsAdapter;
-    private final ArrayList<IconGroup> iconGroups = new ArrayList<>();
-    private String chosenIcon;
+    private final ArrayList<Tag> tags = new ArrayList<>();
+    private long chosenIcon;
+    private Boolean chosenClosed;
     private float tagsShown;
     private ValueAnimator tagsAnimator;
 
-    /** With the switch, a button over the chat at the left goes back to the tabs. */
+
     public TopicsSidePanel(Context context, int currentAccount, long dialogId, Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
         super(context);
         this.currentAccount = currentAccount;
@@ -152,7 +150,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             }
         };
         panel.setElevation(dp(9));
-        // rounded on the side it slides in from
+
         panel.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
@@ -165,7 +163,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
         final int top = AndroidUtilities.statusBarHeight;
 
-        // header: who the topics belong to, and what they are
+
         final MessagesController controller = MessagesController.getInstance(currentAccount);
         final BackupImageView avatarView = new BackupImageView(context);
         avatarView.setRoundRadius(dp(20));
@@ -174,14 +172,14 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         CharSequence subtitle;
         if (saved) {
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
-            // the icons keep their own size: scaled to the avatar, as in the chat's header (ChatAvatarContainer)
+
             avatarDrawable.setScaleSize(.75f);
             avatarView.setImageDrawable(avatarDrawable);
             title = getString(R.string.SavedMessages);
             final int count = controller.getSavedMessagesController().allDialogs.size();
             subtitle = LocaleController.formatPluralString("Chats", count);
         } else if (mono) {
-            // a channel's direct messages: the channel itself
+
             final TLRPC.Chat channel = chat != null ? controller.getChat(chat.linked_monoforum_id) : null;
             final TLRPC.Chat shown = channel != null ? channel : chat;
             if (shown != null) {
@@ -206,7 +204,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             }
             subtitle = getString(R.string.Topics);
         }
-        // the avatar, the title and the subtitle open the profile; the button at the right opens the chat's menu
+
         final FrameLayout headerView = new FrameLayout(context) {
             private final ButtonBounce bounce = new ButtonBounce(this);
             @Override
@@ -265,8 +263,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         subtitleView.setIncludeFontPadding(false);
         headerView.addView(subtitleView, LayoutHelper.createFrameMarginPx(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, dp(58), dp(26), dp(6), 0));
 
-        // search field
-        // a flat gray pill, inset 4dp in its view
+
         final FrameLayout searchContainer = new FrameLayout(context);
         final int shadowPad = dp(4);
         searchContainer.setPadding(shadowPad, shadowPad, shadowPad, shadowPad);
@@ -306,7 +303,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             public void afterTextChanged(Editable s) {
                 query = s.toString().trim().toLowerCase();
                 if (query.startsWith("@")) query = query.substring(1);
-                scheduleServerSearch();
+                scheduleServerSearch(true);
                 update();
             }
         });
@@ -318,16 +315,16 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         listView.setPadding(0, dp(4), 0, dp(8));
         listView.setClipToPadding(false);
         listView.setVerticalScrollBarEnabled(false);
-        // rows move when the order changes (pinning); content changes rebind in place
+
         final DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
         itemAnimator.setSupportsChangeAnimations(false);
         itemAnimator.setDelayAnimations(false);
         itemAnimator.setMoveInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         itemAnimator.setDurations(350);
-        // filtered out rows are gone quickly: the ones moving up don't pass through them
+
         itemAnimator.setRemoveDuration(160);
         listView.setItemAnimator(itemAnimator);
-        // the list's selector is the rows' only ripple, rounded like their highlight
+
         listView.setSelectorRadius(dp(16));
         listView.setSelectorDrawableColor(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .06f));
         listView.setAdapter(adapter = new Adapter());
@@ -336,12 +333,14 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             if (delegate != null) {
                 delegate.onTopicSelected(item.getId());
             }
-            // an opened result ends the search and the icon's filter: the full list is back next time
-            final boolean filtered = chosenIcon != null;
-            chosenIcon = null;
+
+            final boolean filtered = isFiltered();
+            chosenIcon = 0;
+            chosenClosed = null;
             if (searchField.length() > 0) {
                 searchField.setText("");
             } else if (filtered) {
+                scheduleServerSearch(false);
                 update();
             }
             searchField.clearFocus();
@@ -365,6 +364,10 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 updateFades();
                 final LinearLayoutManager lm = (LinearLayoutManager) recyclerView.getLayoutManager();
                 if (lm != null && lm.findLastVisibleItemPosition() >= adapter.getItemCount() - 3) {
+                    if (isServerSearching()) {
+                        loadServerSearch();
+                        return;
+                    }
                     if (saved) {
                         MessagesController.getInstance(currentAccount).getSavedMessagesController().loadDialogs(false);
                         return;
@@ -378,7 +381,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         });
         panel.addView(listView, LayoutHelper.createFrameMarginPx(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, dp(8), top + dp(100), dp(8), 0));
 
-        // the icons' tags, between the search and the list
+
         tagsView = new RecyclerListView(context, resourcesProvider) {
             @Override
             public Integer getSelectorColor(int position) {
@@ -391,7 +394,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         tagsView.setClipToPadding(false);
         tagsView.setHorizontalScrollBarEnabled(false);
         tagsView.setOverScrollMode(OVER_SCROLL_NEVER);
-        // tags come and go as their counts change: they fade and scale, the others slide to their places
+
         final DefaultItemAnimator tagsAnimatorItems = new DefaultItemAnimator();
         tagsAnimatorItems.setSupportsChangeAnimations(false);
         tagsAnimatorItems.setDelayAnimations(false);
@@ -400,18 +403,23 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         tagsView.setItemAnimator(tagsAnimatorItems);
         tagsView.setAdapter(tagsAdapter = new TagsAdapter());
         tagsView.setOnItemClickListener((view, position) -> {
-            if (position < 0 || position >= iconGroups.size()) return;
-            final String key = iconGroups.get(position).key;
-            chosenIcon = key.equals(chosenIcon) ? null : key;
+            if (position < 0 || position >= tags.size()) return;
+            final Tag tag = tags.get(position);
+            if (tag.emojiId != 0) {
+                chosenIcon = chosenIcon == tag.emojiId ? 0 : tag.emojiId;
+            } else {
+                chosenClosed = tag.closed.equals(chosenClosed) ? null : tag.closed;
+            }
             AndroidUtilities.forEachViews(tagsView, v -> {
                 if (v instanceof TagButton) ((TagButton) v).updateChosen(true);
             });
+            scheduleServerSearch(false);
             update();
         });
         tagsView.setVisibility(GONE);
         panel.addView(tagsView, LayoutHelper.createFrameMarginPx(LayoutHelper.MATCH_PARENT, TAGS_HEIGHT, Gravity.LEFT | Gravity.TOP, 0, top + dp(100), 0, 0));
 
-        // the list fades out at its edges
+
         final int background = getThemedColor(Theme.key_windowBackgroundWhite);
         final View topFade = new View(context);
         topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { background, ColorUtils.setAlphaComponent(background, 0) }));
@@ -422,7 +430,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         this.topFade = topFade;
         updateFades();
 
-        // new topic: a glass island over the bottom of the list
+
         final TLRPC.User user = dialogId > 0 ? MessagesController.getInstance(currentAccount).getUser(dialogId) : null;
         final boolean canCreateTopic = !mono && !saved && (chat != null && ChatObject.canCreateTopic(chat) || UserObject.isBotForumWithEditableTopics(user));
         if (canCreateTopic) {
@@ -476,7 +484,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         super.onLayout(changed, left, top, right, bottom);
     }
 
-    // in landscape the panel goes under the navigation bar (or the cutout) at the right, its content stays out of it
+
     private void updateRightInset() {
         final androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
         final int inset = insets != null ? AndroidUtilities.getDefaultWindowInsets(insets, false).right : 0;
@@ -487,7 +495,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         panel.setTranslationX(getPanelWidth() * (1f - progress));
     }
 
-    // on a narrow screen the panel is narrower: the sidebar's button pushed with the chat stays at its left
+
     private void updateContentWidth(int width) {
         final int reserve = delegate != null ? delegate.getButtonReserve() : 0;
         final int w = Math.max(dp(200), Math.min(dp(PANEL_WIDTH), width - rightInset - reserve));
@@ -498,7 +506,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         adapter.notifyDataSetChanged();
     }
 
-    /** The panel's width without the inset at the right: how far the chat is pushed. */
+
     public int getContentWidth() {
         return contentWidth;
     }
@@ -507,7 +515,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         return contentWidth + rightInset;
     }
 
-    // the list and the new topic button stay above the navigation bar
+
     private void updateBottomInset() {
         final androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
         final int inset = insets != null ? insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom : 0;
@@ -524,7 +532,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         panel.requestLayout();
     }
 
-    // a fade shows only where there is more of the list to scroll to; the new topic island always has one under it
+
     private void updateFades() {
         if (topFade == null || bottomFade == null) return;
         topFade.setAlpha(Utilities.clamp(listView.computeVerticalScrollOffset() / (float) dp(16), 1f, 0f));
@@ -559,7 +567,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         return chat != null ? chat.title : "";
     }
 
-    /** A saved chat opened from the sidebar has no menu of its own. */
+
     public void setMenuAvailable(boolean available) {
         if (menuButton != null) {
             menuButton.setVisibility(available ? VISIBLE : GONE);
@@ -579,7 +587,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         return progress > 0;
     }
 
-    // a gesture that started on the panel stays its own until the finger is lifted, even once the panel is closed
+
     private boolean touching;
 
     public boolean holdsGesture() {
@@ -622,7 +630,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         AndroidUtilities.hideKeyboard(searchField);
     }
 
-    /** After a drag: settles by its velocity in px/s, positive to the right (closing). */
+
     public void settle(float velocityX) {
         final boolean open = Math.abs(velocityX) > dp(300) ? velocityX < 0 : progress > .5f;
         if (open) update();
@@ -673,7 +681,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         super.dispatchDraw(canvas);
     }
 
-    // a tap on the dimmed chat closes the panel, a drag to the right takes it away
+
     private float downX, downY;
     private boolean dragging, tracking;
     private float dragStartProgress;
@@ -754,6 +762,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.updateInterfaces);
         NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.savedMessagesDialogsUpdate);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.emojiLoaded);
+        if (hasTags()) MessagesController.getInstance(currentAccount).getTopicsController().loadTopIcons(-dialogId);
         update();
     }
 
@@ -765,7 +774,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.savedMessagesDialogsUpdate);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
         cancelServerSearch();
-        // a screen opened over the chat detaches it mid-animation: the panel is left where it was going, not halfway
+
         if (animator != null) {
             animator.end();
         }
@@ -780,7 +789,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         } else if (id == NotificationCenter.savedMessagesDialogsUpdate) {
             if (saved) update();
         } else if (id == NotificationCenter.emojiLoaded) {
-            // the rows' layouts keep their emoji spans: redrawing picks up the loaded images
+
             AndroidUtilities.forEachViews(listView, View::invalidate);
         }
     }
@@ -791,68 +800,76 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         listView.post(this::checkLoadMore);
     }
 
-    // a short list (a filtered one, or the first page) doesn't scroll to its end: the next page is asked for here
+
     private void checkLoadMore() {
         if (saved || progress <= 0) return;
         final LinearLayoutManager lm = (LinearLayoutManager) listView.getLayoutManager();
         if (lm == null || lm.findLastVisibleItemPosition() < adapter.getItemCount() - 3) return;
+        if (isServerSearching()) {
+            loadServerSearch();
+            return;
+        }
         final TopicsController controller = MessagesController.getInstance(currentAccount).getTopicsController();
         if (!controller.endIsReached(-dialogId)) {
             controller.loadTopics(-dialogId);
         }
     }
 
-    private static class IconGroup {
-        String key;
-        TLRPC.TL_forumTopic topic; // the first one: its icon is the tag's
-        int count;
+    private static class Tag {
+        long emojiId;
+        Boolean closed;
+
+        boolean same(Tag other) {
+            return emojiId == other.emojiId && java.util.Objects.equals(closed, other.closed);
+        }
     }
 
-    /** What the topic's icon is: its custom emoji, or the color of the default one. Null for the general topic and in direct messages. */
-    private String getIconKey(TLRPC.TL_forumTopic topic) {
-        if (topic == null || mono || saved || topic.id == 1) return null;
-        return topic.icon_emoji_id != 0 ? "e" + topic.icon_emoji_id : "c" + topic.icon_color;
+
+    private boolean hasTags() {
+        return !saved && !mono && dialogId < 0;
     }
 
-    private boolean matchesIcon(Item item) {
-        return chosenIcon == null || item.topic != null && chosenIcon.equals(getIconKey(item.topic));
+    private boolean isFiltered() {
+        return chosenIcon != 0 || chosenClosed != null;
     }
 
-    // the tags are shown when at least two icons are each shared by at least two topics
-    private void updateIconGroups(ArrayList<TLRPC.TL_forumTopic> topics) {
-        final LinkedHashMap<String, IconGroup> groups = new LinkedHashMap<>();
-        // for now only in the private beta
-        if (topics != null && BuildVars.DEBUG_PRIVATE_VERSION) {
-            for (TLRPC.TL_forumTopic topic : topics) {
-                final String key = getIconKey(topic);
-                if (key == null) continue;
-                IconGroup group = groups.get(key);
-                if (group == null) {
-                    group = new IconGroup();
-                    group.key = key;
-                    group.topic = topic;
-                    groups.put(key, group);
-                }
-                group.count++;
+    private boolean matchesFilter(Item item) {
+        if (!isFiltered()) return true;
+        if (item.topic == null) return false;
+        if (chosenIcon != 0 && item.topic.icon_emoji_id != chosenIcon) return false;
+        return chosenClosed == null || item.topic.closed == chosenClosed;
+    }
+
+
+    private void updateTags() {
+        final ArrayList<Long> icons = hasTags() ? MessagesController.getInstance(currentAccount).getTopicsController().getTopIcons(-dialogId) : null;
+        final ArrayList<Tag> shown = new ArrayList<>();
+        if (icons != null) {
+            for (long id : icons) {
+                if (id == 0) continue;
+                final Tag tag = new Tag();
+                tag.emojiId = id;
+                shown.add(tag);
             }
         }
-        final ArrayList<IconGroup> shown = new ArrayList<>();
-        for (IconGroup group : groups.values()) {
-            if (group.count >= 2) shown.add(group);
+        if (hasTags()) {
+            for (boolean closed : new boolean[] { false, true }) {
+                final Tag tag = new Tag();
+                tag.closed = closed;
+                shown.add(tag);
+            }
         }
-        if (shown.size() < 2) shown.clear();
-        // the most used first; a stable sort keeps the topics' order among equals
-        java.util.Collections.sort(shown, (a, b) -> Integer.compare(b.count, a.count));
 
-        boolean hasChosen = false;
-        for (IconGroup group : shown) {
-            if (group.key.equals(chosenIcon)) hasChosen = true;
+
+        if (shown.isEmpty() && isFiltered()) {
+            chosenIcon = 0;
+            chosenClosed = null;
+            scheduleServerSearch(false);
         }
-        if (!hasChosen) chosenIcon = null;
 
-        final ArrayList<IconGroup> old = new ArrayList<>(iconGroups);
-        iconGroups.clear();
-        iconGroups.addAll(shown);
+        final ArrayList<Tag> old = new ArrayList<>(tags);
+        tags.clear();
+        tags.addAll(shown);
         if (old.isEmpty() || shown.isEmpty() || tagsShown <= 0) {
             tagsAdapter.notifyDataSetChanged();
         } else {
@@ -861,15 +878,15 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 @Override public int getNewListSize() { return shown.size(); }
                 @Override
                 public boolean areItemsTheSame(int o, int n) {
-                    return old.get(o).key.equals(shown.get(n).key);
+                    return old.get(o).same(shown.get(n));
                 }
                 @Override
                 public boolean areContentsTheSame(int o, int n) {
-                    return old.get(o).count == shown.get(n).count;
+                    return true;
                 }
             }).dispatchUpdatesTo(tagsAdapter);
         }
-        setTagsShown(!iconGroups.isEmpty());
+        setTagsShown(!tags.isEmpty());
     }
 
     private boolean tagsVisible;
@@ -894,7 +911,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         tagsAnimator.start();
     }
 
-    // the list moves down under the tags as they come in
+
     private void applyTagsShown(float t) {
         tagsShown = t;
         tagsView.setVisibility(t > 0 ? VISIBLE : GONE);
@@ -907,7 +924,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         panel.requestLayout();
     }
 
-    // the tags scale and fade in
+
     private void applyTagsPop(float t) {
         final int count = tagsView.getChildCount();
         for (int i = 0; i < count; i++) {
@@ -921,7 +938,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
     private ValueAnimator tagsPopAnimator;
 
-    // the panel coming in shows its tags coming in too, whenever they were laid out
+
     private void animateTagsPop() {
         if (tagsPopAnimator != null) tagsPopAnimator.cancel();
         if (!tagsVisible || tagsAnimator != null) return;
@@ -956,30 +973,30 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            ((TagButton) holder.itemView).set(iconGroups.get(position));
+            ((TagButton) holder.itemView).set(tags.get(position));
         }
 
         @Override
         public int getItemCount() {
-            return iconGroups.size();
+            return tags.size();
         }
     }
 
-    private final TextPaint tagCountPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint tagTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     {
-        tagCountPaint.setTextSize(dp(13));
-        tagCountPaint.setTypeface(AndroidUtilities.bold());
+        tagTextPaint.setTextSize(dp(13));
+        tagTextPaint.setTypeface(AndroidUtilities.bold());
     }
 
-    /** A tag as in the search of saved messages: the topics' icon and how many topics have it. */
+
     private class TagButton extends FrameLayout {
         private final BackupImageView iconView;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
         private final AnimatedFloat chosenProgress = new AnimatedFloat(this, 0, 260, CubicBezierInterpolator.EASE_OUT_QUINT);
-        private String key;
-        private String countText = "";
-        // a text colored emoji takes the color of the count: black, or white when chosen
+        private Tag tag;
+        private String text;
+
         private AnimatedEmojiDrawable emojiDrawable;
         private int emojiColor;
         private boolean chosen;
@@ -989,33 +1006,33 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             setWillNotDraw(false);
             ScaleStateListAnimator.apply(this);
             iconView = new BackupImageView(context);
-            addView(iconView, LayoutHelper.createFrame(20, 20, Gravity.LEFT | Gravity.CENTER_VERTICAL, 3 + 7, 0, 0, 0));
+            addView(iconView, LayoutHelper.createFrame(20, 20, Gravity.LEFT | Gravity.CENTER_VERTICAL, 3 + 9, 0, 0, 0));
         }
 
-        void set(IconGroup group) {
-            final boolean same = group.key.equals(key);
+        void set(Tag tag) {
+            final boolean same = this.tag != null && this.tag.same(tag);
             if (tagsShown >= 1f && tagsPopAnimator == null) {
-                // a reused view may keep the scale and alpha of the row's appearance
+
                 setScaleX(1f);
                 setScaleY(1f);
                 setAlpha(1f);
             }
-            key = group.key;
-            countText = String.valueOf(group.count);
-            setContentDescription(countText);
+            this.tag = tag;
             if (!same) {
                 iconView.setAnimatedEmojiDrawable(null);
-                iconView.clearImage();
                 emojiDrawable = null;
                 emojiColor = 0;
-                if (group.topic.icon_emoji_id != 0) {
-                    // its own drawable, not the cached one the rows share: its color filter stays on the tag
-                    emojiDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, group.topic.icon_emoji_id);
+                if (tag.emojiId != 0) {
+                    text = null;
+                    iconView.setVisibility(VISIBLE);
+
+                    emojiDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, tag.emojiId);
                     iconView.setAnimatedEmojiDrawable(emojiDrawable);
                 } else {
-                    // the default icon without its letter: only its color is what the topics share
-                    iconView.setImageDrawable(new org.telegram.ui.Components.Forum.ForumBubbleDrawable(group.topic.icon_color));
+                    text = getString(tag.closed ? R.string.TopicsFilterClosed : R.string.TopicsFilterOpen);
+                    iconView.setVisibility(GONE);
                 }
+                setContentDescription(text);
             }
             updateChosen(same);
             requestLayout();
@@ -1023,14 +1040,14 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         }
 
         void updateChosen(boolean animated) {
-            chosen = key != null && key.equals(chosenIcon);
+            chosen = tag != null && (tag.emojiId != 0 ? tag.emojiId == chosenIcon : tag.closed.equals(chosenClosed));
             if (!animated) chosenProgress.set(chosen ? 1f : 0f, true);
             invalidate();
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            final int width = dp(3 + 7 + 20 + 5) + (int) Math.ceil(tagCountPaint.measureText(countText)) + dp(10 + 3);
+            final int width = text == null ? dp(3 + 9 + 20 + 9 + 3) : dp(3 + 12) + (int) Math.ceil(tagTextPaint.measureText(text)) + dp(12 + 3);
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);
         }
 
@@ -1039,21 +1056,23 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             final float t = chosenProgress.set(chosen ? 1f : 0f);
             final int accent = getThemedColor(Theme.key_chat_inReactionButtonBackground);
             rect.set(dp(3), (getHeight() - dp(28)) / 2f, getWidth() - dp(3), (getHeight() + dp(28)) / 2f);
-            // not chosen: the gray of the search field
+
             paint.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_dialogSearchBackground), accent, t));
             canvas.drawRoundRect(rect, dp(10), dp(10), paint);
             final int textColor = ColorUtils.blendARGB(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), getThemedColor(Theme.key_chat_inReactionButtonTextSelected), t);
-            tagCountPaint.setColor(textColor);
             if (emojiDrawable != null && emojiColor != textColor) {
                 emojiColor = textColor;
                 emojiDrawable.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN));
                 iconView.invalidate();
             }
-            canvas.drawText(countText, dp(3 + 7 + 20 + 5), rect.centerY() - (tagCountPaint.descent() + tagCountPaint.ascent()) / 2f, tagCountPaint);
+            if (text != null) {
+                tagTextPaint.setColor(textColor);
+                canvas.drawText(text, dp(3 + 12), rect.centerY() - (tagTextPaint.descent() + tagTextPaint.ascent()) / 2f, tagTextPaint);
+            }
         }
     }
 
-    /** The user or chat a row stands for: a saved chat, or the sender of a direct messages topic. */
+
     private TLObject getItemPeer(Item item) {
         final MessagesController controller = MessagesController.getInstance(currentAccount);
         final long peerId;
@@ -1089,22 +1108,38 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         }
     }
 
-    private void scheduleServerSearch() {
+    private boolean isServerSearching() {
+        return !saved && !mono && (!TextUtils.isEmpty(query) || isFiltered());
+    }
+
+
+    private void scheduleServerSearch(boolean delayed) {
         cancelServerSearch();
         serverResults.clear();
-        if (saved || mono || TextUtils.isEmpty(query)) return;
-        final String q = query;
+        serverOffset = null;
+        serverEnd = false;
+        if (!isServerSearching()) return;
         serverSearch = () -> {
             serverSearch = null;
-            serverSearchReqId = MessagesController.getInstance(currentAccount).getTopicsController().searchTopics(-dialogId, q, topics -> {
-                serverSearchReqId = 0;
-                if (!q.equals(query)) return;
-                serverResults.clear();
-                serverResults.addAll(topics);
-                update();
-            });
+            loadServerSearch();
         };
-        AndroidUtilities.runOnUIThread(serverSearch, 350);
+        AndroidUtilities.runOnUIThread(serverSearch, delayed ? 350 : 0);
+    }
+
+
+    private void loadServerSearch() {
+        if (serverSearch != null || serverSearchReqId != 0 || serverEnd || !isServerSearching()) return;
+        final String q = query;
+        final long icon = chosenIcon;
+        final Boolean closed = chosenClosed;
+        serverSearchReqId = MessagesController.getInstance(currentAccount).getTopicsController().searchTopics(-dialogId, q, icon, closed, serverOffset, 50, (topics, next, count) -> {
+            serverSearchReqId = 0;
+            if (!q.equals(query) || icon != chosenIcon || !java.util.Objects.equals(closed, chosenClosed)) return;
+            serverResults.addAll(topics);
+            serverOffset = next;
+            serverEnd = next == null || serverResults.size() >= count;
+            update();
+        });
     }
 
     private String getItemUsername(Item item) {
@@ -1128,8 +1163,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
     }
 
     private class Item {
-        TLRPC.TL_forumTopic topic; // null for all messages
-        SavedMessagesController.SavedDialog savedDialog; // in saved messages
+        TLRPC.TL_forumTopic topic;
+        SavedMessagesController.SavedDialog savedDialog;
 
         long getId() {
             if (savedDialog != null) return savedDialog.dialogId;
@@ -1143,15 +1178,15 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         private String lastQuery;
 
         void update() {
-            // the same query on a shown list animates: rows move to their new places
-            // a changed icon's filter animates too: the filtered out rows fade away, the others move to their places
+
+
             final boolean animated = TextUtils.equals(lastQuery, query) && progress > 0 && !items.isEmpty();
             lastQuery = query;
             final ArrayList<Item> old = new ArrayList<>(items);
             items.clear();
             final ArrayList<TLRPC.TL_forumTopic> topics = saved ? null : MessagesController.getInstance(currentAccount).getTopicsController().getTopics(-dialogId);
-            if (!saved) updateIconGroups(topics);
-            if (TextUtils.isEmpty(query) && chosenIcon == null) {
+            if (!saved) updateTags();
+            if (TextUtils.isEmpty(query) && !isFiltered()) {
                 items.add(new Item());
             }
             if (saved) {
@@ -1169,16 +1204,16 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 for (TLRPC.TL_forumTopic topic : topics) {
                     final Item item = new Item();
                     item.topic = topic;
-                    if (!matchesQuery(item) || !matchesIcon(item)) continue;
+                    if (!matchesQuery(item) || !matchesFilter(item)) continue;
                     items.add(item);
                     shown.add(item.getId());
                 }
             }
-            if (!TextUtils.isEmpty(query)) {
+            if (isServerSearching()) {
                 for (TLRPC.TL_forumTopic topic : serverResults) {
                     final Item item = new Item();
                     item.topic = topic;
-                    if (!matchesIcon(item) || !shown.add(item.getId())) continue;
+                    if (!matchesFilter(item) || !shown.add(item.getId())) continue;
                     items.add(item);
                 }
             }
@@ -1190,6 +1225,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 notifyDataSetChanged();
                 return;
             }
+            final boolean atTop = !listView.canScrollVertically(-1);
             DiffUtil.calculateDiff(new DiffUtil.Callback() {
                 @Override
                 public int getOldListSize() {
@@ -1208,9 +1244,11 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
                 @Override
                 public boolean areContentsTheSame(int oldItemPosition, int newItemPosition) {
-                    return false; // every row rebinds: counters, previews and dividers may have changed
+                    return false;
                 }
             }).dispatchUpdatesTo(this);
+
+            if (atTop) listView.scrollToPosition(0);
         }
 
         @Override
@@ -1238,7 +1276,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         }
     }
 
-    // previews are built from the top messages once per message
+
     private final HashMap<Long, CharSequence> previews = new HashMap<>();
 
     private CharSequence getPreview(TLRPC.Message message, boolean withSender) {
@@ -1248,7 +1286,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         if (preview != null) return preview;
         final MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
         CharSequence text = messageObject.caption != null ? messageObject.caption : messageObject.messageText;
-        // plain text: no bold, italic, links, monospace or other entities, only emoji added back below
+
         text = text == null ? "" : text.toString().replace('\n', ' ');
         if (withSender && !messageObject.isOut()) {
             final long fromId = MessageObject.getFromChatId(message);
@@ -1339,7 +1377,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             } else if (topic == null) {
                 title = LocaleController.getString(R.string.TopicsPanelAllMessages);
                 if (saved) {
-                    // all of saved messages: their own icon, as in the header
+
                     final AvatarDrawable avatarDrawable = new AvatarDrawable();
                     avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
                     avatarDrawable.setScaleSize(.38f);
@@ -1393,7 +1431,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             CharSequence shownTitle = title == null ? "" : title.toString().replace('\n', ' ');
             CharSequence preview = getPreview(top, !mono && !saved);
             if (!TextUtils.isEmpty(query)) {
-                // the matched part is highlighted; a row found by its username shows it instead of the last message
+
                 if (titleMatches(item)) {
                     final CharSequence highlighted = AndroidUtilities.highlightText(shownTitle, query, resourcesProvider);
                     if (highlighted != null) shownTitle = highlighted;
@@ -1421,7 +1459,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
         @Override
         public void drawScrim(Canvas canvas, float progress) {
-            // the menu's copy is opaque: its semi-transparent texts don't add up with the row under it
+
             paint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
             AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
             canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(16), dp(16), paint);
@@ -1430,7 +1468,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
         @Override
         public void setTranslationY(float translationY) {
-            // the moving background is drawn by onDraw: redraw when it appears or goes
+
             if ((getTranslationY() != 0) != (translationY != 0)) invalidate();
             super.setTranslationY(translationY);
         }
@@ -1438,7 +1476,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             if (getTranslationY() != 0) {
-                // a moving row covers the rows it passes over
+
                 paint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                 canvas.drawRect(0, 0, getWidth(), getHeight(), paint);
             }

@@ -233,7 +233,7 @@ public class RichDocumentCell extends RichBlockCell implements Theme.Colorable,
     private boolean themedDraggingBackground;
     private int themeColorsGeneration = ThemeBind.generation();
 
-    // re-reads theme colors set once (progress color, factory background) after a theme change; called on draw
+
     private void refreshThemeColors() {
         try {
             if (radialProgress != null && progressColorKey >= 0) {

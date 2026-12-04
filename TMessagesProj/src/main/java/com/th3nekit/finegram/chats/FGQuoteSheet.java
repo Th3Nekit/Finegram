@@ -599,8 +599,8 @@ public class FGQuoteSheet extends BottomSheet {
             for (MessagesStorage.TopicKey key : dialogs) {
                 MessageObject topic = topicOf(key);
                 if (sticker) {
-                    SendMessagesHelper.prepareSendingDocument(account, path, path, null, null, null, key.dialogId,
-                            topic, topic, null, null, null, notify, scheduleDate, null, null, false);
+                    SendMessagesHelper.prepareSendingSticker(account, path, key.dialogId, topic, topic, notify,
+                            scheduleDate, null, 0, null);
                 } else {
                     SendMessagesHelper.prepareSendingPhoto(account, path, null, key.dialogId, topic, topic, null,
                             null, null, null, null, 0, null, notify, scheduleDate, 0, null);
@@ -639,8 +639,9 @@ public class FGQuoteSheet extends BottomSheet {
         long dialogId = fragment.getDialogId();
         MessageObject thread = fragment.getThreadMessage();
         if (sticker) {
-            SendMessagesHelper.prepareSendingDocument(account, path, path, null, null, null, dialogId,
-                    null, thread, null, null, null, true, 0, null, fragment.getMessageChatSendParams(), false);
+            SendMessagesHelper.prepareSendingSticker(account, path, dialogId, null, thread, true, 0,
+                    fragment.getMessageChatSendParams(), fragment.getSendMonoForumPeerId(),
+                    fragment.getSendMessageSuggestionParams());
         } else {
             SendMessagesHelper.prepareSendingPhoto(account, path, null, null, dialogId, null, thread, null, null,
                     null, null, null, 0, null, null, true, 0, 0, fragment.getChatMode(), sendsAsFile(scene), null,

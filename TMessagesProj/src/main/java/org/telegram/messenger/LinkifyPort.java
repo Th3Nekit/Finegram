@@ -143,7 +143,7 @@ public class LinkifyPort {
             "\u00A0-\uD7FF" +
             "\uF900-\uFDCF" +
             "\uFDF0-\uFFEF" +
-            //  "\uD800\uDC00-\uD83F\uDFFD" +
+
             "\uD840\uDC00-\uD87F\uDFFD" +
             "\uD880\uDC00-\uD8BF\uDFFD" +
             "\uD8C0\uDC00-\uD8FF\uDFFD" +

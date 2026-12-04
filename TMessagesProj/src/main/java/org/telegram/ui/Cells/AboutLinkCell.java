@@ -301,8 +301,8 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             if (fadeRightPaint == null) {
                 fadeRightPaint = createFadePaint(true);
             }
-            final float left = showMoreTextBackgroundView.getLeft();
-            final float fade = Math.max(1, showMoreTextView.getLeft() + showMoreTextBackgroundView.getPaddingLeft() * .5f);
+            final float left = labelOnTop ? showMoreTextBackgroundView.getLeft() + showMoreTextView.getLeft() - dp(50) : showMoreTextBackgroundView.getLeft();
+            final float fade = labelOnTop ? dp(40) : Math.max(1, showMoreTextView.getLeft() + showMoreTextBackgroundView.getPaddingLeft() * .5f);
             fadeMatrix.setScale(fade, 1);
             fadeMatrix.postTranslate(left, 0);
             fadeRightPaint.getShader().setLocalMatrix(fadeMatrix);
@@ -371,15 +371,17 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     final float SPACE = dp(3f);
     private void drawText(Canvas canvas) {
         canvas.save();
-        canvas.clipRect(dp(18 - 8), dp(8), getWidth() - dp(18), getHeight());
-        canvas.translate(textX = dp(18), 0);
+        canvas.clipRect(dp(18 - 8), labelOnTop ? dp(29) : dp(8), getWidth() - dp(18), getHeight());
+        canvas.translate(textX = dp(labelOnTop ? 16 : 18), 0);
         if (links != null && links.draw(canvas)) {
             invalidate();
         }
-        canvas.translate(0, textY = dp(8));
+        canvas.translate(0, textY = dp(labelOnTop ? 30 : 8));
 
+        final int paintColor = Theme.profile_aboutTextPaint.getColor();
         try {
-            Theme.profile_aboutTextPaint.linkColor = processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
+            Theme.profile_aboutTextPaint.linkColor = labelOnTop ? modernValueColor() : processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
+            if (labelOnTop) Theme.profile_aboutTextPaint.setColor(modernValueColor());
             if (firstThreeLinesLayout == null || !shouldExpand) {
                 if (textLayout != null) {
                     textLayout.draw(canvas);
@@ -416,6 +418,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         } catch (Exception e) {
             FileLog.e(e);
         }
+        Theme.profile_aboutTextPaint.setColor(paintColor);
         canvas.restore();
     }
 
@@ -453,6 +456,14 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         stringBuilder = new SpannableStringBuilder(oldText);
         accessibilityText = null;
         MessageObject.addLinks(false, stringBuilder, false, false, !parseLinks);
+        if (labelOnTop && stringBuilder.length() > 0) {
+            stringBuilder.setSpan(new android.text.style.UnderlineSpan() {
+                @Override
+                public void updateDrawState(android.text.TextPaint ds) {
+                    ds.setUnderlineText(false);
+                }
+            }, 0, stringBuilder.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         Emoji.replaceEmoji(stringBuilder, Theme.profile_aboutTextPaint.getFontMetricsInt(), false);
         if (lastMaxWidth <= 0) {
             lastMaxWidth = AndroidUtilities.displaySize.x - dp(18 + 18);
@@ -730,6 +741,9 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private int fromHeight() {
+        if (labelOnTop && firstThreeLinesLayout != null) {
+            return Math.min(dp(30) + firstThreeLinesLayout.getHeight() + dp(10), textHeight());
+        }
         return Math.min(COLLAPSED_HEIGHT + (valueTextView.getVisibility() == View.VISIBLE ? dp(20) : 0), textHeight());
     }
     private int updateHeight() {
@@ -762,7 +776,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     @SuppressLint("DrawAllocation")
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        checkTextLayout(MeasureSpec.getSize(widthMeasureSpec) - dp(18 + 18), false);
+        checkTextLayout(MeasureSpec.getSize(widthMeasureSpec) - dp(labelOnTop ? 16 + 16 : 18 + 18), false);
         int height = updateHeight();
         super.onMeasure(
             widthMeasureSpec,
@@ -783,12 +797,17 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void checkTextLayout(int maxWidth, boolean force) {
+        final int paintSize = dp(labelOnTop ? 17 : 16);
+        if (Theme.profile_aboutTextPaint.getTextSize() != paintSize) {
+            Theme.profile_aboutTextPaint.setTextSize(paintSize);
+            force = true;
+        }
         if (moreButtonDisabled) {
             shouldExpand = false;
         }
         if (stringBuilder != null && (maxWidth != lastMaxWidth || force)) {
             textLayout = makeTextLayout(stringBuilder, maxWidth);
-            shouldExpand = textLayout.getLineCount() >= 4;
+            shouldExpand = textLayout.getLineCount() >= (labelOnTop ? 5 : 4);
 
             if (textLayout.getLineCount() >= 3 && shouldExpand) {
                 int end = Math.max(textLayout.getLineStart(2), textLayout.getLineEnd(2));
@@ -831,7 +850,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
             if (shouldExpand && firstThreeLinesLayout != null) {
                 setShowMoreMarginBottom(
                     fromHeight()
-                    - dp(8)
+                    - dp(labelOnTop ? 30 : 8)
                     -firstThreeLinesLayout.getLineBottom(firstThreeLinesLayout.getLineCount() - 1)
                     -showMoreTextBackgroundView.getPaddingBottom()
                     -showMoreTextView.getPaddingBottom()
@@ -849,11 +868,82 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     }
 
     private int textHeight() {
+        if (labelOnTop) {
+            final int layout = textLayout != null ? textLayout.getHeight() : dp(22);
+            if (valueTextView.getVisibility() == VISIBLE) {
+                return Math.max(dp(64), dp(30) + layout + dp(10));
+            }
+            return Math.max(dp(52), dp(15) + layout + dp(15));
+        }
         int height = (textLayout != null ? textLayout.getHeight() : dp(20)) + dp(16);
         if (valueTextView.getVisibility() == VISIBLE) {
             height += dp(23);
         }
         return height;
+    }
+
+    private boolean labelOnTop;
+    private int modernLabel, modernValue, modernSeparator;
+    private boolean modernDivider;
+    private Paint modernSeparatorPaint;
+
+    public void setModernColors(int label, int value, int separator) {
+        if (modernLabel == label && modernValue == value && modernSeparator == separator) return;
+        modernLabel = label;
+        modernValue = value;
+        modernSeparator = separator;
+        valueTextView.setTextColor(label != 0 ? label : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        showMoreTextView.setTextColor(value != 0 ? value : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
+        invalidate();
+        container.invalidate();
+    }
+
+    public void setModernDivider(boolean divider) {
+        if (modernDivider == divider) return;
+        modernDivider = divider;
+        invalidate();
+    }
+
+    private int modernValueColor() {
+        return modernValue != 0 ? modernValue : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (labelOnTop && modernDivider) {
+            if (modernSeparatorPaint == null) modernSeparatorPaint = new Paint();
+            modernSeparatorPaint.setColor(modernSeparator != 0 ? modernSeparator : Theme.getColor(Theme.key_divider, resourcesProvider));
+            canvas.drawRect(dp(16), getMeasuredHeight() - 1, getMeasuredWidth() - dp(16), getMeasuredHeight(), modernSeparatorPaint);
+        }
+    }
+
+    public void setLabelOnTop(boolean onTop) {
+        if (labelOnTop == onTop) return;
+        labelOnTop = onTop;
+        final FrameLayout.LayoutParams label = (FrameLayout.LayoutParams) valueTextView.getLayoutParams();
+        final int side = LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT;
+        if (onTop) {
+            label.gravity = side | Gravity.TOP;
+            label.leftMargin = label.rightMargin = dp(16);
+            label.topMargin = dp(11);
+            label.bottomMargin = 0;
+            valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            valueTextView.setIncludeFontPadding(false);
+            showMoreTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            final FrameLayout.LayoutParams more = (FrameLayout.LayoutParams) showMoreTextBackgroundView.getLayoutParams();
+            more.rightMargin = dp(14) - showMoreTextView.getPaddingRight() - showMoreTextBackgroundView.getPaddingRight();
+            showMoreTextBackgroundView.setLayoutParams(more);
+        } else {
+            label.gravity = side | Gravity.BOTTOM;
+            label.leftMargin = label.rightMargin = dp(18);
+            label.topMargin = 0;
+            label.bottomMargin = dp(10);
+            valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        }
+        valueTextView.setLayoutParams(label);
+        lastMaxWidth = 0;
+        requestLayout();
     }
     private boolean shouldExpand = false;
 

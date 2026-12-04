@@ -24,8 +24,9 @@ import java.io.File
 
 abstract class GenerateSchemeTask : DefaultTask() {
     companion object {
-        const val LAYER = 233;
+        const val LAYER = 235;
     }
+
 
     @get:InputDirectory
     var tlSourcesDir: File = File("")
@@ -51,6 +52,8 @@ abstract class GenerateSchemeTask : DefaultTask() {
         val tlDirectory = File(tlSourcesDir, "tl/")
         val tlrpcFile = File(tlSourcesDir, "TLRPC.java")
         val smsjobsFile = File(tlSourcesDirectDir, "TL_smsjobs.java")
+
+        // === Парсинг ===
 
         val files = tlDirectory.walkTopDown()
             .filter { it.isFile && it.extension == "java" }
@@ -121,6 +124,8 @@ abstract class GenerateSchemeTask : DefaultTask() {
             .filter { it.tl.key.constructorId in schemaUniqueIds }
             .associateBy { it.tl.key.constructorId }
 
+        // === Линковка ===
+
         val linkedObjects = mutableSetOf<Pair<TlObjectWithLayer, TelegramTlClass>>()
         linkObjectsByUniqueId(classesByUniqueIds, constructorsByUniqueIds, linkedObjects)
 
@@ -130,6 +135,8 @@ abstract class GenerateSchemeTask : DefaultTask() {
         val linkedTypes = mutableSetOf<Pair<String, TelegramTlClass>>()
         linkTypesBySinglePredicate(classesByUniqueIds, constructorTypesMap, linkedTypes)
         linkTypesByLinkedObjects(telegramClasses.classes, linkedConstructors, linkedTypes)
+
+        // === Генерация ===
 
         val typesForGen = allConstructors.map { it.tl.key.name.type }.toSet() +
                 schema.encryptedConstructors.map { it.tl.key.name.type }
@@ -150,8 +157,13 @@ abstract class GenerateSchemeTask : DefaultTask() {
             linkedTypes,
             legacyPaths
         )
-
+        // println("✅ Generation complete. Output: $outputDir")
     }
+
+
+    // =========================================================
+    // Генерация — бывшие private fun в main.kt
+    // =========================================================
 
     private fun generateSchemeClassForType(
         type: String,
@@ -274,6 +286,10 @@ abstract class GenerateSchemeTask : DefaultTask() {
             .build()
             .writeTo(outputDir)
     }
+
+    // =========================================================
+    // Линковка — бывшие private fun в main.kt
+    // =========================================================
 
     private fun linkObjectsByUniqueId(
         classesByUniqueIds: Map<UInt, TelegramTlClass>,

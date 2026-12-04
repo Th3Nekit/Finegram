@@ -333,7 +333,7 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
     private boolean addButtonColorsSet;
     private int addButtonColor, addButtonPressedColor;
 
-    /** also called on every theme update (Theme.Colorable); search spans read their colors on draw */
+
     @Override
     public void updateColors() {
         if (canAddRemove && addButton != null) {
@@ -380,7 +380,7 @@ public class FeaturedStickerSetInfoCell extends FrameLayout implements Theme.Col
         return Theme.getColor(key, resourcesProvider);
     }
 
-    /** theme editor: colors this view shows (former ThemeDescription keys) */
+
     @Override
     public void addColorKeys(HashSet<Integer> colors) {
         colors.add(Theme.key_divider);

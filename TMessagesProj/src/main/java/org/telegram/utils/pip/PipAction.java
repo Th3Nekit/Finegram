@@ -3,7 +3,7 @@ package org.telegram.utils.pip;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 
-/** A button of the system PiP window (RemoteAction), described by the content. */
+
 public final class PipAction {
     public final int id;
     public final @DrawableRes int iconRes;

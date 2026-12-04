@@ -46,7 +46,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.VoIPFragment;
 import org.webrtc.RendererCommon;
-import org.webrtc.TextureViewRenderer;
+import org.telegram.messenger.voip.render.TextureViewRenderer;
 
 public class VoIPPiPView implements VoIPService.StateListener, NotificationCenter.NotificationCenterDelegate {
 
@@ -203,7 +203,7 @@ public class VoIPPiPView implements VoIPService.StateListener, NotificationCente
                 windowLayoutParams.type = WindowManager.LayoutParams.TYPE_SYSTEM_ALERT;
             }
         } else {
-            // in-app window on the activity token: replaced by system PiP when the user leaves the app
+
             windowLayoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION;
         }
 
@@ -479,10 +479,7 @@ public class VoIPPiPView implements VoIPService.StateListener, NotificationCente
         }
     }
 
-    /**
-     * The app leaves the screen. An overlay bubble stays; system PiP replaces an in-app one (the
-     * camera goes on, as from the call screen); without either the camera is paused.
-     */
+
     public void onPause() {
         if (!isOverlay && !PipEnvironment.canUseSystemPip(ApplicationLoader.applicationContext)) {
             VoIPService service = VoIPService.getSharedInstance();
@@ -492,10 +489,7 @@ public class VoIPPiPView implements VoIPService.StateListener, NotificationCente
         }
     }
 
-    /**
-     * The overlay permission was granted or revoked while the bubble is shown: show it again as the
-     * other kind of window (the renderers do not survive moving the same views between windows).
-     */
+
     public static void checkWindowType(@NonNull Activity activity) {
         final VoIPPiPView pip = instance;
         if (pip == null || expandedInstance != null || switchingToPip || pip.windowView.getParent() == null) {
@@ -524,8 +518,6 @@ public class VoIPPiPView implements VoIPService.StateListener, NotificationCente
         }
     }
 
-
-    /* utils.pip */
 
     public boolean isOverlay() {
         return isOverlay;
@@ -622,6 +614,7 @@ public class VoIPPiPView implements VoIPService.StateListener, NotificationCente
                     startX = x;
                     startY = y;
                     startTime = System.currentTimeMillis();
+
                     if (moveToBoundsAnimator != null) {
                         moveToBoundsAnimator.cancel();
                     }
@@ -649,6 +642,7 @@ public class VoIPPiPView implements VoIPService.StateListener, NotificationCente
                     break;
                 case MotionEvent.ACTION_CANCEL:
                 case MotionEvent.ACTION_UP:
+
                     if (moveToBoundsAnimator != null) {
                         moveToBoundsAnimator.cancel();
                     }
@@ -903,7 +897,7 @@ public class VoIPPiPView implements VoIPService.StateListener, NotificationCente
 
         @Override
         public void onFrameResolutionChanged(int videoWidth, int videoHeight, int rotation) {
-            // system PiP aspect ratio follows the remote video
+
             AndroidUtilities.runOnUIThread(VoIPPipContent::update);
         }
     };

@@ -392,6 +392,41 @@ object FGMessageMenuInjector {
         icons.add(R.drawable.msg_photo_settings)
     }
 
+    fun injectSaveSelfDestruct(
+        message: MessageObject?,
+        items: ArrayList<CharSequence?>,
+        options: ArrayList<Int?>,
+        icons: ArrayList<Int?>
+    ) {
+        if (!com.th3nekit.finegram.privacy.FGSecretMediaSaver.canSave(message)) {
+            return
+        }
+        items.add(getString(R.string.SaveToGallery))
+        options.add(ChatActivityHelper.OPTION_SAVE_SELF_DESTRUCT)
+        icons.add(R.drawable.msg_gallery)
+    }
+
+    fun injectEditHistory(
+        message: MessageObject?,
+        items: ArrayList<CharSequence?>,
+        options: ArrayList<Int?>,
+        icons: ArrayList<Int?>
+    ) {
+        if (message == null || !com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.keepEdits) {
+            return
+        }
+        val owner = message.messageOwner ?: return
+        if (owner.action != null || message.id <= 0) {
+            return
+        }
+        if (!com.th3nekit.finegram.privacy.FGEditHistory.has(message.dialogId, message.id)) {
+            return
+        }
+        items.add(getString(R.string.FG_EditHistory))
+        options.add(ChatActivityHelper.OPTION_EDIT_HISTORY)
+        icons.add(R.drawable.msg_recent)
+    }
+
     fun injectJSON(
         chatActivity: ChatActivity?,
         force: Boolean,

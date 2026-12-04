@@ -17,138 +17,160 @@ import org.telegram.messenger.Utilities;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * One native widget session (WidgetHost + TwidgetCore) without a View: it lives while its message
- * is near the screen, records frames on its worker and publishes immutable recorded frames (WidgetFrameNode) to UI.
- * A View binds to it only for drawing and input. Single use: once closed, a new session replaces it.
- *
- * <p>Threads: {@link #start} may run on any background thread; everything else is UI-thread API.
- * Worker callbacks ({@link #onWorkerSignal}, {@link #onWorkerFrame}) never touch UI state directly.
- */
+
 public final class WidgetSandboxSession {
-    /** UI-thread notifications for whoever shows the session. */
+
     public interface Listener {
-        /** A new frame was published; its height may differ from the previous one. */
+
         void onFrame(WidgetSandboxSession session);
 
-        /**
-         * What the widget claims of the press that just started, from `touch-action` (docs/sdk-v1.md §5.5):
-         * horizontal drags (`x`) and holds (`hold`: no message menu, it gets contextmenu); `y` is always false
-         * since v0.1.3 (vertical drags are the chat's).
-         */
+
         void onGesture(boolean x, boolean y, boolean hold);
 
-        /** The CSS cursor where the mouse is over the widget: "pointer", "text", …, "auto" when it says nothing. */
+
         default void onCursor(String cursor) {}
 
-        /**
-         * A request to the bot, checked (docs/sdk-v1.md §5.11): `data` as TelegramWidget.request sent it; `wallet`: it
-         * asks for the user's wallet card (`with_wallet`, §5.13). Answer it exactly once with {@link #answerRequest};
-         * until then the widget's next request is BUSY.
-         */
+
         default void onRequest(long id, String data, boolean wallet) {}
 
-        /**
-         * A wallet call, checked (docs/sdk-v1.md §5.13; only with `context.wallet`): {"method":"sendTransaction"|
-         * "signData","transaction"|"payload",…,"data"} in TON Connect's field names. Answer it exactly once with
-         * {@link #answerRequest}, the bot's answer to the outcome or a failure ({@link #REQUEST_REJECTED},
-         * {@link #REQUEST_BAD_REQUEST} or a request's).
-         */
+
         default void onWallet(long id, JSONObject call) {}
 
-        /** TelegramWidget.copyText on a tap: copy it and show what was copied. */
+
         default void onCopyText(String text) {}
 
-        /** The widget watches its shared state (watchPublicData) or stopped: poll it only while on and shown. */
+
         default void onWatchPublicData(boolean on) {}
 
         void onDiagnostics(JSONObject diagnostics);
 
-        /**
-         * What the widget asks the client to do, already checked: {"kind":"openLink"|"openTelegramLink",
-         * "url"}, {"kind":"haptic","haptic","value"?} or {"kind":"ready"} (docs/sdk-v1.md §5.2, §5.3).
-         */
+
         default void onAction(JSONObject action) {}
 
-        /** The new full content of a Web Storage area, "local" or "session" (docs/sdk-v1.md §5.4). */
+
         default void onStorageCommit(String area, JSONObject values) {}
 
         void onFailure(String message);
+
+
+        default void onEngineDied() {
+            onFailure("Widget engine stopped");
+        }
+
+
+        default void onEngineEvicted() {
+            onEngineDied();
+        }
     }
 
-    /** The answers to a request or a wallet call ({@link #answerRequest}); the last two only for a wallet call. */
+
     public static final int REQUEST_ANSWERED = 0, REQUEST_TIMEOUT = 1, REQUEST_RATE_LIMITED = 2, REQUEST_FAILED = 3,
             REQUEST_REJECTED = 4, REQUEST_BAD_REQUEST = 5;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final WidgetSandboxBackend backend = new WidgetSandboxBackend(this);
+
+    private final WidgetEngine engine = WidgetEngine.current();
+
+    private volatile WidgetGate gate = new WidgetGate(null);
     private final Context context;
     private final String html;
     private final int cpuMultiplier;
     private final String locale, storage;
-    // The widget's state and context at creation (docs/sdk-v1.md §5.11): {"data":{..},"context":{..}}.
+
     private volatile String sdk = "{}";
-    // What the client draws over the widget (docs/sdk-v1.md §2.17), {"bottom","cornerRight",…} in CSS px; null for none.
+
     private volatile String safeArea;
     final float density;
     private final long clockOrigin = System.nanoTime();
     private final AtomicBoolean dirty = new AtomicBoolean();
     private final AtomicBoolean tickInFlight = new AtomicBoolean();
     private final AtomicBoolean frameWanted = new AtomicBoolean();
-    // Native animations: every frame while `animating`, once when a delayed wake is due.
+
     private final AtomicBoolean animating = new AtomicBoolean();
     private final AtomicBoolean animationDue = new AtomicBoolean();
     private final Object publicationLock = new Object();
-    // The height of the frame recorded last, px; whether one was recorded.
+
     private volatile int lastFrameHeight;
     private volatile boolean framed;
     private volatile long session;
+
+
+    private final java.util.HashMap<String, JSONObject> pendingCommits = new java.util.HashMap<>();
+
+    private volatile float scheduleDelay;
+    private final AtomicBoolean schedulePosted = new AtomicBoolean();
+
+
+    volatile long processKey;
+
+
+    public void setProcessKey(long key) {
+        processKey = key;
+    }
+
+
+    public static long processKey(int account, long botId) {
+        return botId == 0 ? 0 : botId ^ ((long) (account + 1) << 56);
+    }
+
+
+    boolean shown() {
+        return visible && !closed;
+    }
+
+
+    long engineSession() {
+        return session;
+    }
     private volatile boolean closed;
     private volatile boolean loaded;
-    // The renderer applied what the widget built on load (WidgetHost's `rendered`): a frame recorded from
-    // then on is the loaded widget's (Frame#loaded); so is the last one before, when it has the height the
-    // renderer reported then (`renderedHeight`).
+
+
+    volatile long bootStartedAt, bootCreatedAt, bootFirstFrameAt, bootLoadedAt;
+
+
     private volatile boolean rendered, renderedHeight;
-    // TelegramWidget.setResizeAnchor (docs/sdk-v1.md §2.12): the bottom edge stays put. The host reports it before
-    // the ops whose size it anchors, so the frame recorded next carries it (Frame#anchorBottom).
+
+
     private volatile boolean anchorBottom;
     private String theme;
     private boolean dark, scriptsReleased, frameScheduled, repaintPending;
-    // Read by start() on its background thread: the widget boots shown or hidden.
+
     private volatile boolean visible;
     private int widthPx;
     private Frame current, pending;
     private JSONObject pendingDiagnostics;
     private boolean publicationScheduled;
     private Listener listener;
-    // Debug: the conformance runner's ear for `data-conformance` (WidgetConformanceRunner).
+
     private volatile Utilities.Callback<String> conformanceListener;
-    // Debug: the stress runner's ear for `data-stress` (16) and the validated ops of every batch (17), on the binder thread.
+
     private volatile Utilities.Callback2<Integer, String> stressListener;
-    // Debug: the stress runner's ear for each recorded frame's work, ms: receive, animate, paint and serialise (native,
-    // signal 18), then parse and canvas (WidgetSandboxBackend#record). On the worker.
+
+
     private volatile Utilities.Callback<float[]> workListener;
     private float[] nativeWork;
-    // Debug: the attack runner's ear for leaks (WidgetAttackRunner).
+
     private volatile Utilities.Callback<String> attackListener;
-    // Outlives close(): commits on their way while the native host is destroyed still reach it.
+
     private Listener storageListener;
     private String failure;
 
-    // The last recorded display list and composition (JSON), for the test screen's dumps.
+
     volatile byte[] lastList, lastComposition;
 
-    // UI-readable metrics of the last published frame. None of these measure GPU completion.
+
     public float layoutMs, recordMs;
     public int layoutPasses, nativeBuilds, displayOps, records;
     public JSONObject diagnostics = new JSONObject();
 
-    /** Debug: `{"list": display list, "composition": layers}` of the last recorded frame, or null. */
+
     public String dump() {
         byte[] list = lastList, composition = lastComposition;
         if (list == null) return null;
         return "{\"list\":"
-                + new String(list, StandardCharsets.UTF_8)
+                + WidgetDisplayList.toJson(list)
                 + ",\"composition\":"
                 + (composition == null ? "null" : new String(composition, StandardCharsets.UTF_8))
                 + "}";
@@ -166,21 +188,43 @@ public final class WidgetSandboxSession {
                 frameScheduled = false;
                 long id = session;
                 if (closed || id == 0 || !tickInFlight.compareAndSet(false, true)) return;
-                // Off screen only paints (sizes stay current); frames and animations wait for it.
+
                 boolean animate = visible && (animationDue.getAndSet(false) | animating.get());
                 boolean frame = visible && frameWanted.getAndSet(false);
                 if (frame) frameSentAt = nanos;
-                WidgetSandboxNative.tick(
+                watchTick();
+                engine.tick(
                         id, (nanos - clockOrigin) / 1e6f, frame, animate, dirty.getAndSet(false));
             };
-    // When the last rAF frame went to the widget (System.nanoTime, as Choreographer's frame times).
+
+
+    private static final long TICK_TIMEOUT_MS = 15_000, TICK_CHECK_MS = 5_000;
+    private long tickSentAt;
+    private boolean tickWatched;
+    private final Runnable tickWatch =
+            () -> {
+                tickWatched = false;
+                long id = session;
+                if (closed || id == 0 || !tickInFlight.get()) return;
+
+                if (visible && WidgetEngine.limits == null && android.os.SystemClock.uptimeMillis() - tickSentAt > TICK_TIMEOUT_MS) {
+                    engine.hung(id);
+                    return;
+                }
+                tickWatched = true;
+                main.postDelayed(this.tickWatch, TICK_CHECK_MS);
+            };
+
+
+    private void watchTick() {
+        tickSentAt = android.os.SystemClock.uptimeMillis();
+        if (tickWatched) return;
+        tickWatched = true;
+        main.postDelayed(tickWatch, TICK_CHECK_MS);
+    }
+
     private long frameSentAt;
-    /**
-     * The widget asked for a frame (requestAnimationFrame). It answers its frame with ops and asks for the next one
-     * a few ms later, which mostly lands after the vsync that would have taken it: waiting for the next one lost
-     * every other vsync. So when no frame went to the widget in this vsync's interval, it gets one now; paints and
-     * animations stay on vsync, and the widget still gets at most one frame per interval.
-     */
+
     private final Runnable frameRequested =
             () -> {
                 long id = session;
@@ -193,18 +237,15 @@ public final class WidgetSandboxSession {
                 }
                 frameWanted.set(false);
                 frameSentAt = now;
-                WidgetSandboxNative.tick(id, (now - clockOrigin) / 1e6f, true, false, false);
+                watchTick();
+                engine.tick(id, (now - clockOrigin) / 1e6f, true, false, false);
             };
 
     public WidgetSandboxSession(Context context, String html, boolean dark, int cpuMultiplier) {
         this(context, html, WidgetSandboxTheme.scheme(dark), cpuMultiplier, null, null);
     }
 
-    /**
-     * @param theme a {@link WidgetSandboxTheme} JSON
-     * @param locale the UI language, BCP 47; null for en-US
-     * @param storage this message's Web Storage, {"local":{..},"session":{..}}; null for empty
-     */
+
     public WidgetSandboxSession(Context context, String html, String theme, int cpuMultiplier, String locale, String storage) {
         if (cpuMultiplier < 1 || cpuMultiplier > 4)
             throw new IllegalArgumentException("CPU multiplier must be 1..4");
@@ -218,44 +259,103 @@ public final class WidgetSandboxSession {
         density = context.getResources().getDisplayMetrics().density;
     }
 
-    /**
-     * Before {@link #start}: the widget's state and where it is, {"data":{"chatData","publicData"},"context":{"isCopy",
-     * "canQuery","backgroundQuery","chatType","viewer","preview"}} (WidgetMedia#sdk). Without it: no state, no requests.
-     */
+
+    private volatile boolean page;
+
     public void setSdk(String json) {
-        if (json != null) sdk = json;
+        if (json == null) return;
+        sdk = json;
+        try {
+            JSONObject context = new JSONObject(json).optJSONObject("context");
+            page = context != null && "profile".equals(context.optString("surface"));
+            gate = new WidgetGate(context);
+        } catch (Exception e) {
+            gate = new WidgetGate(null);
+        }
     }
 
-    /**
-     * What the client draws over the widget, {"top","right","bottom","left","cornerLeft","cornerRight"} in CSS px
-     * (docs/sdk-v1.md §2.17): before {@link #start} for the boot, after it only when the bubble's layout changes.
-     */
+
     void setSafeArea(String area) {
         if (closed || area == null || area.equals(safeArea)) return;
         safeArea = area;
         long id = session;
-        if (id != 0) WidgetSandboxNative.safeArea(id, area.getBytes(StandardCharsets.UTF_8));
+        if (id != 0) engine.safeArea(id, area.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** The widget's full state changed: {"chatData","publicData"}, null for none. */
+
     void setData(String data) {
         long id = session;
-        if (!closed && id != 0) WidgetSandboxNative.data(id, data.getBytes(StandardCharsets.UTF_8));
+        if (!closed && id != 0) engine.data(id, data.getBytes(StandardCharsets.UTF_8));
     }
 
-    /**
-     * The client's answer to request or wallet call `request` ({@link Listener#onRequest}, {@link Listener#onWallet}):
-     * see WidgetSandboxNative#answerRequest.
-     */
+
     void answerRequest(long request, int failure, String result) {
+        gate.answered(failure == REQUEST_ANSWERED);
         long id = session;
-        if (!closed && id != 0) WidgetSandboxNative.answerRequest(id, request, failure, result == null ? null : result.getBytes(StandardCharsets.UTF_8));
+        if (!closed && id != 0) engine.answerRequest(id, request, failure, result == null ? null : result.getBytes(StandardCharsets.UTF_8));
     }
 
-    /**
-     * The kill switch (AppGlobalConfig#widgetsDisabled): true when the config of any logged-in account turns
-     * widgets off. No native session is created then, so no widget code runs in the client. Any thread.
-     */
+
+    public static void setInProcessEngine(boolean inProcess) {
+        WidgetEngine.isolated = !(inProcess && org.telegram.messenger.BuildVars.DEBUG_PRIVATE_VERSION);
+    }
+
+
+    public static void expectSession() {
+        if (WidgetEngine.isolated && !disabledByConfig()) WidgetRemoteEngine.INSTANCE.expect();
+    }
+
+
+    public static void setDebugProcesses(int max, boolean zygote) {
+        if (!org.telegram.messenger.BuildVars.DEBUG_PRIVATE_VERSION) return;
+        WidgetRemoteEngine.debugMaxProcesses = max;
+        WidgetRemoteEngine.debugForked = zygote;
+    }
+
+
+    public static void setDebugNoFilter(boolean noFilter) {
+        if (!org.telegram.messenger.BuildVars.DEBUG_PRIVATE_VERSION) return;
+        WidgetRemoteEngine.INSTANCE.debugNoFilter(noFilter);
+    }
+
+
+    public static void prewarmEngine(Context context) {
+        if (!WidgetEngine.isolated || disabledByConfig()) return;
+        android.app.ActivityManager activityManager = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (activityManager == null || activityManager.isLowRamDevice()) return;
+        org.telegram.ui.Components.ForegroundDetector detector = org.telegram.ui.Components.ForegroundDetector.getInstance();
+
+        if (detector == null || detector.isForeground()) {
+            try {
+                WidgetRemoteEngine.INSTANCE.prewarm(context);
+            } catch (Exception e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+        }
+
+        if (!foregroundWatched) {
+            if (detector != null) {
+                foregroundWatched = true;
+                detector.addListener(new org.telegram.ui.Components.ForegroundDetector.Listener() {
+                    @Override
+                    public void onBecameForeground() {
+                        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> prewarmEngine(context));
+                    }
+
+                    @Override
+                    public void onBecameBackground() {
+                        WidgetRemoteEngine.INSTANCE.background();
+                    }
+                });
+            }
+        }
+    }
+
+    private static boolean foregroundWatched;
+
+    private boolean engineReported;
+
+
     public static boolean disabledByConfig() {
         if (!com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.getBotWidgets()) {
             return true;
@@ -268,39 +368,49 @@ public final class WidgetSandboxSession {
         return false;
     }
 
-    /**
-     * Creates the native session on the calling background thread. `holdScripts` is kept for the
-     * test screens: widget-sandbox v0.1.0 has no held boot, the scripts always run at once.
-     */
+
     public void start(int widthPx, boolean holdScripts) throws Exception {
         if (Looper.myLooper() == Looper.getMainLooper())
             throw new IllegalStateException("Start WidgetSandboxSession off UI");
-        // The last gate before any widget code runs: every session, the chat's and the debug runners', comes here.
+
         if (disabledByConfig()) throw new IllegalStateException("Widgets are disabled by the app config");
-        // Set before the session exists: nothing reads it until the creator hands this object over.
+
         if (this.widthPx == 0) this.widthPx = widthPx;
+        bootStartedAt = android.os.SystemClock.uptimeMillis();
         Trace.beginSection("WidgetSandbox:Create");
         long id = 0;
         try {
-            String directory = WidgetSandboxResources.prepare(context).getAbsolutePath();
             if (closed) return;
             final String createdSafeArea = safeArea;
             String sdk = this.sdk;
-            if (createdSafeArea != null) sdk = new JSONObject(sdk).put("contentSafeArea", new JSONObject(createdSafeArea)).toString();
+            if (createdSafeArea != null) {
+                JSONObject area = new JSONObject(createdSafeArea);
+                JSONObject json = new JSONObject(sdk);
+                if (area.has("content")) {
+
+                    json.put("contentSafeArea", area.optJSONObject("content"));
+                    json.put("safeArea", area.optJSONObject("device"));
+                    json.put("viewportHeight", area.optDouble("viewportHeight", 0));
+                } else {
+                    json.put("contentSafeArea", area);
+                }
+                sdk = json.toString();
+            }
             id =
-                    WidgetSandboxNative.create(
-                            directory.getBytes(StandardCharsets.UTF_8),
-                            html.getBytes(StandardCharsets.UTF_8),
-                            theme.getBytes(StandardCharsets.UTF_8),
+                    engine.create(
+                            context,
+                            html,
+                            theme,
                             widthPx / density,
                             density,
                             cpuMultiplier,
-                            locale.getBytes(StandardCharsets.UTF_8),
-                            storage.getBytes(StandardCharsets.UTF_8),
-                            sdk.getBytes(StandardCharsets.UTF_8),
-                            LocaleController.getString(R.string.WidgetStopped).getBytes(StandardCharsets.UTF_8),
+                            locale,
+                            storage,
+                            sdk,
+                            LocaleController.getString(R.string.WidgetStopped),
                             visible,
                             backend);
+            bootCreatedAt = android.os.SystemClock.uptimeMillis();
             final String createdTheme = theme;
             final long created = id;
             main.post(
@@ -311,13 +421,13 @@ public final class WidgetSandboxSession {
                         }
                         session = created;
                         if (this.widthPx != widthPx && this.widthPx > 0)
-                            WidgetSandboxNative.width(created, this.widthPx / density);
+                            engine.width(created, this.widthPx / density);
                         if (!this.theme.equals(createdTheme))
-                            WidgetSandboxNative.theme(created, this.theme.getBytes(StandardCharsets.UTF_8));
+                            engine.theme(created, this.theme.getBytes(StandardCharsets.UTF_8));
                         if (safeArea != null && !safeArea.equals(createdSafeArea))
-                            WidgetSandboxNative.safeArea(created, safeArea.getBytes(StandardCharsets.UTF_8));
+                            engine.safeArea(created, safeArea.getBytes(StandardCharsets.UTF_8));
                         scriptsReleased = true;
-                        WidgetSandboxNative.visible(created, visible);
+                        engine.visible(created, visible);
                         scheduleFrame();
                     });
         } catch (Exception error) {
@@ -333,12 +443,12 @@ public final class WidgetSandboxSession {
         }
     }
 
-    /** Debug: leaks, on the bridge's threads, for a session made while WidgetSandboxNative#attackScan is on. */
+
     void setAttackListener(Utilities.Callback<String> listener) {
         attackListener = listener;
     }
 
-    /** Debug: `data-conformance` values on the UI thread, while WidgetSandboxNative#conformance is on. */
+
     void setStressListener(Utilities.Callback2<Integer, String> listener) {
         stressListener = listener;
     }
@@ -347,7 +457,7 @@ public final class WidgetSandboxSession {
         workListener = listener;
     }
 
-    /** Worker: the Java part of a recorded frame's work, after its native part (signal 18). */
+
     void onRecorded(float parseMs, float canvasMs) {
         Utilities.Callback<float[]> listener = workListener;
         float[] work = nativeWork;
@@ -367,7 +477,7 @@ public final class WidgetSandboxSession {
         if (listener != null) storageListener = listener;
     }
 
-    /** Kept for the test screens: the scripts run at start (no held boot in v0.1.0). */
+
     public void releaseScripts() {
         scriptsReleased = true;
     }
@@ -376,12 +486,12 @@ public final class WidgetSandboxSession {
         return scriptsReleased;
     }
 
-    /** The widget's scripts ran and `load` fired. */
+
     public boolean loaded() {
         return loaded;
     }
 
-    /** UI: the frame published last shows what the widget built on load: its height is the loaded widget's. */
+
     public boolean hasLoadedFrame() {
         Frame frame = current;
         return frame != null && (frame.loaded || renderedHeight);
@@ -391,7 +501,7 @@ public final class WidgetSandboxSession {
         if (width <= 0 || width == widthPx || closed) return;
         widthPx = width;
         long id = session;
-        if (id != 0) WidgetSandboxNative.width(id, width / density);
+        if (id != 0) engine.width(id, width / density);
     }
 
     public int widthPx() {
@@ -403,21 +513,23 @@ public final class WidgetSandboxSession {
         setTheme(WidgetSandboxTheme.scheme(dark));
     }
 
-    /** A {@link WidgetSandboxTheme} JSON; the widget gets `themeChanged` when it differs. */
+
     public void setTheme(String theme) {
         if (closed || theme == null || theme.equals(this.theme)) return;
         this.theme = theme;
         dark = theme.contains("\"dark\"");
         long id = session;
-        if (id != 0) WidgetSandboxNative.theme(id, theme.getBytes(StandardCharsets.UTF_8));
+        if (id != 0) engine.theme(id, theme.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** On screen: animation frames, rAF and full-rate timers; off screen only layout changes paint. */
+
     public void setVisible(boolean visible) {
         if (closed || this.visible == visible) return;
         this.visible = visible;
+
+        if (visible) tickSentAt = android.os.SystemClock.uptimeMillis();
         long id = session;
-        if (id != 0) WidgetSandboxNative.visible(id, visible);
+        if (id != 0) engine.visible(id, visible);
         if (visible) scheduleFrame();
     }
 
@@ -425,22 +537,19 @@ public final class WidgetSandboxSession {
         return failure;
     }
 
-    /**
-     * The last published frame, of the current width or, while one at a new width is recorded, of the
-     * one before (the player scales it): the widget is never blank through a width change.
-     */
+
     Frame frame() {
         return current;
     }
 
-    /** UI: a bound View found the published nodes without display lists; record them again. */
+
     void ensureDisplayList() {
         if (closed || session == 0 || repaintPending) return;
         Frame frame = current;
         if (frame != null && frameMatchesWidth(frame) && frame.recorded()) return;
         repaintPending = true;
-        // A normal dirty tick cannot repaint a clean native document. Explicitly request it.
-        WidgetSandboxNative.repaint(session);
+
+        engine.repaint(session);
     }
 
     void touch(int action, float x, float y, int pointer, boolean primary) {
@@ -448,13 +557,14 @@ public final class WidgetSandboxSession {
     }
 
     void touch(int action, float x, float y, int pointer, boolean primary, boolean mouse, int modifiers, int button) {
+        if (action == 0 && visible) gate.press();
         long id = session;
-        if (!closed && id != 0) WidgetSandboxNative.touch(id, action, x, y, pointer, primary, mouse, modifiers, button);
+        if (!closed && id != 0) engine.touch(id, action, x, y, pointer, primary, mouse, modifiers, button);
     }
 
     void hover(int action, float x, float y, int modifiers) {
         long id = session;
-        if (!closed && id != 0) WidgetSandboxNative.hover(id, action, x, y, modifiers);
+        if (!closed && id != 0) engine.hover(id, action, x, y, modifiers);
     }
 
     private boolean frameMatchesWidth(Frame frame) {
@@ -474,43 +584,89 @@ public final class WidgetSandboxSession {
         Choreographer.getInstance().postFrameCallback(frameCallback);
     }
 
-    // Called on a native worker. Native callbacks never access UI-thread state.
+
     void onWorkerSignal(int kind, String message) {
         if (kind == 8) {
-            // Storage commits are kept even after close(): the widget's last state is worth keeping.
-            main.post(
+            if (!WidgetGate.storageCommit(message)) return;
+
+
+            String area;
+            JSONObject values;
+            try {
+                JSONObject commit = new JSONObject(message);
+                area = commit.optString("area");
+                values = commit.optJSONObject("values");
+            } catch (Exception ignored) {
+                return;
+            }
+            if (!"local".equals(area) && !"session".equals(area)) return;
+            boolean post;
+            synchronized (pendingCommits) {
+                post = pendingCommits.isEmpty();
+                pendingCommits.put(area, values == null ? new JSONObject() : values);
+            }
+
+            if (post) main.post(
                     () -> {
+                        java.util.HashMap<String, JSONObject> commits;
+                        synchronized (pendingCommits) {
+                            commits = new java.util.HashMap<>(pendingCommits);
+                            pendingCommits.clear();
+                        }
                         if (storageListener == null) return;
-                        try {
-                            JSONObject commit = new JSONObject(message);
-                            JSONObject values = commit.optJSONObject("values");
-                            storageListener.onStorageCommit(commit.optString("area"), values == null ? new JSONObject() : values);
-                        } catch (Exception ignored) {
+                        for (java.util.Map.Entry<String, JSONObject> commit : commits.entrySet()) {
+                            storageListener.onStorageCommit(commit.getKey(), commit.getValue());
                         }
                     });
             return;
         }
         if (kind == 10) {
-            // Debug (WidgetSandboxNative#attackScan on): a URL that could reach the network.
+
             Utilities.Callback<String> report = attackListener;
             if (report != null) report.run(message);
             return;
         }
         if (closed) return;
-        if (kind == 12 || kind == 13 || kind == 14 || kind == 19) {
+        if (kind == 12 || kind == 19) {
+            long id;
+            String data = null;
+            JSONObject call = null;
+            boolean wallet = false;
+            try {
+                JSONObject request = new JSONObject(message);
+                id = request.getLong("id");
+                if (kind == 19) call = request.getJSONObject("call");
+                else {
+                    data = request.getString("data");
+                    wallet = request.optBoolean("wallet");
+                }
+            } catch (Exception ignored) {
+                return;
+            }
+            boolean allowed = kind == 19 ? gate.walletCall(call.toString(), visible) : gate.request(data, wallet, visible);
+            if (!allowed) {
+                long engineId = session;
+                if (engineId != 0) engine.answerRequest(engineId, id, REQUEST_FAILED, null);
+                return;
+            }
+            final String requestData = data;
+            final JSONObject walletCall = call;
+            final boolean withWallet = wallet;
+            main.post(
+                    () -> {
+                        if (closed || listener == null) return;
+                        if (kind == 19) listener.onWallet(id, walletCall);
+                        else listener.onRequest(id, requestData, withWallet);
+                    });
+            return;
+        }
+        if (kind == 13 || kind == 14) {
+            if (kind == 13 && !(WidgetGate.copyText(message) && gate.privileged(visible))) return;
             main.post(
                     () -> {
                         if (closed || listener == null) return;
                         if (kind == 13) listener.onCopyText(message);
-                        else if (kind == 14) listener.onWatchPublicData("1".equals(message));
-                        else {
-                            try {
-                                JSONObject request = new JSONObject(message);
-                                if (kind == 19) listener.onWallet(request.getLong("id"), request.getJSONObject("call"));
-                                else listener.onRequest(request.getLong("id"), request.getString("data"), request.optBoolean("wallet"));
-                            } catch (Exception ignored) {
-                            }
-                        }
+                        else listener.onWatchPublicData("1".equals(message));
                     });
             return;
         }
@@ -540,22 +696,12 @@ public final class WidgetSandboxSession {
             return;
         }
         if (kind == 9) {
-            // Debug (WidgetNative#conformance on): the widget's `data-conformance` verdict.
+
             Utilities.Callback<String> report = conformanceListener;
             if (report != null) main.post(() -> report.run(message));
             return;
         }
-        if (kind == 6) {
-            tickInFlight.set(false);
-            main.post(wake);
-        } else if (kind == 1) {
-            frameWanted.set(true);
-            main.post(frameRequested);
-        } else if (kind == 2) {
-            dirty.set(true);
-            main.removeCallbacks(wake);
-            main.post(wake);
-        } else if (kind == 3) {
+        if (kind == 3) {
             boolean x, y, hold;
             try {
                 JSONObject claim = new JSONObject(message);
@@ -573,11 +719,23 @@ public final class WidgetSandboxSession {
             try {
                 JSONObject value = new JSONObject(message);
                 if (value.optBoolean("loaded")) loaded = true;
+
+                if (!engineReported && value.has("engine")) {
+                    engineReported = true;
+                    if (org.telegram.messenger.BuildVars.LOGS_ENABLED) {
+                        org.telegram.messenger.FileLog.d("widget engine: " + value.optString("engine") + ", " + value.optString("boot"));
+                    }
+                }
                 anchorBottom = "bottom".equals(value.optString("resizeAnchor"));
                 if (value.optBoolean("rendered") && !rendered) {
                     double height = value.optDouble("height", -1);
-                    double last = Math.min(600, Math.max(50, lastFrameHeight / density));
-                    if (framed && height > 0 && Math.abs(last - height) <= 1) renderedHeight = true;
+
+                    double last = Math.min(page ? 4000 : 600, Math.max(50, lastFrameHeight / density));
+                    if (framed && height > 0 && Math.abs(last - height) <= 1) {
+                        renderedHeight = true;
+
+                        if (bootLoadedAt == 0) bootLoadedAt = android.os.SystemClock.uptimeMillis();
+                    }
                     rendered = true;
                 }
                 synchronized (publicationLock) {
@@ -588,30 +746,58 @@ public final class WidgetSandboxSession {
             } catch (Exception ignored) {
             }
         } else if (kind == 5) {
-            main.post(
-                    () -> {
-                        if (closed || listener == null) return;
-                        try {
-                            listener.onAction(new JSONObject(message));
-                        } catch (Exception ignored) {
-                        }
-                    });
-        } else if (kind == 7) {
-            // When the core wants its next tick: 0 every frame, > 0 after that many ms, < 0 never.
-            float delay;
+            JSONObject action;
             try {
-                delay = Float.parseFloat(message);
-            } catch (NumberFormatException error) {
+                action = new JSONObject(message);
+            } catch (Exception ignored) {
                 return;
             }
-            animating.set(delay == 0);
+            String actionKind = action.optString("kind");
+            boolean allowed;
+            if ("openLink".equals(actionKind) || "openTelegramLink".equals(actionKind)) {
+                allowed = WidgetGate.link(action.optString("url"), "openTelegramLink".equals(actionKind)) && gate.privileged(visible);
+            } else if ("haptic".equals(actionKind)) {
+                allowed = gate.haptic(visible);
+            } else {
+                allowed = "ready".equals(actionKind);
+            }
+            if (!allowed) return;
             main.post(
                     () -> {
+                        if (!closed && listener != null) listener.onAction(action);
+                    });
+        }
+    }
+
+    static final int STATE_FRAME_WANTED = 1, STATE_DIRTY = 2, STATE_TICK_DONE = 4, STATE_SCHEDULE = 8;
+
+
+    void onWorkerState(int bits, float delay) {
+        if (closed) return;
+        if ((bits & STATE_SCHEDULE) != 0 && delay == delay) {
+
+
+            animating.set(delay == 0);
+            scheduleDelay = delay;
+            if (schedulePosted.compareAndSet(false, true)) main.post(
+                    () -> {
+                        schedulePosted.set(false);
+                        float wanted = scheduleDelay;
                         if (closed) return;
                         main.removeCallbacks(animationWake);
-                        if (delay > 0) main.postDelayed(animationWake, (long) Math.ceil(delay));
-                        else if (delay == 0) scheduleFrame();
+                        if (wanted > 0) main.postDelayed(animationWake, (long) Math.ceil(Math.min(wanted, 3_600_000f)));
+                        else if (wanted == 0) scheduleFrame();
                     });
+        }
+        if ((bits & STATE_TICK_DONE) != 0) tickInFlight.set(false);
+        if ((bits & STATE_DIRTY) != 0) dirty.set(true);
+        if ((bits & (STATE_TICK_DONE | STATE_DIRTY)) != 0) {
+            main.removeCallbacks(wake);
+            main.post(wake);
+        }
+        if ((bits & STATE_FRAME_WANTED) != 0) {
+            frameWanted.set(true);
+            main.post(frameRequested);
         }
     }
 
@@ -628,12 +814,17 @@ public final class WidgetSandboxSession {
             int ops,
             WidgetText text) {
         boolean loaded = rendered;
+        if (bootLoadedAt == 0) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (bootFirstFrameAt == 0) bootFirstFrameAt = now;
+            if (loaded) bootLoadedAt = now;
+        }
         synchronized (publicationLock) {
             if (closed) {
                 node.discard();
                 return;
             }
-            // At most one unpublished frame. A stalled UI does not accumulate display lists.
+
             if (pending != null) pending.node.discard();
             pending =
                     new Frame(
@@ -666,13 +857,13 @@ public final class WidgetSandboxSession {
             return;
         }
         if (frame != null && !frameMatchesWidth(frame)) {
-            // Never published, so it has no RenderThread consumers. A frame at the new width follows.
+
             frame.node.discard();
             frame = null;
             repaintPending = false;
         }
         if (frame != null) {
-            // The previous frame may still be drawn by RenderThread: drop the reference, never mutate.
+
             current = frame;
             repaintPending = false;
             layoutMs = frame.layout;
@@ -689,7 +880,7 @@ public final class WidgetSandboxSession {
         }
     }
 
-    /** Stops JS and native work. The last frame stays readable for a snapshot. Idempotent. */
+
     public void close() {
         if (closed) return;
         closed = true;
@@ -697,6 +888,7 @@ public final class WidgetSandboxSession {
         main.removeCallbacks(wake);
         main.removeCallbacks(publish);
         main.removeCallbacks(animationWake);
+        main.removeCallbacks(tickWatch);
         if (frameScheduled) Choreographer.getInstance().removeFrameCallback(frameCallback);
         frameScheduled = false;
         synchronized (publicationLock) {
@@ -713,25 +905,49 @@ public final class WidgetSandboxSession {
         return closed;
     }
 
-    private static void destroyInBackground(long id) {
+
+    void onEngineDied() {
+        engineGone(false);
+    }
+
+
+    void onEngineEvicted() {
+        engineGone(true);
+    }
+
+    private void engineGone(boolean evicted) {
+        main.post(
+                () -> {
+                    if (closed || session == 0) return;
+
+                    session = 0;
+                    tickInFlight.set(false);
+                    failure = "Widget engine stopped";
+                    if (listener == null) return;
+                    if (evicted) listener.onEngineEvicted();
+                    else listener.onEngineDied();
+                });
+    }
+
+    private void destroyInBackground(long id) {
         WidgetSandboxResources.IO.execute(
                 () -> {
                     Trace.beginSection("WidgetSandbox:Destroy");
                     try {
-                        WidgetSandboxNative.destroy(id);
+                        engine.destroy(id);
                     } finally {
                         Trace.endSection();
                     }
                 });
     }
 
-    /** A compositor layer of one frame: content node, ancestor clip and its baked track. */
+
     public static final class Layer {
         public final WidgetFrameNode node;
         public final float[] clip, clipRadii;
         public final double start, duration;
         public final boolean repeat;
-        // Flat keys: t, a, b, c, d, e, f, opacity.
+
         public final float[] keys;
 
         Layer(
@@ -752,19 +968,19 @@ public final class WidgetSandboxSession {
         }
     }
 
-    /** A published, immutable frame: document node plus layers. Outlives its session as a snapshot. */
+
     public static final class Frame {
         public final WidgetFrameNode node;
         public final Layer[] layers;
-        // Native renderer clock minus System.nanoTime(), in seconds: layer tracks run on it.
+
         public final double clockOffset;
         public final int width, height, passes, builds, ops;
         final float layout, record;
-        /** The text the widget made selectable, as this frame lays it out; null for none. */
+
         public final WidgetText text;
-        /** Recorded after the renderer applied what the widget built on load (WidgetHost's `rendered`). */
+
         final boolean loaded;
-        /** The widget's resize anchor when this frame was recorded: true for `bottom`, false for `top`. */
+
         final boolean anchorBottom;
 
         Frame(

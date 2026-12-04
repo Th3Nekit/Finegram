@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Tools_LyricsStart">Play an audio file from a chat, then open Lyrics in the player. You can choose a chat now.</string>
+    <string name="FG_Tools_ChooseChat">Choose a chat</string>
+    <string name="FG_Tools_MusicChoose">Choose a chat with music</string>
+</resources>

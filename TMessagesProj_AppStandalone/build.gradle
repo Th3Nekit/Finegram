@@ -8,9 +8,8 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
 apply plugin: 'io.github.valacuz.proguard-dictionary-generator'
-apply plugin: 'org.telegram.string-resource-ids'
+apply plugin: 'org.telegram.build-app-plugin'
 
 configurations {
     compile.exclude module: 'support-v4'
@@ -38,21 +37,47 @@ proguardDictGenerator {
     variantNameFilter = null
 }
 
-android {
-    kotlinOptions {
-        jvmTarget = '17'
+tasks.register('generateFgObfuscationDictionaries') {
+    def outDir = layout.buildDirectory.dir('tmp/dictionary')
+    outputs.dir(outDir)
+    doLast {
+        def dir = outDir.get().asFile
+        dir.mkdirs()
+        def names = []
+        def chars = ('a'..'z') + ('A'..'Z')
+        for (int i = 0; i < chars.size(); i++) {
+            names.add(chars[i].toString())
+        }
+        for (int i = 0; i < chars.size(); i++) {
+            for (int j = 0; j < chars.size(); j++) {
+                names.add(chars[i].toString() + chars[j].toString())
+            }
+        }
+        def rnd = new java.util.Random(0x46474F4246L)
+        ['class_obfuscation_dictionary.txt', 'field_obfuscation_dictionary.txt', 'package_obfuscation_dictionary.txt'].each { fname ->
+            def copy = new ArrayList<>(names)
+            java.util.Collections.shuffle(copy, rnd)
+            new File(dir, fname).setText(copy.join('\n') + '\n', 'UTF-8')
+        }
     }
+}
 
+tasks.configureEach { task ->
+    if (task.name.startsWith('minify')) {
+        task.dependsOn(tasks.named('generateFgObfuscationDictionaries'))
+    }
+}
+
+android {
     compileSdk 36
     buildToolsVersion = '36.0.0'
 
     defaultConfig.applicationId = APP_PACKAGE
 
 
-    lintOptions {
-        disable 'MissingTranslation'
-        disable 'ExtraTranslation'
-        disable 'BlockedPrivateApi'
+    lint {
+        disable += ['MissingTranslation', 'ExtraTranslation', 'BlockedPrivateApi']
+        checkReleaseBuilds = false
     }
 
     compileOptions {
@@ -87,7 +112,7 @@ android {
         }
     }
 
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }
@@ -101,7 +126,7 @@ android {
             minifyEnabled false
             shrinkResources false
             multiDexEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-beta.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-beta.pro'
             ndk.debugSymbolLevel = 'FULL'
         }
         standalone {
@@ -132,9 +157,6 @@ android {
                 //noinspection ChromeOsAbiSupport
                 abiFilters "armeabi-v7a", "arm64-v8a"
             }
-            ext {
-                abiVersionCode = 9
-            }
             sourceSets.standalone {
                 manifest.srcFile '../TMessagesProj/config/release/AndroidManifest_standalone.xml'
             }
@@ -143,25 +165,9 @@ android {
 
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
-    applicationVariants.configureEach { variant ->
-        variant.outputs.configureEach { output ->
-            def abi = output.getFilter('ABI')
-            if (abi == null) abi = 'universal'
-            outputFileName = "Finegram-${APP_VERSION_NAME_FINEGRAM}-TG-${APP_VERSION_NAME}-${abi}.apk"
-            output.versionCodeOverride = defaultConfig.versionCode * 10
-        }
-    }
-
-    variantFilter { variant ->
-        def names = variant.flavors*.name
-        if (variant.buildType.name != "release" && !names.contains("afat")) {
-            setIgnore(true)
-        }
-    }
-
     defaultConfig {
-        minSdkVersion 24
-        targetSdkVersion 36
+        minSdk 24
+        targetSdk 36
         versionName "${APP_VERSION_NAME_FINEGRAM} (${APP_VERSION_NAME})"
         ndkVersion "27.2.12479018"
 
@@ -173,7 +179,7 @@ android {
             cmake {
                 version '3.22.1'
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
-                targets 'tmessages.49'
+                targets 'tmessages.49', 'twidget'
             }
         }
     }
@@ -182,10 +188,6 @@ android {
         buildConfig = true
     }
     namespace 'org.telegram.messenger.web'
-
-    lintOptions {
-        checkReleaseBuilds false
-    }
 
     bundle {
         language {
@@ -202,20 +204,18 @@ android {
     }
 }
 
-android.applicationVariants.configureEach { variant ->
-    variant.assembleProvider.configure { assemble ->
-        assemble.doLast {
+tasks.matching { it.name == 'assembleAfatStandalone' || it.name == 'packageAfatStandalone' }.configureEach {
+    doLast {
+        def apkDir = layout.buildDirectory.dir('outputs/apk/afat/standalone').get().asFile
+        if (apkDir.exists()) {
             def target = new File(rootDir, 'dist')
             target.mkdirs()
-            variant.outputs.each { output ->
-                def apk = output.outputFile
-                if (apk != null && apk.exists() && apk.name.endsWith('.apk')) {
-                    copy {
-                        from apk
-                        into target
-                    }
-                    println "APK -> dist/${apk.name}"
+            apkDir.listFiles()?.findAll { it.name.endsWith('.apk') }?.each { apk ->
+                copy {
+                    from apk
+                    into target
                 }
+                println "APK -> dist/${apk.name}"
             }
         }
     }

@@ -98,14 +98,14 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
             invalidate();
         }
     }
-    
+
     private void checkBounds() {
         fadeDrawableTop.setBounds(0, 0, getMeasuredWidth(), fadeZoneTop);
         fadeDrawableBottom.setBounds(0, getMeasuredHeight() - fadeZoneBottom, getMeasuredWidth(), getMeasuredHeight());
         overlayShaderTop = overlayShaderBottom = null;
     }
 
-    // extra tint over the fades, e.g. a subtle shadow when the background is a plain color
+
     private int overlayColor;
     private final Paint overlayPaint = new Paint();
     private Shader overlayShaderTop, overlayShaderBottom;
@@ -174,7 +174,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         drawOverlay(canvas);
     }
 
-    // compact mode follows the design: the background fades out from the edges, through the middle color at 56% (theme keys)
+
     private final Paint compactFadePaint = new Paint();
     private Shader compactShaderTop, compactShaderBottom;
     private int compactShaderMiddle;

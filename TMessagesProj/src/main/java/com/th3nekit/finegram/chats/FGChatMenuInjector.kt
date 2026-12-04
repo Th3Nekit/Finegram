@@ -107,9 +107,10 @@ object FGChatMenuInjector {
         secretChat: Boolean
     ) {
         val requireBiometrics = FinegramPrivacyConfig.askBiometricsToOpenChat && !secretChat
+        val clearDeleted = !secretChat && FinegramPrivacyConfig.saveDeleted && FinegramChatsConfig.shortcut_ClearDeleted
         val isAnyButtonEnabled = requireBiometrics || FinegramChatsConfig.shortcut_JumpToBegin
                     || FinegramChatsConfig.shortcut_DeleteAll || FinegramChatsConfig.shortcut_SavedMessages
-                    || FinegramChatsConfig.shortcut_Browser
+                    || FinegramChatsConfig.shortcut_Browser || clearDeleted
 
         if (isAnyButtonEnabled) headerItem.lazilyAddColoredGap()
 
@@ -164,6 +165,12 @@ object FGChatMenuInjector {
             ChatActivityHelper.OPTION_OPEN_TELEGRAM_BROWSER,
             R.drawable.msg_language,
             "Telegram Browser"
+        )
+
+        if (clearDeleted) headerItem.lazilyAddSubItem(
+            ChatActivityHelper.OPTION_CLEAR_DELETED,
+            R.drawable.msg_clear,
+            getString(R.string.FG_ClearDeletedInChat)
         )
 
         if (

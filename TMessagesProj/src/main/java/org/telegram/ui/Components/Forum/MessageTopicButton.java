@@ -80,7 +80,7 @@ public class MessageTopicButton {
     private Context context;
     private Theme.ResourcesProvider resourcesProvider;
 
-    // theme refresh state: 0 - none, 1 - user/chat name colors, 2 - topic icon colors
+
     private int themeColorsMode;
     private int themeColorsGeneration;
     private int userNameColorKey = -1;
@@ -484,7 +484,7 @@ public class MessageTopicButton {
         return topicHeight;
     }
 
-    // re-reads the theme colors after a theme change (called on draw)
+
     private void refreshThemeColors() {
         themeColorsGeneration = ThemeBind.generation();
         try {

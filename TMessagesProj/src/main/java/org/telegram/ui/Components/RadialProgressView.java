@@ -76,11 +76,11 @@ public class RadialProgressView extends View implements Theme.Colorable {
         themedProgressColor = progressColor;
     }
 
-    // the key progressColor came from (Theme.key_progressCircle by default, see setProgressColorKey), and the color it gave
+
     private int progressColorKey = Theme.key_progressCircle;
     private int themedProgressColor;
 
-    /** same as setProgressColor(getThemedColor(key)), but follows theme changes */
+
     public void setProgressColorKey(int key) {
         progressColorKey = key;
         setProgressColor(getThemedColor(key));
@@ -91,7 +91,7 @@ public class RadialProgressView extends View implements Theme.Colorable {
     public void updateColors() {
         try {
             if (progressPaint == null || progressColor != themedProgressColor) {
-                return; // custom color set by the caller
+                return;
             }
             final int color = getThemedColor(progressColorKey);
             themedProgressColor = color;

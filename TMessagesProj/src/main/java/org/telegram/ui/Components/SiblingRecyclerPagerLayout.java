@@ -19,30 +19,7 @@ import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-/**
- * Three sibling layers: fullscreen pager, common RecyclerView, tabs.
- * Common RV contains a transparent viewport-sized anchor after the accessible common rows.
- * Native RV scrolling stops the anchor at the tabs; real inner scrolling translates
- * the common RV out of view. Short pages therefore cannot invent a collapse range.
- *
- * During a swipe the common RV is drawn once. A visible header stays shared across
- * the full width; a previously hidden header enters with the incoming page.
- * No reparenting, bitmap capture, second adapter, or recursive RenderNode graph.
- * Native RecyclerView remains the only touch/fling clock.
- *
- * <p>All calls must run on the UI thread. Install Geometry, the common list with
- * createCommonLayoutManager(), a RecyclerPagerView with Pages, and detached tabs.
- * The pager adapter must report every page binding through onPageBound().
- *
- * <p>By default the coordinator owns vertical list margins, padding and translationY.
- * setCommonInsetsManagedExternally() leaves common-list margins and padding with the caller.
- * Horizontal list padding is preserved, but not copied between lists. A page may contain
- * nested containers and sibling controls; Pages resolves its list without a child-index lookup.
- * Containers on the list's ancestor path must preserve the fullscreen page viewport and allow
- * vertical overscan. The list requires MATCH_PARENT MarginLayoutParams in its own parent.
- * Only the list receives vertical presentation translation; sibling controls stay in place.
- * See Geometry and setVerticalBleed() before combining this with another inset owner.
- */
+
 public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScrollingParent3 {
     private static final String DEBUG_TAG = "SiblingScroll";
     private static final long DEBUG_SAMPLE_INTERVAL_MS = 250;
@@ -57,7 +34,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
     private int debugGestureId;
     private int debugTransitionId;
 
-    /** Enables diagnostic Logcat output; disabled mode does not construct log messages. */
+
     public void setDebugLoggingEnabled(boolean enabled) {
         debugLoggingEnabled = enabled;
         if (enabled) {
@@ -69,12 +46,12 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         }
     }
 
-    /** Emits an immediate snapshot on the UI thread when diagnostic logging is enabled. */
+
     public void logDebugState() {
         debugEvent("SNAPSHOT", null, 0, 0, true);
     }
 
-    /** Records the next pre-draw snapshots without requesting extra frames or layouts. */
+
     public void traceNextDraws(String reason, int frames) {
         if (!debugLoggingEnabled) {
             return;
@@ -163,65 +140,52 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         debugEvent(event + (type == ViewCompat.TYPE_TOUCH ? "_TOUCH" : "_NON_TOUCH"), target, dy, dy, true);
     }
 
-    // Called only for touch boundaries, never for every MOVE or animation frame.
+
     void debugPagerEvent(String event) {
         debugEvent(event, pager, 0, 0, true);
     }
-    /** Captures a list in root coordinates, without capturing tabs or other overlay layers. */
+
     public interface ScrollCapture {
-        /** Draws the supplied list using root-coordinate bounds and its actual view position. */
+
         void capture(Canvas canvas, RectF bounds, RecyclerView list);
     }
-    /** Supplies current pixel geometry; getters must be cheap, stable and side-effect free. */
+
     public interface Geometry {
-        /** Returns the tabs' pinned top in root pixels; keep it within the visible height. */
+
         float tabsPinnedTop(SiblingRecyclerPagerLayout parent);
-        /** Returns the common content's hide boundary; require finite {@code 0 <= hidden <= pin}. */
+
         default float commonHiddenTop(SiblingRecyclerPagerLayout parent) {
             return 0f;
         }
-        /** Returns common top padding excluding bleed. This does not define the tabs' pin. */
+
         default int commonTopInset(SiblingRecyclerPagerLayout parent) {
             return 0;
         }
-        /** Returns page bottom padding excluding bleed, e.g. navigation inset plus a button. */
+
         default int pageBottomInset(SiblingRecyclerPagerLayout parent) {
             return 0;
         }
-        /** Reports state changes only; no initial notification is guaranteed on registration. */
+
         default void onTabsPinnedChanged(boolean pinned) {}
-        /** Reports root Y on geometry updates, including unchanged values; avoid relayout here. */
+
         default void onTabsPositionChanged(float top) {}
     }
 
-    /** Locates the common list's boundary in its current adapter data. */
+
     public interface CommonContent {
-        /** Returns the spacer's adapter position, or NO_POSITION when absent; later rows are unreachable. */
+
         int boundaryPosition();
     }
 
-    /** Maps composite pager pages to their active scrollable content and defines the entry reset. */
+
     public interface Pages {
-        /**
-         * Returns the page's non-null scrolling list at any descendant depth; page is the adapter's
-         * root View, not necessarily a RecyclerView or the list's immediate parent. Prefer a stored
-         * reference: this method is called during scroll/animation updates. Fullscreen wrappers
-         * must preserve the viewport origin and size, allow vertical overscan, and let nested scroll
-         * reach the coordinator. Sibling buttons/overlays are not part of vertical list motion.
-         */
+
         RecyclerView recyclerView(View page);
-        /**
-         * Returns nonnegative pixels scrolled from the padded start; override for reverse/custom
-         * managers. Positive infinity is valid only beyond the common content's collapse range.
-         */
+
         default float scrollOffset(RecyclerView view) {
             return getStartOffset(view);
         }
-        /**
-         * Resets every bound incoming page, including cached pages, before display. The default
-         * aligns item zero with padding for ordinary vertical LinearLayoutManager subclasses.
-         * Override with scrollOffset() for another layout; this may schedule a layout pass.
-         */
+
         default void resetToStart(RecyclerView view) {
             view.stopScroll();
             RecyclerView.LayoutManager manager = view.getLayoutManager();
@@ -240,7 +204,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
     private final RecyclerPagerModel.Transition transition = new RecyclerPagerModel.Transition();
     private RecyclerView commonView;
     private RecyclerView activeView;
-    // The listener measures actual consumption of a synchronous scrollOther() call.
+
     private RecyclerView capturedView;
     private ViewPagerFixed pager;
     private View pagerContainer;
@@ -301,7 +265,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
             debugEvent("PRE_DRAW_BEFORE", null, 0, 0, true);
         }
         onPagerChanged();
-        // Geometry/configuration changes are reconciled outside nested/layout callbacks.
+
         if (alignBoundaryPending && commonView != null && !commonView.isComputingLayout()) {
             float top = nativeBoundaryTop();
             if (!Float.isInfinite(top)) {
@@ -318,7 +282,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         return true;
     };
 
-    /** Creates the sibling-layer root; lists, pager, tabs and geometry are installed separately. */
+
     public SiblingRecyclerPagerLayout(Context context) {
         super(context);
         setClipChildren(false);
@@ -327,17 +291,14 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         addView(commonLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
-    /** Sets the live geometry provider and requests layout; call invalidateGeometry() on changes. */
+
     public void setGeometry(@NonNull Geometry value) {
         geometry = value;
         requestLayout();
         updateGeometry();
     }
 
-    /**
-     * Leaves common-list margins and padding with the caller when enabled. Page bleed remains
-     * configured by setVerticalBleed(); call invalidateGeometry() after applying external insets.
-     */
+
     public void setCommonInsetsManagedExternally(boolean value) {
         if (commonInsetsManagedExternally == value) {
             return;
@@ -347,12 +308,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         requestLayout();
     }
 
-    /**
-     * Sets shared top/bottom overscan magnitudes in pixels, clamped to zero. These become
-     * negative vertical margins and compensating padding on page lists and, unless externally
-     * managed, the common list. In external mode pass the magnitudes of its negative margins.
-     * Configure before binding pages; later changes request layout and preserve a linear anchor.
-     */
+
     public void setVerticalBleed(int top, int bottom) {
         topBleed = Math.max(0, top);
         bottomBleed = Math.max(0, bottom);
@@ -360,37 +316,31 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         updateGeometry();
     }
 
-    /** Returns the configured nonnegative top overscan in pixels. */
+
     public int getTopBleed() {
         return topBleed;
     }
-    /** Returns the configured nonnegative bottom overscan in pixels. */
+
     public int getBottomBleed() {
         return bottomBleed;
     }
-    /** Returns the last computed pin state; false while the boundary is not attached. */
+
     public boolean areTabsPinned() {
         return tabsPinned;
     }
-    /** Returns the last computed tabs top in root pixels; meaningful only while tabs are visible. */
+
     public float getTabsTop() {
         return tabsTop;
     }
 
-    /**
-     * Reapplies changed insets, pin coordinates or tab height and requests layout. Visible lists
-     * update now; cached pages update on binding. Call outside layout/nested-scroll callbacks.
-     */
+
     public void invalidateGeometry() {
         updateGeometry();
         requestLayout();
         invalidate();
     }
 
-    /**
-     * Restores the common boundary at the pin after adapter rows change. Call after notifications
-     * when the boundary was pinned before the update; the current page's own offset is preserved.
-     */
+
     public void alignCommonBoundaryToPin() {
         debugEvent("ALIGN_BOUNDARY", commonView, 0, 0, true);
         if (commonView == null || commonContent == null || geometry == null) {
@@ -408,10 +358,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         requestLayout();
     }
 
-    /**
-     * Installs a detached common list with createCommonLayoutManager() and a boundary spacer.
-     * Replaces its LayoutParams and enables nested scrolling. The caller owns clipToPadding.
-     */
+
     public void setCommonRecyclerView(@NonNull RecyclerView view, @NonNull CommonContent content) {
         if (commonView != null) {
             commonView.stopScroll();
@@ -426,18 +373,12 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         updateGeometry();
     }
 
-    /**
-     * Installs a detached fullscreen pager below the common layer. Prefer RecyclerPagerView;
-     * a custom bridge must provide equivalent binding, gesture, drawing and transition hooks.
-     */
+
     public void setPager(@NonNull ViewPagerFixed value, @NonNull Pages pageProvider) {
         setPager(value, value, pageProvider);
     }
 
-    /**
-     * Installs a detached fullscreen container holding the pager and optional controls. The pager
-     * must fill that container with the same viewport origin; its existing parent is preserved.
-     */
+
     public void setPager(@NonNull View container, @NonNull ViewPagerFixed value, @NonNull Pages pageProvider) {
         if (pagerContainer != null) {
             removeView(pagerContainer);
@@ -449,12 +390,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         updateGeometry();
     }
 
-    /**
-     * Captures visible page lists, then the common list with its canvas-only swipe translation.
-     * The callback captures each list relative to the caller's root, for example with
-     * Blur3Utils.captureRelativeParent. Canvas and bounds are adjusted only for the common
-     * layer's extra horizontal movement. Tabs and overlays are excluded. Call on the UI thread.
-     */
+
     public void captureScrollingContent(Canvas canvas, RectF bounds, ScrollCapture capture) {
         if (pager != null && pages != null && pagerContainer.getVisibility() == VISIBLE
                 && pager.getVisibility() == VISIBLE) {
@@ -472,7 +408,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
             if (x == 0f) {
                 capture.capture(canvas, bounds, commonView);
             } else {
-                // captureRelativeParent sees View properties, not CommonLayer.drawChild's translation.
+
                 commonCaptureBounds.set(bounds);
                 commonCaptureBounds.offset(-x, 0f);
                 int saveCount = canvas.save();
@@ -486,10 +422,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         }
     }
 
-    /**
-     * Installs detached tabs above both lists, with height in pixels or WRAP_CONTENT.
-     * Replaces their LayoutParams and owns translationY; invalidate geometry after resizing.
-     */
+
     public void setTabs(@NonNull View value, int height) {
         if (tabs != null) {
             removeView(tabs);
@@ -499,7 +432,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         updateGeometry();
     }
 
-    /** Creates the transparent adapter boundary, measured to the root height without tab subtraction. */
+
     public View createBoundarySpacer(Context context) {
         return new View(context) {
             @Override
@@ -509,10 +442,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         };
     }
 
-    /**
-     * Creates the required ordinary vertical common-list manager. It clamps native forward
-     * scrolling at the boundary before consumption is reported; no custom-manager hook exists.
-     */
+
     public LinearLayoutManager createCommonLayoutManager(Context context) {
         return new LinearLayoutManager(context, RecyclerView.VERTICAL, false) {
             @Override
@@ -522,7 +452,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
                 }
                 int totalConsumed = 0;
                 while (totalConsumed < dy) {
-                    // An unattached anchor cannot cross the pin in one discovery step.
+
                     int stepLimit = Math.max(1, Math.round((SiblingRecyclerPagerLayout.this.getHeight() - pinTop) * 0.5f));
                     int requestedStep = Math.min(dy - totalConsumed, stepLimit);
                     float boundaryY = nativeBoundaryTop();
@@ -543,10 +473,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         };
     }
 
-    /**
-     * Applies list insets and resets to start; pass the adapter's page root after every binding,
-     * including reuse. Pages resolves the nested list; no children are searched or reparented.
-     */
+
     public void onPageBound(@NonNull View page) {
         debugEvent("PAGE_BOUND", page, 0, 0, true);
         if (pages == null) {
@@ -561,23 +488,20 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         onPagerChanged();
     }
 
-    /** Reports whether page content is reachable; the caller must also reject hits on common rows. */
+
     public boolean canStartPageSwipe() {
         return pager != null && pager.getCurrentView() != null
                 && !Float.isInfinite(nativeBoundaryTop()) && tabsTop < getHeight();
     }
 
-    /** Hit-tests the drawn common layer in root pixels, including its entrance during a swipe. */
+
     public boolean isCommonContentAt(float x, float y) {
         float left = transitioning ? transition.commonTranslationX(incomingPage.getX()) : 0f;
         return y >= 0f && y < commonTail && x >= Math.max(0f, left)
                 && x < Math.min(getWidth(), left + getWidth());
     }
 
-    /**
-     * Reconciles page identity and presentation from actual pager translations. Called by the
-     * bridge and pre-draw; stops vertical scrolling on entry and may reapply changed geometry.
-     */
+
     public void onPagerChanged() {
         if (updating || pager == null || pages == null || geometry == null) {
             return;
@@ -631,8 +555,8 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
     }
 
     private void finishTransition(String reason) {
-        // Keep the native common position on both commit and cancel, including an expanded
-        // header. The current page's actual offset determines the resting presentation.
+
+
         if (debugLoggingEnabled) {
             debugEvent("TRANSITION_END_" + reason, null, 0, 0, true);
         }
@@ -689,7 +613,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         }
     }
 
-    /** Root Y without the common RecyclerView's presentation translation. */
+
     private float nativeBoundaryTop() {
         if (commonView == null || commonContent == null || commonView.getLayoutManager() == null) {
             return Float.POSITIVE_INFINITY;
@@ -726,8 +650,8 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
             if (pager == null || pages == null || tabs == null) {
                 return;
             }
-            // Prepare hidden pages too: their first layout must already use the final insets.
-            // Otherwise new padding is mistaken for scroll before children are laid out again.
+
+
             View[] visiblePages = pager.getViewPages();
             for (int i = 0; i < visiblePages.length; i++) {
                 View page = visiblePages[i];
@@ -790,8 +714,8 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
             return;
         }
         RecyclerView view = pages.recyclerView(page);
-        // Insets were prepared before reading the page's scroll offset.
-        // RV padding is integer, root geometry is float.
+
+
         view.setTranslationY(translation + pinTop - Math.round(pinTop));
     }
 
@@ -837,10 +761,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         }
     }
 
-    /**
-     * Returns pixels from the padded start for ordinary vertical linear/grid layouts, or positive
-     * infinity when item zero is detached. This is a collapse metric, not an absolute scroll offset.
-     */
+
     public static float getStartOffset(RecyclerView view) {
         RecyclerView.LayoutManager manager = view.getLayoutManager();
         if (manager == null || !view.canScrollVertically(-1)) {
@@ -914,7 +835,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
     private boolean knownTarget(View target) {
         return target == commonView || target == activeView;
     }
-    /** Accepts vertical nested scrolling only from the common list or current page. */
+
     @Override
     public boolean onStartNestedScroll(@NonNull View child, @NonNull View target, int axes, int type) {
         boolean vertical = (axes & ViewCompat.SCROLL_AXIS_VERTICAL) != 0;
@@ -925,18 +846,18 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         }
         return accepted;
     }
-    /** Records the accepted axes and touch/fling type for the nested-scrolling contract. */
+
     @Override
     public void onNestedScrollAccepted(@NonNull View child, @NonNull View target, int axes, int type) {
         nestedHelper.onNestedScrollAccepted(child, target, axes, type);
     }
-    /** Clears the helper's accepted axes for the completed scroll type. */
+
     @Override
     public void onStopNestedScroll(@NonNull View target, int type) {
         debugEvent(type == ViewCompat.TYPE_TOUCH ? "NESTED_STOP_TOUCH" : "NESTED_STOP_NON_TOUCH", target, 0, 0, true);
         nestedHelper.onStopNestedScroll(target, type);
     }
-    /** Routes pre-consumption to the other list; freezes vertical input during a page transition. */
+
     @Override
     public void onNestedPreScroll(@NonNull View target, int dx, int dy, @NonNull int[] consumed, int type) {
         if (programmaticDepth != 0 || !knownTarget(target)) {
@@ -958,7 +879,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
             updateGeometry();
         }
     }
-    /** Routes the source's unconsumed vertical distance without scrolling the source recursively. */
+
     @Override
     public void onNestedScroll(@NonNull View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed, int type, @NonNull int[] consumed) {
         if (programmaticDepth != 0 || !knownTarget(target)) {
@@ -980,48 +901,48 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
             updateGeometry();
         }
     }
-    /** Leaves fling ownership with the source RecyclerView. */
+
     @Override
     public boolean onNestedPreFling(@NonNull View target, float vx, float vy) {
         return false;
     }
-    /** Does not start a second fling; native non-touch nested scrolling drives both lists. */
+
     @Override
     public boolean onNestedFling(@NonNull View target, float vx, float vy, boolean consumed) {
         return false;
     }
-    /** Returns the axes currently accepted by the nested-scrolling helper. */
+
     @Override
     public int getNestedScrollAxes() {
         return nestedHelper.getNestedScrollAxes();
     }
-    /** Legacy touch overload of the typed nested-scroll acceptance check. */
+
     @Override
     public boolean onStartNestedScroll(View child, View target, int axes) {
         return onStartNestedScroll(child, target, axes, ViewCompat.TYPE_TOUCH);
     }
-    /** Legacy touch overload of nested-scroll registration. */
+
     @Override
     public void onNestedScrollAccepted(View child, View target, int axes) {
         onNestedScrollAccepted(child, target, axes, ViewCompat.TYPE_TOUCH);
     }
-    /** Legacy touch overload of nested-scroll completion. */
+
     @Override
     public void onStopNestedScroll(View target) {
         onStopNestedScroll(target, ViewCompat.TYPE_TOUCH);
     }
-    /** Legacy touch overload of vertical pre-consumption. */
+
     @Override
     public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {
         onNestedPreScroll(target, dx, dy, consumed, ViewCompat.TYPE_TOUCH);
     }
-    /** Parent2 overload; handles the remainder without reporting additional parent consumption. */
+
     @Override
     public void onNestedScroll(View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed, int type) {
         legacyConsumed[0] = legacyConsumed[1] = 0;
         onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, type, legacyConsumed);
     }
-    /** Legacy touch overload of remainder handling. */
+
     @Override
     public void onNestedScroll(View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed) {
         onNestedScroll(target, dxConsumed, dyConsumed, dxUnconsumed, dyUnconsumed, ViewCompat.TYPE_TOUCH);
@@ -1042,7 +963,7 @@ public class SiblingRecyclerPagerLayout extends FrameLayout implements NestedScr
         }
     }
 
-    /** Stops vertical motion on a new touch; common-row gestures are never forwarded to the pager. */
+
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {

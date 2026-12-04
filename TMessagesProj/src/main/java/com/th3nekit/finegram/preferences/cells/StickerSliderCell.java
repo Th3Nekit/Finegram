@@ -12,12 +12,14 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.text.TextPaint;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SeekBarView;
@@ -28,6 +30,8 @@ public class StickerSliderCell extends FrameLayout {
     private TGSLContract contract;
     private int startRadius;
     private int endRadius;
+    private int valueWidth = AndroidUtilities.dp(39);
+    private int sliderRowHeight = AndroidUtilities.dp(48);
 
     private Theme.ResourcesProvider resourcesProvider;
 
@@ -38,7 +42,7 @@ public class StickerSliderCell extends FrameLayout {
         setWillNotDraw(false);
 
         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        textPaint.setTextSize(AndroidUtilities.dp(16));
+        textPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16, getResources().getDisplayMetrics()));
 
         sizeBar = new SeekBarView(context, resourcesProvider);
         sizeBar.setReportChanges(true);
@@ -57,8 +61,6 @@ public class StickerSliderCell extends FrameLayout {
         addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.START | Gravity.TOP, 5, 5, 39, 0));
     }
 
-    private static final int SLIDER_ROW_DP = 48;
-
     @Override
     public void addView(View child, int index, ViewGroup.LayoutParams params) {
         if (child != sizeBar && sizeBar != null) {
@@ -66,7 +68,7 @@ public class StickerSliderCell extends FrameLayout {
                     ? (FrameLayout.LayoutParams) params
                     : new FrameLayout.LayoutParams(params.width, params.height);
             below.gravity = Gravity.START | Gravity.TOP;
-            below.topMargin = AndroidUtilities.dp(SLIDER_ROW_DP);
+            below.topMargin = sliderRowHeight;
             super.addView(child, index, below);
             return;
         }
@@ -83,11 +85,29 @@ public class StickerSliderCell extends FrameLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText, resourcesProvider));
-        canvas.drawText("" + contract.getPreferenceValue(), getMeasuredWidth() - AndroidUtilities.dp(39), AndroidUtilities.dp(28), textPaint);
+        String value = "" + contract.getPreferenceValue();
+        float x = LocaleController.isRTL ? valueWidth - textPaint.measureText(value) : getMeasuredWidth() - valueWidth;
+        float y = Math.max(AndroidUtilities.dp(28), AndroidUtilities.dp(8) - textPaint.getFontMetrics().top);
+        canvas.drawText(value, x, y, textPaint);
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        textPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16, getResources().getDisplayMetrics()));
+        valueWidth = Math.max(AndroidUtilities.dp(39), (int) Math.ceil(textPaint.measureText("" + contract.getPreferenceValue())) + AndroidUtilities.dp(12));
+        Paint.FontMetrics metrics = textPaint.getFontMetrics();
+        sliderRowHeight = Math.max(AndroidUtilities.dp(48), (int) Math.ceil(metrics.bottom - metrics.top) + AndroidUtilities.dp(16));
+        setMinimumHeight(Math.max(AndroidUtilities.dp(43), sliderRowHeight - AndroidUtilities.dp(5)));
+        FrameLayout.LayoutParams sliderParams = (FrameLayout.LayoutParams) sizeBar.getLayoutParams();
+        sliderParams.leftMargin = LocaleController.isRTL ? valueWidth : AndroidUtilities.dp(5);
+        sliderParams.rightMargin = LocaleController.isRTL ? AndroidUtilities.dp(5) : valueWidth;
+        sliderParams.topMargin = (sliderRowHeight - AndroidUtilities.dp(38)) / 2;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child != sizeBar) {
+                ((FrameLayout.LayoutParams) child.getLayoutParams()).topMargin = sliderRowHeight;
+            }
+        }
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), heightMeasureSpec);
         sizeBar.setProgress((contract.getPreferenceValue() - startRadius) / (float) (endRadius - startRadius));
     }

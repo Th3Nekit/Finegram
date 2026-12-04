@@ -84,7 +84,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
     private int currentAccount = UserConfig.selectedAccount;
     private Object parentObject;
     private Theme.ResourcesProvider resourcesProvider;
-    // A widget result (botInlineMessageWidget), shown as a preview of the widget it sends.
+
     private org.telegram.ui.Components.WidgetInlinePreview widgetPreview;
 
     private boolean needDivider;

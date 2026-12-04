@@ -322,7 +322,7 @@ public class HintDialogCell extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
-            // counter / avatar colors are read at draw: no update(0) (a counter text rebuild per theme frame)
+
             if (counterView != null) {
                 counterView.invalidate();
             }

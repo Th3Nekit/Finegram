@@ -177,13 +177,7 @@ public class SettingsHelper {
         return applyNewSpan(str, false);
     }
     public static CharSequence applyNewSpan(CharSequence str, boolean outline) {
-        SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder(str);
-        spannableStringBuilder.append("  d");
-        FilterCreateActivity.NewSpan span = new FilterCreateActivity.NewSpan(outline, 10);
-        span.usePaintAlpha = true;
-        span.setColor(Theme.getColor(Theme.key_premiumGradient1));
-        spannableStringBuilder.setSpan(span, spannableStringBuilder.length() - 1, spannableStringBuilder.length(), 0);
-        return spannableStringBuilder;
+        return str;
     }
 
     public static CharSequence applySpan(CharSequence str, String badgeText, int colorKey, Theme.ResourcesProvider resourcesProvider) {

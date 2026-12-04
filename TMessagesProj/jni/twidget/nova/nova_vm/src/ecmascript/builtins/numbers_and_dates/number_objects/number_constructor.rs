@@ -1,0 +1,389 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use crate::{
+    ecmascript::{
+        Agent, ArgumentsList, BUILTIN_STRING_MEMORY, Behaviour, BigIntMathematicalValue, Builtin,
+        BuiltinIntrinsicConstructor, DirectBuiltin, Function, JsResult, Number, Numeric, Object,
+        Primitive, PrimitiveObject, PrimitiveObjectData, ProtoIntrinsics, Realm, SmallInteger,
+        String, Value, builders::BuiltinFunctionBuilder, is_integral_number,
+        ordinary_create_from_constructor, to_numeric_primitive,
+    },
+    engine::{Bindable, GcScope, NoGcScope, Scopable},
+    heap::{ArenaAccessMut, CreateHeapData, IntrinsicConstructorIndexes},
+};
+
+/// ### [21.1.1.1 Number ( value )](https://tc39.es/ecma262/#sec-number-constructor-number-value)
+pub(crate) struct NumberConstructor;
+
+impl Builtin for NumberConstructor {
+    const BEHAVIOUR: Behaviour = Behaviour::Constructor(Self::constructor);
+    const LENGTH: u8 = 1;
+    const NAME: String<'static> = BUILTIN_STRING_MEMORY.Number;
+}
+impl BuiltinIntrinsicConstructor for NumberConstructor {
+    const INDEX: IntrinsicConstructorIndexes = IntrinsicConstructorIndexes::Number;
+}
+
+struct NumberIsFinite;
+impl Builtin for NumberIsFinite {
+    const BEHAVIOUR: Behaviour = Behaviour::Regular(NumberConstructor::is_finite);
+    const LENGTH: u8 = 1;
+    const NAME: String<'static> = BUILTIN_STRING_MEMORY.isFinite;
+}
+struct NumberIsInteger;
+impl Builtin for NumberIsInteger {
+    const BEHAVIOUR: Behaviour = Behaviour::Regular(NumberConstructor::is_integer);
+    const LENGTH: u8 = 1;
+    const NAME: String<'static> = BUILTIN_STRING_MEMORY.isInteger;
+}
+struct NumberIsNaN;
+impl Builtin for NumberIsNaN {
+    const BEHAVIOUR: Behaviour = Behaviour::Regular(NumberConstructor::is_nan);
+    const LENGTH: u8 = 1;
+    const NAME: String<'static> = BUILTIN_STRING_MEMORY.isNaN;
+}
+struct NumberIsSafeInteger;
+impl Builtin for NumberIsSafeInteger {
+    const BEHAVIOUR: Behaviour = Behaviour::Regular(NumberConstructor::is_safe_integer);
+    const LENGTH: u8 = 1;
+    const NAME: String<'static> = BUILTIN_STRING_MEMORY.isSafeInteger;
+}
+
+impl NumberConstructor {
+    /// Whether `function` is the Number constructor, a call of which the
+    /// interpreter may run in place.
+    pub(crate) fn is_constructor(function: crate::ecmascript::ConstructorFn) -> bool {
+        core::ptr::fn_addr_eq(
+            function,
+            Self::constructor as crate::ecmascript::ConstructorFn,
+        )
+    }
+
+    /// `Number(value)` of a Number, a String, a Boolean, undefined or null,
+    /// or of nothing; None otherwise.
+    pub(crate) fn call_directly<'gc>(
+        agent: &mut Agent,
+        arguments: &[Value<'gc>],
+        gc: NoGcScope<'gc, '_>,
+    ) -> Option<Value<'gc>> {
+        let Some(&value) = arguments.first() else {
+            return Some(Value::from(0));
+        };
+        let primitive = Primitive::try_from(value).ok()?;
+        if matches!(
+            primitive,
+            Primitive::Symbol(_) | Primitive::BigInt(_) | Primitive::SmallBigInt(_)
+        ) {
+            return None;
+        }
+        crate::ecmascript::to_number_primitive(agent, primitive, gc)
+            .ok()
+            .map(Value::from)
+    }
+
+    fn constructor<'gc>(
+        agent: &mut Agent,
+        _this_value: Value,
+        arguments: ArgumentsList,
+        new_target: Option<Object>,
+        mut gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let nogc = gc.nogc();
+        let mut new_target = new_target.bind(nogc);
+
+        // 1. If value is present, then
+        let n = if !arguments.is_empty() {
+            let value = arguments.get(0).bind(nogc);
+            // a. Let prim be ? ToNumeric(value).
+            let prim = if let Ok(prim) = Primitive::try_from(value) {
+                to_numeric_primitive(agent, prim, nogc).unbind()?.bind(nogc)
+            } else {
+                let scoped_new_target = new_target.map(|n| n.scope(agent, nogc));
+                let prim = value
+                    .unbind()
+                    .to_numeric(agent, gc.reborrow())
+                    .unbind()?
+                    .bind(gc.nogc());
+                new_target = scoped_new_target.map(|n| n.get(agent));
+                prim
+            };
+
+            // b. If prim is a BigInt, let n be 𝔽(ℝ(prim)).
+            match prim {
+                Numeric::BigInt(b) => {
+                    let b = b.mathematical_value(agent, gc.nogc());
+                    match b {
+                        BigIntMathematicalValue::Integer(i) => {
+                            Number::from_i64(agent, i, gc.nogc())
+                        }
+                        BigIntMathematicalValue::Number(f) => Number::from_f64(agent, f, gc.nogc()),
+                    }
+                }
+                Numeric::SmallBigInt(b) => Number::from_i64(agent, b.into_i64(), gc.nogc()),
+                Numeric::Number(n) => n.into(),
+                Numeric::Integer(i) => i.into(),
+                Numeric::SmallF64(f) => f.into(),
+            }
+            // c. Otherwise, let n be prim.
+        }
+        // 2. Else,
+        else {
+            // a. Let n be +0𝔽.
+            Number::from(0)
+        };
+
+        // 3. If NewTarget is undefined, return n.
+        let Some(new_target) = new_target else {
+            return Ok(n.unbind().into());
+        };
+
+        let n = n.scope(agent, gc.nogc());
+
+        let new_target = Function::try_from(new_target).unwrap();
+
+        // 4. Let O be ? OrdinaryCreateFromConstructor(NewTarget, "%Number.prototype%", « [[NumberData]] »).
+        let o = PrimitiveObject::try_from(
+            ordinary_create_from_constructor(
+                agent,
+                new_target.unbind(),
+                ProtoIntrinsics::Number,
+                gc.reborrow(),
+            )
+            .unbind()?
+            .bind(gc.nogc()),
+        )
+        .unwrap();
+        let n = n.get(agent).unbind();
+        // 5. Set O.[[NumberData]] to n.
+        o.get_mut(agent).data = match n {
+            Number::Number(d) => PrimitiveObjectData::Number(d),
+            Number::Integer(d) => PrimitiveObjectData::Integer(d),
+            Number::SmallF64(d) => PrimitiveObjectData::SmallF64(d),
+        };
+        // 6. Return O.
+        Ok(o.unbind().into())
+    }
+
+    /// ### [21.1.2.2 Number.isFinite ( number )](https://tc39.es/ecma262/#sec-number.isfinite)
+    fn is_finite<'gc>(
+        agent: &mut Agent,
+        _this_value: Value,
+        arguments: ArgumentsList,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let gc = gc.into_nogc();
+        let maybe_number = arguments.get(0).bind(gc);
+        Ok(Self::is_one_directly(agent, DirectBuiltin::NumberIsFinite, maybe_number).into())
+    }
+
+    /// ### [21.1.2.3 Number.isInteger ( number )](https://tc39.es/ecma262/#sec-number.isinteger)
+    fn is_integer<'gc>(
+        agent: &mut Agent,
+        _this_value: Value,
+        arguments: ArgumentsList,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let gc = gc.into_nogc();
+        let maybe_number = arguments.get(0).bind(gc);
+        Ok(Self::is_one_directly(agent, DirectBuiltin::NumberIsInteger, maybe_number).into())
+    }
+
+    /// ### [21.1.2.4 Number.isNaN ( number )](https://tc39.es/ecma262/#sec-number.isnan)
+    fn is_nan<'gc>(
+        agent: &mut Agent,
+        _this_value: Value,
+        arguments: ArgumentsList,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let gc = gc.into_nogc();
+        let maybe_number = arguments.get(0).bind(gc);
+        Ok(Self::is_one_directly(agent, DirectBuiltin::NumberIsNaN, maybe_number).into())
+    }
+
+    /// ### [21.1.2.5 Number.isSafeInteger ( number )](https://tc39.es/ecma262/#sec-number.issafeinteger)
+    fn is_safe_integer<'gc>(
+        agent: &mut Agent,
+        _this_value: Value,
+        arguments: ArgumentsList,
+        gc: GcScope<'gc, '_>,
+    ) -> JsResult<'gc, Value<'gc>> {
+        let gc = gc.into_nogc();
+        let maybe_number = arguments.get(0).bind(gc);
+        Ok(Self::is_one_directly(agent, DirectBuiltin::NumberIsSafeInteger, maybe_number).into())
+    }
+
+    /// The function of `function` among the four of the Number constructor
+    /// that ask what a value is (`isFinite`, `isInteger`, `isNaN`,
+    /// `isSafeInteger`): none converts its argument or does anything else,
+    /// so the interpreter answers a call of one in place.
+    pub(crate) fn direct_builtin(function: crate::ecmascript::RegularFn) -> Option<DirectBuiltin> {
+        let functions: [(crate::ecmascript::RegularFn, DirectBuiltin); 4] = [
+            (Self::is_finite, DirectBuiltin::NumberIsFinite),
+            (Self::is_integer, DirectBuiltin::NumberIsInteger),
+            (Self::is_nan, DirectBuiltin::NumberIsNaN),
+            (Self::is_safe_integer, DirectBuiltin::NumberIsSafeInteger),
+        ];
+        functions
+            .into_iter()
+            .find(|(candidate, _)| core::ptr::fn_addr_eq(*candidate, function))
+            .map(|(_, direct)| direct)
+    }
+
+    /// What the one of the four that `direct` names answers for `value`:
+    /// the steps of the function, which the call of it and the interpreter
+    /// both come to.
+    pub(crate) fn is_one_directly(agent: &mut Agent, direct: DirectBuiltin, value: Value) -> bool {
+        match direct {
+            // 1. Return IsIntegralNumber(number).
+            DirectBuiltin::NumberIsInteger => is_integral_number(agent, value),
+            // 1. If IsIntegralNumber(number) is true, then
+            //    a. If abs(ℝ(number)) ≤ 2**53 - 1, return true.
+            // 2. Return false.
+            // NOTE: Integers must be stored in `Value::Integer`, but negative zero
+            // is also a safe integer.
+            DirectBuiltin::NumberIsSafeInteger => {
+                matches!(value, Value::Integer(_)) || value.is_neg_zero(agent)
+            }
+            _ => {
+                // 1. If number is not a Number, return false.
+                let Ok(number) = Number::try_from(value) else {
+                    return false;
+                };
+                if direct == DirectBuiltin::NumberIsNaN {
+                    // 2. If number is NaN, return true.
+                    // 3. Otherwise, return false.
+                    number.is_nan_(agent)
+                } else {
+                    // 2. If number is not finite, return false.
+                    // 3. Otherwise, return true.
+                    number.is_finite_(agent)
+                }
+            }
+        }
+    }
+
+    pub(crate) fn create_intrinsic(agent: &mut Agent, realm: Realm<'static>, gc: NoGcScope) {
+        let intrinsics = agent.get_realm_record_by_id(realm).intrinsics();
+        let number_prototype = intrinsics.number_prototype();
+        let parse_float = intrinsics.parse_float().into();
+        let parse_int = intrinsics.parse_int().into();
+
+        BuiltinFunctionBuilder::new_intrinsic_constructor::<NumberConstructor>(agent, realm)
+            .with_property_capacity(15)
+            .with_property(|builder| {
+                // 21.1.2.1 Number.EPSILON
+                // https://tc39.es/ecma262/#sec-number.epsilon
+                let value = Value::from_f64(builder.agent, f64::EPSILON, gc);
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.EPSILON.into())
+                    .with_value_readonly(value.unbind())
+                    .with_enumerable(false)
+                    .with_configurable(false)
+                    .build()
+            })
+            // 21.1.2.2 Number.isFinite ( number )
+            .with_builtin_function_property::<NumberIsFinite>()
+            // 21.1.2.3 Number.isInteger ( number )
+            .with_builtin_function_property::<NumberIsInteger>()
+            // 21.1.2.4 Number.isNaN ( number )
+            .with_builtin_function_property::<NumberIsNaN>()
+            // 21.1.2.5 Number.isSafeInteger ( number )
+            .with_builtin_function_property::<NumberIsSafeInteger>()
+            .with_property(|builder| {
+                // 21.1.2.6 Number.MAX_SAFE_INTEGER
+                // https://tc39.es/ecma262/#sec-number.max_safe_integer
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.MAX_SAFE_INTEGER.into())
+                    .with_value_readonly(Number::try_from(SmallInteger::MAX).unwrap().into())
+                    .with_configurable(false)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.7 Number.MAX_VALUE
+                // https://tc39.es/ecma262/#sec-number.max_value
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.MAX_VALUE.into())
+                    .with_value_creator_readonly(|agent| {
+                        Number::from_f64(agent, f64::MAX, gc).unbind().into()
+                    })
+                    .with_configurable(false)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.8 Number.MIN_SAFE_INTEGER
+                // https://tc39.es/ecma262/#sec-number.min_safe_integer
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.MIN_SAFE_INTEGER.into())
+                    .with_value_readonly(Number::try_from(SmallInteger::MIN).unwrap().into())
+                    .with_configurable(false)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.8 Number.MIN_VALUE
+                // https://tc39.es/ecma262/#sec-number.min_value
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.MIN_VALUE.into())
+                    .with_value_creator_readonly(|agent| {
+                        agent.heap.create(f64::MIN_POSITIVE).into()
+                    })
+                    .with_configurable(false)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.10 Number.NaN
+                // https://tc39.es/ecma262/#sec-number.nan
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.NaN.into())
+                    .with_value_readonly(Number::nan().into())
+                    .with_configurable(false)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.11 Number.NEGATIVE_INFINITY
+                // https://tc39.es/ecma262/#sec-number.negative_infinity
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.NEGATIVE_INFINITY.into())
+                    .with_value_readonly(Number::neg_inf().into())
+                    .with_configurable(false)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.12 Number.parseFloat ( string )
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.parseFloat.into())
+                    .with_value(parse_float)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.13 Number.parseInt ( string, radix )
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.parseInt.into())
+                    .with_value(parse_int)
+                    .with_enumerable(false)
+                    .build()
+            })
+            .with_property(|builder| {
+                // 21.1.2.14 Number.POSITIVE_INFINITY
+                // https://tc39.es/ecma262/#sec-number.positive_infinity
+                builder
+                    .with_key(BUILTIN_STRING_MEMORY.POSITIVE_INFINITY.into())
+                    .with_value_readonly(Number::pos_inf().into())
+                    .with_configurable(false)
+                    .with_enumerable(false)
+                    .build()
+            })
+            // 21.1.2.15 Number.prototype
+            // https://tc39.es/ecma262/#sec-number.prototype
+            .with_prototype_property(number_prototype.into())
+            .build();
+    }
+}

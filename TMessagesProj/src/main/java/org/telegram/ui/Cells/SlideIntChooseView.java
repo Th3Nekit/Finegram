@@ -42,7 +42,6 @@ import java.util.List;
 public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
 
 
-
     private final Theme.ResourcesProvider resourcesProvider;
 
     private final AnimatedTextView minText;
@@ -79,7 +78,7 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
         maxText.setAnimationProperties(.3f, 0, 220, CubicBezierInterpolator.EASE_OUT_QUINT);
         maxText.setTextSize(dp(13));
         maxText.setGravity(Gravity.RIGHT);
-        maxText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider)); // state color, re-applied in updateColors()
+        maxText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
         maxText.setEmojiColor(Color.WHITE);
         maxText.setEmojiCacheType(AnimatedEmojiDrawable.CACHE_TYPE_COLORABLE);
         maxText.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

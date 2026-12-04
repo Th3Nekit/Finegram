@@ -4617,10 +4617,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         } catch (Throwable e) {
             FileLog.e("свой премиум-эмодзи: не удалось подготовить отправку", e);
         }
+        final com.th3nekit.finegram.privacy.FGDeletedReply.Rewrite deletedReply =
+                com.th3nekit.finegram.privacy.FGDeletedReply.rewrite(currentAccount, sendMessageParams);
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
-        String message = sendMessageParams.message;
-        String caption = sendMessageParams.caption;
+        String message = deletedReply != null ? deletedReply.message : sendMessageParams.message;
+        String caption = deletedReply != null ? deletedReply.caption : sendMessageParams.caption;
         TLRPC.MessageMedia location = sendMessageParams.location;
         TLRPC.TL_photo photo = sendMessageParams.photo;
         VideoEditedInfo videoEditedInfo = sendMessageParams.videoEditedInfo;
@@ -4632,13 +4634,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         TLRPC.TL_messageMediaInvoice invoice = sendMessageParams.invoice;
         long peer = sendMessageParams.peer;
         String path = sendMessageParams.path;
-        MessageObject replyToMsg = sendMessageParams.replyToMsg;
+        MessageObject replyToMsg = deletedReply != null ? deletedReply.replyToMsg : sendMessageParams.replyToMsg;
         MessageObject replyToTopMsg = sendMessageParams.replyToTopMsg;
         TLRPC.WebPage webPage = sendMessageParams.webPage;
         TLRPC.TL_messageMediaWebPage mediaWebPage = sendMessageParams.mediaWebPage;
         boolean searchLinks = sendMessageParams.searchLinks;
         MessageObject retryMessageObject = sendMessageParams.retryMessageObject;
-        ArrayList<TLRPC.MessageEntity> entities = sendMessageParams.entities;
+        ArrayList<TLRPC.MessageEntity> entities = deletedReply != null ? deletedReply.entities : sendMessageParams.entities;
         if (retryMessageObject == null && message != null && caption == null && location == null && photo == null
                 && document == null && game == null && poll == null && todo == null && invoice == null && user == null && path == null) {
             message = com.th3nekit.finegram.ink.FGInk.withHello(currentAccount, peer, message);
@@ -4656,7 +4658,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         boolean hasMediaSpoilers = sendMessageParams.hasMediaSpoilers;
         TL_stories.StoryItem replyToStoryItem = sendMessageParams.replyToStoryItem;
         TL_stories.StoryItem sendingStory = sendMessageParams.sendingStory;
-        ChatActivity.ReplyQuote replyQuote = sendMessageParams.replyQuote;
+        ChatActivity.ReplyQuote replyQuote = deletedReply != null ? null : sendMessageParams.replyQuote;
         boolean invert_media = sendMessageParams.invert_media;
 
         final String quick_reply_shortcut = sendMessageParams.quick_reply_shortcut != null ?
@@ -4689,7 +4691,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             caption = "";
         }
 
-        if (FinegramChatsConfig.INSTANCE.getAutoQuoteReplies() && replyToMsg != null) {
+        if (FinegramChatsConfig.INSTANCE.getAutoQuoteReplies() && replyToMsg != null && deletedReply == null) {
             boolean isComments = replyToMsg.messageOwner.fwd_from != null && replyToMsg.messageOwner.fwd_from.channel_post != 0;
             boolean isTopic = ChatsHelper.getInstance(currentAccount).isTopic(replyToMsg);
 
@@ -8404,7 +8406,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 lastFragment.getContext(),
                                 lastFragment.getResourceProvider(),
                                 AmountUtils.Amount.fromNano(media.ton_amount, AmountUtils.Currency.TON),
-                                false,
                                 () -> performSendMessageRequest(req, msgObj, originalPath, parentMessage, check, delayedMessage, parentObject, params, scheduled)
                             ).show();
                             final ArrayList<MessageObject> arrayList = new ArrayList<>();
@@ -9248,7 +9249,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 if (MessageObject.isNewGifDocument(sentMedia.document)) {
                     boolean save;
                     if (MessageObject.isDocumentHasAttachedStickers(sentMedia.document)) {
-                        save = getMessagesController().saveGifsWithStickers;
+                        save = getMessagesController().config.saveGifsWithStickers.get();
                     } else {
                         save = true;
                     }
@@ -10174,6 +10175,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             originalPaths.add(originalPath);
         }
         prepareSendingDocuments(accountInstance, paths, originalPaths, uris, caption, mine, dialogId, replyToMsg, replyToTopMsg, storyItem, quote, editingMessageObject, notify, scheduleDate, inputContent, sendMessageChatArguments, 0, invertMedia, 0);
+    }
+
+    public static void prepareSendingSticker(AccountInstance accountInstance, String path, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, boolean notify, int scheduleDate, SendMessageChatArguments sendMessageChatArguments, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+        if (path == null) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> handleError(prepareSendingDocumentInternal(accountInstance, path, path, null, null, dialogId, replyToMsg, replyToTopMsg, null, null, null, null, new long[1], true, null, notify, scheduleDate, 0, new Integer[1], false, sendMessageChatArguments, 0, false, 0, monoForumPeerId, suggestionParams, null, -1), accountInstance));
     }
 
     @UiThread

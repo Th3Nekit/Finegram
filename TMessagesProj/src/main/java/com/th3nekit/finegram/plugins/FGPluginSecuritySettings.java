@@ -22,6 +22,13 @@ public final class FGPluginSecuritySettings {
 
     public static void setCheckOnInstall(boolean value) {
         preferences().edit().putBoolean("check_on_install", value).apply();
+        FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
+            try {
+                com.chaquo.python.PyObject runtime = FGPluginsController.runtimeOrNull();
+                if (runtime != null) runtime.callAttr("set_security_enforced", value);
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
 }

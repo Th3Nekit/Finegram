@@ -14,10 +14,7 @@ import org.webrtc.GlRectDrawer;
 import org.webrtc.VideoFrame;
 import org.webrtc.VideoSink;
 
-/**
- * Renders frames into the texture of a {@link PipTextureView} (the floating window's, which
- * then moves into system PiP and back). The texture lives as long as the view keeps it.
- */
+
 public final class PipEglRenderer implements VideoSink {
     private final EglRenderer renderer = new EglRenderer("pip-egl");
     private @Nullable SurfaceTexture surface;
@@ -61,7 +58,7 @@ public final class PipEglRenderer implements VideoSink {
 
     private void setLayout(int width, int height) {
         if (width > 0 && height > 0) {
-            // the window has the stream's aspect: fill it, cropping a rounding difference
+
             renderer.setLayoutAspectRatio(width / (float) height);
         }
     }
@@ -73,7 +70,7 @@ public final class PipEglRenderer implements VideoSink {
         }
     }
 
-    /** Stops drawing before the texture is released by its owner. */
+
     public void release() {
         if (released) {
             return;

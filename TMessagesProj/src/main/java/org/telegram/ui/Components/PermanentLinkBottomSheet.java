@@ -215,8 +215,8 @@ public class PermanentLinkBottomSheet extends BottomSheet {
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
         try {
-            // recolor in place: updateColors() recreates drawables; linkActionView colors are ThemeBind bindings,
-            // its QR sheet recolors itself
+
+
             if (imageView != null) {
                 Theme.setDrawableColor(imageView.getBackground(), Theme.getColor(Theme.key_featuredStickers_addButton));
             }
@@ -242,7 +242,7 @@ public class PermanentLinkBottomSheet extends BottomSheet {
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

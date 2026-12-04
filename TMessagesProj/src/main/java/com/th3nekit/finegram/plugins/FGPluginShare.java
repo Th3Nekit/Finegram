@@ -122,7 +122,7 @@ public final class FGPluginShare {
                 addToZip(out, child, entry);
                 continue;
             }
-            if (entry.contains("__pycache__") || entry.endsWith(".pyc")) {
+            if (entry.contains("__pycache__")) {
                 continue;
             }
             out.putNextEntry(new ZipEntry(entry));

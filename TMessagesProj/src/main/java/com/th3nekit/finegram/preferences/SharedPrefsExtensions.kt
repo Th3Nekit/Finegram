@@ -9,39 +9,18 @@ import android.content.SharedPreferences
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 import androidx.core.content.edit
-import java.util.concurrent.atomic.AtomicReference
 
 sealed class CachedPreference<T>(
         protected val preferences: SharedPreferences,
         protected val key: String,
 ) {
-    private class Value(val cached: Any?)
-    private val value = AtomicReference(Value(null))
-
     init {
         PreferenceCache.register(preferences, key, this)
     }
 
     protected abstract fun readFromPreferences(): T
 
-    @Suppress("UNCHECKED_CAST")
-    protected fun read(): T {
-        while (true) {
-            val snapshot = value.get()
-            val known = snapshot.cached
-            if (known != null) {
-                return known as T
-            }
-            val fresh = readFromPreferences()
-            if (value.compareAndSet(snapshot, Value(fresh))) {
-                return fresh
-            }
-        }
-    }
-
-    internal fun forget() {
-        value.set(Value(null))
-    }
+    internal abstract fun forget()
 }
 
 private object PreferenceCache {
@@ -78,11 +57,25 @@ class StringPreference(
         key: String,
         private val defaultValue: String,
 ) : CachedPreference<String>(preferences, key), ReadWriteProperty<Any, String> {
+    @Volatile
+    private var cachedValue: String? = null
+
     override fun readFromPreferences(): String = preferences.getString(key, defaultValue) ?: defaultValue
-    override fun getValue(thisRef: Any, property: KProperty<*>): String = read()
+
+    override fun getValue(thisRef: Any, property: KProperty<*>): String {
+        cachedValue?.let { return it }
+        val fresh = readFromPreferences()
+        cachedValue = fresh
+        return fresh
+    }
+
     override fun setValue(thisRef: Any, property: KProperty<*>, value: String) {
         preferences.edit { putString(key, value) }
-        forget()
+        cachedValue = value
+    }
+
+    override fun forget() {
+        cachedValue = null
     }
 }
 
@@ -91,11 +84,29 @@ class IntPreference(
         key: String,
         private val defaultValue: Int,
 ) : CachedPreference<Int>(preferences, key), ReadWriteProperty<Any, Int> {
+    @Volatile
+    private var cachedValue: Int = 0
+    @Volatile
+    private var loaded: Boolean = false
+
     override fun readFromPreferences(): Int = preferences.getInt(key, defaultValue)
-    override fun getValue(thisRef: Any, property: KProperty<*>): Int = read()
+
+    override fun getValue(thisRef: Any, property: KProperty<*>): Int {
+        if (loaded) return cachedValue
+        val fresh = readFromPreferences()
+        cachedValue = fresh
+        loaded = true
+        return fresh
+    }
+
     override fun setValue(thisRef: Any, property: KProperty<*>, value: Int) {
         preferences.edit { putInt(key, value) }
-        forget()
+        cachedValue = value
+        loaded = true
+    }
+
+    override fun forget() {
+        loaded = false
     }
 }
 
@@ -104,24 +115,59 @@ class FloatPreference(
         key: String,
         private val defaultValue: Float,
 ) : CachedPreference<Float>(preferences, key), ReadWriteProperty<Any, Float> {
+    @Volatile
+    private var cachedValue: Float = 0f
+    @Volatile
+    private var loaded: Boolean = false
+
     override fun readFromPreferences(): Float = preferences.getFloat(key, defaultValue)
-    override fun getValue(thisRef: Any, property: KProperty<*>): Float = read()
+
+    override fun getValue(thisRef: Any, property: KProperty<*>): Float {
+        if (loaded) return cachedValue
+        val fresh = readFromPreferences()
+        cachedValue = fresh
+        loaded = true
+        return fresh
+    }
+
     override fun setValue(thisRef: Any, property: KProperty<*>, value: Float) {
         preferences.edit { putFloat(key, value) }
-        forget()
+        cachedValue = value
+        loaded = true
+    }
+
+    override fun forget() {
+        loaded = false
     }
 }
 
-class BooleanPreference(
+class BooleanPreference @JvmOverloads constructor(
         preferences: SharedPreferences,
         key: String,
         private val defaultValue: Boolean,
+        private val enabled: (() -> Boolean)? = null,
 ) : CachedPreference<Boolean>(preferences, key), ReadWriteProperty<Any, Boolean> {
+    @Volatile
+    private var cached: Int = -1
+
     override fun readFromPreferences(): Boolean = preferences.getBoolean(key, defaultValue)
-    override fun getValue(thisRef: Any, property: KProperty<*>): Boolean = read()
+
+    override fun getValue(thisRef: Any, property: KProperty<*>): Boolean {
+        if (enabled != null && !enabled.invoke()) return false
+        val current = cached
+        if (current != -1) return current == 1
+        val fresh = readFromPreferences()
+        cached = if (fresh) 1 else 0
+        return fresh
+    }
+
     override fun setValue(thisRef: Any, property: KProperty<*>, value: Boolean) {
         preferences.edit { putBoolean(key, value) }
-        forget()
+        cached = if (value) 1 else 0
+    }
+
+    override fun forget() {
+        cached = -1
     }
 }
 
@@ -130,11 +176,29 @@ class LongPreference(
         key: String,
         private val defaultValue: Long,
 ) : CachedPreference<Long>(preferences, key), ReadWriteProperty<Any, Long> {
+    @Volatile
+    private var cachedValue: Long = 0L
+    @Volatile
+    private var loaded: Boolean = false
+
     override fun readFromPreferences(): Long = preferences.getLong(key, defaultValue)
-    override fun getValue(thisRef: Any, property: KProperty<*>): Long = read()
+
+    override fun getValue(thisRef: Any, property: KProperty<*>): Long {
+        if (loaded) return cachedValue
+        val fresh = readFromPreferences()
+        cachedValue = fresh
+        loaded = true
+        return fresh
+    }
+
     override fun setValue(thisRef: Any, property: KProperty<*>, value: Long) {
         preferences.edit { putLong(key, value) }
-        forget()
+        cachedValue = value
+        loaded = true
+    }
+
+    override fun forget() {
+        loaded = false
     }
 }
 
@@ -142,4 +206,5 @@ fun SharedPreferences.int(key: String, defaultValue: Int): ReadWriteProperty<Any
 fun SharedPreferences.float(key: String, defaultValue: Float): ReadWriteProperty<Any, Float> = FloatPreference(this, key, defaultValue)
 fun SharedPreferences.boolean(key: String, defaultValue: Boolean): ReadWriteProperty<Any, Boolean> = BooleanPreference(this, key, defaultValue)
 fun SharedPreferences.string(key: String, defaultValue: String): ReadWriteProperty<Any, String> = StringPreference(this, key, defaultValue)
+fun SharedPreferences.boolean(key: String, defaultValue: Boolean, enabled: () -> Boolean): ReadWriteProperty<Any, Boolean> = BooleanPreference(this, key, defaultValue, enabled)
 fun SharedPreferences.long(key: String, defaultValue: Long): ReadWriteProperty<Any, Long> = LongPreference(this, key, defaultValue)

@@ -49,6 +49,7 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int openSettingsBySwipeRow = 3;
     private final int showTabTitleRow = 4;
     private final int forceOpenChats = 5;
+    private final int searchButtonRow = 6;
 
     private static final int TAB_ROW_BASE = 100;
 
@@ -131,6 +132,10 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
             items.add(SettingsHelper.asSwitchCG(showTabTitleRow, getString(R.string.CP_MainTabs_ShowTabsTitle))
                     .setChecked(FinegramAppearanceConfig.INSTANCE.getShowMainTabsTitle())
             .slug("showTitles"));
+            items.add(SettingsHelper.asSwitchCG(searchButtonRow, applyNewSpan(getString(R.string.FG_MainTabs_SearchButton)),
+                            getString(R.string.FG_MainTabs_SearchButton_Desc))
+                    .setChecked(FinegramAppearanceConfig.INSTANCE.getShowSearchInTabs())
+            .slug("searchButton"));
             items.add(UItem.asShadow(null));
 
             items.add(UItem.asHeader(getString(R.string.CP_MainTabs_Order)));
@@ -214,6 +219,10 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id >= TAB_ROW_BASE
                 && item.id < TAB_ROW_BASE + MainTabsManager.TabType.values().length) {
             toggleTab(tabOfRow(item.id), view);
+        } else if (item.id == searchButtonRow) {
+            FinegramAppearanceConfig.INSTANCE.setShowSearchInTabs(!FinegramAppearanceConfig.INSTANCE.getShowSearchInTabs());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getShowSearchInTabs());
+            postUpdateTabsNotification();
         } else if (item.id == forceOpenChats) {
             FinegramAppearanceConfig.INSTANCE.setMainTabsForceOpenChats(!FinegramAppearanceConfig.INSTANCE.getMainTabsForceOpenChats());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getMainTabsForceOpenChats());
@@ -314,6 +323,7 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
     private CharSequence tabTitle(MainTabsManager.TabType type) {
         switch (type) {
             case CHATS: return getString(R.string.MainTabsChats);
+            case NEWS: return getString(R.string.NewsTitle);
             case CONTACTS: return getString(R.string.MainTabsContacts);
             case CALLS: return getString(R.string.Calls);
             case SETTINGS: return getString(R.string.Settings);

@@ -13,24 +13,19 @@ import org.telegram.ui.ActionBar.Theme;
 import java.util.Locale;
 import org.telegram.ui.Components.RichWidgetBlock;
 
-/**
- * The chat's theme as a widget sees it (widget-sandbox docs/sdk-v1.md §2.3, §2.4): the colour scheme and
- * the 15 Mini Apps palette keys as `#rrggbb`, taken from the bubble the widget sits in, plus the
- * tokens of the default `<button>` and of the message text (the renderer's UA layer, v0.1.1). Serialized as the JSON the native bridge parses into a WidgetTheme.
- */
+
 public final class WidgetSandboxTheme {
 
     private WidgetSandboxTheme() {
     }
 
-    // A bubble's fill, text, hint, link and accent: an incoming one's, or an outgoing one's for a widget the
-    // user sent or forwarded (docs/sdk-v1.md §5.1).
+
     private static final int[] IN = {Theme.key_chat_inBubble, Theme.key_chat_messageTextIn, Theme.key_chat_inTimeText,
             Theme.key_chat_messageLinkIn, Theme.key_chat_inReplyNameText};
     private static final int[] OUT = {Theme.key_chat_outBubble, Theme.key_chat_messageTextOut, Theme.key_chat_outTimeText,
             Theme.key_chat_messageLinkOut, Theme.key_chat_outReplyNameText};
 
-    /** The theme of a bubble drawn with `resourcesProvider` (null: the app's theme), outgoing when `out`. */
+
     public static String build(Theme.ResourcesProvider resourcesProvider, boolean out) {
         boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         int[] keys = out ? OUT : IN;
@@ -55,14 +50,14 @@ public final class WidgetSandboxTheme {
             params.put("accent_text_color", hex(accent, bubble));
             params.put("subtitle_text_color", hex(hint, bubble));
             params.put("destructive_text_color", hex(Theme.getColor(Theme.key_text_RedRegular, resourcesProvider), bubble));
-            // No bubble counterpart: the closest colours, so that Mini Apps code works (§2.3).
+
             params.put("section_bg_color", hex(bubble, bubble));
             params.put("section_header_text_color", hex(accent, bubble));
             params.put("section_separator_color", hex(Theme.multAlpha(text, .12f), bubble));
             params.put("header_bg_color", hex(secondary, bubble));
             params.put("bottom_bar_bg_color", hex(secondary, bubble));
 
-            // The bubble's own buttons are tinted with its accent; text in the accent colour.
+
             JSONObject buttonTokens = new JSONObject();
             buttonTokens.put("text", hex(accent, bubble));
 
@@ -78,10 +73,25 @@ public final class WidgetSandboxTheme {
         }
     }
 
-    /**
-     * What {@link #build} reads, hashed: a bubble compares it when drawn and passes the theme again when the
-     * chat's theme, the night mode or the text size changed (`setTheme` on every change, §5.1).
-     */
+
+    public static String page(Theme.ResourcesProvider resourcesProvider) {
+        boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        try {
+            JSONObject theme = new JSONObject();
+            theme.put("colorScheme", dark ? "dark" : "light");
+            JSONObject params = org.telegram.ui.bots.BotWebViewSheet.makeThemeParams(resourcesProvider, true);
+            if (params != null) theme.put("params", params);
+            JSONObject text = textTokens();
+            text.put("padding", "8px 16px");
+            theme.put("text", text);
+            return theme.toString();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return scheme(dark);
+        }
+    }
+
+
     public static int signature(Theme.ResourcesProvider resourcesProvider, boolean out) {
         int hash = (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark()) ? 1 : 0;
         for (int key : out ? OUT : IN) hash = 31 * hash + Theme.getColor(key, resourcesProvider);
@@ -94,11 +104,7 @@ public final class WidgetSandboxTheme {
         return 31 * hash + RichWidgetBlock.bleed();
     }
 
-    /**
-     * The message text's tokens (docs/sdk-v1.md §2.4): the chat's text size in CSS px (a dp), its line height
-     * as the message text paint lays lines out, and the text's inset in the bubble: the widget spans the
-     * bubble, the message text starts {@link RichWidgetBlock#bleed} in from its side.
-     */
+
     private static JSONObject textTokens() throws Exception {
         JSONObject text = new JSONObject();
         text.put("fontSize", SharedConfig.fontSize);
@@ -113,7 +119,7 @@ public final class WidgetSandboxTheme {
         return text;
     }
 
-    /** Only the scheme: the framework's default palette for it (test screens). */
+
     public static String scheme(boolean dark) {
         return "{\"colorScheme\":\"" + (dark ? "dark" : "light") + "\"}";
     }
@@ -121,11 +127,7 @@ public final class WidgetSandboxTheme {
     private static final int[] GRADIENT = {Theme.key_chat_outBubbleGradient1, Theme.key_chat_outBubbleGradient2,
             Theme.key_chat_outBubbleGradient3};
 
-    /**
-     * The bubble's fill. An outgoing bubble with a gradient (MessageDrawable) has no single colour: the gradient
-     * spans the chat's height and moves under the bubble as it scrolls, so the widget's area shows all of it over
-     * time; the colour it shows most is their average (docs/sdk-v1.md §5.1), as Theme does for such bubbles.
-     */
+
     private static int fill(Theme.ResourcesProvider resourcesProvider, boolean out) {
         int bubble = Theme.getColor(out ? OUT[0] : IN[0], resourcesProvider);
         if (!out || gradientColor(GRADIENT[0], resourcesProvider) == 0) return bubble;
@@ -141,7 +143,16 @@ public final class WidgetSandboxTheme {
         return Color.argb(Color.alpha(bubble), r / n, g / n, b / n);
     }
 
-    /** A gradient colour as MessageDrawable reads it: 0 when the theme has none (no default to fall back to). */
+
+    public static Integer solidOutBubble(Theme.ResourcesProvider resourcesProvider, boolean selected) {
+        if (gradientColor(GRADIENT[0], resourcesProvider) == 0) return null;
+        boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        int color = opaque(fill(resourcesProvider, true), dark);
+        if (selected) color = Theme.blendOver(color, Theme.getColor(Theme.key_chat_outBubbleGradientSelectedOverlay, resourcesProvider));
+        return color;
+    }
+
+
     private static int gradientColor(int key, Theme.ResourcesProvider resourcesProvider) {
         return resourcesProvider != null ? resourcesProvider.getCurrentColor(key) : Theme.getCurrentColor(key);
     }

@@ -277,10 +277,6 @@ public class FeaturedStickersActivity extends BaseFragment implements Notificati
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-
-
-
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_USEBACKGROUNDDRAWABLE | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, new Class[]{FeaturedStickerSetCell.class}, new String[]{"addButton"}, null, null, null, Theme.key_featuredStickers_addButtonPressed));
 
         return themeDescriptions;
@@ -296,7 +292,7 @@ public class FeaturedStickersActivity extends BaseFragment implements Notificati
         return true;
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

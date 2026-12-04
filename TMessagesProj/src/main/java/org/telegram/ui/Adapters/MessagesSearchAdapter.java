@@ -402,7 +402,7 @@ public class MessagesSearchAdapter extends RecyclerListView.SelectionAdapter imp
             return actualCount > 0;
         }
 
-        // AndroidUtilities.replaceSingleLink(str, color, null) with a span that follows theme changes
+
         private CharSequence themedSingleLink(String str) {
             final android.text.SpannableStringBuilder ssb = AndroidUtilities.replaceSingleLinkKey(str, Theme.key_featuredStickers_addButton, resourcesProvider, null);
             try {

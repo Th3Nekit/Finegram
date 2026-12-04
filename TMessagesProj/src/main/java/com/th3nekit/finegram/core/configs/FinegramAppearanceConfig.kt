@@ -24,6 +24,8 @@ object FinegramAppearanceConfig {
 
     private val sharedPreferences: SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
 
+    var classicAppearance by sharedPreferences.boolean("FG_ClassicAppearance", false)
+
     var centerTitle by sharedPreferences.boolean("AP_CenterTitle", true)
     var headerTitleMarquee by sharedPreferences.boolean("FG_HeaderTitleMarquee", true)
     var dialogIdentityAnimation by sharedPreferences.boolean("FG_DialogIdentityAnimation", true)
@@ -44,10 +46,13 @@ object FinegramAppearanceConfig {
     const val ICON_REPLACE_SOLAR = 1
 
     var iconReplacement by sharedPreferences.int("AP_Icon_Replacements1", ICON_REPLACE_SOLAR)
+    private val solarIconReplace: BaseIconReplace by lazy(LazyThreadSafetyMode.PUBLICATION) { SolarIconReplace() }
+    private val noIconReplace: BaseIconReplace by lazy(LazyThreadSafetyMode.PUBLICATION) { NoIconReplace() }
+
     fun getCurrentIconPack(): BaseIconReplace {
         return when (iconReplacement) {
-            ICON_REPLACE_SOLAR -> SolarIconReplace()
-            else -> NoIconReplace()
+            ICON_REPLACE_SOLAR -> solarIconReplace
+            else -> noIconReplace
         }
     }
 
@@ -90,7 +95,7 @@ object FinegramAppearanceConfig {
 
     var switchStyle by sharedPreferences.int("AP_SwitchStyle", SWITCH_MATERIAL3)
 
-    var iosChatList by sharedPreferences.boolean("FG_IosChatList", false)
+    var iosChatList by sharedPreferences.boolean("FG_IosChatList", false) { !classicAppearance }
 
     var disableDividers by sharedPreferences.boolean("AP_DisableDividers", true)
 
@@ -120,9 +125,13 @@ object FinegramAppearanceConfig {
     private var showSearchInTabsSetting by sharedPreferences.boolean("AP_ShowSearchInTabs_New", true)
 
     var showSearchInTabs: Boolean
-        get() = showSearchInTabsSetting && hideSearchFiled
+        get() = if (sharedPreferences.contains("FG_SearchInTabs")) {
+            sharedPreferences.getBoolean("FG_SearchInTabs", false)
+        } else {
+            showSearchInTabsSetting && hideSearchFiled
+        }
         set(value) {
-            showSearchInTabsSetting = value
+            sharedPreferences.edit().putBoolean("FG_SearchInTabs", value).apply()
         }
     var showMainTabsTitle by sharedPreferences.boolean("AP_ShowMainTabsTitle", true)
     var mainTabsForceOpenChats by sharedPreferences.boolean("AP_MainTabsForceOpenChats", false)
@@ -147,6 +156,8 @@ object FinegramAppearanceConfig {
     var profileBackgroundEmoji by sharedPreferences.boolean("CP_ProfileBackgroundEmoji", SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE)
     var profileColorFade by sharedPreferences.boolean("FG_ProfileColorFade", true)
     var profileAccentPage by sharedPreferences.boolean("FG_ProfileAccentPage", true)
+    var profileModern by sharedPreferences.boolean("FG_ProfileModern", true) { !classicAppearance }
+    var profileButtonLabels by sharedPreferences.boolean("FG_ProfileButtonLabels", false)
 
     var showAccounts by sharedPreferences.boolean("AP_ShowAccounts", true)
     var marketPlaceDrawerButton by sharedPreferences.boolean("AP_MarketplaceDrawerButton", true)

@@ -289,7 +289,7 @@ public class FGCardsStrip extends FrameLayout implements NotificationCenter.Noti
             p.setScaleX(1f);
             p.setScaleY(1f);
             p.setRotation(0f);
-            p.setStackDepth(1f);
+            p.setStackDepth(pills.size() > 1 ? 1f : 0f);
             p.setTranslationX(0);
             p.setTranslationY(0);
         }
@@ -571,7 +571,7 @@ public class FGCardsStrip extends FrameLayout implements NotificationCenter.Noti
                 cur.setScaleX(1f);
                 cur.setScaleY(1f);
                 cur.setRotation(0f);
-                cur.setStackDepth(1f);
+                cur.setStackDepth(pills.size() > 1 ? 1f : 0f);
             }
             return;
         }

@@ -24,6 +24,7 @@ public final class Instance {
     public static final int VIDEO_STATE_PAUSED = 1;
     public static final int VIDEO_STATE_ACTIVE = 2;
 
+
     public static final int NET_TYPE_UNKNOWN = 0;
     public static final int NET_TYPE_GPRS = 1;
     public static final int NET_TYPE_EDGE = 2;
@@ -51,16 +52,19 @@ public final class Instance {
     public static final int DATA_SAVING_ROAMING = 3;
     public static final int PEER_CAP_GROUP_CALLS = 1;
 
+
     public static final String ERROR_CONNECTION_SERVICE = "ERROR_CONNECTION_SERVICE";
     public static final String ERROR_INSECURE_UPGRADE = "ERROR_INSECURE_UPGRADE";
     public static final String ERROR_LOCALIZED = "ERROR_LOCALIZED";
     public static final String ERROR_PRIVACY = "ERROR_PRIVACY";
     public static final String ERROR_PEER_OUTDATED = "ERROR_PEER_OUTDATED";
 
+
     public static final String ERROR_UNKNOWN = "ERROR_UNKNOWN";
     public static final String ERROR_INCOMPATIBLE = "ERROR_INCOMPATIBLE";
     public static final String ERROR_TIMEOUT = "ERROR_TIMEOUT";
     public static final String ERROR_AUDIO_IO = "ERROR_AUDIO_IO";
+
 
     private static ServerConfig globalServerConfig = new ServerConfig(new JSONObject());
     private static int bufferSize;
@@ -91,11 +95,11 @@ public final class Instance {
         instance = null;
     }
 
-    public static NativeInstance makeInstance(String version, Config config, String persistentStateFilePath, Endpoint[] endpoints, Proxy proxy, int networkType, EncryptionKey encryptionKey, VideoSink remoteSink, long videoCapturer, NativeInstance.AudioLevelsCallback audioLevelsCallback) {
+    public static NativeInstance makeInstance(String version, Config config, String persistentStateFilePath, Endpoint[] endpoints, Proxy proxy, int networkType, EncryptionKey encryptionKey, VideoSink remoteSink, long videoCapturer, NativeInstance.AudioLevelsCallback audioLevelsCallback, int audioDeviceMode, String opusDnnWeightsPath) {
         if (!"2.4.4".equals(version)) {
             ContextUtils.initialize(ApplicationLoader.applicationContext);
         }
-        instance = NativeInstance.make(version, config, persistentStateFilePath, endpoints, proxy, networkType, encryptionKey, remoteSink, videoCapturer, audioLevelsCallback);
+        instance = NativeInstance.make(version, config, persistentStateFilePath, endpoints, proxy, networkType, encryptionKey, remoteSink, videoCapturer, audioLevelsCallback, audioDeviceMode, opusDnnWeightsPath);
         setGlobalServerConfig(globalServerConfig.jsonObject.toString());
         setBufferSize(bufferSize);
         return instance;

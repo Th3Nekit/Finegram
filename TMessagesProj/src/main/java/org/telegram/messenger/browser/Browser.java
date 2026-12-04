@@ -26,6 +26,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.CustomTabsCopyReceiver;
+import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -373,6 +374,7 @@ public class Browser {
             return;
         }
         uri = normalizeTelegramUri(uri);
+        FeedReports.pendingLink.opened(uri.toString());
         if (!keepWebAuthTokens) {
             uri = withoutWebAuthTokens(uri);
         }
@@ -426,6 +428,7 @@ public class Browser {
                                 }
                             }
                         }
+                        FeedReports.instantViewAnswered(finalUri.toString(), ok);
                         if (!ok) {
                             openUrl(context, finalUri, allowCustom, false, forceNotInternalForApps, inCaseLoading, browser, allowIntent, allowInAppBrowser, forceRequest);
                         }
@@ -461,7 +464,7 @@ public class Browser {
                 }
             }
             String host = AndroidUtilities.getHostAuthority(uri.toString().toLowerCase());
-            if (AccountInstance.getInstance(currentAccount).getMessagesController().autologinDomains.contains(host)) {
+            if (AccountInstance.getInstance(currentAccount).getMessagesController().config.autologinDomains.get().contains(host)) {
                 final String autologin_token = URLEncoder.encode(AccountInstance.getInstance(UserConfig.selectedAccount).getMessagesController().autologinToken, "UTF-8");
                 uri = uri.buildUpon()
                     .appendQueryParameter("autologin_token", autologin_token)
@@ -469,7 +472,7 @@ public class Browser {
             }
             if (allowCustom && !(uri != null && MessagesController.getInstance(currentAccount).isWebBrowserOpenInApp(uri.toString())) && MessagesController.getInstance(currentAccount).isWebBrowserUseCustomTabs() && !internalUri && !scheme.equals("tel") && !isTonsite(uri.toString())) {
                 if (forceBrowser[0] || !openInExternalApp(context, uri.toString(), false) || !hasAppToOpen(context, uri.toString())) {
-                    if (MessagesController.getInstance(currentAccount).authDomains.contains(host)) {
+                    if (MessagesController.getInstance(currentAccount).config.authDomains.get().contains(host)) {
                         Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         ApplicationLoader.applicationContext.startActivity(intent);
@@ -572,6 +575,7 @@ public class Browser {
     }
 
     public static boolean openInTelegramBrowser(Context context, String url, Browser.Progress progress) {
+        FeedReports.pendingLink.opened(url);
         if (LaunchActivity.instance != null) {
             BottomSheetTabs tabs = LaunchActivity.instance.getBottomSheetTabs();
             if (tabs != null && tabs.tryReopenTab(url) != null) {
@@ -599,6 +603,7 @@ public class Browser {
     }
     public static boolean openInExternalBrowser(Context context, String url, boolean allowIntent, String browser) {
         if (url == null) return false;
+        FeedReports.pendingLink.opened(url);
         try {
             Uri uri = Uri.parse(url);
             final boolean isIntentScheme = uri.getScheme() != null && uri.getScheme().equalsIgnoreCase("intent");
@@ -646,7 +651,7 @@ public class Browser {
         return false;
     }
 
-    // intent:// links come from web content: like Chrome, only let them reach browsable activities
+
     public static Intent parseWebIntent(String url) throws URISyntaxException {
         final Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
         intent.addCategory(Intent.CATEGORY_BROWSABLE);
@@ -788,7 +793,7 @@ public class Browser {
         String host = AndroidUtilities.getHostAuthority(uri);
         host = host != null ? host.toLowerCase() : "";
 
-        if (MessagesController.getInstance(UserConfig.selectedAccount).authDomains.contains(host)) {
+        if (MessagesController.getInstance(UserConfig.selectedAccount).config.authDomains.get().contains(host)) {
             if (forceBrowser != null) {
                 forceBrowser[0] = true;
             }
@@ -1007,7 +1012,7 @@ public class Browser {
         return modifiedUriBuilder.toString();
     }
 
-    // readable url for confirmation dialogs: %xx decoded in path, query and fragment only
+
     public static String formatUrlForDisplay(String url, boolean unicodeHost) {
         if (url == null) return null;
         try {
@@ -1049,7 +1054,7 @@ public class Browser {
             final int cp = decoded.codePointAt(i);
             final int len = Character.charCount(cp);
             if (Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT) {
-                // keep invisible and bidi characters encoded
+
                 sb.append(Uri.encode(decoded.substring(i, i + len)));
             } else {
                 sb.append(decoded, i, i + len);

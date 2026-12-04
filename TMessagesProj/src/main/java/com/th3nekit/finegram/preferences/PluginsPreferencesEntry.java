@@ -19,6 +19,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.browser.Browser;
 import com.th3nekit.finegram.plugins.FGPluginUpdates;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ItemOptions;
@@ -27,7 +28,11 @@ import org.telegram.ui.Components.UniversalAdapter;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.th3nekit.finegram.plugins.FGBundledPlugins;
 import com.th3nekit.finegram.plugins.FGDexPlugins;
@@ -38,6 +43,8 @@ import com.exteragram.messenger.plugins.Plugin;
 import com.exteragram.messenger.plugins.PluginsController;
 import com.exteragram.messenger.plugins.PythonPluginsEngine;
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet;
+import com.th3nekit.finegram.plugins.FGPluginBundle;
+import com.th3nekit.finegram.plugins.FGPluginPins;
 import com.th3nekit.finegram.plugins.FGPluginShare;
 import com.th3nekit.finegram.plugins.FGPluginsController;
 import com.th3nekit.finegram.preferences.cells.FGPluginCell;
@@ -50,6 +57,8 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
     private static final int SAFE_MODE_ROW = 90;
     private static final int SECURITY_CHECK_ROW = 91;
     private static final int SAFE_MODE_DISMISS_ROW = 92;
+    private static final int ENGINE_ROW = 93;
+    private static final String EXTERA_URL = "https://github.com/exteraSquad/exteraGram";
     private static final int DEX_ROW_BASE = 500;
 
     private List<FGPluginsController.Plugin> plugins = new ArrayList<>();
@@ -136,48 +145,52 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
 
         if (total == 0) {
             items.add(UItem.asCenterShadow(getString(R.string.FG_Plugins_Empty)));
+            addEngineNotice(items);
+            addSecurityCheck(items);
             return;
         }
 
-        items.add(UItem.asHeader(formatString(R.string.FG_Plugins_InstalledCount, total)));
+        items.add(UItem.asHeader(getString(R.string.FG_Plugins_Installed)));
 
-        final java.util.Map<String, Integer> slowPlugins =
+        final Map<String, Integer> slowPlugins =
                 FGPluginsController.INSTANCE.slowPlugins();
 
+        final Map<String, List<UItem>> rowsByKey = new HashMap<>();
+        for (int i = 0; i < plugins.size(); i++) {
+            final FGPluginsController.Plugin plugin = plugins.get(i);
+            final String update = FGPluginUpdates.knownUpdate(plugin.getId());
+            final boolean crashed = FGPluginsController.INSTANCE.suspectedOfCrash().contains(plugin.getId());
+            final int slow = slowPlugins.getOrDefault(plugin.getId(), 0);
+            final boolean clash = FGPluginsController.blockedByBypass(plugin.getId());
+            final FGPluginCell.Factory.Data data = new FGPluginCell.Factory.Data(
+                    plugin.getId(), plugin.getName(),
+                    subtitle(plugin.getDescription(), plugin.getVersion(), plugin.getAuthor(), false,
+                            update, crashed, slow, clash, FGBundledPlugins.isBundled(plugin.getId())),
+                    plugin.getIcon(), plugin.getEnabled(), () -> togglePython(plugin));
+            if (clash || crashed) {
+                data.badge = getString(clash ? R.string.FG_Plugins_BadgeConflict : R.string.FG_Plugins_BadgeCrash);
+                data.badgeAlert = true;
+            } else if (!update.isEmpty()) {
+                data.badge = getString(R.string.FG_Plugins_BadgeUpdate);
+            } else if (FGBundledPlugins.isBundled(plugin.getId())) {
+                data.badge = getString(R.string.FG_Plugins_Bundled);
+            }
+            rowsByKey.computeIfAbsent(FGPluginPins.key(plugin.getId(), false), key -> new ArrayList<>())
+                    .add(FGPluginCell.Factory.of(PLUGIN_ROW_BASE + i, data));
+        }
+        for (int i = 0; i < dexPlugins.size(); i++) {
+            final FGDexPlugins.Plugin plugin = dexPlugins.get(i);
+            final FGPluginCell.Factory.Data data = new FGPluginCell.Factory.Data(
+                    plugin.getId(), plugin.getName(),
+                    subtitle(plugin.getDescription(), plugin.getVersion(), plugin.getAuthor()),
+                    null, plugin.getEnabled(), () -> toggleDex(plugin));
+            data.badge = "dex";
+            rowsByKey.computeIfAbsent(FGPluginPins.key(plugin.getId(), true), key -> new ArrayList<>())
+                    .add(FGPluginCell.Factory.of(DEX_ROW_BASE + i, data));
+        }
         final ArrayList<UItem> rows = new ArrayList<>();
-        for (String id : order) {
-            for (int i = 0; i < plugins.size(); i++) {
-                final FGPluginsController.Plugin plugin = plugins.get(i);
-                if (!plugin.getId().equals(id)) continue;
-                final String update = FGPluginUpdates.knownUpdate(plugin.getId());
-                final boolean crashed = FGPluginsController.INSTANCE.suspectedOfCrash().contains(plugin.getId());
-                final int slow = slowPlugins.getOrDefault(plugin.getId(), 0);
-                final boolean clash = FGPluginsController.blockedByBypass(plugin.getId());
-                final FGPluginCell.Factory.Data data = new FGPluginCell.Factory.Data(
-                        plugin.getId(), plugin.getName(),
-                        subtitle(plugin.getDescription(), plugin.getVersion(), plugin.getAuthor(), false,
-                                update, crashed, slow, clash, FGBundledPlugins.isBundled(plugin.getId())),
-                        plugin.getIcon(), plugin.getEnabled(), () -> togglePython(plugin));
-                if (clash || crashed) {
-                    data.badge = getString(clash ? R.string.FG_Plugins_BadgeConflict : R.string.FG_Plugins_BadgeCrash);
-                    data.badgeAlert = true;
-                } else if (!update.isEmpty()) {
-                    data.badge = getString(R.string.FG_Plugins_BadgeUpdate);
-                } else if (FGBundledPlugins.isBundled(plugin.getId())) {
-                    data.badge = getString(R.string.FG_Plugins_Bundled);
-                }
-                rows.add(FGPluginCell.Factory.of(PLUGIN_ROW_BASE + i, data));
-            }
-            for (int i = 0; i < dexPlugins.size(); i++) {
-                final FGDexPlugins.Plugin plugin = dexPlugins.get(i);
-                if (!plugin.getId().equals(id)) continue;
-                final FGPluginCell.Factory.Data data = new FGPluginCell.Factory.Data(
-                        plugin.getId(), plugin.getName(),
-                        subtitle(plugin.getDescription(), plugin.getVersion(), plugin.getAuthor()),
-                        null, plugin.getEnabled(), () -> toggleDex(plugin));
-                data.badge = "dex";
-                rows.add(FGPluginCell.Factory.of(DEX_ROW_BASE + i, data));
-            }
+        for (String key : FGPluginPins.pinnedFirst(order)) {
+            rows.addAll(rowsByKey.get(key));
         }
         for (int i = 0; i < rows.size(); i++) {
             final FGPluginCell.Factory.Data data = (FGPluginCell.Factory.Data) rows.get(i).object;
@@ -185,7 +198,22 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
             data.last = i == rows.size() - 1;
         }
         items.addAll(rows);
-        items.add(UItem.asShadow(getString(R.string.FG_Plugins_Hint)));
+        items.add(UItem.asShadow(getString(R.string.FG_Plugins_PinHint)));
+        addEngineNotice(items);
+        addSecurityCheck(items);
+    }
+
+    private void addEngineNotice(ArrayList<UItem> items) {
+        items.add(com.th3nekit.finegram.preferences.helpers.SettingsHelper.asTextDetail(ENGINE_ROW, R.drawable.github_cat,
+                "ElyxCore " + FGPluginBundle.ELYX_VERSION, getString(R.string.FG_Plugins_EngineBased)));
+        items.add(UItem.asShadow(AndroidUtilities.replaceSingleTag(getString(R.string.FG_Plugins_EngineInfo), this::openExtera)));
+    }
+
+    private void openExtera() {
+        Browser.openUrl(getContext(), EXTERA_URL);
+    }
+
+    private void addSecurityCheck(ArrayList<UItem> items) {
         items.add(com.th3nekit.finegram.preferences.helpers.SettingsHelper.asSwitchCG(SECURITY_CHECK_ROW,
                 getString(R.string.FG_Plugins_CheckOnInstall)).setChecked(
                 com.th3nekit.finegram.plugins.FGPluginSecuritySettings.checkOnInstall()));
@@ -193,39 +221,33 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private void rememberOrder() {
-        final ArrayList<String> present = new ArrayList<>();
-        final ArrayList<String> enabledIds = new ArrayList<>();
-        final ArrayList<String> disabledIds = new ArrayList<>();
-        final java.util.Comparator<String> byName = (a, b) -> nameOf(a).compareToIgnoreCase(nameOf(b));
+        final Map<String, String> present = new LinkedHashMap<>();
+        final ArrayList<String> enabledKeys = new ArrayList<>();
+        final ArrayList<String> disabledKeys = new ArrayList<>();
         for (FGPluginsController.Plugin plugin : plugins) {
-            present.add(plugin.getId());
-            (plugin.getEnabled() ? enabledIds : disabledIds).add(plugin.getId());
+            final String key = FGPluginPins.key(plugin.getId(), false);
+            if (present.putIfAbsent(key, plugin.getName()) == null) {
+                (plugin.getEnabled() ? enabledKeys : disabledKeys).add(key);
+            }
         }
         for (FGDexPlugins.Plugin plugin : dexPlugins) {
-            present.add(plugin.getId());
-            (plugin.getEnabled() ? enabledIds : disabledIds).add(plugin.getId());
+            final String key = FGPluginPins.key(plugin.getId(), true);
+            if (present.putIfAbsent(key, plugin.getName()) == null) {
+                (plugin.getEnabled() ? enabledKeys : disabledKeys).add(key);
+            }
         }
-        order.retainAll(present);
+        order.retainAll(present.keySet());
         if (order.isEmpty()) {
-            enabledIds.sort(byName);
-            disabledIds.sort(byName);
-            order.addAll(enabledIds);
-            order.addAll(disabledIds);
+            final Comparator<String> byName = Comparator.comparing(present::get, String.CASE_INSENSITIVE_ORDER);
+            enabledKeys.sort(byName);
+            disabledKeys.sort(byName);
+            order.addAll(enabledKeys);
+            order.addAll(disabledKeys);
             return;
         }
-        for (String id : present) {
-            if (!order.contains(id)) order.add(id);
+        for (String key : present.keySet()) {
+            if (!order.contains(key)) order.add(key);
         }
-    }
-
-    private String nameOf(String id) {
-        for (FGPluginsController.Plugin plugin : plugins) {
-            if (plugin.getId().equals(id)) return plugin.getName();
-        }
-        for (FGDexPlugins.Plugin plugin : dexPlugins) {
-            if (plugin.getId().equals(id)) return plugin.getName();
-        }
-        return id;
     }
 
     private void openSettings(String pluginId) {
@@ -263,9 +285,11 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private void showPythonMenu(FGPluginsController.Plugin plugin, View anchor) {
+        final String pinKey = FGPluginPins.key(plugin.getId(), false);
         ItemOptions options = ItemOptions.makeOptions(this, anchor);
         options.add(R.drawable.msg_settings, getString(R.string.FG_Plugins_Open),
                 () -> openSettings(plugin.getId()));
+        addPinOption(options, pinKey);
         options.add(plugin.getEnabled() ? R.drawable.msg_block : R.drawable.msg_select,
                 getString(plugin.getEnabled() ? R.string.FG_Plugins_Disable : R.string.FG_Plugins_Enable),
                 () -> togglePython(plugin));
@@ -278,28 +302,55 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
         options.add(R.drawable.msg_log, getString(R.string.FG_Plugins_Log), this::showLog);
         if (!FGBundledPlugins.isBundled(plugin.getId())) {
             options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-                FGPluginsController.INSTANCE.delete(plugin);
-                FGPluginUpdates.forget(plugin.getId());
-                updateRows(true);
+                FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
+                    try {
+                        FGPluginsController.INSTANCE.delete(plugin);
+                        FGPluginUpdates.forget(plugin.getId());
+                    } catch (Throwable error) {
+                        FileLog.e(error);
+                    }
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!isFinished) updateRows(true);
+                    });
+                });
             });
         }
         options.setScrimViewBackground(listView.getClipBackground(anchor)).show();
     }
 
     private void showDexMenu(FGDexPlugins.Plugin plugin, View anchor) {
+        final String pinKey = FGPluginPins.key(plugin.getId(), true);
         ItemOptions options = ItemOptions.makeOptions(this, anchor);
         options.add(R.drawable.msg_settings, getString(R.string.FG_Plugins_Open),
                 () -> openSettings(plugin.getId()));
+        addPinOption(options, pinKey);
         options.add(plugin.getEnabled() ? R.drawable.msg_block : R.drawable.msg_select,
                 getString(plugin.getEnabled() ? R.string.FG_Plugins_Disable : R.string.FG_Plugins_Enable),
                 () -> toggleDex(plugin));
         options.add(R.drawable.msg_share, getString(R.string.FG_Plugins_Share),
                 () -> FGPluginShare.share(this, plugin.getId()));
         options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-            FGDexPlugins.INSTANCE.delete(plugin);
-            updateRows(true);
+            FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
+                try {
+                    FGDexPlugins.INSTANCE.delete(plugin);
+                } catch (Throwable error) {
+                    FileLog.e(error);
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!isFinished) updateRows(true);
+                });
+            });
         });
         options.setScrimViewBackground(listView.getClipBackground(anchor)).show();
+    }
+
+    private void addPinOption(ItemOptions options, String pinKey) {
+        final boolean pinned = FGPluginPins.isPinned(pinKey);
+        options.add(pinned ? R.drawable.msg_unpin : R.drawable.msg_pin,
+                getString(pinned ? R.string.FG_Plugins_Unpin : R.string.FG_Plugins_Pin), () -> {
+                    FGPluginPins.setPinned(pinKey, !pinned);
+                    updateRows(true);
+                });
     }
 
     private CharSequence subtitle(String description, String version, String author) {
@@ -376,6 +427,10 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
             updateRows(true);
             return;
         }
+        if (item.id == ENGINE_ROW) {
+            openExtera();
+            return;
+        }
         if (item.id == SAFE_MODE_ROW) {
             com.th3nekit.finegram.plugins.FGSafeMode.turnOff();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
@@ -425,12 +480,16 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                 enabled = false;
             }
             AndroidUtilities.runOnUIThread(() -> {
-                if (turningOn && !enabled) {
+                if (turningOn && !enabled && FGPluginsController.blockedByBypass(plugin.getId())) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.FG_Plugins_BypassClash),
+                            getString(R.string.FG_Plugins_BypassClash_TurnOff), () -> {
+                                com.th3nekit.finegram.net.bypass.FGBypassController.getInstance().setEnabled(false);
+                                togglePython(plugin);
+                            }).show();
+                } else if (turningOn && !enabled) {
                     com.th3nekit.finegram.plugins.FGPluginSecurity.reviewOrFail(this, plugin,
                             () -> togglePython(plugin), () -> BulletinFactory.of(this).createErrorBulletin(
-                            FGPluginsController.blockedByBypass(plugin.getId())
-                                    ? getString(R.string.FG_Plugins_BypassClash)
-                                    : formatString(R.string.FG_Plugins_Failed, plugin.getName())).show());
+                            formatString(R.string.FG_Plugins_Failed, plugin.getName())).show());
                 }
 
                 updateRows(false);

@@ -132,17 +132,14 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
         }
         items.add(UItem.asButton(rearCamRow, getString(R.string.FG_RoundCamera), roundCameraName(
                 FinegramCameraConfig.INSTANCE.getRoundStartCamera())).slug("rearCamera"));
-        items.add(UItem.asButton(newRoundEngineRow, getString(R.string.FG_RoundEngine),
-                getString(org.telegram.ui.Components.InstantCameraViewBase.isUsingCamera2Implementation()
-                        ? R.string.FG_CameraModeNew : R.string.FG_CameraModeOld)));
         items.add(UItem.asButton(cameraAudioRow, getString(R.string.FG_CameraAudioMode),
                 getString(FinegramCameraConfig.INSTANCE.getNewCameraAudio()
                         ? R.string.FG_CameraModeNew : R.string.FG_CameraModeOld)));
         items.add(UItem.asShadow(getString(R.string.FG_CameraAudioMode_Desc)));
+        items.add(SettingsHelper.asSwitchCG(roundZoomScaleRow, getString(R.string.FG_RoundZoomScale), null)
+                .setChecked(FinegramCameraConfig.INSTANCE.getRoundZoomScale()));
         if (CameraXUtils.isCurrentCameraCameraX()
                 && !org.telegram.ui.Components.InstantCameraViewBase.isUsingCamera2Implementation()) {
-            items.add(SettingsHelper.asSwitchCG(roundZoomScaleRow, getString(R.string.FG_RoundZoomScale), null)
-                    .setChecked(FinegramCameraConfig.INSTANCE.getRoundZoomScale()));
             items.add(SettingsHelper.asSwitchCG(cameraTransitionsRow, getString(R.string.FG_CameraTransitions), null)
                     .setChecked(FinegramCameraConfig.INSTANCE.getSmoothCameraModuleTransitions()));
         }
@@ -171,7 +168,7 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
                         describeCameraId(FinegramCameraConfig.INSTANCE.getManualCameraIdUltraWide())));
             }
         }
-        if (CameraXUtils.isCurrentCameraCameraX()) {
+        if (FinegramCameraConfig.INSTANCE.getCameraType() != FinegramCameraConfig.SYSTEM_CAMERA) {
             items.add(SettingsHelper.asSwitchCG(startFromUltraWideRow, getString(R.string.CP_CameraUW), getString(R.string.CP_CameraUW_Desc))
                     .setChecked(FinegramCameraConfig.INSTANCE.getStartFromUltraWideCam())
             .slug("startFromUW"));
@@ -199,6 +196,7 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(roundWatermarkRow, getString(R.string.FG_RoundWatermark),
                         getString(R.string.FG_RoundWatermark_Desc))
                 .setChecked(FinegramCameraConfig.INSTANCE.getVideoMessageWatermark())
+                .slug("roundWatermark")
         );
 
         if (CameraXUtils.isCurrentCameraCameraX() || FinegramCameraConfig.INSTANCE.getCameraType() == FinegramCameraConfig.CAMERA_2) {
@@ -275,12 +273,12 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private void applyRoundBitrate() {
-        MessagesController controller = MessagesController.getInstance(currentAccount);
-        controller.roundVideoBitrate = FinegramCameraConfig.INSTANCE.getVideoMessagesBitrateKbps();
-        controller.roundAudioBitrate = FinegramCameraConfig.INSTANCE.getVideoMessagesAudioBitrateKbps();
+        int videoBitrate = FinegramCameraConfig.INSTANCE.getVideoMessagesBitrateKbps();
+        int audioBitrate = FinegramCameraConfig.INSTANCE.getVideoMessagesAudioBitrateKbps();
+        org.telegram.utils.settings.SharedSettings.roundVideoVideoBitrate.set(Math.max(400, videoBitrate) * 1000);
         MessagesController.getMainSettings(currentAccount).edit()
-                .putInt("roundVideoBitrate", controller.roundVideoBitrate)
-                .putInt("roundAudioBitrate", controller.roundAudioBitrate)
+                .putInt("roundVideoBitrate", videoBitrate)
+                .putInt("roundAudioBitrate", audioBitrate)
                 .apply();
     }
 
@@ -469,16 +467,6 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
             }
 
             updateRows(true);
-        } else if (item.id == newRoundEngineRow) {
-            PopupHelper.show(new java.util.ArrayList<>(java.util.Arrays.asList(getString(R.string.FG_CameraModeOld),
-                    getString(R.string.FG_CameraModeNew))), getString(R.string.FG_RoundEngine),
-                    org.telegram.ui.Components.InstantCameraViewBase.isUsingCamera2Implementation() ? 1 : 0,
-                    getContext(), index -> {
-                        org.telegram.ui.Components.InstantCameraViewBase.setUseCamera2Implementation(index == 1);
-                        SettingsHelper.updateButtonValue(view, getString(index == 1
-                                ? R.string.FG_CameraModeNew : R.string.FG_CameraModeOld));
-                        updateRows(false);
-                    });
         } else if (item.id == cameraAudioRow) {
             PopupHelper.show(new java.util.ArrayList<>(java.util.Arrays.asList(getString(R.string.FG_CameraModeOld),
                     getString(R.string.FG_CameraModeNew))), getString(R.string.FG_CameraAudioMode),

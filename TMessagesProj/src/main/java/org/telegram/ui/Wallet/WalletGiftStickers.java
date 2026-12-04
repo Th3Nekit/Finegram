@@ -50,6 +50,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 
+
 final class WalletGiftStickers extends View {
     private static final int GRID = 0, FLIGHT = 1, CARD = 2, DRAG = 3, HOME = 4, TRASH = 5;
     private static final float SHARE = .231f;
@@ -59,13 +60,18 @@ final class WalletGiftStickers extends View {
     private static final long PICKUP_MS = 170;
 
     interface Host {
+
         void bringCard();
+
 
         void showCardFor(long holdMs);
 
+
         boolean isCardShown();
 
+
         void onDragFinished();
+
 
         void cancelChildTouches();
     }
@@ -483,10 +489,18 @@ final class WalletGiftStickers extends View {
 
     void sync(GramWallet.CollectiblesList list) {
         for (TL_wallet.nftItem nft : list.collectibles) if (nft.gift != null) ensure(nft);
+
+
+        final boolean complete = !readOnly && notOwnedReported && list.isCompleteSince(cardLoadedAt);
+        if (complete) notOwnedReported = false;
+        final java.util.HashSet<String> listed = new java.util.HashSet<>();
+        if (complete) for (TL_wallet.nftItem nft : list.collectibles) listed.add(nft.address);
         boolean removed = false;
         for (java.util.Iterator<Sticker> it = stickers.values().iterator(); it.hasNext(); ) {
             final Sticker s = it.next();
-            if (s.state == DRAG || !list.isSending(s.key)) continue;
+
+            final boolean gone = complete && !listed.contains(s.key) && !list.has(s.key);
+            if (s.state == DRAG || !gone && !list.isSending(s.key)) continue;
             if (s.key.equals(styleKey) || s.key.equals(pendingStyle)) {
                 styleKey = pendingStyle = null;
                 startReveal(null, true);
@@ -921,6 +935,7 @@ final class WalletGiftStickers extends View {
     }
 
     private float[] fitting(Sticker self, float aimX, float aimY, boolean spread) {
+
         if (!spread) {
             self.perched = false;
             return new float[]{aimX, aimY, self.user.target};
@@ -1066,6 +1081,7 @@ final class WalletGiftStickers extends View {
         s.homeAngle = s.rotation.value;
         s.homeDuration = releaseVelocityY > dp(650) ? .32f : .44f;
         releaseVelocityY = 0;
+
         WalletGiftCell cell = cell(s);
         if (cell != null) {
             cell.animate().cancel();
@@ -1216,14 +1232,22 @@ final class WalletGiftStickers extends View {
         final long selfId = UserConfig.getInstance(account).getClientUserId();
         TLRPC.UserFull full = controller.getUserFull(selfId);
         if (full != null) {
+            cardLoadedAt = SystemClock.elapsedRealtime();
             applyCard(full.wallet_card == null ? new TL_wallet.card() : full.wallet_card);
             return;
         }
         controller.loadFullUser(controller.getUser(selfId), 0, true, loaded -> AndroidUtilities.runOnUIThread(() -> {
-            if (!disposed && loaded != null)
+            if (!disposed && loaded != null) {
+                cardLoadedAt = SystemClock.elapsedRealtime();
                 applyCard(loaded.wallet_card == null ? new TL_wallet.card() : loaded.wallet_card);
+            }
         }));
     }
+
+
+    private long cardLoadedAt;
+
+    private boolean notOwnedReported;
 
     private TL_wallet.cardSticker serverSticker(String key) {
         if (serverCard == null || serverCard.stickers == null) return null;
@@ -1326,6 +1350,11 @@ final class WalletGiftStickers extends View {
                 if (previous != null) updateUserFull(account, previous);
                 if (disposed) return;
                 if (error != null) BulletinFactory.of(fragment).showForError(error);
+                if (error != null && "WALLET_NFT_NOT_OWNED".equals(error.text)) {
+
+                    notOwnedReported = true;
+                    GramWallet.getInstance(account).getCollectibles().invalidate();
+                }
                 dirty = false;
                 if (serverCard != null) applyCard(serverCard);
             }
@@ -1644,6 +1673,7 @@ final class WalletGiftStickers extends View {
         sheenMatrix.postRotate(-24);
         sheenMatrix.postTranslate(-width * .25f + shift * width * .45f, 0);
         sheen.setLocalMatrix(sheenMatrix);
+
         final ArrayList<RectF> obstacles = card.getStickerObstacles();
         final RectF balanceText = obstacles.get(0), holderText = obstacles.get(1), numberMask = obstacles.get(2), qrMask = obstacles.get(3), usdText = obstacles.get(4), diamondIcon = obstacles.get(5);
         float balanceShadow = 0, holderShadow = 0, diamondFallback = 0, numberShadow = 0;
@@ -1698,6 +1728,7 @@ final class WalletGiftStickers extends View {
         drawSelection(canvas);
         card.setStickerTextShadow(balanceShadow, holderShadow, diamondFallback, numberShadow);
     }
+
 
     private static float coverage(RectF art, RectF text) {
         float w = Math.min(art.right, text.right) - Math.max(art.left, text.left);
@@ -2197,6 +2228,7 @@ final class WalletGiftStickers extends View {
         if (width <= 0) return;
         float p = fadeReveal ? reveal * reveal * (3 - 2 * reveal) : 1 - (float) Math.pow(1 - reveal, 4);
         float radius = fadeReveal || p >= 1 ? -1 : width * 1.2f * p;
+
         if (oldStyle != null && p < 1) drawPattern(canvas, oldStyle, fadeReveal ? 1 - p : 1, radius, true);
         if (shownStyle != null) drawPattern(canvas, shownStyle, fadeReveal ? p : 1, radius, false);
     }

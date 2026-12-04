@@ -22,8 +22,8 @@
 #endif
 
 #include <numeric>
+#include <span>
 
-#include "api/array_view.h"
 #include "modules/audio_processing/agc2/cpu_features.h"
 #include "rtc_base/checks.h"
 #include "rtc_base/numerics/safe_conversions.h"
@@ -40,14 +40,12 @@ class VectorMath {
       : cpu_features_(cpu_features) {}
 
   // Computes the dot product between two equally sized vectors.
-  float DotProduct(rtc::ArrayView<const float> x,
-                   rtc::ArrayView<const float> y) const {
+  float DotProduct(std::span<const float> x, std::span<const float> y) const {
     RTC_DCHECK_EQ(x.size(), y.size());
 #if defined(WEBRTC_ARCH_X86_FAMILY)
-    // TODO(@dkaraush): compile with avx support
-    /*if (cpu_features_.avx2) {
+    if (cpu_features_.avx2) {
       return DotProductAvx2(x, y);
-    } else */if (cpu_features_.sse2) {
+    } else if (cpu_features_.sse2) {
       __m128 accumulator = _mm_setzero_ps();
       constexpr int kBlockSizeLog2 = 2;
       constexpr int kBlockSize = 1 << kBlockSizeLog2;
@@ -68,8 +66,8 @@ class VectorMath {
       accumulator = _mm_add_ps(accumulator, high);
       float dot_product = _mm_cvtss_f32(accumulator);
       // Add the result for the last block if incomplete.
-      for (int i = incomplete_block_index;
-           i < rtc::dchecked_cast<int>(x.size()); ++i) {
+      for (int i = incomplete_block_index; i < dchecked_cast<int>(x.size());
+           ++i) {
         dot_product += x[i] * y[i];
       }
       return dot_product;
@@ -93,7 +91,7 @@ class VectorMath {
       float dot_product = vget_lane_f32(vpadd_f32(tmp, vrev64_f32(tmp)), 0);
       // Add the result for the last block if incomplete.
       for (int i = incomplete_block_index;
-           i < rtc::dchecked_cast<int>(x.size()); ++i) {
+           i < webrtc::dchecked_cast<int>(x.size()); ++i) {
         dot_product += x[i] * y[i];
       }
       return dot_product;
@@ -103,8 +101,8 @@ class VectorMath {
   }
 
  private:
-  float DotProductAvx2(rtc::ArrayView<const float> x,
-                       rtc::ArrayView<const float> y) const;
+  float DotProductAvx2(std::span<const float> x,
+                       std::span<const float> y) const;
 
   const AvailableCpuFeatures cpu_features_;
 };

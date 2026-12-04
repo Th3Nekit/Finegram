@@ -4,8 +4,7 @@ import android.os.SystemClock;
 
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 
-// Download speed in bits per second, measured from how fast consecutive chunks of one file arrive.
-// Until a fresh measurement exists, falls back to the player's estimate, which starts from the network type.
+
 public class DownloadSpeedEstimator {
 
     private static final long MAX_AGE_MS = 60_000;
@@ -23,7 +22,7 @@ public class DownloadSpeedEstimator {
         updatedAt = now;
     }
 
-    // Fast enough that preloading ahead and waiting for cancelled responses cost nothing noticeable.
+
     public static boolean isFast() {
         return getBitrate() >= 3_000_000;
     }

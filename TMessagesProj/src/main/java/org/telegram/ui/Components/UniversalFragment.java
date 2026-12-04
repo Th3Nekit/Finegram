@@ -66,7 +66,7 @@ public abstract class UniversalFragment extends BaseFragment {
             }
         };
         if (!useSimpleActionBar()) {
-            // simple screens: the sectioned list draws the screen background itself
+
             ThemeBind.backgroundColor(contentView, Theme.key_windowBackgroundGray);
         }
 

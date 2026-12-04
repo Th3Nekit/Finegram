@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Fonts_Title">Шрифты</string>
+    <string name="FG_Fonts_Desc">Свой шрифт, системный шрифт и эмодзи, режим планшета</string>
+    <string name="FG_Fonts_Custom">Свой</string>
+    <string name="FG_Fonts_Default">Стандартный</string>
+    <string name="FG_NetworkSpeed_Title">Скорость сети</string>
+    <string name="FG_NetworkSpeed_Desc">Ускорение загрузки и отдачи файлов, режим медленной сети</string>
+    <string name="FG_NetworkSpeed_Hint">Работает и без обхода. Изменения применяются после перезапуска.</string>
+    <string name="FG_Menu_Interface">Интерфейс</string>
+    <string name="FG_Menu_Media">Медиа</string>
+    <string name="FG_Menu_Security">Сеть и безопасность</string>
+    <string name="FG_Menu_More">Ещё</string>
+    <string name="FG_Menu_Messages">Сообщения</string>
+    <string name="FG_Menu_Profiles">Профили</string>
+    <string name="FG_Menu_Network">Сеть и обход</string>
+    <string name="FG_Menu_Network_Desc">Обход блокировок, прокси и скорость загрузки</string>
+    <string name="FG_Menu_Plugins_Desc">Установка, магазин и проверка плагинов</string>
+    <string name="FG_NY_SnowHeader">Снег в шапке</string>
+    <string name="FG_NY_SnowHeader_Desc">Снежинки над списком чатов</string>
+    <string name="FG_NY_SnowChats">Снег в чатах</string>
+    <string name="FG_NY_SnowChats_Desc">Снежинки поверх фона переписки</string>
+    <string name="FG_Proxy_HeroTitle">Прокси</string>
+    <string name="FG_Proxy_ListHeader">Прокси-серверы</string>
+    <string name="FG_Proxy_ModeHeader">Режим</string>
+</resources>

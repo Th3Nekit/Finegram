@@ -224,7 +224,7 @@ public class PasskeysActivity extends BaseFragment {
 
     public static class PasskeyCell extends FrameLayout implements Theme.Colorable {
 
-        // imageView's color filter: a theme color (multAlpha(windowBackgroundWhiteBlackText, .3f)) while themedImageFilter
+
         private boolean themedImageFilter;
         private int themedImageColor;
 

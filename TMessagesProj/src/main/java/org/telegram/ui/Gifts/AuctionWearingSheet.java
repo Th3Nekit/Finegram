@@ -116,7 +116,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
         linearLayout.addView(headerContainer);
 
 
-
         buttonView = new ButtonWithCounterView(context, resourcesProvider);
         buttonView.setRound();
 
@@ -237,7 +236,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
             ScaleStateListAnimator.apply(giftStatusTextView, 0.02f, 1.5f);
         }
         headerContainer.addView(giftStatusTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 12));
-
 
 
         LinearLayout horizontalLayout = new LinearLayout(context);
@@ -475,8 +473,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
     }
 
 
-
-
     @Override
     protected CharSequence getTitle() {
         return "";
@@ -503,7 +499,7 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
         super.onThemeColorsChanged();
         try {
             final int color = getBackgroundColor();
-            if (color != themedBackgroundColor) { // setBackgroundColor allocates a color filter
+            if (color != themedBackgroundColor) {
                 themedBackgroundColor = color;
                 setBackgroundColor(color);
             }

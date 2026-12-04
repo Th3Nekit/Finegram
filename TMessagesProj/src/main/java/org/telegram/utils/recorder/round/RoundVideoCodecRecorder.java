@@ -211,7 +211,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         }
         synchronized (this) {
             if (runningWorkers > 0) {
-                // Releasing a codec that a worker is still calling into crashes natively.
+
                 releaseAfterWorkers = true;
                 diagnostics.log("codec release deferred until encoder threads exit: running="
                         + runningWorkers);
@@ -276,10 +276,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         pendingAudioSamples.clear();
     }
 
-    /**
-     * Returns the AVC encoder configuration used for recording. Trimming re-encodes with the same
-     * configuration so the re-encoded frames share the recorded SPS/PPS.
-     */
+
     @NonNull
     static MediaFormat createVideoEncoderFormat(int outputSize, int videoBitrate, int videoFrameRate) {
         MediaFormat format = MediaFormat.createVideoFormat(
@@ -294,7 +291,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         return format;
     }
 
-    /** Returns the size of SPS/PPS an encoder prepends to sync frames, or zero. */
+
     static int getPrependedHeaderSize(@NonNull MediaFormat format) {
         if (!format.containsKey(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES)
                 || format.getInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) != 1) {
@@ -615,10 +612,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         }
     }
 
-    /**
-     * Drops this segment when its encoder output cannot be appended to the earlier segments.
-     * The samples already written stay valid, so the recording degrades to what was kept.
-     */
+
     private void rejectSegment(@NonNull Exception error) {
         if (segmentRejected) return;
         segmentRejected = true;

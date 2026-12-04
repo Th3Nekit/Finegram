@@ -13,6 +13,7 @@ import android.os.Build;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -509,7 +510,7 @@ public final class FGUpdateDownload {
     }
 
     private static String text(int resource) {
-        return ApplicationLoader.applicationContext.getString(resource);
+        return LocaleController.getString(resource);
     }
 
     private static final class Rejected extends IOException {

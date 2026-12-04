@@ -108,6 +108,7 @@ public class ProfilePillView extends View {
     }
 
     protected int textColor = Color.WHITE;
+    protected final boolean modernPill = com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getProfileModern();
     protected boolean hasProfileColor;
     private float parentExpanded;
     private int buttonColor;
@@ -324,17 +325,18 @@ public class ProfilePillView extends View {
         if (hasVisibleCompanion()) {
             ProfilePillView leading = leadingView != null ? leadingView : this;
             ProfilePillView trailing = trailingView != null ? trailingView : this;
+            final int gap = dp(modernPill ? 8 : 6);
             float trailingWidth = trailing.getPillWidth(maxWidth / 2f);
-            float leadingWidth = leading.getPillWidth(Math.max(0, maxWidth - trailingWidth - dp(6)));
-            left = (getWidth() - leadingWidth - dp(6) - trailingWidth) / 2f;
+            float leadingWidth = leading.getPillWidth(Math.max(0, maxWidth - trailingWidth - gap));
+            left = (getWidth() - leadingWidth - gap - trailingWidth) / 2f;
             containerWidth = leadingView != null ? trailingWidth : leadingWidth;
-            if (leadingView != null) left += leadingWidth + dp(6);
+            if (leadingView != null) left += leadingWidth + gap;
         } else {
             containerWidth = getPillWidth(maxWidth);
             left = (getWidth() - containerWidth) / 2f;
         }
 
-        rect.set(left, dp(10), left + containerWidth, dp(10) + dp(17) * alpha);
+        rect.set(left, dp(10), left + containerWidth, dp(10) + dp(modernPill ? 24 : 17) * alpha);
         canvas.save();
         canvas.scale(scale, scale, rect.centerX(), getHeight() / 2f);
 
@@ -358,7 +360,7 @@ public class ProfilePillView extends View {
                 if (radialGradient == null || radialGradientWidth != rect.width()) {
                     radialGradientWidth = rect.width();
                     radialGradient = new RadialGradient(
-                        rect.width() / 2f, dp(17) / 2f, rect.width() * 0.65f,
+                        rect.width() / 2f, dp(modernPill ? 24 : 17) / 2f, rect.width() * 0.65f,
                         Theme.multAlpha(buttonColor, 0.8f), buttonColor,
                         Shader.TileMode.CLAMP
                     );
@@ -376,7 +378,7 @@ public class ProfilePillView extends View {
 
         canvas.save();
         canvas.clipPath(clipPath);
-        canvas.translate(rect.left + dp(8), 0);
+        canvas.translate(rect.left + dp(8), modernPill ? rect.centerY() - getHeight() / 2f : 0);
         drawContent(canvas, alpha);
 
         canvas.restore();

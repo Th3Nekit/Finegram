@@ -266,6 +266,14 @@ public class RichMessageLayout {
         );
     }
 
+
+    public boolean isSameWidget(RichMessageLayout other) {
+        if (other == null || blocks.size() != 1 || other.blocks.size() != 1) return false;
+        final RichBlock a = blocks.get(0), b = other.blocks.get(0);
+        return a instanceof RichWidgetBlock && b instanceof RichWidgetBlock
+            && TextUtils.equals(((RichWidgetBlock) a).embed.url, ((RichWidgetBlock) b).embed.url);
+    }
+
     public boolean needsUpdate(TL_iv.RichMessage newRichMessage, int maxWidth) {
         return (
             richMessage != newRichMessage ||
@@ -491,6 +499,10 @@ public class RichMessageLayout {
     }
 
     public String getSelectionHtml(int selStart, int selEnd) {
+        return getSelectionHtml(selStart, selEnd, true);
+    }
+
+    public String getSelectionHtml(int selStart, int selEnd, boolean copyWholeTables) {
         if (textBlocks.isEmpty()) return null;
         final int s = Math.min(selStart, selEnd);
         final int e = Math.max(selStart, selEnd);
@@ -511,7 +523,7 @@ public class RichMessageLayout {
             final int blockIndex = i < textBlockBlockIndex.size() ? textBlockBlockIndex.get(i) : -1;
             final RichBlock rb = blockIndex >= 0 && blockIndex < blocks.size() ? blocks.get(blockIndex) : null;
 
-            if (rb instanceof RichTableBlock) {
+            if (copyWholeTables && rb instanceof RichTableBlock) {
                 if (blockIndex == emittedTableBlock) continue;
                 emittedTableBlock = blockIndex;
                 closeLists(out, openLists);
@@ -8348,6 +8360,8 @@ public class RichMessageLayout {
         private void applyImage(boolean allowMedia) {
             if (photo != null && sizeFull != null) {
                 final ImageLocation thumbLoc = strippedSize != null ? ImageLocation.getForPhoto(strippedSize, photo) : null;
+
+                imageReceiver.setStrippedLocation(ImageLocation.getForPhoto(sizeFull, photo));
                 if (allowMedia) {
                     imageReceiver.setImage(
                         null, null,
@@ -8366,6 +8380,7 @@ public class RichMessageLayout {
             } else if (document != null) {
                 final ImageLocation thumbLoc = strippedThumb != null ? ImageLocation.getForDocument(strippedThumb, document) : null;
                 final ImageLocation imageLoc = previewThumb != null ? ImageLocation.getForDocument(previewThumb, document) : null;
+                imageReceiver.setStrippedLocation(ImageLocation.getForDocument(document));
                 if (allowMedia && isVideo && (allowAutoplay() || mediaForced)) {
                     imageReceiver.setAllowStartAnimation(true);
                     imageReceiver.setAutoRepeat(1);

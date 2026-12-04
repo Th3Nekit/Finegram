@@ -175,6 +175,8 @@ public class AnimatedTextView extends View {
         private float animateWave = -1;
         private float moveAmplitude = .3f;
 
+        public boolean sequentialFade;
+
         private float scaleAmplitude = 0;
 
         private int alpha = 255;
@@ -265,6 +267,29 @@ public class AnimatedTextView extends View {
                 return t;
             }
 
+            if (startEndDiff) {
+
+
+                float start = Float.MAX_VALUE, end = 0;
+                if (currentParts != null) {
+                    for (Part p : currentParts) {
+                        if (p.toOppositeIndex >= 0) continue;
+                        start = Math.min(start, p.offset);
+                        end = Math.max(end, p.offset + p.width);
+                    }
+                }
+                if (oldParts != null) {
+                    for (Part p : oldParts) {
+                        if (p.toOppositeIndex >= 0) continue;
+                        start = Math.min(start, p.offset);
+                        end = Math.max(end, p.offset + p.width);
+                    }
+                }
+                if (end <= start) return t;
+                return interpolate(AndroidUtilities.cascade(rawT, Math.max(0, part.offset - start), end - start, waveWidth));
+            }
+
+
             final boolean rtl = isRTL && !ignoreRTL;
             final float widthDifference = totalWidth - textWidth;
             float alignmentOffset = 0;
@@ -287,6 +312,11 @@ public class AnimatedTextView extends View {
         }
 
         public boolean centerY = true;
+
+        private float centerOffset(float fullWidth, float width) {
+            final float offset = (fullWidth - width) / 2f;
+            return ellipsizeByGradient ? Math.max(0f, offset) : offset;
+        }
 
         @Override
         public void draw(@NonNull Canvas canvas) {
@@ -329,7 +359,7 @@ public class AnimatedTextView extends View {
                         if ((gravity | ~Gravity.RIGHT) == ~0) {
                             x += fullWidth - lwidth;
                         } else if ((gravity | ~Gravity.CENTER_HORIZONTAL) == ~0) {
-                            x += (fullWidth - lwidth) / 2f;
+                            x += centerOffset(fullWidth, lwidth);
                         } else if (isRTL && !ignoreRTL) {
                             x += fullWidth - lwidth;
                         }
@@ -339,7 +369,7 @@ public class AnimatedTextView extends View {
                         final float s = snapScaleToIdentity(lerp(1f - scaleAmplitude, 1f, localT));
                         canvas.scale(s, s, current.width / 2f, current.layout.getHeight() / 2f);
                     }
-                    current.draw(canvas, j >= 0 ? 1f : localT);
+                    current.draw(canvas, j >= 0 ? 1f : sequentialFade ? Math.max(0f, localT * 2f - 1f) : localT);
                     canvas.restore();
                 }
                 for (int i = 0; i < oldParts.length; ++i) {
@@ -361,7 +391,7 @@ public class AnimatedTextView extends View {
                         if ((gravity | ~Gravity.RIGHT) == ~0) {
                             x += fullWidth - oldWidth;
                         } else if ((gravity | ~Gravity.CENTER_HORIZONTAL) == ~0) {
-                            x += (fullWidth - oldWidth) / 2f;
+                            x += centerOffset(fullWidth, oldWidth);
                         } else if (isRTL && !ignoreRTL) {
                             x += fullWidth - oldWidth;
                         }
@@ -371,7 +401,7 @@ public class AnimatedTextView extends View {
                         final float s = snapScaleToIdentity(lerp(1f, 1f - scaleAmplitude, localT));
                         canvas.scale(s, s, old.width / 2f, old.layout.getHeight() / 2f);
                     }
-                    old.draw(canvas, 1f - localT);
+                    old.draw(canvas, sequentialFade ? Math.max(0f, 1f - localT * 2f) : 1f - localT);
                     canvas.restore();
                 }
             } else {
@@ -389,7 +419,7 @@ public class AnimatedTextView extends View {
                             if ((gravity | ~Gravity.RIGHT) == ~0) {
                                 x += fullWidth - currentWidth;
                             } else if ((gravity | ~Gravity.CENTER_HORIZONTAL) == ~0) {
-                                x += (fullWidth - currentWidth) / 2f;
+                                x += centerOffset(fullWidth, currentWidth);
                             } else if (isRTL && !ignoreRTL) {
                                 x += fullWidth - currentWidth;
                             }

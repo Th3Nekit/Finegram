@@ -151,9 +151,9 @@ public final class FGPluginInstallReview implements AutoCloseable {
         String named = ".plugin";
         if (name != null) {
             String lower = name.toLowerCase(Locale.ROOT);
-            for (String suffix : new String[]{".plugin", ".eaf", ".dex", ".apk", ".jar", ".zip"}) {
+            for (String suffix : new String[]{".plugin", ".eaf", ".elyx", ".dex", ".apk", ".jar", ".zip"}) {
                 if (lower.endsWith(suffix)) {
-                    named = suffix;
+                    named = suffix.equals(".elyx") ? ".eaf" : suffix;
                     break;
                 }
             }

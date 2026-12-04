@@ -237,7 +237,7 @@ public abstract class ViewPagerActivity extends BaseFragment {
             return false;
         }
         final BaseFragment fragment = getCurrentVisibleFragment();
-        // the layout only sees this fragment: the back closes a menu or the search of the page's simple header first
+
         final SimpleActionBar simpleActionBar = fragment != null ? fragment.getSimpleActionBar() : null;
         if (simpleActionBar != null && simpleActionBar.hasBackAction()) {
             if (invoked) simpleActionBar.onBackPressed();
@@ -249,7 +249,6 @@ public abstract class ViewPagerActivity extends BaseFragment {
     }
 
 
-    /** child fragments live inside this page, not in the navigation stack: forward the theme hooks to them */
     @Override
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
@@ -289,7 +288,6 @@ public abstract class ViewPagerActivity extends BaseFragment {
 
         return arrayList;
     }
-
 
 
     private float visibilityByParent = 0;
@@ -398,8 +396,6 @@ public abstract class ViewPagerActivity extends BaseFragment {
     }
 
 
-
-
     protected static class FragmentState {
         public final @NonNull BaseFragment fragment;
         private boolean onCreateCalled;
@@ -409,8 +405,13 @@ public abstract class ViewPagerActivity extends BaseFragment {
         private boolean isInAnimation;
 
         private float lastVisibility;
+        private float lastVisibilityByViewPage;
 
         public void setVisibility(float visibilityByViewPage, float visibilityByParent, boolean parentIsFullyVisible, boolean parentIsResumed) {
+            if (lastVisibilityByViewPage <= 0 && visibilityByViewPage > 0 && parentIsResumed && fragment instanceof MainTabsActivity.TabFragmentDelegate) {
+                ((MainTabsActivity.TabFragmentDelegate) fragment).onParentTabAppear();
+            }
+            lastVisibilityByViewPage = visibilityByViewPage;
             final float oldVisibility = lastVisibility;
             final float newVisibility = visibilityByViewPage * visibilityByParent;
             lastVisibility = newVisibility;

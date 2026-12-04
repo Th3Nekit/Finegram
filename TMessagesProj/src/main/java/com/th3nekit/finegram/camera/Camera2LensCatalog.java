@@ -62,7 +62,9 @@ public final class Camera2LensCatalog {
         main = route(mainId, null, selected, 1f);
         manualWide = front ? "" : CameraIds.validatedUltraWide(manager);
         this.preferLogicalZoom = preferLogicalZoom && !front
-                && CameraIds.compatibleLogicalRearIds(manager, CameraIds.validated(manager, false), manualWide).contains(mainId);
+                && (CameraIds.compatibleLogicalRearIds(manager, CameraIds.validated(manager, false), manualWide).contains(mainId)
+                || (isLogicalMultiCamera(selected) && main.minimum < .95f
+                && (manualWide.isEmpty() || hasPhysicalChild(selected, manualWide))));
         float low = main.minimum;
         float high = main.maximum;
         lenses.add(main);
@@ -151,9 +153,35 @@ public final class Camera2LensCatalog {
         return new Route(id, physical, cc, scale, min, max, cc, scale);
     }
 
+    private static boolean isLogicalMultiCamera(CameraCharacteristics cc) {
+        if (cc == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+        int[] capabilities = cc.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+        if (capabilities == null) return false;
+        for (int capability : capabilities) {
+            if (capability == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasPhysicalChild(CameraCharacteristics cc, String id) {
+        return cc != null && id != null && !id.isEmpty()
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && cc.getPhysicalCameraIds().contains(id);
+    }
+
+    public boolean supportsNativeRatio(Route route, float ratio) {
+        if (route == null || !Float.isFinite(ratio) || ratio <= 0f || route.controlScale <= 0f) {
+            return false;
+        }
+        float local = ratio / route.controlScale;
+        return local >= route.minimum - .015f && local <= route.maximum;
+    }
+
     public Route resolve(float ratio) {
         if (!Float.isFinite(ratio) || ratio <= 0f || Math.abs(ratio - 1f) < .001f) return main;
-        if (preferLogicalZoom && ratio >= main.minimum && ratio <= main.maximum) return main;
+        if (preferLogicalZoom && ratio >= main.minimum - .015f && ratio <= main.maximum) return main;
         Route best = null;
         for (Route lens : lenses) {
             if (lens == main || lens.scale > ratio + .015f) continue;

@@ -26,11 +26,7 @@ import org.webrtc.RendererCommon;
 
 import static org.telegram.messenger.LocaleController.getString;
 
-/**
- * System PiP of a one-to-one call: the remote video, or the remote user's avatar while there is
- * no video (an audio call, the camera turned off or not started yet). On top: own microphone
- * state, own camera while it is on and the connection status.
- */
+
 @SuppressLint("ViewConstructor")
 final class CallSystemPipView extends FrameLayout {
     final VoIPTextureView textureView;
@@ -40,11 +36,11 @@ final class CallSystemPipView extends FrameLayout {
     private final ImageView micView;
     private final CallPipSelfView selfView;
 
-    /** A remote video that has not delivered a frame yet gets this long before the avatar replaces it. */
+
     private static final long FIRST_FRAME_WAIT_MS = 1200;
 
     private @Nullable TLRPC.User shownUser;
-    /** Starts with the avatar shown (the views' initial state). */
+
     private boolean videoShown = false;
     private long createdAt = android.os.SystemClock.elapsedRealtime();
 
@@ -61,7 +57,7 @@ final class CallSystemPipView extends FrameLayout {
         if (textureView.backgroundView != null) {
             textureView.backgroundView.setVisibility(View.GONE);
         }
-        // stays visible: a TextureView that is GONE has no surface and never renders the first frame
+
         addView(textureView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarView = new CallPipAvatarView(context);
@@ -92,12 +88,12 @@ final class CallSystemPipView extends FrameLayout {
         micView = new ImageView(context);
         micView.setScaleType(ImageView.ScaleType.CENTER);
         micView.setColorFilter(Color.WHITE);
-        // readable over a bright video
+
         micView.setBackground(org.telegram.ui.ActionBar.Theme.createCircleDrawable(AndroidUtilities.dp(28), 0x66000000));
         addView(micView, LayoutHelper.createFrame(28, 28, Gravity.TOP | Gravity.LEFT, 6, 6, 0, 0));
     }
 
-    /** The remote video is shown (otherwise the avatar). */
+
     static boolean hasRemoteVideo(@Nullable VoIPService service) {
         return service != null && service.getRemoteVideoState() == Instance.VIDEO_STATE_ACTIVE;
     }
@@ -113,7 +109,7 @@ final class CallSystemPipView extends FrameLayout {
             avatarView.setPeer(service.getAccount(), user);
             nameView.setText(UserObject.getUserName(user));
         }
-        // a new renderer waits for its first frame: no avatar flash over a video that is coming
+
         final boolean remoteVideo = hasRemoteVideo(service);
         final boolean waitingForFrame = remoteVideo && !textureView.renderer.isFirstFrameRendered() && android.os.SystemClock.elapsedRealtime() - createdAt < FIRST_FRAME_WAIT_MS;
         setVideoShown(remoteVideo && (textureView.renderer.isFirstFrameRendered() || waitingForFrame));
@@ -142,7 +138,7 @@ final class CallSystemPipView extends FrameLayout {
         nameView.setVisibility(shown ? View.GONE : View.VISIBLE);
     }
 
-    /** Frames are routed here only now: wait for the first one from this moment. */
+
     void restartFrameWait() {
         createdAt = android.os.SystemClock.elapsedRealtime();
         update();

@@ -78,7 +78,7 @@ class Base:
         if error is not None:
             raise NotImplementedError("%s: %s" % (cls.__name__, error))
         args = _as_args(init_args, kwargs)
-        proxy_class = cls._fg_proxy_class
+        proxy_class = cls.__dict__.get("_fg_proxy_class")
         if proxy_class is None:
             proxy_class = _build_proxy_class(cls)
             cls._fg_proxy_class = proxy_class
@@ -156,10 +156,14 @@ def _as_args(init_args, kwargs):
 
 def _new_view_instance(cls, init_args, kwargs):
     args = _as_args(init_args, kwargs)
-    if not args:
-        raise ValueError("%s: для вью нужен Context первым доводом" % cls.__name__)
-    context = args[0]
-    view = _views().create(cls._fg_superclass, context)
+    views = _views()
+    plain = bool(views.isObject(cls._fg_superclass))
+    if plain:
+        view = views.createObject(cls._fg_superclass)
+    else:
+        if not args:
+            raise ValueError("%s: для вью нужен Context первым доводом" % cls.__name__)
+        view = views.create(cls._fg_superclass, args[0])
     if view is None:
         raise NotImplementedError(
             "%s: заготовленного потомка %s нет" % (cls.__name__, cls._fg_superclass))
@@ -170,10 +174,13 @@ def _new_view_instance(cls, init_args, kwargs):
 
     init = getattr(cls, "__init__", None)
     if init is not None and init is not object.__init__:
-        try:
-            init(owner, *args[1:])
-        except TypeError:
+        if plain:
             init(owner, *args)
+        else:
+            try:
+                init(owner, *args[1:])
+            except TypeError:
+                init(owner, *args)
     post = getattr(owner, "on_post_init", None)
     if post is not None:
         post(*args)
@@ -190,7 +197,7 @@ def _is_interface(java_class):
 
 def _collect_overloads(cls):
     found = {}
-    for klass in reversed(cls.__mro__):
+    for klass in cls.__mro__:
         for attr in vars(klass).values():
             marks = getattr(attr, _OVERLOADS, None)
             if not marks:

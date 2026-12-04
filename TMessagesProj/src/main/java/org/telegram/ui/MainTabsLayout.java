@@ -8,6 +8,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.os.SystemClock;
+import android.graphics.Path;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,9 +24,12 @@ import androidx.dynamicanimation.animation.SpringForce;
 import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedLinearLayout;
 import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.glass.GlassTabView;
 
 
@@ -36,7 +40,14 @@ import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import java.util.HashMap;
 
 @SuppressLint("ViewConstructor")
-public class MainTabsLayout extends AnimatedLinearLayout {
+
+public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.ScrimOccluder {
+
+    @Override
+    public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
+        if (getBackground() instanceof BlurredBackgroundDrawable) shapes.run(((BlurredBackgroundDrawable) getBackground()).getPath());
+    }
+
 
     private final Theme.ResourcesProvider resourcesProvider;
 
@@ -184,8 +195,6 @@ public class MainTabsLayout extends AnimatedLinearLayout {
     }
 
 
-
-
     private float[] tabsTextWidth;
     private float[] tabsTextWidthWithMargin;
     private int[] tabsWeight;
@@ -272,12 +281,6 @@ public class MainTabsLayout extends AnimatedLinearLayout {
     }
 
 
-
-
-
-
-
-
     public void setTabSelected(View tab, boolean animated) {
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
@@ -323,11 +326,6 @@ public class MainTabsLayout extends AnimatedLinearLayout {
         }
         invalidate();
     }
-
-
-
-
-
 
 
     @Override
@@ -396,8 +394,6 @@ public class MainTabsLayout extends AnimatedLinearLayout {
 
     private boolean isInLongPress;
     private View lastLongSelectedView;
-
-
 
 
     public static View findChildUnder(ViewGroup parent, float x, float y) {

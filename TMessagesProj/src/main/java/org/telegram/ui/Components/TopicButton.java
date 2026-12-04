@@ -211,7 +211,7 @@ public class TopicButton {
             waitingForColor = false;
         }
         if (themeGeneration != ThemeBind.generation()) {
-            // theme colors changed since the colors were computed
+
             themeGeneration = ThemeBind.generation();
             if (themeColorKey >= 0) {
                 this.color = this.bgColor = Theme.getColor(themeColorKey, cell.getResourcesProvider());

@@ -16,9 +16,9 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BlobDrawable;
 
-/** Avatar on a blurred copy of itself, with voice waves while the peer is speaking (call PiP). */
+
 final class CallPipAvatarView extends View {
-    /** Waves are generated for an avatar of this size and scaled: tiles resize on every frame. */
+
     private static final float REFERENCE_SIZE = 100f;
 
     private final ImageReceiver avatarImage = new ImageReceiver(this);
@@ -38,7 +38,7 @@ final class CallPipAvatarView extends View {
         super(context);
         dimPaint.setColor(0x80000000);
         wavePaint.setColor(Theme.getColor(Theme.key_voipgroup_speakingText));
-        // proportions of the grid's no-video stub: waves 76..95dp around a 157dp avatar
+
         tinyWave.minRadius = REFERENCE_SIZE * 0.48f;
         tinyWave.maxRadius = REFERENCE_SIZE * 0.59f;
         bigWave.minRadius = REFERENCE_SIZE * 0.51f;
@@ -62,7 +62,7 @@ final class CallPipAvatarView extends View {
         invalidate();
     }
 
-    /** {@code level} is the participant's audio level as reported by the call (0..~1). */
+
     void setSpeaking(boolean speaking, float level) {
         this.speaking = speaking;
         targetAmplitude = Math.min(1f, Math.max(0f, level * 15f / 80f));

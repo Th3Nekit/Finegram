@@ -55,6 +55,9 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
     private final int pluginsRow = 12;
     private final int cardsRow = 13;
     private final int playerRow = 14;
+    private final int newYearRow = 15;
+    private final int messagesRow = 16;
+    private final int profilesRow = 17;
 
 
 
@@ -151,7 +154,7 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
             fillSearchItems(items);
             return;
         }
-        items.add(UItem.asHeader(getString(R.string.Settings)));
+        items.add(UItem.asHeader(getString(R.string.FG_Menu_Interface)));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
                         generalRow,
@@ -166,8 +169,7 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
                         appearanceRow,
-                        Theme.isCurrentThemeDay() ? colors.getSecond() : colors.getFirst(),
-                        Theme.isCurrentThemeDay() ? colors.getFirst() : colors.getSecond(),
+                        Theme.isCurrentThemeDay() ? colors.getSecond() : colors.getFirst(), Theme.isCurrentThemeDay() ? colors.getFirst() : colors.getSecond(),
                         R.drawable.settings_palette_filled_solar,
                         getString(R.string.AP_Header_Appearance),
                         getString(R.string.FGP_Appearance_Desc),
@@ -176,13 +178,37 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
         .slug(DeeplinkHelper.DeepLinksRepo.FG_Appearance));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
-                        chatsRow, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom,
+                        chatsRow,
+                        IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom,
                         R.drawable.settings_chats_filled_solar,
                         getString(R.string.FilterChats),
                         getString(R.string.FGP_Chats_Desc),
                         true
                 )
         .slug(DeeplinkHelper.DeepLinksRepo.FG_Chats));
+        items.add(
+                SettingsActivity.SettingCell.Factory.of(
+                        messagesRow,
+                        IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom,
+                        R.drawable.msg_message,
+                        getString(R.string.FG_Menu_Messages),
+                        getString(R.string.FGP_Messages_Desc),
+                        true
+                )
+        .slug(DeeplinkHelper.DeepLinksRepo.FG_Messages));
+        items.add(
+                SettingsActivity.SettingCell.Factory.of(
+                        profilesRow,
+                        IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom,
+                        R.drawable.msg_openprofile,
+                        getString(R.string.FG_Menu_Profiles),
+                        getString(R.string.FGP_MessagesProfiles_Desc),
+                        true
+                )
+        .slug("cg_messages_profiles"));
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader(getString(R.string.FG_Menu_Media)));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
                         cameraRow,
@@ -202,7 +228,7 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
                         getString(R.string.FG_Player_Desc),
                         true
                 )
-        );
+        .slug("cg_player"));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
                         cardsRow,
@@ -213,33 +239,16 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
                         true
                 )
         );
-        items.add(
-                SettingsActivity.SettingCell.Factory.of(
-                        pluginsRow,
-                        IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom,
-                        R.drawable.fg_settings_plugins,
-                        getString(R.string.FG_Plugins),
-                        getString(R.string.FG_Plugins_Desc),
-                        true
-                )
-        );
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader(getString(R.string.FG_Menu_Security)));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
                         bypassRow,
                         IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom,
                         R.drawable.fg_settings_bypass,
-                        getString(R.string.FG_Bypass),
-                        getString(R.string.FG_Bypass_Desc),
-                        true
-                )
-        );
-        items.add(
-                SettingsActivity.SettingCell.Factory.of(
-                        anonymityRow,
-                        IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom,
-                        R.drawable.msg_viewintopic,
-                        getString(R.string.FG_Anonymity),
-                        getString(R.string.FG_Anonymity_Desc),
+                        getString(R.string.FG_Menu_Network),
+                        getString(R.string.FG_Menu_Network_Desc),
                         true
                 )
         );
@@ -255,6 +264,39 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
         .slug(DeeplinkHelper.DeepLinksRepo.FG_Privacy));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
+                        anonymityRow,
+                        IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom,
+                        R.drawable.msg_viewintopic,
+                        getString(R.string.FG_Anonymity),
+                        getString(R.string.FG_Anonymity_Desc),
+                        true
+                )
+        );
+        items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader(getString(R.string.FG_Menu_More)));
+        items.add(
+                SettingsActivity.SettingCell.Factory.of(
+                        pluginsRow,
+                        IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom,
+                        R.drawable.fg_settings_plugins,
+                        getString(R.string.FG_Plugins),
+                        getString(R.string.FG_Menu_Plugins_Desc),
+                        true
+                )
+        );
+        items.add(
+                SettingsActivity.SettingCell.Factory.of(
+                        newYearRow,
+                        0xFFE53935, 0xFFB71C1C,
+                        R.drawable.msg_gift_premium,
+                        getString(R.string.FG_NY_Title),
+                        getString(R.string.FG_NY_Menu_Desc),
+                        true
+                )
+        .slug(DeeplinkHelper.DeepLinksRepo.FG_NewYear));
+        items.add(
+                SettingsActivity.SettingCell.Factory.of(
                         aboutRow,
                         FG_ACCENT_TOP, FG_ACCENT_BOTTOM,
                         R.drawable.settings_info_filled_solar,
@@ -263,8 +305,6 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
                         true
                 )
         .slug(DeeplinkHelper.DeepLinksRepo.FG_About));
-        items.add(UItem.asShadow(null));
-
         items.add(UItem.asShadow(null));
     }
 
@@ -284,6 +324,12 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramPreferencesNavigator.INSTANCE.createCamera(this);
         } else if (item.id == cardsRow) {
             presentFragment(new com.th3nekit.finegram.cards.preferences.FGCardsPreferencesEntry());
+        } else if (item.id == messagesRow) {
+            FinegramPreferencesNavigator.INSTANCE.createMessages(this);
+        } else if (item.id == profilesRow) {
+            FinegramPreferencesNavigator.INSTANCE.createMessagesAndProfiles(this);
+        } else if (item.id == newYearRow) {
+            presentFragment(new NewYearPreferencesEntry());
         } else if (item.id == playerRow) {
             presentFragment(new MusicPlayerPreferencesEntry());
         } else if (item.id == pluginsRow) {

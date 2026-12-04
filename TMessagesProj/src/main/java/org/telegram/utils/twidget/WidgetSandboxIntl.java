@@ -17,10 +17,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 
-/**
- * Java port of packages/android/.../IntlBridge.kt; the same Android ICU behavior. android.icu is API 24
- * (ListFormatter 26): before, the answer is "" and the native bridge formats with the engine's BasicIntl.
- */
+
 final class WidgetSandboxIntl {
     static String format(String json) {
         if (Build.VERSION.SDK_INT < 24) return "";
@@ -135,10 +132,7 @@ final class WidgetSandboxIntl {
         }
     }
 
-    /**
-     * numeric: "auto": the named day, week, month, year (yesterday, next week, this year…) and "now" for
-     * 0 seconds, as Intl does; null where ICU has no name and the number is used.
-     */
+
     private static String namedRelative(RelativeDateTimeFormatter formatter, double value, String unit) {
         if (value == 0 && unit.equals("second"))
             return formatter.format(
@@ -168,12 +162,7 @@ final class WidgetSandboxIntl {
         return formatter.format(direction, absolute);
     }
 
-    /**
-     * Intl.DateTimeFormat and Date's toLocale*String: the styles, or a skeleton of the components asked for.
-     * Without either, the ECMA-402 defaults (ToDateTimeOptions): a numeric date for format() and
-     * toLocaleDateString, a numeric time for toLocaleTimeString, both for toLocaleString. timeZone applies,
-     * else the device's.
-     */
+
     private static DateFormat dateFormat(JSONObject options, String method, Locale locale) {
         DateFormat format = null;
         int ds = style(options.optString("dateStyle")), ts = style(options.optString("timeStyle"));
@@ -218,7 +207,7 @@ final class WidgetSandboxIntl {
         return format;
     }
 
-    /** The hour field: the locale's cycle, or 12/24 hours as hour12 or hourCycle ask. */
+
     private static String hourField(JSONObject options, boolean twoDigit) {
         String field = "j";
         if (options.has("hour12")) field = options.optBoolean("hour12") ? "h" : "H";

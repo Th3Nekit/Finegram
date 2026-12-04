@@ -500,7 +500,7 @@ public class BotStorage {
         linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 32, 0, 32, 19));
 
         TextInfoPrivacyCell separator = new TextInfoPrivacyCell(context, resourcesProvider);
-        // white fill + SRC_IN filter = exactly the key color, and the filter follows theme changes
+
         final ColorDrawable separatorFill = new ColorDrawable(0xFFFFFFFF);
         separator.setBackground(new CombinedDrawable(
             separatorFill,

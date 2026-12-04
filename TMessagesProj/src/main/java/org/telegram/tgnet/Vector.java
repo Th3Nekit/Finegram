@@ -49,7 +49,6 @@ public class Vector<T extends TLObject> extends TLObject {
     }
 
 
-
     public static class Int extends TLObject {
         public int value;
 
@@ -123,6 +122,35 @@ public class Vector<T extends TLObject> extends TLObject {
         }
 
         Vector<Int> vector = new Vector<Int>(Int::TLDeserialize);
+        vector.readParams(stream, exception);
+        return vector;
+    }
+
+
+    public static class Strings extends TLObject {
+        public final ArrayList<java.lang.String> values = new ArrayList<>();
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            final int size = stream.readInt32(exception);
+            for (int i = 0; i < size; ++i) {
+                values.add(stream.readString(exception));
+            }
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            serializeString(stream, values);
+        }
+    }
+
+    public static Strings TLDeserializeString(InputSerializedData stream, int constructor, boolean exception) {
+        if (constructor != Vector.constructor) {
+            TLParseException.doThrowOrLog(stream, "Vector", constructor, exception);
+            return null;
+        }
+
+        Strings vector = new Strings();
         vector.readParams(stream, exception);
         return vector;
     }

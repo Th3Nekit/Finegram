@@ -19,7 +19,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Stories.recorder.HintView2;
 
-/** What one tick and two ticks mean, over the ticks of a sent message: each line with its ticks drawn as they appear. */
+
 public class ChecksHintView extends HintView2 {
 
     private final RLottieDrawable[] icons = new RLottieDrawable[2];
@@ -50,7 +50,7 @@ public class ChecksHintView extends HintView2 {
         setText(text);
     }
 
-    /** Over the ticks of the cell, when there is room above it; false otherwise. */
+
     public boolean showForMessageCell(ChatMessageCell cell, boolean animated) {
         if (!(getParent() instanceof android.view.View)) {
             return false;
@@ -72,11 +72,11 @@ public class ChecksHintView extends HintView2 {
 
     @Override
     protected boolean verifyDrawable(@NonNull Drawable who) {
-        // called from the constructor of HintView2 too, before the icons are there
+
         return icons != null && (who == icons[0] || who == icons[1]) || super.verifyDrawable(who);
     }
 
-    /** The ticks before the text of a line, the line as high as they are. */
+
     private static class IconSpan extends ReplacementSpan {
         private final Drawable drawable;
 

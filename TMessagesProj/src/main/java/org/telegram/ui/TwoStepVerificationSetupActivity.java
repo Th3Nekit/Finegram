@@ -2171,7 +2171,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
             if (floatingButtonIcon != null) {
                 floatingButtonIcon.setColor(Theme.getColor(Theme.key_chats_actionIcon));
             }
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -2185,7 +2185,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

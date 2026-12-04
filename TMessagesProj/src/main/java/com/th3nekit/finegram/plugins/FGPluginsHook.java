@@ -223,7 +223,20 @@ public final class FGPluginsHook {
         }
         if (!started && FGPluginsController.blockedByBypass(id)) {
             BulletinFactory.of(current).createSimpleBulletin(R.raw.info,
-                    getString(R.string.FG_Plugins_BypassClash)).show();
+                    getString(R.string.FG_Plugins_BypassClash), getString(R.string.FG_Plugins_BypassClash_TurnOff), () -> {
+                        com.th3nekit.finegram.net.bypass.FGBypassController.getInstance().setEnabled(false);
+                        FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
+                            boolean enabled = false;
+                            for (FGPluginsController.Plugin plugin : FGPluginsController.INSTANCE.installed()) {
+                                if (plugin.getId().equals(id)) {
+                                    enabled = FGPluginsController.INSTANCE.enable(plugin);
+                                    break;
+                                }
+                            }
+                            final boolean result = enabled;
+                            AndroidUtilities.runOnUIThread(() -> report(id, name, result));
+                        });
+                    }).show();
             return;
         }
         if (started) {

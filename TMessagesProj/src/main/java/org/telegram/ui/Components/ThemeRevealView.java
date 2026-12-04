@@ -17,9 +17,9 @@ import android.util.Property;
 import android.view.View;
 import android.widget.ImageView;
 
-/** Old-theme screenshot shown during the day/night switch, cut by a circle whose edge is a soft radial gradient. */
+
 public class ThemeRevealView extends ImageView {
-    /** part of the radius the edge fades over */
+
     public static final float SOFT_EDGE = 0.4f;
     private static final float GRADIENT_RADIUS = 100f;
 
@@ -42,8 +42,7 @@ public class ThemeRevealView extends ImageView {
     private boolean hole;
     private float cx, cy, radius;
 
-    // the switch icon is not in the screenshot: its current animation frame is drawn here in the old color, so it is
-    // masked together with the old theme (the live icon below shows the new color)
+
     private ImageView icon;
     private ColorFilter iconOldFilter;
     private final int[] iconLocation = new int[2], location = new int[2];
@@ -52,7 +51,7 @@ public class ThemeRevealView extends ImageView {
         super(context);
     }
 
-    /** @param hole true: erase the screenshot inside the circle; false: keep it only inside the circle */
+
     public void setMask(float cx, float cy, boolean hole) {
         this.cx = cx;
         this.cy = cy;
@@ -74,7 +73,7 @@ public class ThemeRevealView extends ImageView {
         invalidate();
     }
 
-    /** a radius that covers the whole {@code w}x{@code h} area from ({@code cx}, {@code cy}) with the soft edge outside of it */
+
     public static float coverRadius(float cx, float cy, float w, float h) {
         final float dx = Math.max(cx, w - cx), dy = Math.max(cy, h - cy);
         return (float) Math.sqrt(dx * dx + dy * dy) / (1f - SOFT_EDGE);
@@ -128,11 +127,7 @@ public class ThemeRevealView extends ImageView {
         canvas.restoreToCount(count);
     }
 
-    /**
-     * Paints the icon's drawable area out of a reveal screenshot: each pixel row of it is filled with the row's background just
-     * left of the icon (the switch icons lie on plain backgrounds: list rows, action bars).
-     * @param snapshotOf the view the bitmap is a snapshot of, or null for a copy of the whole window
-     */
+
     public static void eraseFromSnapshot(Bitmap bitmap, View snapshotOf, ImageView icon) {
         final Drawable drawable = icon.getDrawable();
         if (drawable == null || !icon.isAttachedToWindow() || !bitmap.isMutable()) {

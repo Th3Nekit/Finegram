@@ -60,6 +60,7 @@ public final class FGBypassLocations {
     }
 
     public static void select(String id) {
+        FGBypassVless.stop();
         prefs().edit().putString(KEY_SELECTED, id == null ? AUTO : id).apply();
     }
 

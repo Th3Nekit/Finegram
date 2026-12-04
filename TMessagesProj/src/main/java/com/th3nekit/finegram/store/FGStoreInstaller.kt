@@ -161,7 +161,7 @@ object FGStoreInstaller {
     private fun tempFileFor(item: FGStore.Item): File {
         val suffix = when {
             item.kind == FGStore.Kind.ICONS -> ".icons"
-            item.url.substringBefore('?').endsWith(".${FGPluginBundle.EXTENSION}") ->
+            FGPluginBundle.EXTENSIONS.any { item.url.substringBefore('?').endsWith(".$it") } ->
                 ".${FGPluginBundle.EXTENSION}"
             else -> ".plugin"
         }

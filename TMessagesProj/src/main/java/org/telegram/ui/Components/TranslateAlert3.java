@@ -729,10 +729,23 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
 
             moreView = new TextView(context);
             moreView.setText(getString(R.string.DescriptionMore));
-            moreView.setPadding(dp(8), 0, dp(8), 0);
+
+
+            moreView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            moreView.setIncludeFontPadding(false);
             moreView.setGravity(Gravity.CENTER);
+            final android.graphics.Rect xb = new android.graphics.Rect();
+            final Paint.FontMetrics mfm = moreView.getPaint().getFontMetrics();
+            moreView.getPaint().getTextBounds("x", 0, 1, xb);
+
+            final float delta = xb.top / 2f - (mfm.ascent + mfm.descent) / 2f;
+            final int vPad = Math.round(Math.abs(delta) * 2);
+            moreView.setPadding(dp(8), delta < 0 ? vPad : 0, dp(8), delta > 0 ? vPad : 0);
             ScaleStateListAnimator.apply(moreView);
-            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.RIGHT | Gravity.TOP, 0, 1, 0, 0));
+            final Paint.FontMetrics sfm = shortTextView.getPaint().getFontMetrics();
+            shortTextView.getPaint().getTextBounds("x", 0, 1, xb);
+            final float lineXCentre = (shortTextView.getIncludeFontPadding() ? -sfm.top : -sfm.ascent) + xb.top / 2f;
+            addView(moreView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.RIGHT | Gravity.TOP, 0, Math.max(0, (lineXCentre - dp(9)) / AndroidUtilities.density), 0, 0));
 
             textView = new SpoilersTextView(context) {
                 @Override
@@ -809,14 +822,17 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                     final int start = text.getSpanStart(spans[i]);
                     final int end = text.getSpanEnd(spans[i]);
                     text.removeSpan(spans[i]);
-                    text.setSpan(
-                        new LoadingSpan(textView, spans[i].size, spans[i].yOffset)
-                            .setHeight(spans[i].height)
-                            .setAlpha(spans[i].alpha)
-                            .setFullWidth(spans[i].fullWidth),
-                        start, end,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    );
+                    final LoadingSpan ns = new LoadingSpan(textView, spans[i].size, spans[i].yOffset)
+                        .setHeight(spans[i].height)
+                        .setAlpha(spans[i].alpha)
+                        .setFullWidth(spans[i].fullWidth);
+
+
+                    if (spans[i].fullWidth && androidx.core.graphics.ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)) > .5f) {
+                        final float a = Math.max(.05f, spans[i].alpha);
+                        ns.setColors(Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .07f / a)), Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .115f / a)));
+                    }
+                    text.setSpan(ns, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
             }
 
@@ -956,7 +972,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 setBackgroundColor(gray);
             }
             if (buttonContainer != null && buttonContainer.getBackground() instanceof GradientDrawable && gray != lastButtonContainerColor) {
-                // recolor in place: no new drawable per theme frame
+
                 lastButtonContainerColor = gray;
                 ((GradientDrawable) buttonContainer.getBackground()).setColors(new int[] { Theme.multAlpha(gray, 0.0f), gray, gray });
             }

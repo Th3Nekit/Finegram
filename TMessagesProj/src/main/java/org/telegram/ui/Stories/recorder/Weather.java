@@ -45,7 +45,6 @@ import java.util.TimeZone;
 public class Weather {
 
 
-
     public static boolean isDefaultCelsius() {
         final String timezone = TimeZone.getDefault().getID();
         return !(
@@ -60,10 +59,12 @@ public class Weather {
     public static class State extends TLObject {
         public double lat, lng;
 
+
         public String emoji;
         public float temperature;
 
         public String getEmoji() {
+
             return emoji;
         }
 
@@ -83,6 +84,7 @@ public class Weather {
             Weather.State state = new Weather.State();
             state.lat = stream.readDouble(false);
             state.lng = stream.readDouble(false);
+
             state.emoji = stream.readString(false);
             state.temperature = stream.readFloat(false);
             return state;
@@ -92,6 +94,7 @@ public class Weather {
         public void serializeToStream(OutputSerializedData stream) {
             stream.writeDouble(lat);
             stream.writeDouble(lng);
+
             stream.writeString(emoji);
             stream.writeFloat(temperature);
         }
@@ -151,7 +154,7 @@ public class Weather {
 
         final MessagesController messagesController = MessagesController.getInstance(UserConfig.selectedAccount);
         final ConnectionsManager connectionsManager = ConnectionsManager.getInstance(UserConfig.selectedAccount);
-        final String username = messagesController.weatherSearchUsername;
+        final String username = messagesController.config.weatherSearchUsername.get();
 
         final TLRPC.User[] bot = new TLRPC.User[] { messagesController.getUser(username) };
         Runnable request = () -> {

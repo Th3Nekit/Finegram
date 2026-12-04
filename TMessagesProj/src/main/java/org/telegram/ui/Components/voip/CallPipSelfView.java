@@ -21,19 +21,15 @@ import org.webrtc.RendererCommon;
 import org.webrtc.VideoFrame;
 import org.webrtc.VideoSink;
 
-/**
- * Own camera in a call's system PiP: a small rounded preview in the top-right corner (the
- * microphone is top-left, names are at the bottom). Fills its parent and places the preview
- * itself. Frames come as an extra receiver of the local camera, independent of the call UI.
- */
+
 @SuppressLint("ViewConstructor")
 final class CallPipSelfView extends ViewGroup {
-    /** Share of the PiP area the preview takes. */
+
     private static final float AREA_FRACTION = 0.1f;
-    /** The preview never takes more of the PiP width or height than this. */
+
     private static final float MAX_SIDE_FRACTION = 0.42f;
     private static final float DEFAULT_ASPECT = 3f / 4f;
-    /** No own frames for this long (camera paused or stopped): the preview goes away. */
+
     private static final long STALL_MS = 1000;
 
     private final FrameLayout frame;
@@ -44,10 +40,10 @@ final class CallPipSelfView extends ViewGroup {
     private boolean started;
     private boolean shown;
     private boolean mirror = true;
-    /** Width / height of the own frames, 0 until known. */
+
     private float frameAspect;
 
-    // written by the capture thread
+
     private volatile long lastFrameTime;
     private volatile int frameWidth, frameHeight;
     private volatile boolean updatePosted;
@@ -55,10 +51,7 @@ final class CallPipSelfView extends ViewGroup {
         updatePosted = false;
         update();
     };
-    /**
-     * Counts the frames itself: a renderer that is not visible has no surface and never reports
-     * its first frame, and the preview is shown only once frames come.
-     */
+
     private final VideoSink frameSink = new VideoSink() {
         @Override
         public void onFrame(VideoFrame frame) {
@@ -131,7 +124,7 @@ final class CallPipSelfView extends ViewGroup {
         textureView.renderer.release();
     }
 
-    /** Own camera sends video (not a screen share). */
+
     static boolean isCameraOn(@Nullable VoIPService service) {
         return service != null && service.getVideoState(false) == Instance.VIDEO_STATE_ACTIVE && !service.isScreencast();
     }

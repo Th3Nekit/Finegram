@@ -21,6 +21,8 @@ import android.graphics.BitmapFactory;
 import org.telegram.messenger.audioinfo.AudioInfo;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.io.InputStream;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -325,6 +327,10 @@ public class ID3v2Info extends AudioInfo {
 					}
 				}
 				break;
+			case "SLT":
+			case "SYLT":
+				if (synchronizedLyrics.isEmpty()) parseSynchronizedLyricsFrame(frame);
+				break;
 			case "ULT":
 			case "USLT":
 				if (lyrics == null) {
@@ -334,6 +340,30 @@ public class ID3v2Info extends AudioInfo {
 			default:
 				break;
 		}
+	}
+
+	void parseSynchronizedLyricsFrame(ID3v2FrameBody frame) throws IOException, ID3v2Exception {
+		if (frame.getRemainingLength() < 6 || frame.getRemainingLength() > 256 * 1024) return;
+		ID3v2Encoding encoding = frame.readEncoding();
+		frame.getData().skipFully(3);
+		int timestampFormat = frame.getData().readByte() & 255;
+		int contentType = frame.getData().readByte() & 255;
+		if (timestampFormat != 2 || contentType != 1) return;
+		frame.readZeroTerminatedString(4096, encoding);
+		ArrayList<SynchronizedLyric> result = new ArrayList<>();
+		int chars = 0;
+		long previous = -1;
+		while (frame.getRemainingLength() > 0) {
+			if (result.size() >= 4096 || Thread.currentThread().isInterrupted()) return;
+			String text = frame.readZeroTerminatedString(32768, encoding);
+			if (frame.getRemainingLength() < 4) return;
+			long time = frame.getData().readInt() & 0xffffffffL;
+			chars += text.length();
+			if (time < previous || time > 86400000L || chars > 32768) return;
+			result.add(new SynchronizedLyric(text, time));
+			previous = time;
+		}
+		synchronizedLyrics = Collections.unmodifiableList(result);
 	}
 
 	String parseTextFrame(ID3v2FrameBody frame) throws IOException, ID3v2Exception {

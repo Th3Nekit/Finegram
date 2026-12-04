@@ -144,7 +144,7 @@ public class VoIPGroupNotification {
             }
             return;
         }
-        if (MessagesController.getInstance(account).callRequestsDisabled) return;
+        if (MessagesController.getInstance(account).config.callRequestsDisabled.get()) return;
         if (ignoreCalls != null && ignoreCalls.contains(msg_id))
             return;
 
@@ -302,6 +302,7 @@ public class VoIPGroupNotification {
         Bitmap avatar = VoIPService.getRoundAvatarBitmap(context, account, obj);
         String personName = !TextUtils.isEmpty(names) ? names : ContactsController.formatName(obj);
         if (TextUtils.isEmpty(personName)) {
+
             personName = "___";
         }
         if (android.os.Build.VERSION.SDK_INT >= 31) {

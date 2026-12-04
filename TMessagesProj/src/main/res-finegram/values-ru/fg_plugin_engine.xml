@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Plugins_EngineBased">На основе exteraGram</string>
+    <string name="FG_Plugins_EngineInfo">Запускает плагины .eaf и .elyx. Это изменённый код exteraGram, лицензия GPLv3: **github.com/exteraSquad/exteraGram**</string>
+</resources>

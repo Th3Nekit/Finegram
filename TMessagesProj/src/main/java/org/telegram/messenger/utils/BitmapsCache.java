@@ -99,6 +99,7 @@ public class BitmapsCache {
         file = new File(fileTmo, fileName + "_" + w + "_" + h + (noLimit ? "_nolimit" : " ") + (fitz != 0 ? "_fitz" + fitz : "") + ".pcache2");
         useSharedBuffers = w < AndroidUtilities.dp(60) && h < AndroidUtilities.dp(60);
 
+
         if (SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH) {
             fileExist = file.exists();
             if (fileExist) {
@@ -270,13 +271,7 @@ public class BitmapsCache {
                                 e.printStackTrace();
                             }
                         }
-                        if (bitmap[i] != null) {
-                            try {
-                                bitmap[i].recycle();
-                            } catch (Exception e) {
 
-                            }
-                        }
                     }
                     randomAccessFile.close();
                     source.releaseForGenerateCache();
@@ -285,6 +280,7 @@ public class BitmapsCache {
 
                 int frameResult = source.getNextFrame(bitmap[index]);
                 if (frameResult == -1) {
+
                     closed.set(true);
                     continue;
                 }
@@ -299,6 +295,7 @@ public class BitmapsCache {
                 RandomAccessFile finalRandomAccessFile1 = randomAccessFile;
                 bitmapCompressExecutor.execute(() -> {
                     if (cancelled.get() || closed.get()) {
+                        countDownLatch[finalIndex].countDown();
                         return;
                     }
 
@@ -400,6 +397,7 @@ public class BitmapsCache {
     }
 
     public void cancelCreate() {
+
     }
 
     public int getFrame(Bitmap bitmap, Metadata metadata) {
@@ -536,6 +534,7 @@ public class BitmapsCache {
             }
         }
 
+
         return FRAME_RESULT_NO_FRAME;
     }
 
@@ -670,7 +669,7 @@ public class BitmapsCache {
                 bitmap[i] = null;
                 byteArrayOutputStream[i] = null;
             }
-            if (!bitmapsToRecycle.isEmpty()) {
+            if (bitmapsToRecycle != null) {
                 ArrayList<Bitmap> finalBitmapsToRecycle = bitmapsToRecycle;
                 Utilities.globalQueue.postRunnable(() -> {
                     for (Bitmap bitmap : finalBitmapsToRecycle) {

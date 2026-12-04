@@ -915,15 +915,8 @@ class ChatMessageLinkPreview {
                         cell.invalidate();
                         return true;
                     }
-//                    else if (documentAttachType != DOCUMENT_ATTACH_TYPE_DOCUMENT && drawPhotoImage && photoImage.isInsideImage(x, y)) {
-//                        linkPreviewPressed = true;
-//                        TLRPC.WebPage webPage = MessageObject.getMedia(currentMessageObject.messageOwner).webpage;
-//                        if (documentAttachType == DOCUMENT_ATTACH_TYPE_GIF && buttonState == -1 && SharedConfig.isAutoplayGifs() && (photoImage.getAnimation() == null || !TextUtils.isEmpty(webPage.embed_url))) {
-//                            linkPreviewPressed = false;
-//                            return false;
-//                        }
-//                        return true;
-//                    }
+
+
                 }
             } else if (event.getAction() == MotionEvent.ACTION_UP) {
                 if (cell.instantPressed) {
@@ -943,7 +936,7 @@ class ChatMessageLinkPreview {
                         }
                     } else if (cell.currentMessageObject != null && !cell.currentMessageObject.preview) {
                         TLRPC.WebPage webPage = MessageObject.getMedia(cell.currentMessageObject.messageOwner).webpage;
-                        if (webPage != null && !TextUtils.isEmpty(webPage.embed_url)/* && TextUtils.isEmpty(WebPlayerView.getYouTubeVideoId(webPage.embed_url))*/) {
+                        if (webPage != null && !TextUtils.isEmpty(webPage.embed_url)) {
                             if (cell.delegate != null) {
                                 cell.delegate.needOpenWebView(cell.currentMessageObject, webPage.embed_url, webPage.site_name, webPage.title, webPage.url, webPage.embed_width, webPage.embed_height);
                             }

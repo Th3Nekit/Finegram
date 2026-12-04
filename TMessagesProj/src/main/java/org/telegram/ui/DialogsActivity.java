@@ -111,6 +111,8 @@ import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.FeedReports;
+import org.telegram.messenger.FeedTelemetry;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.FilesMigrationService;
 import org.telegram.messenger.ImageLoader;
@@ -243,7 +245,7 @@ import org.telegram.ui.Components.NumberTextView;
 import org.telegram.ui.Components.PacmanAnimation;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
-import org.telegram.ui.Components.Premium.boosts.UserSelectorBottomSheet;
+import org.telegram.ui.Gifts.GiftRecipientSheet;
 import org.telegram.ui.Components.ProxyDrawable;
 import org.telegram.ui.Components.PullForegroundDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
@@ -561,6 +563,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     public boolean isReplyTo, isQuote;
     public long replyMessageAuthor;
+    public long replyChannelDirect;
     public long forwardOriginalChannel;
     private int initialDialogsType;
 
@@ -1556,6 +1559,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             }
                         } else {
                             dx = viewPages[0].getMeasuredWidth() - Math.abs(x);
+                            updateUnreadOnlyBanner(viewPages[1].selectedType, true);
                             if (animatingForward) {
                                 tabsAnimation.playTogether(
                                         ObjectAnimator.ofFloat(viewPages[0], View.TRANSLATION_X, -viewPages[0].getMeasuredWidth()),
@@ -1595,6 +1599,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     viewPages[1] = tempPage;
                                     filterTabsView.selectTabWithId(viewPages[0].selectedType, 1.0f);
                                     updateCounters(false);
+                                    updateUnreadOnlyBanner(true);
                                     viewPages[0].dialogsAdapter.resume();
                                     viewPages[1].dialogsAdapter.pause();
                                 }
@@ -2095,6 +2100,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int pos = parentPage.layoutManager.findFirstVisibleItemPosition();
             if (pos != RecyclerView.NO_POSITION && parentPage.itemTouchhelper.isIdle() && !parentPage.layoutManager.hasPendingScrollPosition() && parentPage.listView.getScrollState() != RecyclerView.SCROLL_STATE_DRAGGING) {
                 RecyclerView.ViewHolder holder = parentPage.listView.findViewHolderForAdapterPosition(pos);
+                if (holder == null) {
+
+
+                    holder = parentPage.listView.findViewHolderForLayoutPosition(pos);
+                }
                 if (holder != null) {
                     int top = holder.itemView.getTop();
                     if (parentPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && parentPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN) {
@@ -2121,8 +2131,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final float filterTabsVisibility = filterTabsView != null && filterTabsView.getVisibility() == VISIBLE && !foldersAtBottom ? filterTabsView.getAlpha() : 0f;
             final float topPanelsVisibility = topPanelLayout != null ? topPanelLayout.getMetadata().getTotalVisibility() : 0f;
 
-            t += (int) (dp(36 + 14) * filterTabsVisibility);
-            additionalPadding += (int) (dp(36 + 14) * filterTabsVisibility);
+            final float filterTabsHeight = dp(36 + 14) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
+            t += (int) (filterTabsHeight * filterTabsVisibility);
+            additionalPadding += (int) (filterTabsHeight * filterTabsVisibility);
 
             if (topPanelLayout != null) {
                 final int h = (int) topPanelLayout.getAnimatedHeightWithPadding(lerp((float) dp(14), dp(7), filterTabsVisibility));
@@ -2472,7 +2483,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 long dialogId = dialogCell.getDialogId();
                 if (actionBar.isActionModeShowed(null)) {
                     TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
-                    if (!allowMoving || dialog == null || !isDialogPinned(dialog) || DialogObject.isFolderDialogId(dialogId)) {
+                    if (!allowMoving || dialog == null || !isDialogPinned(dialog) || DialogObject.isFolderDialogId(dialogId) || isPageUnreadOnly(parentPage)) {
                         return 0;
                     }
                     movingView = (DialogCell) viewHolder.itemView;
@@ -2490,15 +2501,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     boolean canSwipeBack = folderId == 0 && (ChatObject.isCommunity(currentAccount, dialogId) || SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_MUTE || SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_READ || SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_PIN || SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_DELETE) && !rightSlidingDialogContainer.hasFragment();
                     if (SharedConfig.getChatSwipeAction(currentAccount) == SwipeGestureSettingsView.SWIPE_GESTURE_READ) {
-                        MessagesController.DialogFilter filter = null;
-                        if (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) {
-                            filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
-                        }
-                        if (filter != null && (filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0) {
-                            TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
-                            if (dialog != null && !filter.alwaysShow(currentAccount, dialog) && (dialog.unread_count > 0 || dialog.unread_mark)) {
-                                canSwipeBack = false;
-                            }
+                        TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
+                        if (dialog != null && pageDropsDialogOnceRead(parentPage, dialog) && getMessagesController().isDialogUnreadForList(dialog)) {
+                            canSwipeBack = false;
                         }
                     }
                     swipeFolderBack = false;
@@ -2813,6 +2818,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             isQuote = arguments.getBoolean("quote", false);
             isReplyTo = arguments.getBoolean("reply_to", false);
             replyMessageAuthor = arguments.getLong("reply_to_author", 0L);
+            replyChannelDirect = arguments.getLong("reply_to_channel_direct", 0L);
             forwardOriginalChannel = arguments.getLong("forward_into_channel", 0L);
             selectAlertString = arguments.getString("selectAlertString");
             selectAlertStringGroup = arguments.getString("selectAlertStringGroup");
@@ -2879,6 +2885,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             observersGroup
                 .add(NotificationCenter.dialogsNeedReload)
                 .add(NotificationCenter.dialogFiltersUpdated)
+                .add(NotificationCenter.dialogFiltersUnreadOnlyChanged)
+                .add(NotificationCenter.dialogsReadKeptReleased)
                 .add(NotificationCenter.updateInterfaces)
                 .add(NotificationCenter.encryptedChatUpdated)
                 .add(NotificationCenter.contactsDidLoad)
@@ -3058,6 +3066,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         cancelStoriesVisibilityAnimations();
+        AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
+        endListViews();
         super.onFragmentDestroy();
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -3120,10 +3130,50 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return super.drawChild(canvas, child, drawingTime);
             }
 
+            private com.th3nekit.finegram.newyear.FGGarland newYearGarland;
+            private com.th3nekit.finegram.newyear.FGFrost newYearFrost;
+            private final RectF newYearRect = new RectF();
+
+            private boolean newYearHeader() {
+                return !inPreviewMode && folderId == 0 && initialDialogsType == DIALOGS_TYPE_DEFAULT && !isActionModeShowed();
+            }
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                final float statusTop = getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0;
+                super.dispatchDraw(canvas);
+                if (newYearHeader() && com.th3nekit.finegram.newyear.NewYear.frost()) {
+                    if (newYearFrost == null) {
+                        newYearFrost = new com.th3nekit.finegram.newyear.FGFrost(this, 16,
+                                com.th3nekit.finegram.newyear.FGFrost.TOP | com.th3nekit.finegram.newyear.FGFrost.LEFT | com.th3nekit.finegram.newyear.FGFrost.RIGHT);
+                    }
+                    newYearRect.set(0, 0, getWidth(), statusTop + getCurrentActionBarHeight());
+                    newYearFrost.draw(canvas, newYearRect, 0, 0.8f);
+                }
+                if (newYearHeader()) {
+                    final boolean garland = com.th3nekit.finegram.newyear.NewYear.garland();
+                    final boolean countdown = com.th3nekit.finegram.newyear.NewYear.countdown();
+                    if (garland || countdown) {
+                        if (newYearGarland == null) newYearGarland = new com.th3nekit.finegram.newyear.FGGarland(this);
+                        newYearGarland.draw(canvas, dp(6), getWidth() - dp(6), statusTop + dp(1), 1f, garland, countdown);
+                    }
+                }
+            }
+
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (fragmentSearchField != null && fragmentSearchField.getAlpha() > 0 && animatorSearchVisible.getValue()) {
                     return false;
+                }
+                if (newYearHeader()) {
+                    final int action = ev.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN && newYearGarland != null && com.th3nekit.finegram.newyear.NewYear.garland()) {
+                        newYearGarland.touch(ev.getX(), ev.getY());
+                    }
+                    if (newYearFrost != null && com.th3nekit.finegram.newyear.NewYear.frost()) {
+                        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) newYearFrost.melt(ev.getX(), ev.getY());
+                        else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) newYearFrost.release();
+                    }
                 }
 
                 return super.dispatchTouchEvent(ev);
@@ -3232,7 +3282,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         ActionBarMenu menu = actionBar.createMenu();
         menu.setTranslationX(-dp(5));
-        searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true, false);
+        searchItem = menu.addItemWithWidth(0, R.drawable.outline_header_search, dp(40)).setIsSearchField(true, false);
         searchItem.setOnClickListener(v -> {
             showSearch(true, false, true);
             fragmentSearchFieldWatcher.toggleSearch(true);
@@ -3267,10 +3317,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             proxyMenuSubItem.setTextAndIcon(getString(R.string.MenuProxyTitle), 0, proxyDrawable);
             proxyMenuSubItem.setContentDescription(getString(R.string.ProxySettings));
 
-            passcodeItem = menu.addItem(1, R.drawable.outline_header_lock_24);
+            passcodeItem = menu.addItemWithWidth(1, R.drawable.outline_header_lock_24, dp(40));
             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
 
-            downloadsItem = menu.addItem(3, new ColorDrawable(Color.TRANSPARENT));
+            downloadsItem = menu.addItemWithWidth(3, new ColorDrawable(Color.TRANSPARENT), dp(40), null);
             downloadsItem.addView(downloadProgressIcon = new DownloadProgressIcon(currentAccount, context));
             downloadsItem.setContentDescription(getString(R.string.DownloadsTabs));
             downloadsItem.setVisibility(View.GONE);
@@ -3444,7 +3494,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         fragmentSearchFieldWatcher.setDoNotCloseAfterFieldEmpty();
 
         if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
-            optionsItem = menu.addItem(4, R.drawable.ic_ab_other);
+            optionsItem = menu.addItemWithWidth(4, R.drawable.ic_ab_other, dp(36));
             optionsItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
             optionsItem.setOnClickListener(v -> {
                 getContactsController().loadGlobalPrivacySetting();
@@ -3710,6 +3760,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     viewPages[1].setTranslationX(viewPages[0].getMeasuredWidth());
                     showScrollbars(false);
                     switchToCurrentSelectedMode(true);
+                    updateUnreadOnlyBanner(tab.id, true);
                     animatingForward = forward;
                 }
 
@@ -3737,6 +3788,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         viewPages[1].setVisibility(View.GONE);
                         showScrollbars(true);
                         updateCounters(false);
+                        updateUnreadOnlyBanner(true);
                         filterTabsView.stopAnimatingIndicator();
                         checkListLoad(viewPages[0]);
                         viewPages[0].dialogsAdapter.resume();
@@ -3833,6 +3885,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     final boolean finalMuteAll = muteAll;
 
                     final MessagesController.DialogFilter finalFilter = filter;
+
+                    final MessagesController.DialogFilter unreadOnlyFilter;
+                    if (defaultTab) {
+                        unreadOnlyFilter = findDefaultDialogFilter();
+                    } else {
+                        unreadOnlyFilter = getMessagesController().canFilterBeUnreadOnly(filter) ? filter : null;
+                    }
+                    final boolean unreadOnly = unreadOnlyFilter != null && getMessagesController().filterHidesRead(unreadOnlyFilter);
                     for (int i = 0; i < dialogs.size(); i++) {
                         if (dialogs.get(i).unread_mark || dialogs.get(i).unread_count > 0) {
                             hasUnread = true;
@@ -3891,6 +3951,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             })
                             .addIf(hasUnread, R.drawable.msg_markread, LocaleController.getString(R.string.MarkAllAsRead), () -> {
                                 markDialogsAsRead(dialogs);
+                            })
+                            .addIf(unreadOnlyFilter != null, unreadOnly ? R.drawable.msg_discussion : R.drawable.msg_markunread, LocaleController.getString(unreadOnly ? R.string.FilterShowAllChats : R.string.FilterShowUnread), () -> {
+                                getMessagesController().setFilterUnreadOnly(unreadOnlyFilter, !unreadOnly);
+                                if (foldersAtBottom) {
+                                    BulletinFactory.of(DialogsActivity.this).createSimpleBulletin(!unreadOnly ? R.drawable.msg_markunread : R.drawable.msg_markread,
+                                            getString(!unreadOnly ? R.string.FG_UnreadOnly_On : R.string.FG_UnreadOnly_Off)).show();
+                                }
+                            })
+                            .addIf(unreadOnlyFilter == null, com.th3nekit.finegram.chats.FGUnreadOnly.enabled(defaultTab || dialogFilter == null ? 0 : dialogFilter.id) ? R.drawable.msg_markread : R.drawable.msg_markunread,
+                                    LocaleController.getString(com.th3nekit.finegram.chats.FGUnreadOnly.enabled(defaultTab || dialogFilter == null ? 0 : dialogFilter.id) ? R.string.FG_UnreadOnly_ShowAll : R.string.FG_UnreadOnly_Show), () -> {
+                                toggleUnreadOnly(defaultTab || dialogFilter == null ? 0 : dialogFilter.id);
                             })
                             .addIf(hasShare, R.drawable.msg_share, FilterCreateActivity.withNew(filter != null && filter.isMyChatlist() ? -1 : 0, LocaleController.getString(R.string.LinkActionShare), true), () -> {
                                 if (shareEmpty[0]) {
@@ -4040,7 +4111,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 currentCount = 0;
                             }
                             int totalCount = currentCount + alwaysShow.size();
-                            if ((totalCount > getMessagesController().dialogFiltersChatsLimitDefault && !getUserConfig().isPremium()) || totalCount > getMessagesController().dialogFiltersChatsLimitPremium) {
+                            if ((totalCount > getMessagesController().config.dialogFiltersChatsLimitDefault.get() && !getUserConfig().isPremium()) || totalCount > getMessagesController().config.dialogFiltersChatsLimitPremium.get()) {
                                 showDialog(new LimitReachedBottomSheet(DialogsActivity.this, fragmentView.getContext(), LimitReachedBottomSheet.TYPE_CHATS_IN_FOLDER, currentAccount, null));
                                 return;
                             }
@@ -4612,6 +4683,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                         checkAutoscrollToStories(viewPage);
                     }
+                    if (!isPaused) listViewTick();
                 }
 
                 @Override
@@ -5264,7 +5336,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         if (filterTabsView != null) {
-            filterTabsView.setGlassSelector(iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.folderSelection(resourceProvider)));
+            filterTabsView.setGlassSelector(iBlur3FactoryLiquidGlass.createWithoutEngine(filterTabsView, BlurredBackgroundProviderImpl.folderSelection(resourceProvider)));
             if (FoldersHelper.INSTANCE.moveFoldersToBottom()) {
                 FoldersHelper.INSTANCE.setupFilterTabs(
                         getContext(),
@@ -5281,9 +5353,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 filterTabsViewBackground.setPadding(dp(6.666f));
                 filterTabsView.setPadding(0, dp(7), 0, dp(7));
                 filterTabsView.setBlurredBackground(filterTabsViewBackground);
+                filterTabsView.setOnUnreadOnlyBannerListeners(() -> {
+                    getMessagesController().setFilterUnreadOnly(getUnreadOnlyBannerFilter(), false);
+                }, () -> {
+                    if (viewPages != null) {
+                        for (ViewPage page : viewPages) {
+                            page.listView.requestLayout();
+                        }
+                    }
+                    updateContextViewPosition();
+                    if (fragmentView != null) {
+                        fragmentView.invalidate();
+                    }
+                });
 
-                contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36 + 7 + 7, Gravity.TOP,
-                        4, 0, 4, 0));
+                contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 0, 4, 0));
             }
             AndroidUtilities.runOnUIThread(() -> {
                 if (filterTabsView.getCurrentTabId() != filterTabsView.getFirstTabId()) {
@@ -6164,7 +6248,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (folderId == 0 && communityId == 0 && getMessagesController().pendingSuggestions.contains("PREMIUM_GRACE")) {
             dialogsHintCellVisible = true;
             dialogsHintCell.setOnClickListener(v -> {
-                Browser.openUrl(getContext(), getMessagesController().premiumManageSubscriptionUrl);
+                Browser.openUrl(getContext(), getMessagesController().config.premiumManageSubscriptionUrl.get());
             });
             dialogsHintCell.setText(Emoji.replaceWithRestrictedEmoji(LocaleController.getString(R.string.GraceTitle), dialogsHintCell.titleView, this::updateDialogsHint), LocaleController.getString(R.string.GraceMessage));
             dialogsHintCell.setOnCloseListener(v -> {
@@ -6240,7 +6324,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     showDialog(new GiftSheet(getContext(), currentAccount, state.today.get(0).id, null, null).setBirthday());
                     return;
                 }
-                UserSelectorBottomSheet.open(0, state);
+                GiftRecipientSheet.open(state);
             });
             dialogsHintCell.setAvatars(currentAccount, users);
             dialogsHintCell.setText(Emoji.replaceWithRestrictedEmoji(AndroidUtilities.replaceSingleTag(
@@ -6340,7 +6424,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
         } else if (isPremiumChristmasHintVisible()) {
             dialogsHintCellVisible = true;
-            dialogsHintCell.setOnClickListener(v -> UserSelectorBottomSheet.open());
+            dialogsHintCell.setOnClickListener(v -> GiftRecipientSheet.open());
             dialogsHintCell.setText(Emoji.replaceEmoji(AndroidUtilities.replaceSingleTag(
                     LocaleController.getString(R.string.GiftPremiumEventAdsTitle),
                     Theme.key_windowBackgroundWhiteValueText,
@@ -6745,8 +6829,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (filterTabsView != null && !foldersAtBottom) {
             filterTabsView.setTranslationY(totalOffset - searchOffset);
             filtersTabVisibility = filterTabsView.getAlpha();
-            filtersTabHeight = dp(36 + 7) * filtersTabVisibility;
-
+            filtersTabHeight = (dp(36 + 7) + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
             totalOffset += filtersTabHeight;
         }
 
@@ -7135,6 +7218,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
+
+        updateUnreadOnlyBanner(filterTabsView.getVisibility() == View.VISIBLE);
     }
 
     @Override
@@ -7181,12 +7266,50 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+
+    private final FeedTelemetry.ListViews listViews = FeedReports.listViews(currentAccount);
+    private final Runnable listViewTick = this::listViewTick;
+
+
+    private void listViewTick() {
+        if (initialDialogsType != DIALOGS_TYPE_DEFAULT) return;
+        AndroidUtilities.cancelRunOnUIThread(listViewTick);
+        AndroidUtilities.runOnUIThread(listViewTick, 500);
+        RecyclerListView list = viewPages != null && viewPages[0] != null ? viewPages[0].listView : null;
+
+        INavigationLayout right = AndroidUtilities.isTablet() && getParentActivity() instanceof LaunchActivity ? ((LaunchActivity) getParentActivity()).getRightActionBarLayout() : null;
+        if (list == null || searchIsShowed || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || !FeedReports.isOnView(this) || right != null && right.getLastFragment() != null) {
+            listViews.moved();
+            return;
+        }
+        ArrayList<long[]> rows = new ArrayList<>();
+        float top = list.getPaddingTop() + scrollYOffset, bottom = list.getHeight() - list.getPaddingBottom();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (!(child instanceof DialogCell) || child.getY() < top || child.getY() + child.getHeight() > bottom) continue;
+            long dialogId = ((DialogCell) child).getDialogId();
+            TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(dialogId);
+            if (dialog == null || dialog.unread_count <= 0 || !ChatObject.isChannelAndNotMegaGroup(getMessagesController().getChat(-dialogId))) continue;
+            int post = dialog.top_message;
+            ArrayList<MessageObject> shown = getMessagesController().dialogMessage.get(dialogId);
+            if (shown != null) for (MessageObject m : shown) if (m.getId() > 0) post = Math.min(post, m.getId());
+            rows.add(new long[] {dialogId, post, (long) child.getY()});
+        }
+        listViews.still(rows);
+    }
+
+    private void endListViews() {
+        AndroidUtilities.cancelRunOnUIThread(listViewTick);
+        listViews.moved();
+    }
+
     @Override
     public void onResume() {
         super.onResume();
         if (folderCoverView != null) {
             setFolderCover(filterTabsView == null ? 0 : filterTabsView.getCurrentTabId(), false);
         }
+        listViewTick();
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();
         }
@@ -7202,6 +7325,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 viewPages[a].dialogsAdapter.notifyDataSetChanged();
             }
         }
+        if (resortAfterTopicsPending) {
+            resortAfterTopicsPending = false;
+            getMessagesController().sortDialogs(null);
+            if (viewPages != null) {
+                for (int a = 0; a < viewPages.length; a++) {
+                    viewPages[a].dialogsAdapter.notifyDataSetChanged();
+                }
+            }
+        }
+        updateUnreadOnlyBanner(false);
         if (commentView != null) {
             commentView.onResume();
         }
@@ -7407,6 +7540,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onPause() {
         super.onPause();
+        endListViews();
         if (storiesBulletin != null) {
             storiesBulletin.hide();
             storiesBulletin = null;
@@ -8010,7 +8144,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (visibleItemCount > 0 && lastVisibleItem >= getDialogsArray(currentAccount, viewPage.dialogsType, folderId, dialogsListFrozen).size() - 10 ||
-                visibleItemCount == 0 && (viewPage.dialogsType == 7 || viewPage.dialogsType == 8) && !getMessagesController().isDialogsEndReached(folderId)) {
+                visibleItemCount == 0 && (viewPage.dialogsType == 7 || viewPage.dialogsType == 8 || isPageUnreadOnly(viewPage)) && !getMessagesController().isDialogsEndReached(folderId)) {
             loadFromCache = !getMessagesController().isDialogsEndReached(folderId);
             if (loadFromCache || !getMessagesController().isServerDialogsEndReached(folderId)) {
                 load = true;
@@ -8319,7 +8453,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             args.putBoolean("isSubscriberSuggestions", !ChatObject.canManageMonoForum(currentAccount, chat));
 
                             ChatActivity activity = new ChatActivity(args);
-
+                            if (view instanceof DialogCell && !AndroidUtilities.isTablet()) {
+                                activity.setDialogTransitionSource(this);
+                            }
                             presentFragment(highlightFoundQuote(activity, msg));
                         } else if (ChatObject.areTabsEnabled(chat)) {
                             ChatActivity activity = new ChatActivity(args);
@@ -8698,7 +8834,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         dialogIdArray.add(dialogId);
 
         boolean hasFolders = communityId == 0 &&
-            getMessagesController().filtersEnabled &&
+            getMessagesController().config.filtersEnabled.get() &&
             getMessagesController().dialogFiltersLoaded &&
             getMessagesController().dialogFilters != null &&
             getMessagesController().dialogFilters.size() > 0;
@@ -8919,9 +9055,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             } else {
                 if (getUserConfig().isPremium()) {
-                    maxPinnedCount = getMessagesController().maxPinnedDialogsCountPremium;
+                    maxPinnedCount = getMessagesController().config.maxPinnedDialogsCountPremium.get();
                 } else {
-                    maxPinnedCount = getMessagesController().maxPinnedDialogsCountDefault;
+                    maxPinnedCount = getMessagesController().config.maxPinnedDialogsCountDefault.get();
                 }
             }
             hasPinAction[0] = !(newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount);
@@ -9310,11 +9446,160 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         updateVisibleRows(MessagesController.UPDATE_MASK_REORDER | MessagesController.UPDATE_MASK_CHECK | (animateCheck ? MessagesController.UPDATE_MASK_CHAT : 0));
     }
 
+
+    private void reloadPages(boolean animated) {
+        if (viewPages != null && !dialogsListFrozen) {
+            for (ViewPage page : viewPages) {
+                if (page.getVisibility() == View.VISIBLE) {
+                    if (animated) {
+                        page.dialogsItemAnimator.prepareForFade();
+                    }
+                    page.updateList(animated);
+                    checkListLoad(page);
+                }
+            }
+        }
+        if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE) {
+            filterTabsView.checkTabsCounter();
+        }
+    }
+
+    private boolean resortAfterTopicsPending;
+    private final Runnable resortAfterTopicsLoaded = () -> {
+        if (viewPages == null) {
+            return;
+        }
+        if (dialogsListFrozen || isPaused) {
+            resortAfterTopicsPending = true;
+            return;
+        }
+        resortAfterTopicsPending = false;
+        getMessagesController().sortDialogs(null);
+        reloadPages(false);
+    };
+
+
+    private MessagesController.DialogFilter getUnreadOnlyBannerFilter() {
+        if (viewPages == null || viewPages[0] == null) {
+            return null;
+        }
+        final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
+        final int index = bannerSelectedType >= 0 ? bannerSelectedType : viewPages[0].selectedType;
+        if (index < 0 || index >= filters.size()) {
+            return null;
+        }
+        return filters.get(index);
+    }
+
+    private int bannerSelectedType = -1;
+
+    private void updateUnreadOnlyBanner(boolean animated) {
+        updateUnreadOnlyBanner(-1, animated);
+    }
+
+
+    private void updateUnreadOnlyBanner(int selectedType, boolean animated) {
+        if (filterTabsView == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || onlySelect) {
+            return;
+        }
+        if (foldersAtBottom) {
+            filterTabsView.setUnreadOnlyBannerVisible(false, false);
+            return;
+        }
+        bannerSelectedType = selectedType;
+        final MessagesController.DialogFilter filter = getUnreadOnlyBannerFilter();
+        bannerSelectedType = -1;
+        final boolean visible = filter != null && getMessagesController().getDialogFilters().size() > 1 && getMessagesController().isFilterUnreadOnly(filter);
+        filterTabsView.setUnreadOnlyBannerVisible(visible, animated && filterTabsView.getVisibility() == View.VISIBLE);
+    }
+
+    private MessagesController.DialogFilter findDefaultDialogFilter() {
+        final ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
+        for (int i = 0; i < filters.size(); i++) {
+            if (filters.get(i).isDefault()) {
+                return filters.get(i);
+            }
+        }
+        return null;
+    }
+
+
+    private boolean isAllChatsUnreadOnlyList() {
+        return filterTabsView != null && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0 && getMessagesController().isAllChatsUnreadOnly();
+    }
+
+
+    public boolean isDialogsTypeUnreadOnly(int dialogsType) {
+        if (dialogsType == DIALOGS_TYPE_DEFAULT) {
+            return isAllChatsUnreadOnlyList();
+        } else if (dialogsType == DIALOGS_TYPE_FOLDER1 || dialogsType == DIALOGS_TYPE_FOLDER2) {
+            return initialDialogsType == DIALOGS_TYPE_DEFAULT && getMessagesController().isFilterUnreadOnly(getMessagesController().selectedDialogFilter[dialogsType == DIALOGS_TYPE_FOLDER2 ? 1 : 0]);
+        }
+        return false;
+    }
+
+    private MessagesController.DialogFilter getPageFilter(ViewPage page) {
+        if (page != null && (page.dialogsType == DIALOGS_TYPE_FOLDER1 || page.dialogsType == DIALOGS_TYPE_FOLDER2)) {
+            return getMessagesController().selectedDialogFilter[page.dialogsType == DIALOGS_TYPE_FOLDER2 ? 1 : 0];
+        }
+        return null;
+    }
+
+
+    private boolean isPageUnreadOnly(ViewPage page) {
+        return page != null && isDialogsTypeUnreadOnly(page.dialogsType);
+    }
+
+
+    private boolean pageHidesRead(ViewPage page) {
+        if (page == null) {
+            return false;
+        }
+        if (isPageUnreadOnly(page)) {
+            return true;
+        }
+        final MessagesController.DialogFilter filter = getPageFilter(page);
+        return filter != null && (filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0;
+    }
+
+
+    private boolean pageDropsDialogOnceRead(ViewPage page, TLRPC.Dialog dialog) {
+        if (page == null || dialog == null || getMessagesController().isReadDialogKept(dialog.id)) {
+            return false;
+        }
+        if (isPageUnreadOnly(page)) {
+            return true;
+        }
+        final MessagesController.DialogFilter filter = getPageFilter(page);
+        return filter != null && (filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0 && !filter.alwaysShow(currentAccount, dialog);
+    }
+
     private int getPinnedCount() {
         int pinnedCount = 0;
         ArrayList<TLRPC.Dialog> dialogs;
         boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
-        if (containsFilter) {
+        if (containsFilter && isPageUnreadOnly(viewPages[0])) {
+
+            final MessagesController.DialogFilter filter = getPageFilter(viewPages[0]);
+            final ArrayList<TLRPC.Dialog> allDialogs = getMessagesController().getAllDialogs();
+            for (int a = 0, N = allDialogs.size(); a < N; a++) {
+                final TLRPC.Dialog dialog = allDialogs.get(a);
+                if (dialog instanceof TLRPC.TL_dialogFolder || filter.pinnedDialogs.get(dialog.id, Integer.MIN_VALUE) == Integer.MIN_VALUE) {
+                    continue;
+                }
+                long dialogId = dialog.id;
+                if (DialogObject.isEncryptedDialog(dialogId)) {
+                    final TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
+                    if (encryptedChat != null) {
+                        dialogId = encryptedChat.user_id;
+                    }
+                }
+                if (filter.includesDialog(getAccountInstance(), dialogId, dialog)) {
+                    pinnedCount++;
+                }
+            }
+            return pinnedCount;
+        } else if (containsFilter) {
             dialogs = getDialogsArray(currentAccount, viewPages[0].dialogsType, folderId, dialogsListFrozen);
         } else {
             dialogs = getMessagesController().getDialogs(folderId);
@@ -9443,7 +9728,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountDefault;
                 }
             } else {
-                maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().dialogFiltersPinnedLimitPremium : getMessagesController().dialogFiltersPinnedLimitDefault;
+                maxPinnedCount = getUserConfig().isPremium() ? getMessagesController().config.dialogFiltersPinnedLimitPremium.get() : getMessagesController().config.dialogFiltersPinnedLimitDefault.get();
             }
             if (newPinnedSecretCount + pinnedSecretCount > maxPinnedCount || newPinnedCount + pinnedCount - alreadyAdded > maxPinnedCount) {
                 if (folderId != 0 || filter != null) {
@@ -9815,16 +10100,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
-        MessagesController.DialogFilter filter;
-        boolean containsFilter = (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) && (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null));
-        if (containsFilter) {
-            filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
-        } else {
-            filter = null;
-        }
+        final boolean dropsOnceRead = (!actionBar.isActionModeShowed() || actionBar.isActionModeShowed(null)) && pageDropsDialogOnceRead(viewPages[0], dialog);
         debugLastUpdateAction = 2;
         int selectedDialogIndex = -1;
-        if (filter != null && (filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0 && !filter.alwaysShow(currentAccount, dialog)) {
+        if (dropsOnceRead) {
             setDialogsListFrozen(true);
             checkAnimationFinished();
             if (frozenDialogsList != null) {
@@ -9859,10 +10138,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void markDialogsAsRead(ArrayList<TLRPC.Dialog> dialogs) {
         debugLastUpdateAction = 2;
-        int selectedDialogIndex = -1;
+
+        final boolean dropRows = pageHidesRead(viewPages[0]) && !dialogsListFrozen;
 
         setDialogsListFrozen(true);
         checkAnimationFinished();
+        if (dropRows && frozenDialogsList != null) {
+            final HashSet<Long> marked = new HashSet<>();
+            for (int i = 0; i < dialogs.size(); i++) {
+                marked.add(dialogs.get(i).id);
+            }
+            boolean removed = false;
+            for (int i = frozenDialogsList.size() - 1; i >= 0; i--) {
+                final TLRPC.Dialog d = frozenDialogsList.get(i);
+                if (!(d instanceof TLRPC.TL_dialogFolder) && marked.contains(d.id) && pageDropsDialogOnceRead(viewPages[0], d)) {
+                    frozenDialogsList.remove(i);
+                    removed = true;
+                }
+            }
+            if (removed) {
+                viewPages[0].updateList(false);
+            }
+        }
         for (int i = 0; i < dialogs.size(); i++) {
             long did = dialogs.get(i).id;
             TLRPC.Dialog dialog = dialogs.get(i);
@@ -9871,11 +10168,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             getMessagesController().markMentionsAsRead(did, 0);
             getMessagesController().markDialogAsRead(did, dialog.top_message, dialog.top_message, dialog.last_message_date, false, 0, 0, true, 0);
-        }
-        if (selectedDialogIndex >= 0) {
-            frozenDialogsList.remove(selectedDialogIndex);
-            viewPages[0].dialogsItemAnimator.prepareForRemove();
-            viewPages[0].updateList(true);
         }
     }
 
@@ -10797,11 +11089,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             for (int a = 0; a < viewPages.length; a++) {
                 final ViewPage viewPage = viewPages[a];
-                MessagesController.DialogFilter filter = null;
-                if (viewPages[0].dialogsType == 7 || viewPages[0].dialogsType == 8) {
-                    filter = getMessagesController().selectedDialogFilter[viewPages[0].dialogsType == 8 ? 1 : 0];
-                }
-                boolean isUnread = filter != null && (filter.flags & MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_READ) != 0;
+                final boolean isUnread = pageHidesRead(viewPage);
                 if (slowedReloadAfterDialogClick && isUnread) {
 
                     AndroidUtilities.runOnUIThread(() -> {
@@ -10817,9 +11105,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE) {
                 filterTabsView.checkTabsCounter();
             }
+            updateUnreadOnlyBanner(true);
             slowedReloadAfterDialogClick = false;
         } else if (id == NotificationCenter.topicsDidLoaded) {
             updateVisibleRows(0);
+
+            if (viewPages != null) {
+                for (ViewPage page : viewPages) {
+                    if (page.getVisibility() == View.VISIBLE && pageHidesRead(page)) {
+                        AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
+                        AndroidUtilities.runOnUIThread(resortAfterTopicsLoaded, 100);
+                        break;
+                    }
+                }
+            }
         } else if (id == NotificationCenter.chatInfoDidLoad) {
             TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
             if (communityId == chatFull.id) {
@@ -11013,11 +11312,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (id == NotificationCenter.folderBecomeEmpty) {
             int fid = (Integer) args[0];
             if (folderId == fid && folderId != 0) {
-                finishFragment();
+
+                if (isLastFragment()) {
+                    finishFragment();
+                } else {
+                    removeSelfFromStack();
+                }
             }
         } else if (id == NotificationCenter.dialogFiltersUpdated) {
             updateFilterTabs(true, true);
             if (folderCoverView != null) setFolderCover(filterTabsView == null ? 0 : filterTabsView.getCurrentTabId(), true);
+            updateUnreadOnlyBanner(true);
+        } else if (id == NotificationCenter.dialogFiltersUnreadOnlyChanged || id == NotificationCenter.dialogsReadKeptReleased) {
+            reloadPages(id == NotificationCenter.dialogFiltersUnreadOnlyChanged);
+            updateUnreadOnlyBanner(true);
         } else if (id == NotificationCenter.filterSettingsUpdated) {
             showFiltersHint();
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
@@ -11286,8 +11594,35 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @NonNull
     public ArrayList<TLRPC.Dialog> getDialogsArray(int currentAccount, int dialogsType, int folderId, boolean frozen) {
-        return com.th3nekit.finegram.privacy.FGShadowbanStore.visibleDialogs(currentAccount,
+        final ArrayList<TLRPC.Dialog> visible = com.th3nekit.finegram.privacy.FGShadowbanStore.visibleDialogs(currentAccount,
                 getDialogsArrayInternal(currentAccount, dialogsType, folderId, frozen));
+        if (frozen || initialDialogsType != DIALOGS_TYPE_DEFAULT) {
+            return visible;
+        }
+        final int key = unreadOnlyKey(currentAccount, dialogsType, folderId);
+        return key == Integer.MIN_VALUE ? visible : com.th3nekit.finegram.chats.FGUnreadOnly.filter(key, visible);
+    }
+
+    private int unreadOnlyKey(int account, int dialogsType, int folderId) {
+        if (dialogsType == DIALOGS_TYPE_DEFAULT && folderId == 0) {
+            return 0;
+        }
+        if (dialogsType == 7 || dialogsType == 8) {
+            final MessagesController.DialogFilter filter = AccountInstance.getInstance(account).getMessagesController().selectedDialogFilter[dialogsType == 8 ? 1 : 0];
+            return filter == null || filter.isDefault() ? 0 : filter.id;
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    private void toggleUnreadOnly(int key) {
+        final boolean enabled = com.th3nekit.finegram.chats.FGUnreadOnly.toggle(key);
+        if (viewPages != null) {
+            for (ViewPage page : viewPages) {
+                if (page != null) page.updateList(true);
+            }
+        }
+        BulletinFactory.of(this).createSimpleBulletin(enabled ? R.drawable.msg_markunread : R.drawable.msg_markread,
+                getString(enabled ? R.string.FG_UnreadOnly_On : R.string.FG_UnreadOnly_Off)).show();
     }
 
     private ArrayList<TLRPC.Dialog> getDialogsArrayInternal(int currentAccount, int dialogsType, int folderId, boolean frozen) {
@@ -11296,6 +11631,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         MessagesController messagesController = AccountInstance.getInstance(currentAccount).getMessagesController();
         if (dialogsType == DIALOGS_TYPE_DEFAULT) {
+            if (folderId == 0 && isAllChatsUnreadOnlyList()) {
+                return messagesController.dialogsUnreadOnly;
+            }
             return messagesController.getDialogs(folderId);
         } else if (dialogsType == DIALOGS_TYPE_WIDGET || dialogsType == DIALOGS_TYPE_IMPORT_HISTORY) {
             return messagesController.dialogsServerOnly;
@@ -12333,7 +12671,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ArrayList<ThemeDescription> arrayList = new ArrayList<>();
 
 
-
         if (doneItem != null) {
             arrayList.add(new ThemeDescription(doneItem, ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_actionBarDefaultSelector));
         }
@@ -12401,23 +12738,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             arrayList.add(new ThemeDescription(list, ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
 
 
-
-
-
-
-
-
             arrayList.add(new ThemeDescription(list, 0, new Class[]{LoadingCell.class}, new String[]{"progressBar"}, null, null, null, Theme.key_progressCircle));
 
 
             GraySectionCell.createThemeDescriptions(arrayList, list);
 
 
-
             arrayList.add(new ThemeDescription(list, ThemeDescription.FLAG_TEXTCOLOR, new Class[]{TextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText2));
         }
-
-
 
 
         if (viewPages != null) {
@@ -12434,11 +12762,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
 
 
-
-
-
-
-
                 arrayList.add(new ThemeDescription(viewPages[a].listView, 0, new Class[]{TextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText4));
                 arrayList.add(new ThemeDescription(viewPages[a].listView, 0, new Class[]{TextCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText4));
 
@@ -12448,7 +12771,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 arrayList.add(new ThemeDescription(pager, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_windowBackgroundWhite));
             }
         }
-
 
 
         for (int a = 0; a < undoView.length; a++) {
@@ -13257,7 +13579,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         searchViewPager.botsSearchListView.setOnItemClickListener((view, position, x, y) -> {
             Object obj = searchViewPager.botsSearchAdapter.getObject(position);
             if (obj instanceof TLRPC.User) {
-                presentFragment(ProfileActivity.of(((TLRPC.User) obj).id));
+                presentFragment(BotProfileWidgetActivity.profileOf(currentAccount, ((TLRPC.User) obj).id));
             } else if (obj instanceof MessageObject) {
                 MessageObject msg = (MessageObject) obj;
                 Bundle args = new Bundle();
@@ -13795,6 +14117,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             Theme.turnOffAutoNight(BulletinFactory.of(this), () -> {
                 presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_NIGHT));
             });
+        });
+        io.addGap();
+        io.add(R.drawable.msg_contacts, getString(R.string.Contacts), () -> {
+            presentFragment(new ContactsActivity(null));
+        });
+        io.add(R.drawable.msg_calls, getString(R.string.Calls), () -> {
+            presentFragment(new CallLogActivity());
         });
         io.addGap();
         io.add(R.drawable.outline_groups_24, getString(R.string.NewGroup), () -> {
@@ -14371,17 +14700,39 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         iBlur3Positions.add(iBlur3PositionMainTabs);
     }
 
+    private float calculateActionBarBlurBottom() {
+        final int actionBarHeight = actionBar.getMeasuredHeight()
+            + getSearchFieldReservedHeight()
+            + dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0)
+            + (!foldersAtBottom && filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : 0)
+            + (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE ? topPanelLayout.getSumHeightOfAllVisibleChild() : 0)
+            + ((int) scrollYOffset);
+
+        final int actionBarHeightSearch = actionBar.getMeasuredHeight()
+            + (searchTabsAndFiltersLayout != null ? searchTabsAndFiltersLayout.getMeasuredHeight() : 0)
+            + dp(30);
+
+        return lerp(actionBarHeight, actionBarHeightSearch, animatorSearchVisible.getFloatValue());
+    }
+
     private void invalidateBlurCaptures(int flags) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || scrollableViewNoiseSuppressor == null) {
             return;
         }
 
+        final boolean updatePositions = BitwiseUtils.hasFlag(flags, GlassEngine.FLAG_INVALIDATED_POSITIONS);
         if (foldersAtBottom) {
-            iBlur3Positions.clear();
-            iBlur3Positions.add(iBlur3PositionActionBar);
-            iBlur3Positions.add(iBlur3PositionMainTabs);
-            iBlur3Positions.add(iBlur3PositionFolders);
-            final boolean captured = FoldersHelper.INSTANCE.blur3_InvalidateBlur(this, iBlur3Capture, iBlur3PositionActionBar, iBlur3PositionFolders, iBlur3PositionMainTabs, iBlur3Positions, scrollableViewNoiseSuppressor);
+            final boolean captured = FoldersHelper.INSTANCE.blur3_InvalidateBlur(
+                    this,
+                    iBlur3Capture,
+                    iBlur3PositionActionBar,
+                    iBlur3PositionFolders,
+                    iBlur3PositionMainTabs,
+                    iBlur3Positions,
+                    scrollableViewNoiseSuppressor,
+                    updatePositions,
+                    updatePositions ? calculateActionBarBlurBottom() : 0f
+            );
             if (captured && onParentGlassCaptured != null) {
                 onParentGlassCaptured.run();
             }
@@ -14390,23 +14741,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         iBlur3Positions.clear();
         iBlur3Positions.add(iBlur3PositionActionBar);
         iBlur3Positions.add(iBlur3PositionMainTabs);
-        if (BitwiseUtils.hasFlag(flags, GlassEngine.FLAG_INVALIDATED_POSITIONS)) {
+        if (updatePositions) {
             final int additionalList = dp(48);
             final int mainTabBottom = fragmentView.getMeasuredHeight() - navigationBarHeight - dp(DialogsActivity.MAIN_TABS_MARGIN);
             final int mainTabTop = mainTabBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
 
-            final int actionBarHeight = actionBar.getMeasuredHeight()
-                + getSearchFieldReservedHeight()
-                + dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0)
-                + (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : 0)
-                + (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE ? topPanelLayout.getSumHeightOfAllVisibleChild() : 0)
-                + ((int) scrollYOffset);
-
-            final int actionBarHeightSearch = actionBar.getMeasuredHeight()
-                + (searchTabsAndFiltersLayout != null ? searchTabsAndFiltersLayout.getMeasuredHeight() : 0)
-                + dp(30);
-
-            iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), lerp(actionBarHeight, actionBarHeightSearch, animatorSearchVisible.getFloatValue()) + additionalList );
+            iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), calculateActionBarBlurBottom() + additionalList);
 
             boolean hasBottomBlur = false;
             if (hasMainTabs) {

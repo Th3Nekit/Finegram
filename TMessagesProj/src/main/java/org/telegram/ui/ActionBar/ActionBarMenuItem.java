@@ -881,8 +881,45 @@ public class ActionBarMenuItem extends FrameLayout {
         if (subMenuDelegate != null) {
             subMenuDelegate.onShowSubMenu();
         }
+        hideOrphanGaps();
         overlay.open(host, this, getPopupLayout());
         return true;
+    }
+
+    private final ArrayList<View> orphanGaps = new ArrayList<>();
+
+    private void hideOrphanGaps() {
+        if (popupLayout == null) {
+            return;
+        }
+        for (int i = 0; i < orphanGaps.size(); i++) {
+            orphanGaps.get(i).setVisibility(VISIBLE);
+        }
+        orphanGaps.clear();
+        final int count = popupLayout.getItemsCount();
+        View pendingGap = null;
+        boolean itemBefore = false;
+        for (int i = 0; i < count; i++) {
+            final View child = popupLayout.getItemAt(i);
+            if (child == null || child.getVisibility() != VISIBLE) {
+                continue;
+            }
+            if (child instanceof ActionBarPopupWindow.GapView) {
+                if (!itemBefore || pendingGap != null) {
+                    child.setVisibility(GONE);
+                    orphanGaps.add(child);
+                } else {
+                    pendingGap = child;
+                }
+            } else {
+                itemBefore = true;
+                pendingGap = null;
+            }
+        }
+        if (pendingGap != null) {
+            pendingGap.setVisibility(GONE);
+            orphanGaps.add(pendingGap);
+        }
     }
 
     @Nullable
@@ -923,6 +960,7 @@ public class ActionBarMenuItem extends FrameLayout {
         if (subMenuDelegate != null) {
             subMenuDelegate.onShowSubMenu();
         }
+        hideOrphanGaps();
         if (popupLayout.getParent() != null) {
             ((ViewGroup) popupLayout.getParent()).removeView(popupLayout);
         }

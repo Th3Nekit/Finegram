@@ -132,7 +132,7 @@ public class HashtagActivity extends BaseFragment implements NotificationCenter.
         return true;
     }
 
-    /** The glass header: the posts start below it, the stories slide under it. */
+
     private int getHeaderHeight() {
         return (simpleActionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + ActionBar.getCurrentActionBarHeight();
     }
@@ -273,7 +273,7 @@ public class HashtagActivity extends BaseFragment implements NotificationCenter.
             sharedMediaLayout.getSearchOptionsItem().setTranslationY(0);
         }
         sharedMediaLayout.updateStoriesList(storiesList);
-        // the stories go on under the banner and the glass header, the pages draw their own background
+
         sharedMediaLayout.setPagesInsets(0, getHeaderHeight() + dp(48) + BaseFragmentSimpleGlass.getOverscan(AndroidUtilities.statusBarHeight), dp(8), 0);
         sharedMediaLayoutContainer = new FrameLayout(context);
         sharedMediaLayoutContainer.setClipChildren(false);

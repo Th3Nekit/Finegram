@@ -60,7 +60,7 @@ public class SenderSelectView extends View implements Theme.Colorable {
         backgroundPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelVoiceBackground));
         menuPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelVoicePressed));
         if (selectorDrawable != null) {
-            // theme update: recolor in place (keeps the pressed state), only when the color changed
+
             final int selectorColor = Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite), 0.2f);
             if (selectorColor != lastSelectorColor) {
                 lastSelectorColor = selectorColor;

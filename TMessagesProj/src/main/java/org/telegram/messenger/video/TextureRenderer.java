@@ -236,6 +236,7 @@ public class TextureRenderer {
     private int gradientTopColorHandle, gradientBottomColorHandle;
     private int texSizeHandle;
 
+
     private int simpleShaderProgram;
     private int simplePositionHandle;
     private int simpleInputTexCoordHandle;
@@ -594,6 +595,7 @@ public class TextureRenderer {
 
     public void drawFrame(SurfaceTexture st, long time) {
 
+
         boolean blurred = false;
         if (isPhoto) {
             drawBackground();
@@ -746,6 +748,33 @@ public class TextureRenderer {
     }
 
     private void drawEntity(VideoEditedInfo.MediaEntity entity, int textColor, long time) {
+        if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
+
+            final long ms = time / 1_000_000L;
+            if (ms < entity.captionStart || ms >= entity.captionEnd) {
+                if (entity.bitmap != null && ms >= entity.captionEnd) {
+                    entity.bitmap.recycle();
+                    entity.bitmap = null;
+                }
+                return;
+            }
+            if (entity.bitmap == null) {
+                try {
+                    initTextEntity(entity);
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                    return;
+                }
+            }
+            if (entity.captionWords != null && entity.view instanceof EditTextOutline && entity.canvas != null && entity.bitmap != null) {
+
+                final EditTextOutline editText = (EditTextOutline) entity.view;
+                if (editText.setSpokenTime(ms)) {
+                    entity.bitmap.eraseColor(Color.TRANSPARENT);
+                    editText.draw(entity.canvas);
+                }
+            }
+        }
         if (entity.lottieNative != null) {
             if (entity.bitmap == null || entity.W <= 0 || entity.H <= 0) {
                 return;
@@ -1349,6 +1378,7 @@ public class TextureRenderer {
             }
         }
 
+
         int gravity;
         switch (entity.textAlign) {
             default:
@@ -1402,10 +1432,21 @@ public class TextureRenderer {
             editText.setTextColor(entity.color);
         }
 
+        if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
+            editText.setMaxLines(3);
+            org.telegram.ui.Components.Paint.Views.CaptionsView.applyShadow(editText, entity.subType);
+        }
         editText.measure(View.MeasureSpec.makeMeasureSpec(entity.viewWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(entity.viewHeight, View.MeasureSpec.EXACTLY));
         editText.layout(0, 0, entity.viewWidth, entity.viewHeight);
         entity.bitmap = Bitmap.createBitmap(entity.viewWidth, entity.viewHeight, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(entity.bitmap);
+        if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION && entity.captionWords != null) {
+            editText.setTallFrame(true);
+            editText.setSpokenWords(entity.captionWords);
+            editText.setSpokenTime(entity.captionStart);
+            entity.view = editText;
+            entity.canvas = canvas;
+        }
         editText.draw(canvas);
     }
 
@@ -1693,6 +1734,7 @@ public class TextureRenderer {
         };
         while (r > 0) {
 
+
             final float uv0 = uv[0], uv1 = uv[1];
             uv[0] = uv[4];
             uv[1] = uv[5];
@@ -1708,6 +1750,7 @@ public class TextureRenderer {
             r -= 90;
         }
         while (r < 0) {
+
 
             final float uv0 = uv[0], uv1 = uv[1];
             uv[0] = uv[2];

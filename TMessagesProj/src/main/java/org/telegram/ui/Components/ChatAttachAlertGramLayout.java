@@ -227,6 +227,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
                 .show();
         });
 
+
         recipientView = new WalletRecipientView(context, resourcesProvider,
                 () -> {
                     parentAlert.dismiss();
@@ -454,6 +455,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
 
         bottomContainer = new FrameLayout(context);
         bottomContainer.setPadding(dp(16), 0, dp(16), dp(12));
+
         bottomIntroContainer = new FrameLayout(context);
         bottomContainer.setClipChildren(false);
         bottomContainer.setClipToPadding(false);
@@ -610,6 +612,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
             return;
         }
         requestAmountKeyboard();
+
         final long deadline = android.os.SystemClock.uptimeMillis() + 1500;
         pendingCommentAlert = () -> {
             if (destroyed || !layoutShown || !isShown()) {
@@ -622,6 +625,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
                 postDelayed(pendingCommentAlert, 32);
                 return;
             }
+
             pendingCommentAlert = null;
             showAddCommentAlert();
         };
@@ -1147,12 +1151,13 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         final long neededStars = messagesController.getSendPaidMessagesStars(recipientUser.id);
         sendToWallet = messagesController.config.walletPaidMessageRecipientMessageAmountCheck.get()
                 && neededStars > 0 && amount / 1_000_000_000.0 * messagesController.config.tonUsdRate.get()
-                < neededStars / 1000.0 * messagesController.starsUsdWithdrawRate1000;
+                < neededStars / 1000.0 * messagesController.config.starsUsdWithdrawRate1000.get();
 
         sendButton.setLoading(true);
         amountKeyboardSuppressed = true;
         pendingKeyboardRequest = false;
         cancelPendingCommentAlert();
+
         queuedTransaction = null;
         wallet.send(
             recipientUser,
@@ -1165,7 +1170,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
                 if (destroyed || parentAlert.isDismissed()) {
                     return;
                 }
-                if ("PASSCODE_FAILED".equalsIgnoreCase(error2)) {
+                if (GramWallet.isCancelled(error2)) {
                     sendButton.setLoading(false);
                     amountKeyboardSuppressed = false;
                     return;
@@ -1253,6 +1258,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         feeVisibilityProgress = progress;
         feeView.setAlpha(progress);
         feeView.setVisibility(progress > 0 ? View.VISIBLE : View.GONE);
+
         requestLayout();
     }
 
@@ -1276,6 +1282,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
             final boolean couldEmulateFee = feeEmulationAvailable;
             updateAmount();
             if (couldEmulateFee != feeEmulationAvailable) {
+
                 loadFee();
             }
         }
@@ -1284,6 +1291,8 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
     private void suppressAmountKeyboardAfterAuthorization() {
         if (!amountKeyboardSuppressed || destroyed) return;
         pendingKeyboardRequest = false;
+
+
         amountEdit.setShowSoftInputOnFocus(false);
         amountEdit.setFocusable(false);
         amountEdit.clearFocus();
@@ -1323,6 +1332,8 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         parentAlert.actionBar.setTitle(getString(R.string.WalletSendMoneyTo));
         parentAlert.actionBar.setDrawGlassTitle(false);
         moreItem.setVisibility(View.VISIBLE);
+
+
         amountEdit.clearFocus();
         loadFee();
         introProgress = introRevealProgress = amountInput.getDiamondView().canAnimateIntro() ? 0f : 1f;
@@ -1422,11 +1433,13 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
             commentDialog.dismiss();
         }
         moreItem.setVisibility(View.GONE);
+
         AndroidUtilities.hideKeyboard(amountEdit);
         amountEdit.clearFocus();
     }
 
     private void lockPortraitIfNeeded() {
+
         if (portraitLockedActivity != null || AndroidUtilities.isTablet()
                 || Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) >= dp(700)) {
             return;
@@ -1460,6 +1473,8 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
     protected void dispatchDraw(Canvas canvas) {
         final float actionBarAlpha = parentAlert.actionBar.getAlpha();
         final float inlineAlpha = 1.0f - actionBarAlpha;
+
+
         updateCenterGeometry();
         if (introAnimator != null || introProgress < 1f) updateIntroGeometry();
         super.dispatchDraw(canvas);
@@ -1523,6 +1538,8 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
 
         final FrameLayout.LayoutParams bottomLayoutParams =
                 (FrameLayout.LayoutParams) bottomContainer.getLayoutParams();
+
+
         bottomLayoutParams.height = footerHeight;
         bottomLayoutParams.bottomMargin = tabsReservedHeight;
 
@@ -1549,6 +1566,8 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
 
         final int inlineTop = Math.max(0, padding - AndroidUtilities.statusBarHeight + dp(4));
         final FrameLayout.LayoutParams recipientLayoutParams = (FrameLayout.LayoutParams) recipientView.getLayoutParams();
+
+
         final int recipientTop = Math.max(0, keyboardVisible
                 ? ActionBar.getCurrentActionBarHeight() + dp(4)
                 : inlineTop - dp(4));
@@ -1644,6 +1663,7 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
         if (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0) {
             return Float.POSITIVE_INFINITY;
         }
+
         return getScreenY(view) - bottomIntroContainer.getTranslationY()
                 + view.getPivotY() * (1.0f - view.getScaleY());
     }
@@ -1660,6 +1680,8 @@ public class ChatAttachAlertGramLayout extends ChatAttachAlert.AttachAlertLayout
             view = parent;
         }
         view.getLocationOnScreen(screenLocation);
+
+
         return y + screenLocation[1] + canvasPanTranslationY - parentAlert.getGramSendExitTranslationY();
     }
 

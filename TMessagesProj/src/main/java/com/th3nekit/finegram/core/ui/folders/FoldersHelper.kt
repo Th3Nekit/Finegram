@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.RequiresApi
 import org.telegram.messenger.AndroidUtilities.dp
+import org.telegram.messenger.LiteMode
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.FilterTabsView
 import org.telegram.ui.Components.LayoutHelper
@@ -91,36 +92,44 @@ object FoldersHelper {
         iBlur3PositionFolders: RectF,
         iBlur3PositionMainTabs: RectF,
         iBlur3Positions: ArrayList<RectF>,
-        scrollableViewNoiseSuppressor: DownscaleScrollableNoiseSuppressor
+        scrollableViewNoiseSuppressor: DownscaleScrollableNoiseSuppressor,
+        updatePositions: Boolean,
+        actionBarBottom: Float
     ): Boolean {
         val fragmentView = dialogsActivity.fragmentView ?: return false
-        val actionBar = dialogsActivity.actionBar ?: return false
         val filterTabsView = dialogsActivity.filterTabsView
 
         val width = fragmentView.measuredWidth
         val height = fragmentView.measuredHeight
 
-        iBlur3PositionActionBar.set(
-            0f, -dp(48f).toFloat(), width.toFloat(),
-            (actionBar.measuredHeight + dp(48f)).toFloat()
-        )
+        if (updatePositions) {
+            val additionalList = dp(48f)
+            iBlur3PositionActionBar.set(0f, -additionalList.toFloat(), width.toFloat(), actionBarBottom + additionalList)
 
-        val mainTabsBottom = height - dialogsActivity.navigationBarHeight
-        val mainTabsTop = if (dialogsActivity.hasMainTabs && FinegramAppearanceConfig.bottomTabsVisible()) {
-            mainTabsBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS.toFloat())
-        } else {
-            mainTabsBottom
+            iBlur3Positions.clear()
+            iBlur3Positions.add(iBlur3PositionActionBar)
+
+            val mainTabsBottom = height - dialogsActivity.navigationBarHeight - dp(DialogsActivity.MAIN_TABS_MARGIN.toFloat())
+            val mainTabsTop = mainTabsBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT.toFloat())
+            if (dialogsActivity.hasMainTabs && FinegramAppearanceConfig.bottomTabsVisible()) {
+                iBlur3PositionMainTabs.set(0f, mainTabsTop.toFloat(), width.toFloat(), mainTabsBottom.toFloat())
+                iBlur3PositionMainTabs.inset(0f, (if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) 0 else -dp(48f)).toFloat())
+                iBlur3Positions.add(iBlur3PositionMainTabs)
+            } else {
+                iBlur3PositionMainTabs.setEmpty()
+            }
+
+            if (filterTabsView != null && filterTabsView.visibility == View.VISIBLE) {
+                val top = filterTabsView.y
+                iBlur3PositionFolders.set(0f, top, width.toFloat(), top + filterTabsView.height)
+                iBlur3Positions.add(iBlur3PositionFolders)
+            } else {
+                iBlur3PositionFolders.setEmpty()
+            }
+
+            scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, iBlur3Positions.size)
         }
-        iBlur3PositionMainTabs.set(0f, mainTabsTop.toFloat(), width.toFloat(), mainTabsBottom.toFloat())
 
-        if (filterTabsView != null && filterTabsView.visibility == View.VISIBLE) {
-            val top = filterTabsView.y
-            iBlur3PositionFolders.set(0f, top, width.toFloat(), top + filterTabsView.height)
-        } else {
-            iBlur3PositionFolders.setEmpty()
-        }
-
-        scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, 2)
         return scrollableViewNoiseSuppressor.invalidateResultRenderNodes(iBlur3Capture, width, height)
     }
 

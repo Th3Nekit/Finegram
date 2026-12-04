@@ -513,7 +513,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     }
                     checked = pollLimitDuration != 0 || pollLimitDeadline != 0;
                 } else if (position == poll2vAllowRevotingRow) {
+
                         allowRevoting = !allowRevoting;
+
                     checked = allowRevoting;
                 } else if (position == allowMarkingRow) {
                     checked = allowMarking = !allowMarking;
@@ -567,6 +569,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                             RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(poll2vAllowRevotingRow);
                             if (holder != null) {
                                 ((PollCreateCheckCell) holder.itemView).setChecked(false);
+
                             } else {
                                 listAdapter.notifyItemChanged(poll2vAllowRevotingRow);
                             }
@@ -575,6 +578,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                         if (poll2vAllowRevotingRow >= 0) {
                             RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(poll2vAllowRevotingRow);
                             if (holder != null) {
+
                             } else {
                                 listAdapter.notifyItemChanged(poll2vAllowRevotingRow);
                             }
@@ -1116,8 +1120,8 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             }
         }
         int count = 0;
-        final int maxQuestionLength = todo ? getMessagesController().todoTitleLengthMax : MAX_QUESTION_LENGTH;
-        final int maxAnswerLength = todo ? getMessagesController().todoItemLengthMax : MAX_ANSWER_LENGTH;
+        final int maxQuestionLength = todo ? getMessagesController().config.todoTitleLengthMax.get() : MAX_QUESTION_LENGTH;
+        final int maxAnswerLength = todo ? getMessagesController().config.todoItemLengthMax.get() : MAX_ANSWER_LENGTH;
         if (!TextUtils.isEmpty(getFixedString(descriptionString)) && descriptionString.length() > MAX_CAPTION_LENGTH) {
             enabled = false;
         } else if (!TextUtils.isEmpty(getFixedString(solutionString)) && solutionString.length() > MAX_SOLUTION_LENGTH) {
@@ -1344,7 +1348,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             left = MAX_CAPTION_LENGTH - (descriptionString != null ? descriptionString.length() : 0);
         } else if (index == questionRow) {
             if (todo) {
-                max = getMessagesController().todoTitleLengthMax;
+                max = getMessagesController().config.todoTitleLengthMax.get();
             } else {
                 max = MAX_QUESTION_LENGTH;
             }
@@ -1355,7 +1359,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         } else if (index >= answerStartRow && index < answerStartRow + answersCount) {
             index -= answerStartRow;
             if (todo) {
-                max = getMessagesController().todoItemLengthMax;
+                max = getMessagesController().config.todoItemLengthMax.get();
             } else {
                 max = MAX_ANSWER_LENGTH;
             }
@@ -1969,6 +1973,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     Drawable drawable = Theme.getThemedDrawableByKey(mContext, R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow);
                     CombinedDrawable combinedDrawable = new CombinedDrawable(new ColorDrawable(getThemedColor(Theme.key_windowBackgroundGray)), drawable);
                     combinedDrawable.setFullsize(true);
+
                     if (position == solutionInfoRow) {
                         cell.setText(getString(R.string.AddAnExplanationInfo));
                     } else if (position == settingsSectionRow) {
@@ -2187,6 +2192,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     Drawable drawable = Theme.getThemedDrawableByKey(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow);
                     CombinedDrawable combinedDrawable = new CombinedDrawable(new ColorDrawable(getThemedColor(Theme.key_windowBackgroundGray)), drawable);
                     combinedDrawable.setFullsize(true);
+
                     break;
                 case 2:
                     view = new TextInfoPrivacyCell(mContext, resourcesProvider);
@@ -2388,6 +2394,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                 }
                 case 8: {
                     view = new EmptyView(mContext);
+
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);
                     break;
                 }
@@ -2537,6 +2544,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
                     cell.setIconsColor(Theme.key_pollCreateIcons);
                     cell.supportMultiselect();
                     cell.getCheckBox().setColor(-1, Theme.key_pollCreateIcons, Theme.key_checkboxCheck);
+
                     cell.addTextWatcher(new TextWatcher() {
                         @Override
                         public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -2700,7 +2708,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
 
 
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_BACKGROUNDFILTER, new Class[]{TextCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_switchTrackChecked));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_checkboxCheck));
 
@@ -2709,7 +2716,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
     private int getAnswersMaxCount() {
         if (todo) {
-            return getMessagesController().todoItemsMax;
+            return getMessagesController().config.todoItemsMax.get();
         } else {
             return getMessagesController().config.pollAnswersMax.get();
         }
@@ -2722,8 +2729,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
     private MessagesController getMessagesController() {
         return MessagesController.getInstance(getCurrentAccount());
     }
-
-
 
 
     private void openEditOrReplaceMenu(int index) {
@@ -2832,7 +2837,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             openAttachMenuForOptions(index);
         }
     }
-
 
 
     public static ChatAttachAlert openPollAttachMenu(BaseFragment fragment, int layoutToShow, int allowedLayouts, Utilities.Callback<PollAttachedMedia> callback, Runnable onDismiss) {
@@ -2944,6 +2948,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
 
         chatAttachAlert.getPhotoLayout().loadGalleryPhotos();
         if (Build.VERSION.SDK_INT == 21 || Build.VERSION.SDK_INT == 22) {
+
         }
 
         chatAttachAlert.setMaxSelectedPhotos(1, true);
@@ -2988,7 +2993,9 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         chatAttachAlert.init();
         chatAttachAlert.setFocusable(true);
 
+
         chatAttachAlert.show();
+
         return chatAttachAlert;
     }
 
@@ -3063,6 +3070,7 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         } else {
             return (1 << ChatAttachAlert.LAYOUT_TYPE_PHOTO)
                 | (1 << ChatAttachAlert.LAYOUT_TYPE_STICKERS)
+
                 | (1 << ChatAttachAlert.LAYOUT_TYPE_LINK)
                 | (1 << ChatAttachAlert.LAYOUT_TYPE_LOCATION);
         }
@@ -3073,8 +3081,6 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
         final TLRPC.WebPage page = webPageLoader.getWebPage(attachedMediaLink.url);
         attachedMediaLink.setWebPage(page, progress, animated);
     }
-
-
 
 
     private final PollAttachedMediaPack attachedMedia = new PollAttachedMediaPack();
@@ -3188,11 +3194,12 @@ public class ChatAttachAlertPollLayout extends ChatAttachAlert.AttachAlertLayout
             checkboxPaint.setColor(getThemedColor(Theme.key_telegram_color));
             updateAddOptionColors();
             invalidate();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
+
 
     @Override
     public void addColorKeys(HashSet<Integer> colors) {

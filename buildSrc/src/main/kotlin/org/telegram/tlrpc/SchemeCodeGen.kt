@@ -29,7 +29,7 @@ object SchemeCodeGen {
         }
 
         builder.addModifiers(KModifier.DATA)
-        params.multiParamsInOneFlag
+        params.multiParamsInOneFlag // params.multiFlags
             .map { generateMultiFlagDataClass(it.key, it.value) }
             .forEach(builder::addType)
 
@@ -128,6 +128,7 @@ object SchemeCodeGen {
         return ParameterSpec.builder(param.codegenMultiFlagFieldName, type).build()
     }
 
+    /* */
 
     private fun generateDataClassFlagGetters(params: TlParams): List<PropertySpec> {
         return params.list
@@ -297,7 +298,7 @@ object SchemeCodeGen {
                 }
             }
 
-            is TlSchemaParamType.Primary.Vector -> generateWriteVectorStatement(streamVar, paramName, type.type)
+            is TlSchemaParamType.Primary.Vector -> generateWriteVectorStatement(streamVar, paramName, type.type) //"$streamVar.writeTLVector($paramName)"
 
             is TlSchemaParamType.Flag.Optional -> generateWriteOptionalType(streamVar, paramName, type.type)
 
@@ -311,6 +312,7 @@ object SchemeCodeGen {
 
 
 
+    /* Multi flags */
 
     private fun generateMultiFlagDataClass(key: TlParamOptionalKey, params: List<TlParam>): TypeSpec {
         val constructorBuilder = FunSpec.constructorBuilder()
@@ -328,6 +330,10 @@ object SchemeCodeGen {
             .map(::generateMultiFlagDataClassProperty)
             .forEach(builder::addProperty)
 
+        /*params
+            .filter { it.type is TlParamType.TlFlagTrue }
+            .map(::generateMultiFlagTrueGetter)
+            .forEach(builder::addProperty)*/
 
         return builder.build()
     }
@@ -352,6 +358,7 @@ object SchemeCodeGen {
 
 
 
+    /* Constructor */
 
     private fun createConstructorIdProp(constructorId: UInt): PropertySpec {
         val hexLiteral = "0x%08XU".format(constructorId.toLong() and 0xFFFFFFFF)
@@ -363,6 +370,7 @@ object SchemeCodeGen {
 
 
 
+    /* Utils */
 
     private fun mapTlParamTypeToKotlinType(type: TlSchemaParamType): TypeName? {
         return when (type) {

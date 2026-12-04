@@ -27,22 +27,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 
-/**
- * Binds theme color keys to views, so colors set once at creation follow theme switches.
- *
- * <pre>
- * ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
- * </pre>
- * applies the color right away (same as {@code textView.setTextColor(Theme.getColor(key, resourcesProvider))})
- * and remembers the key in a view tag. {@link #updateAll()} re-applies every binding and calls
- * {@link Theme.Colorable#updateColors()} on every Colorable view in every window (fragments, sheets,
- * dialogs, popups, overlays) including RecyclerView hidden / scrap / cached / pooled item views.
- *
- * A binding only re-applies its color while the view still shows the color the binding (or the theme)
- * gave it: when other code has set a different color since, the binding leaves the view alone.
- *
- * Bindings live in the view's tag, so they are collected together with the view (no global registry).
- */
+
 public final class ThemeBind {
 
     private ThemeBind() {}
@@ -56,16 +41,13 @@ public final class ThemeBind {
     private static final int SLOTS = 6;
 
     private static final int OP_NONE = 0;
-    private static final int OP_ALPHA = 1;      // ColorUtils.setAlphaComponent(color, (int) value)
-    private static final int OP_MULT_ALPHA = 2; // Theme.multAlpha(color, value)
-    private static final int OP_BLEND = 3;      // ColorUtils.blendARGB(color, color(key2), value)
-    private static final int OP_BLEND_OVER = 4; // Theme.blendOver(color, color(key2))
-    private static final int OP_ADAPTIVE_RIPPLE = 5; // Theme.AdaptiveRipple.calcRippleColor(color): depends on dark / light too
+    private static final int OP_ALPHA = 1;
+    private static final int OP_MULT_ALPHA = 2;
+    private static final int OP_BLEND = 3;
+    private static final int OP_BLEND_OVER = 4;
+    private static final int OP_ADAPTIVE_RIPPLE = 5;
 
-    /**
-     * A color derived from theme keys, for colors that are not a plain {@code Theme.getColor(key)}:
-     * {@link #alpha}, {@link #multAlpha}, {@link #blend}.
-     */
+
     public static final class Spec {
         final int key, key2, op;
         final float value;
@@ -78,18 +60,17 @@ public final class ThemeBind {
         }
     }
 
-    /** {@code ColorUtils.setAlphaComponent(Theme.getColor(key), alpha)} */
+
     public static Spec alpha(int key, int alpha) {
         return new Spec(key, -1, OP_ALPHA, alpha);
     }
 
-    /** {@code Theme.multAlpha(Theme.getColor(key), multiplier)} */
+
     public static Spec multAlpha(int key, float multiplier) {
         return new Spec(key, -1, OP_MULT_ALPHA, multiplier);
     }
 
-    /** {@code Theme.getColor(key)} as a spec (for APIs taking specs) */
-    /** ripple color of {@code Theme.AdaptiveRipple.*(color(key))} backgrounds (follows the color and dark / light) */
+
     public static Spec adaptiveRipple(int key) {
         return new Spec(key, -1, OP_ADAPTIVE_RIPPLE, 0);
     }
@@ -98,12 +79,12 @@ public final class ThemeBind {
         return new Spec(key, -1, OP_NONE, 0);
     }
 
-    /** {@code Theme.blendOver(Theme.getColor(key1), Theme.getColor(key2))} */
+
     public static Spec blendOver(int key1, int key2) {
         return new Spec(key1, key2, OP_BLEND_OVER, 0);
     }
 
-    /** {@code ColorUtils.blendARGB(Theme.getColor(key1), Theme.getColor(key2), ratio)} */
+
     public static Spec blend(int key1, int key2, float ratio) {
         return new Spec(key1, key2, OP_BLEND, ratio);
     }
@@ -111,20 +92,20 @@ public final class ThemeBind {
     private static final class Binding {
         int key, key2 = -1, op;
         float value;
-        // Providers are usually fragments' / sheets' delegates that reference the fragment: held weakly, so a binding
-        // never keeps a fragment alive. Lambdas / method references (nothing else holds them) are held strongly.
+
+
         WeakReference<Theme.ResourcesProvider> providerRef;
         Theme.ResourcesProvider providerStrong;
         int applied;
         PorterDuff.Mode mode;
-        Object appliedObject; // ColorFilter instance we set (identity check)
-        WeakReference<Drawable> drawable;    // for drawable color filters (weak: cells rebinding new drawables must not pile up)
-        boolean untracked;    // drawable does not report its color filter back (e.g. NinePatchDrawable): always re-apply
-        int slot;             // custom bindings: property id
+        Object appliedObject;
+        WeakReference<Drawable> drawable;
+        boolean untracked;
+        int slot;
         ColorGetter getter;
         ColorSetter setter;
-        boolean builtin;      // built-in slot: applied through getSlot / setSlot (no getter / setter objects)
-        ViewColorGetter<View> viewGetter;   // owner-receiving variants: static method references, nothing captured
+        boolean builtin;
+        ViewColorGetter<View> viewGetter;
         ViewColorSetter<View> viewSetter;
 
         void set(int key, int key2, int op, float value, Theme.ResourcesProvider resourcesProvider) {
@@ -144,7 +125,7 @@ public final class ThemeBind {
             }
         }
 
-        /** the provider was collected: the binding cannot know its colors any more and stops updating */
+
         boolean providerGone() {
             return providerRef != null && providerRef.get() == null;
         }
@@ -175,21 +156,21 @@ public final class ThemeBind {
         final Binding[] slots = new Binding[SLOTS];
         ArrayList<Binding> drawables;
         ArrayList<Binding> custom;
-        Drawable background;               // background drawable bindings: the drawable recolored in place
+        Drawable background;
         Binding backgroundContent, backgroundRipple;
     }
 
-    /** reads the color a custom property currently has (guard), see {@link #custom} */
+
     public interface ColorGetter {
         int get();
     }
 
-    /** applies a color to a custom property, see {@link #custom} */
+
     public interface ColorSetter {
         void set(int color);
     }
 
-    /** getter receiving the owner view: pass a method reference such as {@code EditTextBoldCursor::getCursorColor} (captures nothing) */
+
     public interface ViewColorGetter<V extends View> {
         int get(V view);
     }
@@ -198,7 +179,6 @@ public final class ThemeBind {
         void set(V view, int color);
     }
 
-    // ------------------------------------------------------------------ binding API: text
 
     public static void textColor(TextView view, int key) {
         textColor(view, key, null);
@@ -318,7 +298,6 @@ public final class ThemeBind {
         put(view, slot, key, key2, op, value, resourcesProvider, color, null);
     }
 
-    // ------------------------------------------------------------------ binding API: background, color filters
 
     public static void backgroundColor(View view, int key) {
         backgroundColor(view, key, null);
@@ -342,12 +321,12 @@ public final class ThemeBind {
         put(view, BACKGROUND, key, key2, op, value, resourcesProvider, color, null);
     }
 
-    /** {@code imageView.setColorFilter(new PorterDuffColorFilter(color, mode))} */
+
     public static void colorFilter(ImageView view, int key, PorterDuff.Mode mode) {
         colorFilter(view, key, null, mode);
     }
 
-    /** {@code imageView.setColorFilter(new PorterDuffColorFilter(color, mode))} */
+
     public static void colorFilter(ImageView view, int key, Theme.ResourcesProvider resourcesProvider, PorterDuff.Mode mode) {
         bindColorFilter(view, key, -1, OP_NONE, 0, resourcesProvider, mode);
     }
@@ -368,12 +347,12 @@ public final class ThemeBind {
         b.mode = mode;
     }
 
-    /** {@code drawable.setColorFilter(new PorterDuffColorFilter(color, mode))}, re-applied while {@code owner} is on screen */
+
     public static void drawableColorFilter(View owner, Drawable drawable, int key, PorterDuff.Mode mode) {
         drawableColorFilter(owner, drawable, key, null, mode);
     }
 
-    /** {@code drawable.setColorFilter(new PorterDuffColorFilter(color, mode))}, re-applied while {@code owner} is on screen */
+
     public static void drawableColorFilter(View owner, Drawable drawable, int key, Theme.ResourcesProvider resourcesProvider, PorterDuff.Mode mode) {
         bindDrawable(owner, drawable, key, -1, OP_NONE, 0, resourcesProvider, mode);
     }
@@ -404,7 +383,7 @@ public final class ThemeBind {
             if (d == drawable) {
                 b = o;
             } else if (d == null || !o.untracked && d.getColorFilter() != o.appliedObject) {
-                // collected, or recolored by someone else since: the binding can never apply again
+
                 bindings.drawables.remove(i);
             }
         }
@@ -420,12 +399,7 @@ public final class ThemeBind {
         b.untracked = drawable.getColorFilter() != filter;
     }
 
-    // ------------------------------------------------------------------ binding API: custom properties
 
-    /**
-     * Binds a custom color property of {@code owner} (identified by {@code slot}, unique per owner):
-     * applies {@code setter} now and re-applies it on theme changes while {@code getter} still returns the color applied last.
-     */
     public static void custom(View owner, int slot, int key, Theme.ResourcesProvider resourcesProvider, ColorGetter getter, ColorSetter setter) {
         bindCustom(owner, slot, key, -1, OP_NONE, 0, resourcesProvider, getter, setter);
     }
@@ -434,10 +408,7 @@ public final class ThemeBind {
         bindCustom(owner, slot, spec.key, spec.key2, spec.op, spec.value, resourcesProvider, getter, setter);
     }
 
-    /**
-     * Like {@link #custom(View, int, int, Theme.ResourcesProvider, ColorGetter, ColorSetter)}, but getter / setter receive the
-     * owner, so method references like {@code EditTextBoldCursor::setCursorColor} bind without capturing anything.
-     */
+
     public static <V extends View> void custom(V owner, int slot, int key, Theme.ResourcesProvider resourcesProvider, ViewColorGetter<V> getter, ViewColorSetter<V> setter) {
         bindViewCustom(owner, slot, key, -1, OP_NONE, 0, resourcesProvider, getter, setter);
     }
@@ -460,9 +431,7 @@ public final class ThemeBind {
         b.applied = color;
     }
 
-    // ------------------------------------------------------------------ built-in property slots (no getter / setter objects)
 
-    /** binds a built-in slot and applies its color now */
     private static void bindSlot(View owner, int slot, int key, int key2, int op, float value, Theme.ResourcesProvider resourcesProvider) {
         final Binding b = slotBinding(owner, slot, key, key2, op, value, resourcesProvider);
         final int color = b.resolve();
@@ -470,7 +439,7 @@ public final class ThemeBind {
         b.applied = color;
     }
 
-    /** the binding of a built-in slot (created if missing), without applying anything */
+
     private static Binding slotBinding(View owner, int slot, int key, int key2, int op, float value, Theme.ResourcesProvider resourcesProvider) {
         final Binding b = customBinding(owner, slot);
         b.set(key, key2, op, value, resourcesProvider);
@@ -482,7 +451,7 @@ public final class ThemeBind {
         return b;
     }
 
-    /** current color of a built-in slot; ~applied (never equal) when it cannot be read, so the binding stays passive */
+
     private static int getSlot(View view, Binding b) {
         switch (b.slot) {
             case SLOT_AB_ITEMS: return view instanceof ActionBar ? ((ActionBar) view).itemsColor : ~b.applied;
@@ -611,7 +580,7 @@ public final class ThemeBind {
     private static final int SLOT_AB_ITEMS = 1, SLOT_AB_ITEMS_AM = 2, SLOT_AB_SELECTOR = 3, SLOT_AB_SELECTOR_AM = 4,
         SLOT_AB_TITLE = 5, SLOT_AB_SUBTITLE = 6;
 
-    /** {@code actionBar.setItemsColor(color, isActionMode)} */
+
     public static void actionBarItemsColor(ActionBar actionBar, int key, boolean isActionMode) {
         actionBarItemsColor(actionBar, key, null, isActionMode);
     }
@@ -620,7 +589,7 @@ public final class ThemeBind {
         bindSlot(actionBar, isActionMode ? SLOT_AB_ITEMS_AM : SLOT_AB_ITEMS, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code actionBar.setItemsBackgroundColor(color, isActionMode)} */
+
     public static void actionBarItemsBackgroundColor(ActionBar actionBar, int key, boolean isActionMode) {
         actionBarItemsBackgroundColor(actionBar, key, null, isActionMode);
     }
@@ -629,7 +598,7 @@ public final class ThemeBind {
         bindSlot(actionBar, isActionMode ? SLOT_AB_SELECTOR_AM : SLOT_AB_SELECTOR, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code actionBar.setTitleColor(color)} */
+
     public static void actionBarTitleColor(ActionBar actionBar, int key) {
         actionBarTitleColor(actionBar, key, null);
     }
@@ -638,7 +607,7 @@ public final class ThemeBind {
         bindSlot(actionBar, SLOT_AB_TITLE, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code actionBar.setSubtitleColor(color)} */
+
     public static void actionBarSubtitleColor(ActionBar actionBar, int key) {
         actionBarSubtitleColor(actionBar, key, null);
     }
@@ -647,12 +616,11 @@ public final class ThemeBind {
         bindSlot(actionBar, SLOT_AB_SUBTITLE, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    // ------------------------------------------------------------------ binding API: EditTextBoldCursor
 
     private static final int SLOT_CURSOR = 30, SLOT_LINE = 31, SLOT_LINE_ACTIVE = 32, SLOT_LINE_ERROR = 33,
         SLOT_EDIT_HINT = 34, SLOT_EDIT_HEADER_HINT = 35, SLOT_EDIT_HANDLES = 36;
 
-    /** {@code editText.setHintColor(color)} (the animated hint of EditTextBoldCursor) */
+
     public static void editHintColor(EditTextBoldCursor editText, int key) {
         editHintColor(editText, key, null);
     }
@@ -661,7 +629,7 @@ public final class ThemeBind {
         bindSlot(editText, SLOT_EDIT_HINT, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code editText.setHeaderHintColor(color)} */
+
     public static void editHeaderHintColor(EditTextBoldCursor editText, int key) {
         editHeaderHintColor(editText, key, null);
     }
@@ -670,7 +638,7 @@ public final class ThemeBind {
         bindSlot(editText, SLOT_EDIT_HEADER_HINT, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code editText.setHandlesColor(color)} */
+
     public static void editHandlesColor(EditTextBoldCursor editText, int key) {
         editHandlesColor(editText, key, null);
     }
@@ -679,7 +647,7 @@ public final class ThemeBind {
         bindSlot(editText, SLOT_EDIT_HANDLES, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code editText.setCursorColor(color)} */
+
     public static void cursorColor(EditTextBoldCursor editText, int key) {
         cursorColor(editText, key, null);
     }
@@ -688,14 +656,14 @@ public final class ThemeBind {
         bindSlot(editText, SLOT_CURSOR, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code editText.setLineColors(color, active, error)}: the first call sets the colors (and the line padding) as before, theme updates only recolor */
+
     public static void lineColors(EditTextBoldCursor editText, int key, int activeKey, int errorKey) {
         lineColors(editText, key, activeKey, errorKey, null);
     }
 
     public static void lineColors(EditTextBoldCursor editText, int key, int activeKey, int errorKey, Theme.ResourcesProvider resourcesProvider) {
         editText.setLineColors(Theme.getColor(key, resourcesProvider), Theme.getColor(activeKey, resourcesProvider), Theme.getColor(errorKey, resourcesProvider));
-        // setLineColors above applied the colors (and the line padding): only remember them
+
         slotBinding(editText, SLOT_LINE, key, -1, OP_NONE, 0, resourcesProvider).applied = editText.getLineColor();
         slotBinding(editText, SLOT_LINE_ACTIVE, activeKey, -1, OP_NONE, 0, resourcesProvider).applied = editText.getActiveLineColor();
         slotBinding(editText, SLOT_LINE_ERROR, errorKey, -1, OP_NONE, 0, resourcesProvider).applied = editText.getErrorLineColor();
@@ -704,7 +672,7 @@ public final class ThemeBind {
     private static final int SLOT_LIST_SELECTOR = 20, SLOT_LIST_GLOW = 21, SLOT_THEMED_BACKGROUND = 22,
         SLOT_RADIO = 23, SLOT_RADIO_CHECKED = 24;
 
-    /** {@code radioButton.setColor(Theme.getColor(key), Theme.getColor(checkedKey))} */
+
     public static void radioColors(RadioButton radioButton, int key, int checkedKey) {
         radioColors(radioButton, key, checkedKey, null);
     }
@@ -715,10 +683,7 @@ public final class ThemeBind {
         bindSlot(radioButton, SLOT_RADIO_CHECKED, checkedKey, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /**
-     * {@code view.setBackground(Theme.getThemedDrawableByKey(context, resId, key, resourcesProvider))} — the drawable keeps
-     * following the theme while it stays the view's background.
-     */
+
     public static void themedBackground(View view, android.content.Context context, int resId, int key) {
         themedBackground(view, context, resId, key, null);
     }
@@ -729,13 +694,13 @@ public final class ThemeBind {
         if (drawable == null) {
             return;
         }
-        // the drawable is already colored: only remember it (weakly) and the applied color
+
         final Binding b = slotBinding(view, SLOT_THEMED_BACKGROUND, key, -1, OP_NONE, 0, resourcesProvider);
         b.drawable = new WeakReference<>(drawable);
         b.applied = Theme.getColor(key, resourcesProvider);
     }
 
-    /** {@code listView.setSelectorDrawableColor(color)} */
+
     public static void listSelectorColor(RecyclerListView listView, int key) {
         listSelectorColor(listView, key, null);
     }
@@ -744,7 +709,7 @@ public final class ThemeBind {
         bindSlot(listView, SLOT_LIST_SELECTOR, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    /** {@code listView.setGlowColor(color)} */
+
     public static void listGlowColor(RecyclerView listView, int key) {
         listGlowColor(listView, key, null);
     }
@@ -753,14 +718,7 @@ public final class ThemeBind {
         bindSlot(listView, SLOT_LIST_GLOW, key, -1, OP_NONE, 0, resourcesProvider);
     }
 
-    // ------------------------------------------------------------------ binding API: background drawables (no closures)
 
-    /**
-     * {@code view.setBackground(drawable)} for a selector created by Theme (createSelectorDrawable, createRadSelectorDrawable,
-     * createSimpleSelectorRoundRectDrawable, createSelectorWithBackgroundDrawable, ...): on theme changes the same drawable
-     * is recolored in place — its content layer with {@code content}, its ripple with {@code ripple} (either may be null:
-     * not a theme color, left as is) — as long as it is still the view's background.
-     */
     public static void selectorBackground(View view, Drawable drawable, Spec content, Spec ripple, Theme.ResourcesProvider resourcesProvider) {
         view.setBackground(drawable);
         bindBackground(view, drawable, content, ripple, resourcesProvider);
@@ -770,7 +728,7 @@ public final class ThemeBind {
         selectorBackground(view, drawable, content, ripple, null);
     }
 
-    /** {@code view.setBackground(drawable)} for a plain shape created by Theme (createRoundRectDrawable, createCircleDrawable) */
+
     public static void fillBackground(View view, Drawable drawable, Spec fill, Theme.ResourcesProvider resourcesProvider) {
         view.setBackground(drawable);
         bindBackground(view, drawable, fill, null, resourcesProvider);
@@ -800,7 +758,7 @@ public final class ThemeBind {
         }
     }
 
-    /** fill color of a shape / the content layer of a ripple (0 when unknown) */
+
     private static int contentColor(Drawable drawable) {
         Drawable d = drawable;
         if (d instanceof android.graphics.drawable.InsetDrawable) {
@@ -861,7 +819,7 @@ public final class ThemeBind {
         }
     }
 
-    /** Forget every binding of the view (e.g. before switching it to fully manual coloring). */
+
     public static void clear(View view) {
         if (view != null) {
             view.setTag(R.id.theme_bind, null);
@@ -893,9 +851,7 @@ public final class ThemeBind {
         return b;
     }
 
-    // ------------------------------------------------------------------ re-applying
 
-    /** Re-applies the bindings of a single view (not its children). */
     public static void update(View view) {
         final Bindings bindings = bindings(view, false);
         if (bindings == null) {
@@ -913,7 +869,7 @@ public final class ThemeBind {
                 changed |= applyDrawable(bindings.drawables.get(i));
             }
             if (changed) {
-                // drawables drawn manually in onDraw have no callback to invalidate the owner
+
                 view.invalidate();
             }
         }
@@ -946,12 +902,12 @@ public final class ThemeBind {
             case TEXT: {
                 if (view instanceof TextView) {
                     final TextView tv = (TextView) view;
-                    if (tv.getTextColors().isStateful()) return; // replaced by a state list since
+                    if (tv.getTextColors().isStateful()) return;
                     final int current = tv.getCurrentTextColor();
                     if (current != b.applied && current != color) return;
                     if (current != color) tv.setTextColor(color);
                 } else if (view instanceof SimpleTextView || view instanceof AnimatedTextView) {
-                    // these views change their paint alpha while drawing (fades, gradient ellipsize): compare RGB only
+
                     final int current = view instanceof SimpleTextView ? ((SimpleTextView) view).getTextColor() : ((AnimatedTextView) view).getTextColor();
                     if (!sameRgb(current, b.applied) && !sameRgb(current, color)) return;
                     if (current != color) {
@@ -992,13 +948,13 @@ public final class ThemeBind {
             case BACKGROUND: {
                 final int current;
                 if (view instanceof ActionBar && ((ActionBar) view).blurredBackground) {
-                    // a blurred action bar keeps its color in a field and draws it itself (no ColorDrawable background);
-                    // a non-blurred one with a cleared background (ChatActivity) must stay transparent
+
+
                     current = ((ActionBar) view).getBackgroundColor();
                 } else if (view instanceof ActionBarMenu && ((ActionBarMenu) view).parentActionBar != null
                         && ((ActionBarMenu) view).parentActionBar.blurredBackground
                         && ((ActionBarMenu) view).parentActionBar.isActionModeView(view)) {
-                    current = ((ActionBarMenu) view).parentActionBar.getActionModeColorFor(view); // same for its action mode
+                    current = ((ActionBarMenu) view).parentActionBar.getActionModeColorFor(view);
                 } else {
                     final Drawable bg = view.getBackground();
                     if (!(bg instanceof ColorDrawable)) return;
@@ -1038,15 +994,10 @@ public final class ThemeBind {
         return true;
     }
 
-    // ------------------------------------------------------------------ tree walking
 
     private static final int VISIT_UPDATE = 0, VISIT_KEYS = 1;
 
-    /**
-     * One tree walk: visits each view once (the view, its children, and the item views a RecyclerView keeps outside of its
-     * children: hidden, attached scrap, cached and, if {@code withPool}, recycled pool). A plain object (no lambdas); the
-     * shared instance is reused by every pass, so animation frames allocate nothing for walking.
-     */
+
     private static final class Walker implements androidx.core.util.Consumer<View> {
         final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
         boolean withPool;
@@ -1078,7 +1029,7 @@ public final class ThemeBind {
                 addKeys(view, keys);
             }
             if (view instanceof RecyclerView) {
-                // item views in every state (attached, hidden, scrap, cache, pool); `seen` keeps each view to one visit per pass
+
                 ((RecyclerView) view).forEveryChild(withPool, this);
             } else if (view instanceof ViewGroup) {
                 final ViewGroup group = (ViewGroup) view;
@@ -1096,7 +1047,7 @@ public final class ThemeBind {
 
     private static final Walker sharedWalker = new Walker();
 
-    /** the shared walker, or a new one when a walk starts from inside another walk (a hook that updates a subtree) */
+
     private static Walker obtainWalker(boolean withPool, int mode, HashSet<Integer> keys) {
         final Walker walker = sharedWalker.busy ? new Walker() : sharedWalker;
         walker.begin(withPool, mode, keys);
@@ -1121,12 +1072,12 @@ public final class ThemeBind {
         } catch (Exception e) {
             FileLog.e(e);
         }
-        // Colorable background / foreground drawables (glass backgrounds, ...); drawables a view draws itself are updated by that view
+
         updateDrawable(view.getBackground());
         if (android.os.Build.VERSION.SDK_INT >= 23) {
             updateDrawable(view.getForeground());
         }
-        // views that read theme colors while drawing need a redraw (ThemeDescription used to invalidate its targets)
+
         view.invalidate();
     }
 
@@ -1141,7 +1092,7 @@ public final class ThemeBind {
         }
     }
 
-    /** Updates colors of a view subtree: Colorable views + bindings. */
+
     public static void updateTree(View root, boolean withPool) {
         final Walker walker = obtainWalker(withPool, VISIT_UPDATE, null);
         try {
@@ -1151,12 +1102,7 @@ public final class ThemeBind {
         }
     }
 
-    /**
-     * Updates colors everywhere on screen: every window root (fragments, sheets, dialogs, popups, overlays).
-     *
-     * @param withPool also update views waiting in RecyclerView pools (needed once after a theme change, not every animation frame)
-     * @param extraRoot a view to update even if it is not attached to a window (may be null)
-     */
+
     public static void updateAll(boolean withPool, View extraRoot) {
         generation++;
         final Walker walker = obtainWalker(withPool, VISIT_UPDATE, null);
@@ -1177,10 +1123,7 @@ public final class ThemeBind {
 
     private static int generation = 1;
 
-    /**
-     * Incremented on every theme color update pass. Colorable views whose updateColors() is expensive (full rebind)
-     * can skip the work when called again within the same generation, e.g. from RecyclerView attach callbacks.
-     */
+
     public static int generation() {
         return generation;
     }
@@ -1188,14 +1131,11 @@ public final class ThemeBind {
     private static long lastFrameTime = -1;
     private static float lastFrameProgress;
 
-    /**
-     * {@link #updateAll} for one frame of a theme animation. Several navigation layouts animate together on tablets:
-     * calls with the same progress within the same frame make a single pass.
-     */
+
     public static void updateAllForFrame(float progress, View extraRoot) {
         final long now = AnimationUtils.currentAnimationTimeMillis();
-        // several layouts animating together share one pass per frame; the final pass always runs: two instant applies
-        // can come in the same frame (the app theme, then a chat's own theme), and the second one changed colors again
+
+
         if (progress < 1f && now == lastFrameTime && progress == lastFrameProgress) {
             if (extraRoot != null && extraRoot.getWindowToken() == null) {
                 updateTree(extraRoot, false);
@@ -1207,9 +1147,7 @@ public final class ThemeBind {
         updateAll(progress >= 1f, extraRoot);
     }
 
-    // ------------------------------------------------------------------ keys on screen
 
-    /** Color keys used by a view subtree: {@link Theme.Colorable#addColorKeys} + bound keys. */
     public static void collectColorKeys(View root, HashSet<Integer> out) {
         final Walker walker = obtainWalker(true, VISIT_KEYS, out);
         try {
@@ -1219,7 +1157,7 @@ public final class ThemeBind {
         }
     }
 
-    /** Color keys used by everything currently on screen (all windows). */
+
     public static HashSet<Integer> collectColorKeys() {
         final HashSet<Integer> out = new HashSet<>();
         final Walker walker = obtainWalker(true, VISIT_KEYS, out);

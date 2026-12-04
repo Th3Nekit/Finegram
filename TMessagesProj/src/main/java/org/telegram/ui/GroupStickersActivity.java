@@ -1058,7 +1058,7 @@ public class GroupStickersActivity extends BaseFragment implements NotificationC
                 canvas.drawLine(AndroidUtilities.dp(20), getHeight() - 1, getWidth() - getPaddingRight(), getHeight() - 1, Theme.dividerPaint);
             }
         }
-    
+
         @Override
         public void updateColors() {
             try {
@@ -1066,7 +1066,7 @@ public class GroupStickersActivity extends BaseFragment implements NotificationC
                 editText.setCursorColor(Theme.getColor(Theme.key_chat_messagePanelCursor));
                 editText.setHandlesColor(Theme.getColor(Theme.key_chat_TextSelectionCursor));
                 invalidate();
-        
+
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -1076,13 +1076,6 @@ public class GroupStickersActivity extends BaseFragment implements NotificationC
     @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
-
-
-
-
-
-
-
 
 
         return themeDescriptions;
@@ -1099,8 +1092,6 @@ public class GroupStickersActivity extends BaseFragment implements NotificationC
     }
 
 
-
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

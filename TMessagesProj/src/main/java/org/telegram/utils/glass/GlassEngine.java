@@ -39,6 +39,7 @@ public class GlassEngine {
     public static final int FLAG_INVALIDATED_THEMED = 1 << 4;
     public static final int FLAG_INVALIDATED_LITE_MODE = 1 << 5;
 
+
     private GlassInvalidationListener glassInvalidationListener;
 
     public interface GlassInvalidationListener {
@@ -48,7 +49,6 @@ public class GlassEngine {
     public void setGlassInvalidationListener(GlassInvalidationListener glassInvalidationListener) {
         this.glassInvalidationListener = glassInvalidationListener;
     }
-
 
 
     private final OnPostDrawListener onPostDrawListener = new OnPostDrawListener() {
@@ -75,10 +75,22 @@ public class GlassEngine {
         viewPositionStates.add(new ViewPositionState(view, drawable));
     }
 
+
+    public void unregisterDrawable(@NonNull GlassDrawable drawable) {
+        for (int a = viewPositionStates.size() - 1; a >= 0; a--) {
+            if (viewPositionStates.get(a).drawable == drawable) {
+
+                if (viewPositionStates.remove(a).visible) {
+                    externalCapturePositionInvalidated = true;
+                }
+            }
+        }
+    }
+
     private final RectF externalCapturePosition = new RectF();
     private boolean externalCapturePositionInvalidated;
 
-    /** The area of a glass that is not in the root's views, e.g. the tabs over a page: in the root's coordinates, null for none. */
+
     public void setExternalCapturePosition(@Nullable RectF position) {
         if (position == null) {
             if (!externalCapturePosition.isEmpty()) {
@@ -92,7 +104,6 @@ public class GlassEngine {
     }
 
 
-
     private long scrollGenerationId;
     private long scrollEdgesGenerationId;
     private long otherGenerationId;
@@ -101,6 +112,7 @@ public class GlassEngine {
     private int scrollEdgesCount;
     private int scrollOffsetX;
     private int scrollOffsetY;
+
 
     private View rootView;
 
@@ -146,7 +158,7 @@ public class GlassEngine {
                 GlassEngine.this.onScrolled(dx, 0));
     }
 
-    /** Scroll of content the engine does not track itself, e.g. pages moved by translation. */
+
     public void onScrolled(int dx, int dy) {
         if (dx == 0 && dy == 0) {
             return;
@@ -169,7 +181,7 @@ public class GlassEngine {
             scrollEdgesGenerationId++;
             scrollEdgesCount += (isVisible ? 1 : -1);
         });
-        // rows that appear without a scroll, e.g. a loaded page, change what is under the glass too
+
         recyclerListView.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
             @Override
             public void onChildViewAttachedToWindow(@NonNull View view) {
@@ -273,7 +285,7 @@ public class GlassEngine {
         if (lastGlassSettingsGenerationId != glassSettingsGenerationId) {
             lastGlassSettingsGenerationId = glassSettingsGenerationId;
             flags |= FLAG_INVALIDATED_LITE_MODE;
-            // a glass may go over to a source without a capture and back
+
             externalCapturePositionInvalidated = true;
         }
 
@@ -331,7 +343,6 @@ public class GlassEngine {
         }
 
 
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             for (int a = 0, N = downscaleScrollableNoiseSuppressors.size(); a < N; a++) {
                 final DownscaleScrollableNoiseSuppressor s = downscaleScrollableNoiseSuppressors.get(a);
@@ -387,11 +398,12 @@ public class GlassEngine {
         }
     }
 
+
     private final RectF tmpPositionRect = new RectF();
     private final Rect tmpPositionRect2 = new Rect();
     private final Rect tmpReservedRect = new Rect();
 
-    /** A glass changed inside its reserved bounds: recorded again, the capture stays. */
+
     private boolean hasInvalidatedDrawables;
 
     private int lastRootWidth, lastRootHeight;
@@ -456,7 +468,7 @@ public class GlassEngine {
                 invalidated = true;
             }
 
-            // what is captured: the bounds with the area the glass may still grow to
+
             tmpPositionRect.set(state.drawableBoundsRelativeRoot);
             if (state.drawable.getReservedBounds(tmpReservedRect)) {
                 tmpPositionRect.union(
@@ -517,7 +529,7 @@ public class GlassEngine {
         return hasInvalidatedPositionsOrVisibility;
     }
 
-    /** With the parents: a glass in a hidden container, e.g. the button of another page, needs no capture. */
+
     private boolean isShownInRoot(View view) {
         View current = view;
         while (current != null && current != rootView) {
@@ -535,6 +547,7 @@ public class GlassEngine {
         return output;
     }
 
+
     private static class ViewPositionState {
         private final @NonNull View view;
         private final @NonNull GlassDrawable drawable;
@@ -551,6 +564,7 @@ public class GlassEngine {
             this.drawable = drawable;
         }
     }
+
 
     private final ArrayList<ThemedSourceColorState> themedSourceColorStates = new ArrayList<>();
 
@@ -580,9 +594,6 @@ public class GlassEngine {
     }
 
 
-
-
-
     private static GlassSettings glassSettings;
     private static int glassSettingsGenerationId;
 
@@ -605,7 +616,7 @@ public class GlassEngine {
         return glassSettings;
     }
 
-    /** Changes with the glass settings (LiteMode reports its changes here): a cheap check for drawables drawn by hand. */
+
     public static int getGlassSettingsGenerationId() {
         return glassSettingsGenerationId;
     }

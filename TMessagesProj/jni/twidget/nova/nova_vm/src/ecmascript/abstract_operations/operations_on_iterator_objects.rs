@@ -1,0 +1,730 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! ## [7.4 Operations on Iterator Objects](https://tc39.es/ecma262/#sec-operations-on-iterator-objects)
+
+use crate::{
+    ecmascript::{
+        Agent, ArgumentsList, BUILTIN_STRING_MEMORY, ExceptionType, Function, GeneratorPrototype,
+        GeneratorStep, JsError, JsResult, Object, OrdinaryObject, PropertyKey, Realm, Value,
+        call_function, get, get_method, get_object_method, is_callable, to_boolean,
+        try_get_object_method, try_result_into_option_js,
+    },
+    engine::{
+        Bindable, GcScope, NoGcScope, Scopable, ScopableCollection, ScopedCollection,
+        VmIteratorRecord,
+    },
+    heap::{
+        CompactionLists, HeapMarkAndSweep, ObjectEntry, ObjectEntryPropertyDescriptor,
+        WellKnownSymbols, WorkQueues,
+    },
+};
+
+/// ### [7.4.1 Iterator Records](https://tc39.es/ecma262/#sec-iterator-records)
+///
+/// An Iterator Record is a Record value used to encapsulate an Iterator or
+/// AsyncIterator along with the next method.
+#[derive(Debug, Clone, Copy, Bindable)]
+pub(crate) struct IteratorRecord<'a> {
+    pub(crate) iterator: Object<'a>,
+    pub(crate) next_method: Function<'a>,
+    // Note: The done field doesn't seem to be used anywhere.
+    // pub(crate) done: bool,
+}
+
+/// ### [7.4.2 GetIteratorDirect ( obj )](https://tc39.es/ecma262/#sec-getiteratordirect)
+/// The abstract operation GetIteratorDirect takes argument obj (an Object) and returns
+/// either a normal completion containing an Iterator Record or a throw completion.
+///
+/// Note: Different from the spec, this method returns None if the iterator
+/// object's next method isn't callable.
+pub(crate) fn get_iterator_direct<'gc>(
+    agent: &mut Agent,
+    obj: Object,
+    mut gc: GcScope<'gc, '_>,
+) -> JsResult<'gc, Option<IteratorRecord<'gc>>> {
+    let obj = obj.bind(gc.nogc());
+
+    let scoped_obj = obj.scope(agent, gc.nogc());
+    // 1. Let nextMethod be ? Get(obj, "next").
+    let next_method = get(
+        agent,
+        obj.unbind(),
+        BUILTIN_STRING_MEMORY.next.into(),
+        gc.reborrow(),
+    )
+    .unbind()?;
+    let gc = gc.into_nogc();
+
+    let Some(next_method) = is_callable(next_method, gc) else {
+        return Ok(None);
+    };
+
+    // 2. Let iteratorRecord be the Iterator Record { [[Iterator]]: obj, [[NextMethod]]: nextMethod, [[Done]]: false }.
+    let iterator_record = IteratorRecord {
+        iterator: scoped_obj.get(agent).bind(gc),
+        next_method,
+    };
+
+    // 3. Return iteratorRecord.
+    Ok(Some(iterator_record))
+}
+
+#[derive(Bindable)]
+pub(crate) struct MaybeInvalidIteratorRecord<'a> {
+    pub(crate) iterator: Object<'a>,
+    pub(crate) next_method: Option<Function<'a>>,
+}
+
+impl<'a> MaybeInvalidIteratorRecord<'a> {
+    pub(crate) fn into_iterator_record(self) -> Option<IteratorRecord<'a>> {
+        if let MaybeInvalidIteratorRecord {
+            iterator,
+            next_method: Some(next_method),
+        } = self
+        {
+            Some(IteratorRecord {
+                iterator,
+                next_method,
+            })
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn into_vm_iterator_record(self) -> VmIteratorRecord<'a> {
+        let MaybeInvalidIteratorRecord {
+            iterator,
+            next_method,
+        } = self;
+        if let Some(next_method) = next_method {
+            VmIteratorRecord::GenericIterator(IteratorRecord {
+                iterator,
+                next_method,
+            })
+        } else {
+            VmIteratorRecord::InvalidIterator { iterator }
+        }
+    }
+}
+
+/// ### [7.4.3 GetIteratorFromMethod ( obj, method )](https://tc39.es/ecma262/#sec-getiteratorfrommethod)
+///
+/// The abstract operation GetIteratorFromMethod takes arguments obj (an
+/// ECMAScript language value) and method (a function object) and returns
+/// either a normal completion containing an Iterator Record or a throw
+/// completion.
+///
+/// Note: Different from the spec, this method returns None if the iterator
+/// object's next method isn't callable.
+pub(crate) fn get_iterator_from_method<'a>(
+    agent: &mut Agent,
+    obj: Value,
+    method: Function,
+    mut gc: GcScope<'a, '_>,
+) -> JsResult<'a, MaybeInvalidIteratorRecord<'a>> {
+    let obj = obj.bind(gc.nogc());
+    let method = method.bind(gc.nogc());
+    // 1. Let iterator be ? Call(method, obj).
+    let iterator = call_function(agent, method.unbind(), obj.unbind(), None, gc.reborrow())
+        .unbind()?
+        .bind(gc.nogc());
+
+    // 2. If iterator is not an Object, throw a TypeError exception.
+    let Ok(iterator) = Object::try_from(iterator) else {
+        return Err(agent.throw_exception_with_static_message(
+            ExceptionType::TypeError,
+            "Iterator is not an object",
+            gc.into_nogc(),
+        ));
+    };
+
+    let scoped_iterator = iterator.scope(agent, gc.nogc());
+    // 3. Let nextMethod be ? Get(iterator, "next").
+    let next_method = get(
+        agent,
+        iterator.unbind(),
+        BUILTIN_STRING_MEMORY.next.into(),
+        gc.reborrow(),
+    )
+    .unbind()?;
+    let gc = gc.into_nogc();
+    let iterator = scoped_iterator.take(agent).bind(gc);
+
+    let next_method = is_callable(next_method, gc);
+
+    // 4. Let iteratorRecord be the Iterator Record { [[Iterator]]: iterator, [[NextMethod]]: nextMethod, [[Done]]: false }.
+    // 5. Return iteratorRecord.
+    Ok(MaybeInvalidIteratorRecord {
+        iterator,
+        next_method,
+        // done: false,
+    })
+}
+
+/// ### [7.4.4 GetIterator ( obj, kind )](https://tc39.es/ecma262/#sec-getiterator)
+///
+/// The abstract operation GetIterator takes arguments obj (an ECMAScript
+/// language value) and kind (sync or async) and returns either a normal
+/// completion containing an Iterator Record or a throw completion.
+pub(crate) fn get_iterator<'a>(
+    agent: &mut Agent,
+    obj: Value,
+    is_async: bool,
+    mut gc: GcScope<'a, '_>,
+) -> JsResult<'a, MaybeInvalidIteratorRecord<'a>> {
+    let obj = obj.bind(gc.nogc());
+    let scoped_obj = obj.scope(agent, gc.nogc());
+    // 1. If kind is async, then
+    let method = if is_async {
+        // a. Let method be ? GetMethod(obj, @@asyncIterator).
+        let method = get_method(
+            agent,
+            obj.unbind(),
+            PropertyKey::Symbol(WellKnownSymbols::AsyncIterator.into()),
+            gc.reborrow(),
+        )
+        .unbind()?
+        .bind(gc.nogc());
+
+        // b. If method is undefined, then
+        if method.is_none() {
+            // i. Let syncMethod be ? GetMethod(obj, @@iterator).
+            let Some(sync_method) = get_method(
+                agent,
+                scoped_obj.get(agent),
+                PropertyKey::Symbol(WellKnownSymbols::Iterator.into()),
+                gc.reborrow(),
+            )
+            .unbind()?
+            .bind(gc.nogc()) else {
+                // ii. If syncMethod is undefined, throw a TypeError exception.
+                return Err(agent.throw_exception_with_static_message(
+                    ExceptionType::TypeError,
+                    "No iterator on object",
+                    gc.into_nogc(),
+                ));
+            };
+
+            // iii. Let syncIteratorRecord be ? GetIteratorFromMethod(obj, syncMethod).
+            let _sync_iterator_record = get_iterator_from_method(
+                agent,
+                scoped_obj.get(agent),
+                sync_method.unbind(),
+                gc.reborrow(),
+            )
+            .unbind()?
+            .bind(gc.nogc());
+
+            // iv. Return CreateAsyncFromSyncIterator(syncIteratorRecord).
+            todo!("Implement create_async_from_sync_iterator(sync_iterator_record)")
+        } else {
+            method
+        }
+    } else {
+        // 2. Else,
+        // a. Let method be ? GetMethod(obj, @@iterator).
+        get_method(
+            agent,
+            obj.unbind(),
+            PropertyKey::Symbol(WellKnownSymbols::Iterator.into()),
+            gc.reborrow(),
+        )
+        .unbind()?
+        .bind(gc.nogc())
+    };
+
+    // 3. If method is undefined, throw a TypeError exception.
+    let Some(method) = method else {
+        return Err(agent.throw_exception_with_static_message(
+            ExceptionType::TypeError,
+            "Iterator method cannot be undefined",
+            gc.into_nogc(),
+        ));
+    };
+
+    // 4. Return ? GetIteratorFromMethod(obj, method).
+    get_iterator_from_method(agent, scoped_obj.get(agent), method.unbind(), gc)
+}
+
+/// ### [7.4.6 IteratorNext ( iteratorRecord [ , value ] )](https://tc39.es/ecma262/#sec-iteratornext)
+///
+/// The abstract operation IteratorNext takes argument iteratorRecord (an
+/// Iterator Record) and optional argument value (an ECMAScript language value)
+/// and returns either a normal completion containing an Object or a throw
+/// completion.
+pub(crate) fn iterator_next<'a>(
+    agent: &mut Agent,
+    iterator_record: IteratorRecord,
+    // SAFETY: The value is immediately passed to Call and never used again:
+    // We don't need to bind/unbind/worry about its lifetime.
+    mut value: Option<Value<'static>>,
+    mut gc: GcScope<'a, '_>,
+) -> JsResult<'a, Object<'a>> {
+    // 1. If value is not present, then
+    // a. Let result be ? Call(iteratorRecord.[[NextMethod]], iteratorRecord.[[Iterator]]).
+    // 2. Else,
+    // a. Let result be ? Call(iteratorRecord.[[NextMethod]], iteratorRecord.[[Iterator]], « value »).
+    let result = call_function(
+        agent,
+        iterator_record.next_method,
+        iterator_record.iterator.into(),
+        value.as_mut().map(ArgumentsList::from_mut_value),
+        gc.reborrow(),
+    )
+    .unbind()?;
+    let gc = gc.into_nogc();
+    let result = result.bind(gc);
+
+    // 3. If result is not an Object, throw a TypeError exception.
+    // 4. Return result.
+    result
+        .try_into()
+        .or(Err(agent.throw_exception_with_static_message(
+            ExceptionType::TypeError,
+            "The iterator result was not an object",
+            gc,
+        )))
+}
+
+/// ### [7.4.7 IteratorComplete ( iterResult )](https://tc39.es/ecma262/#sec-iteratorcomplete)
+///
+/// The abstract operation IteratorComplete takes argument iterResult (an
+/// Object) and returns either a normal completion containing a Boolean or a
+/// throw completion.
+pub(crate) fn iterator_complete<'a>(
+    agent: &mut Agent,
+    iter_result: Object,
+    gc: GcScope<'a, '_>,
+) -> JsResult<'a, bool> {
+    // 1. Return ToBoolean(? Get(iterResult, "done")).
+    let done = get(agent, iter_result, BUILTIN_STRING_MEMORY.done.into(), gc)?;
+    Ok(to_boolean(agent, done))
+}
+
+/// ### [7.4.8 IteratorValue ( iterResult )](https://tc39.es/ecma262/#sec-iteratorvalue)
+///
+/// The abstract operation IteratorValue takes argument iterResult (an
+/// Object) and returns either a normal completion containing an ECMAScript
+/// language value or a throw completion.
+pub(crate) fn iterator_value<'a>(
+    agent: &mut Agent,
+    iter_result: Object,
+    gc: GcScope<'a, '_>,
+) -> JsResult<'a, Value<'a>> {
+    // 1. Return ? Get(iterResult, "value").
+    get(agent, iter_result, BUILTIN_STRING_MEMORY.value.into(), gc)
+}
+
+/// ### [7.4.9 IteratorStep ( iteratorRecord )](https://tc39.es/ecma262/#sec-iteratorstep)
+///
+/// The abstract operation IteratorStep takes argument iteratorRecord (an
+/// Iterator Record) and returns either a normal completion containing either
+/// an Object or false, or a throw completion. It requests the next value from
+/// iteratorRecord.\[\[Iterator\]\] by calling
+/// iteratorRecord.\[\[NextMethod\]\] and returns either false indicating that
+/// the iterator has reached its end or the IteratorResult object if a next
+/// value is available.
+///
+/// > NOTE: Instead of returning the boolean value false we return an Option
+/// > where the false state is None. That way we can pass the Object as is.
+pub(crate) fn iterator_step<'a>(
+    agent: &mut Agent,
+    iterator_record: IteratorRecord,
+    mut gc: GcScope<'a, '_>,
+) -> JsResult<'a, Option<Object<'a>>> {
+    // 1. Let result be ? IteratorNext(iteratorRecord).
+    let result = iterator_next(agent, iterator_record, None, gc.reborrow())
+        .unbind()?
+        .bind(gc.nogc());
+    let scoped_result = result.scope(agent, gc.nogc());
+
+    // 2. Let done be ? IteratorComplete(result).
+    let done = iterator_complete(agent, result.unbind(), gc.reborrow()).unbind()?;
+
+    // 3. If done is true, return false.
+    if done {
+        return Ok(None);
+    }
+
+    // 4. Return result.
+    Ok(Some(scoped_result.take(agent).bind(gc.into_nogc())))
+}
+
+/// ### [7.4.10 IteratorStepValue ( iteratorRecord )](https://tc39.es/ecma262/#sec-iteratorstepvalue)
+/// The abstract operation IteratorStepValue takes argument iteratorRecord
+/// (an Iterator Record) and returns either a normal completion containing
+/// either an ECMAScript language value or done, or a throw completion. It
+/// requests the next value from iteratorRecord.[\[Iterator\]] by calling
+/// iteratorRecord.[\[NextMethod\]] and returns either done indicating that the
+/// iterator has reached its end or the value from the IteratorResult object if
+/// a next value is available.
+pub(crate) fn iterator_step_value<'a>(
+    agent: &mut Agent,
+    iterator_record: IteratorRecord,
+    mut gc: GcScope<'a, '_>,
+) -> JsResult<'a, Option<Value<'a>>> {
+    // The original %GeneratorPrototype%.next on a generator resumes it and
+    // puts what it yielded into an iterator result object for this step to
+    // take apart again: the generator is resumed here and what it yielded
+    // taken as it is. What `yield*` passes on is a result object already,
+    // and is read as any other.
+    let stepped = if let Object::Generator(generator) = iterator_record.iterator
+        && GeneratorPrototype::is_next(agent, iterator_record.next_method, gc.nogc())
+    {
+        match generator
+            .step(agent, gc.reborrow())
+            .unbind()?
+            .bind(gc.nogc())
+        {
+            GeneratorStep::Yielded(value) => return Ok(Some(value.unbind().bind(gc.into_nogc()))),
+            GeneratorStep::Done => return Ok(None),
+            GeneratorStep::Result(result) => Some(result.unbind()),
+        }
+    } else {
+        None
+    };
+    // 1. Let result be Completion(IteratorNext(iteratorRecord)).
+    let result = match stepped {
+        Some(result) => Object::try_from(result.bind(gc.nogc())).or(Err(agent
+            .throw_exception_with_static_message(
+                ExceptionType::TypeError,
+                "The iterator result was not an object",
+                gc.nogc(),
+            ))),
+        None => iterator_next(agent, iterator_record, None, gc.reborrow()),
+    };
+
+    // 2. If result is a throw completion, then
+    let result = match result {
+        Err(err) => {
+            // a. Set iteratorRecord.[[Done]] to true.
+
+            // b. Return ? result.
+            return Err(err.unbind());
+        }
+        // 3. Set result to ! result.
+        Ok(result) => result.unbind().bind(gc.nogc()),
+    };
+    let scoped_result = result.scope(agent, gc.nogc());
+
+    // 4. Let done be Completion(IteratorComplete(result)).
+    let done = iterator_complete(agent, result.unbind(), gc.reborrow())
+        .unbind()
+        .bind(gc.nogc());
+    let result = scoped_result.take(agent).bind(gc.nogc());
+
+    // 5. If done is a throw completion, then
+    let done = match done {
+        Err(err) => {
+            // a. Set iteratorRecord.[[Done]] to true.
+            // b. Return ? done.
+            return Err(err.unbind());
+        }
+        // 6. Set done to ! done.
+        Ok(done) => done,
+    };
+
+    // 7. If done is true, then
+    if done {
+        // a. Set iteratorRecord.[[Done]] to true.
+        // b. Return done.
+        return Ok(None);
+    }
+
+    // 8. Let value be Completion(Get(result, "value")).
+    let value = get(
+        agent,
+        result.unbind(),
+        BUILTIN_STRING_MEMORY.value.into(),
+        gc,
+    );
+
+    // 9. If value is a throw completion, then
+    // a. Set iteratorRecord.[[Done]] to true.
+    // 10. Return ? value.
+    value.map(Some)
+}
+
+/// ### [7.4.11 IteratorClose ( iteratorRecord, completion )](https://tc39.es/ecma262/#sec-iteratorclose)
+///
+/// The abstract operation IteratorClose takes arguments iteratorRecord (an
+/// Iterator Record) and completion (a Completion Record) and returns a
+/// Completion Record. It is used to notify an iterator that it should perform
+/// any actions it would normally perform when it has reached its completed
+/// state.
+pub(crate) fn iterator_close_with_value<'a>(
+    agent: &mut Agent,
+    iterator: Object,
+    completion: Value,
+    mut gc: GcScope<'a, '_>,
+) -> JsResult<'a, Value<'a>> {
+    let mut iterator = iterator.bind(gc.nogc());
+    let completion = completion.scope(agent, gc.nogc());
+    // 1. Assert: iteratorRecord.[[Iterator]] is an Object.
+    // 2. Let iterator be iteratorRecord.[[Iterator]].
+    // 3. Let innerResult be Completion(GetMethod(iterator, "return")).
+    let inner_result = if let Some(inner_result) = try_result_into_option_js(try_get_object_method(
+        agent,
+        iterator,
+        BUILTIN_STRING_MEMORY.r#return.into(),
+        gc.nogc(),
+    )) {
+        inner_result
+    } else {
+        let scoped_iterator = iterator.scope(agent, gc.nogc());
+        let inner_result = get_object_method(
+            agent,
+            iterator.unbind(),
+            BUILTIN_STRING_MEMORY.r#return.into(),
+            gc.reborrow(),
+        )
+        .unbind()
+        .bind(gc.nogc());
+        iterator = scoped_iterator.take(agent).bind(gc.nogc());
+        inner_result
+    };
+    // 4. If innerResult.[[Type]] is normal, then
+    let inner_result = match inner_result {
+        Ok(return_function) => {
+            // a. Let return be innerResult.[[Value]].
+            // b. If return is undefined, return ? completion.
+            let Some(return_function) = return_function else {
+                return Ok(completion.take(agent));
+            };
+            // c. Set innerResult to Completion(Call(return, iterator)).
+            call_function(
+                agent,
+                return_function.unbind(),
+                iterator.unbind().into(),
+                None,
+                gc.reborrow(),
+            )
+            .unbind()
+            .bind(gc.nogc())
+        }
+        Err(inner_result) => Err(inner_result),
+    };
+    let completion = completion.take(agent).bind(gc.nogc());
+
+    // 5. If completion.[[Type]] is throw, return ? completion.
+    // 6. If innerResult.[[Type]] is throw, return ? innerResult.
+    let inner_result = inner_result.unbind()?.bind(gc.nogc());
+    // 7. If innerResult.[[Value]] is not an Object, throw a TypeError exception.
+    if !inner_result.is_object() {
+        return Err(agent.throw_exception_with_static_message(
+            ExceptionType::TypeError,
+            "Invalid iterator 'return' method return value",
+            gc.into_nogc(),
+        ));
+    }
+    // 8. Return ? completion.
+    Ok(completion.unbind())
+}
+
+/// ### [7.4.11 IteratorClose ( iteratorRecord, completion )](https://tc39.es/ecma262/#sec-iteratorclose)
+///
+/// The abstract operation IteratorClose takes arguments iteratorRecord (an
+/// Iterator Record) and completion (a Completion Record) and returns a
+/// Completion Record. It is used to notify an iterator that it should perform
+/// any actions it would normally perform when it has reached its completed
+/// state.
+pub(crate) fn iterator_close_with_error<'a>(
+    agent: &mut Agent,
+    iterator: Object,
+    completion: JsError,
+    mut gc: GcScope<'a, '_>,
+) -> JsError<'a> {
+    let mut iterator = iterator.bind(gc.nogc());
+    let completion = completion.scope(agent, gc.nogc());
+    // 1. Assert: iteratorRecord.[[Iterator]] is an Object.
+    // 2. Let iterator be iteratorRecord.[[Iterator]].
+    // 3. Let innerResult be Completion(GetMethod(iterator, "return")).
+    let inner_result = if let Some(inner_result) = try_result_into_option_js(try_get_object_method(
+        agent,
+        iterator,
+        BUILTIN_STRING_MEMORY.r#return.into(),
+        gc.nogc(),
+    )) {
+        inner_result
+    } else {
+        let scoped_iterator = iterator.scope(agent, gc.nogc());
+        let inner_result = get_object_method(
+            agent,
+            iterator.unbind(),
+            BUILTIN_STRING_MEMORY.r#return.into(),
+            gc.reborrow(),
+        )
+        .unbind()
+        .bind(gc.nogc());
+        iterator = scoped_iterator.take(agent).bind(gc.nogc());
+        inner_result
+    };
+    // 4. If innerResult.[[Type]] is normal, then
+    if let Ok(Some(r#return)) = inner_result {
+        // a. Let return be innerResult.[[Value]].
+        // b. If return is undefined, return ? completion.
+        // c. Set innerResult to Completion(Call(return, iterator)).
+        let _ = call_function(
+            agent,
+            r#return.unbind(),
+            iterator.unbind().into(),
+            None,
+            gc.reborrow(),
+        );
+    }
+    // 5. If completion.[[Type]] is throw, return ? completion.
+    completion.take(agent)
+}
+
+macro_rules! if_abrupt_close_iterator {
+    ($agent:ident, $value:ident, $iterator_record:ident, $gc:ident) => {
+        // 1. Assert: value is a Completion Record.
+        // 2. If value is an abrupt completion, return ? IteratorClose(iteratorRecord, value).
+        if let Err(err) = $value {
+            return Err(
+                crate::ecmascript::abstract_operations::iterator_close_with_error(
+                    $agent,
+                    $iterator_record.iterator.unbind(),
+                    err.unbind(),
+                    $gc,
+                ),
+            );
+        } else if let Ok(value) = $value {
+            value.unbind().bind($gc.nogc())
+        } else {
+            unreachable!();
+        }
+    };
+}
+
+pub(crate) use if_abrupt_close_iterator;
+
+/// ### [7.4.14 CreateIterResultObject ( value, done )](https://tc39.es/ecma262/#sec-createiterresultobject)
+///
+/// The abstract operation CreateIterResultObject takes arguments value (an
+/// ECMAScript language value) and done (a Boolean) and returns an Object that
+/// conforms to the IteratorResult interface. It creates an object that
+/// conforms to the IteratorResult interface.
+pub(crate) fn create_iter_result_object<'a>(
+    agent: &mut Agent,
+    value: Value<'a>,
+    done: bool,
+    gc: NoGcScope<'a, '_>,
+) -> JsResult<'a, OrdinaryObject<'a>> {
+    let realm = agent.current_realm(gc).unbind();
+    create_iter_result_object_in_realm(agent, realm, value, done, gc)
+}
+
+/// [`create_iter_result_object`] with the %Object.prototype% of `realm`: for
+/// a result that is made after the code that asked for it stopped running,
+/// as the one for a generator's `yield` is.
+pub(crate) fn create_iter_result_object_in_realm<'a>(
+    agent: &mut Agent,
+    realm: Realm,
+    value: Value<'a>,
+    done: bool,
+    gc: NoGcScope<'a, '_>,
+) -> JsResult<'a, OrdinaryObject<'a>> {
+    // 1. Let obj be OrdinaryObjectCreate(%Object.prototype%).
+    // 2. Perform ! CreateDataPropertyOrThrow(obj, "value", value).
+    // 3. Perform ! CreateDataPropertyOrThrow(obj, "done", done).
+    // 4. Return obj.
+    OrdinaryObject::create_object(
+        agent,
+        Some(
+            agent
+                .get_realm_record_by_id(realm)
+                .intrinsics()
+                .object_prototype()
+                .into(),
+        ),
+        &[
+            ObjectEntry {
+                key: PropertyKey::from(BUILTIN_STRING_MEMORY.value),
+                value: ObjectEntryPropertyDescriptor::Data {
+                    value,
+                    writable: true,
+                    enumerable: true,
+                    configurable: true,
+                },
+            },
+            ObjectEntry {
+                key: PropertyKey::from(BUILTIN_STRING_MEMORY.done),
+                value: ObjectEntryPropertyDescriptor::Data {
+                    value: done.into(),
+                    writable: true,
+                    enumerable: true,
+                    configurable: true,
+                },
+            },
+        ],
+    )
+    .map_err(|err| agent.throw_allocation_exception(err, gc))
+}
+
+/// ### [7.4.16 IteratorToList ( iteratorRecord )](https://tc39.es/ecma262/#sec-iteratortolist)
+///
+/// The abstract operation IteratorToList takes argument iteratorRecord (an
+/// Iterator Record) and returns either a normal completion containing a List
+/// of ECMAScript language values or a throw completion.
+pub(crate) fn iterator_to_list<'a, 'b>(
+    agent: &mut Agent,
+    iterator_record: IteratorRecord,
+    mut gc: GcScope<'a, 'b>,
+) -> JsResult<'a, ScopedCollection<'b, Vec<Value<'static>>>> {
+    let iterator_record = iterator_record.bind(gc.nogc());
+    let iterator = iterator_record.iterator.scope(agent, gc.nogc());
+    let next_method = iterator_record.next_method.scope(agent, gc.nogc());
+    // 1. Let values be a new empty List.
+    let mut values = Vec::<Value>::new().scope(agent, gc.nogc());
+
+    // 2. Let next be true.
+    // 3. Repeat, while next is not false,
+    // a. Set next to ? IteratorStep(iteratorRecord).
+    // b. If next is not false, then
+    while let Some(next) = iterator_step(
+        agent,
+        IteratorRecord {
+            iterator: iterator.get(agent),
+            next_method: next_method.get(agent),
+        },
+        gc.reborrow(),
+    )
+    .unbind()?
+    .bind(gc.nogc())
+    {
+        // i. Let nextValue be ? IteratorValue(next).
+        let next_value = iterator_value(agent, next.unbind(), gc.reborrow())
+            .unbind()?
+            .bind(gc.nogc());
+        // ii. Append nextValue to values.
+        values.push(agent, next_value);
+    }
+
+    // 4. Return values.
+    Ok(values)
+}
+
+impl HeapMarkAndSweep for IteratorRecord<'static> {
+    fn mark_values(&self, queues: &mut WorkQueues) {
+        let Self {
+            iterator,
+            next_method,
+            // done: _,
+        } = self;
+        iterator.mark_values(queues);
+        next_method.mark_values(queues);
+    }
+
+    fn sweep_values(&mut self, compactions: &CompactionLists) {
+        let Self {
+            iterator,
+            next_method,
+            // done: _,
+        } = self;
+        iterator.sweep_values(compactions);
+        next_method.sweep_values(compactions);
+    }
+}

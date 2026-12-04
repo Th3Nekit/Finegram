@@ -358,7 +358,10 @@ public class InviteLinkBottomSheet extends BottomSheet {
                             final TLRPC.TL_chatInviteImporter finalImporter = importer;
                             MessagesController.getInstance(currentAccount).getChannelParticipant(chat, user, participant -> AndroidUtilities.runOnUIThread(() -> {
                                 progressDialog.dismissUnless(400);
+
                                     showSubscriptionSheet(context, currentAccount, -chatId, invite.subscription_pricing, finalImporter, participant, resourcesProvider);
+
+
                             }));
                         } else {
                             showSubscriptionSheet(context, currentAccount, -chatId, invite.subscription_pricing, importer, part, resourcesProvider);
@@ -437,6 +440,7 @@ public class InviteLinkBottomSheet extends BottomSheet {
             FileLog.e(e);
         }
     }
+
 
     private void applyThemeColors() {
         try {
@@ -566,28 +570,35 @@ public class InviteLinkBottomSheet extends BottomSheet {
         creatorHeaderRow = rowCount++;
         creatorRow = rowCount++;
 
+
         boolean needUsers = invite.usage > 0 || invite.usage_limit > 0 || invite.requested > 0 || invite.subscription_expired > 0;
         boolean needLoadUsers = invite.usage > joinedUsers.size() || invite.subscription_expired > expiredUsers.size() || invite.request_needed && invite.requested > requestedUsers.size();
         boolean usersLoaded = false;
         if (!joinedUsers.isEmpty()) {
+
             joinedHeaderRow = rowCount++;
             joinedStartRow = rowCount;
             rowCount += joinedUsers.size();
             joinedEndRow = rowCount;
+
             usersLoaded = true;
         }
         if (!expiredUsers.isEmpty()) {
+
             expiredHeaderRow = rowCount++;
             expiredStartRow = rowCount;
             rowCount += expiredUsers.size();
             expiredEndRow = rowCount;
+
             usersLoaded = true;
         }
         if (!requestedUsers.isEmpty()) {
+
             requestedHeaderRow = rowCount++;
             requestedStartRow = rowCount;
             rowCount += requestedUsers.size();
             requestedEndRow = rowCount;
+
             usersLoaded = true;
         }
         if (needUsers || needLoadUsers) {
@@ -598,6 +609,7 @@ public class InviteLinkBottomSheet extends BottomSheet {
             }
         }
         if (emptyHintRow == -1) {
+
         }
 
         adapter.notifyDataSetChanged();
@@ -1281,15 +1293,15 @@ public class InviteLinkBottomSheet extends BottomSheet {
             if (pricing == null) return;
             if (pricing.period == StarsController.PERIOD_MONTHLY) {
                 titleView.setText(StarsIntroActivity.replaceStarsWithPlain(LocaleController.formatString(R.string.LinkRevenuePrice, pricing.amount) + (count > 0 ? " x " + count : ""), .8f));
-                subtitleView.setText(count == 0 ? getString(R.string.NoOneSubscribed) : LocaleController.formatString(R.string.LinkRevenuePriceInfo, BillingController.getInstance().formatCurrency((long) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000 * count), "USD")));
+                subtitleView.setText(count == 0 ? getString(R.string.NoOneSubscribed) : LocaleController.formatString(R.string.LinkRevenuePriceInfo, BillingController.getInstance().formatCurrency((long) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get() * count), "USD")));
             } else {
                 final String period = pricing.period == StarsController.PERIOD_5MINUTES ? "5min" : "min";
                 titleView.setText(StarsIntroActivity.replaceStarsWithPlain(String.format(Locale.US, "⭐%1$d/%2$s", pricing.amount, period) + (count > 0 ? " x " + count : ""), .8f));
-                subtitleView.setText(count == 0 ? getString(R.string.NoOneSubscribed) : String.format(Locale.US, "you get approximately %1$s %2$s", BillingController.getInstance().formatCurrency((long) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000 * count), "USD"), "for " + period));
+                subtitleView.setText(count == 0 ? getString(R.string.NoOneSubscribed) : String.format(Locale.US, "you get approximately %1$s %2$s", BillingController.getInstance().formatCurrency((long) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get() * count), "USD"), "for " + period));
             }
         }
 
-    
+
         private int lastImageColor1, lastImageColor2;
 
         @Override
@@ -1301,6 +1313,7 @@ public class InviteLinkBottomSheet extends BottomSheet {
             }
             lastImageColor1 = c1;
             lastImageColor2 = c2;
+
             imageView.setBackground(Theme.createCircleDrawable(46, c1, c2));
             invalidate();
         }
@@ -1385,10 +1398,10 @@ public class InviteLinkBottomSheet extends BottomSheet {
         textView.setGravity(Gravity.CENTER);
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider);
         if (pricing.period == StarsController.PERIOD_MONTHLY) {
-            textView.setText(formatString(R.string.StarsParticipantSubscriptionApproxMonth, BillingController.getInstance().formatCurrency((int) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000), "USD")));
+            textView.setText(formatString(R.string.StarsParticipantSubscriptionApproxMonth, BillingController.getInstance().formatCurrency((int) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get()), "USD")));
         } else {
             final String period = pricing.period == StarsController.PERIOD_5MINUTES ? "5min" : "min";
-            textView.setText(String.format(Locale.US, "appx. %1$s per %2$s", BillingController.getInstance().formatCurrency((int) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).starsUsdWithdrawRate1000), "USD"), period));
+            textView.setText(String.format(Locale.US, "appx. %1$s per %2$s", BillingController.getInstance().formatCurrency((int) (pricing.amount / 1000.0 * MessagesController.getInstance(currentAccount).config.starsUsdWithdrawRate1000.get()), "USD"), period));
         }
         linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 20, 0, 20, 4));
 

@@ -100,7 +100,7 @@ public class GiftMessageBottomSheet extends BottomSheet {
 
         this.gift = gift;
         this.toDialogId = toDialogId;
-        this.captionLimit = MessagesController.getInstance(currentAccount).stargiftsMessageLengthMax;
+        this.captionLimit = MessagesController.getInstance(currentAccount).config.stargiftsMessageLengthMax.get();
 
         navbarContentSourceWallpaper = new GlassSourceWrapped();
         navbarContentDrawableFactory = new BlurredBackgroundDrawableViewFactory(navbarContentSourceWallpaper);
@@ -438,12 +438,14 @@ public class GiftMessageBottomSheet extends BottomSheet {
         starGiftUniqueActionView.getLayout().setOnButtonClickListener(() -> writeButton.performClick());
         starGiftUniqueActionView.getLayout().setOnMessageClickListener(() -> commentView.openKeyboardInternal());
 
+
         publicCheckboxView.setDrawBackgroundAsArc(10);
         publicCheckboxButton.addView(publicCheckboxView, LayoutHelper.createFrame(18, 18, Gravity.CENTER_VERTICAL | Gravity.LEFT, 10, 0, 0, 0));
         publicCheckboxButton.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(16), publicCheckboxButton, containerView, getThemedPaint(Theme.key_paint_chatActionBackground)));
         publicCheckboxButton.setOnClickListener(v -> {
             hideMyName = !hideMyName;
             publicCheckboxView.setChecked(!hideMyName, true);
+
         });
         containerView.addView(publicCheckboxButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
 
@@ -595,7 +597,7 @@ public class GiftMessageBottomSheet extends BottomSheet {
     @Override
     public void dismissInternal() {
         super.dismissInternal();
-        // it registers itself in NotificationCenter in its constructor, only onDestroy() unregisters it
+
         commentView.onDestroy();
     }
 }

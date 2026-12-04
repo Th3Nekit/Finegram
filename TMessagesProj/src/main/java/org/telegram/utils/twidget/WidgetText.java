@@ -10,21 +10,16 @@ import org.json.JSONArray;
 
 import java.util.ArrayList;
 
-/**
- * The text a widget made selectable (`user-select: text`, widget-sandbox v0.1.1, docs/sdk-v1.md §5.10), as
- * TwidgetCore lists it (Renderer::selectable_text): paragraphs of lines, each character's position measured
- * with the font it is drawn with. The chat selects it like message text through {@link #layout}s, which
- * answer the {@link Layout} calls TextSelectionHelper makes. Built on the widget's worker, then immutable.
- */
+
 public final class WidgetText {
 
-    /** One paragraph: its text, and its lines in device px from the paragraph's origin (left, top). */
+
     public static final class Paragraph {
         final String text;
-        /** Where the paragraph sits in the widget, device px. */
+
         public final int left, top, width, height;
-        final int[] lineStart, lineTop;  // lineStart has a last entry: the text's length; lineTop the bottom
-        final float[][] xs;              // per line: the x of each character's start, and of the line's end
+        final int[] lineStart, lineTop;
+        final float[][] xs;
         private Layout layout;
 
         Paragraph(String text, int left, int top, int width, int height, int[] lineStart, int[] lineTop, float[][] xs) {
@@ -38,7 +33,7 @@ public final class WidgetText {
             this.xs = xs;
         }
 
-        /** UI: the selection helper's view of the paragraph. */
+
         public Layout layout() {
             if (layout == null) layout = new ParagraphLayout(this);
             return layout;
@@ -51,16 +46,12 @@ public final class WidgetText {
         this.paragraphs = paragraphs;
     }
 
-    /** Measures a run's text: the advances of its UTF-16 chars in device px, with the font it is drawn with. */
+
     interface Fonts {
         Paint deviceFont(int id);
     }
 
-    /**
-     * Worker: the model of Renderer::selectable_text_json ([[paragraph, x, y, w, h, baseline, font, letter
-     * spacing, word spacing, text, [a, b, c, d, e, f]], …], CSS px, the matrix where the run shows); null when
-     * nothing is selectable.
-     */
+
     static WidgetText parse(String json, Fonts fonts, float density) throws Exception {
         JSONArray runs = new JSONArray(json);
         if (runs.length() == 0) return null;
@@ -95,8 +86,8 @@ public final class WidgetText {
             float letter = (float) run.optDouble(7) * density, word = (float) run.optDouble(8) * density;
             String text = run.optString(9);
             if (text.isEmpty()) continue;
-            // Where the run shows (CSS transforms, its layer's track when painted): a move and a scale lay the
-            // lines out there; a turned or skewed run is selected where layout put it.
+
+
             float scale = 1;
             JSONArray m = run.optJSONArray(10);
             if (m != null && m.length() == 6 && Math.abs(m.optDouble(1)) < 1e-4 && Math.abs(m.optDouble(2)) < 1e-4
@@ -111,7 +102,7 @@ public final class WidgetText {
                 scale = a;
             }
             if (w <= 0 && h <= 0) {
-                // A <br>: the line ends with it.
+
                 if (line != null) {
                     line.text.append('\n');
                     line.xs.add(line.right);
@@ -119,14 +110,14 @@ public final class WidgetText {
                 }
                 continue;
             }
-            // A run whose middle is within the line so far is on it; anything else starts a new line.
+
             float middle = y + h / 2;
             if (line == null || middle < line.top || middle > line.bottom) {
                 if (line != null) endLine(line);
                 line = new Line();
                 lines.add(line);
             } else if (x - line.right > 1 && !endsWithSpace(line.text) && !Character.isWhitespace(text.charAt(0))) {
-                // Words apart on one line with nothing between them in the text: they copy with a space.
+
                 line.text.append(' ');
                 line.xs.add(line.right);
             }
@@ -152,7 +143,7 @@ public final class WidgetText {
             right = Math.max(right, line.right);
             bottom = Math.max(bottom, y + h);
         }
-        // The last line ends the paragraph: nothing reads on from it.
+
         if (lines.isEmpty()) return null;
         StringBuilder text = new StringBuilder();
         int[] lineStart = new int[lines.size() + 1];
@@ -171,12 +162,12 @@ public final class WidgetText {
         }
         lineStart[lines.size()] = text.length();
         lineTop[lines.size()] = Math.round(bottom) - oy;
-        // Lines meet: a line ends where the next begins, so a press between them still finds one.
+
         for (int l = 1; l < lines.size(); l++) lineTop[l] = Math.max(lineTop[l - 1], lineTop[l]);
         return new Paragraph(text.toString(), ox, oy, (int) Math.ceil(right) - ox, lineTop[lines.size()], lineStart, lineTop, xs);
     }
 
-    /** A wrapped line reads on into the next with a space, which belongs to the line it ends. */
+
     private static void endLine(Line line) {
         if (line.text.length() > 0 && !endsWithSpace(line.text)) {
             line.text.append(' ');
@@ -190,10 +181,7 @@ public final class WidgetText {
 
     private static final TextPaint PAINT = new TextPaint();
 
-    /**
-     * A {@link Layout} over a paragraph's measured lines: the calls TextSelectionHelper makes (lines, offsets,
-     * horizontal positions, the selection path) answered from them. It draws nothing: the widget draws the text.
-     */
+
     private static final class ParagraphLayout extends Layout {
         private final Paragraph p;
 
@@ -290,10 +278,10 @@ public final class WidgetText {
             int count = p.lineStart[line + 1] - p.lineStart[line];
             int best = 0;
             for (int c = 0; c <= count && c < xs.length; c++) {
-                // The nearer edge of the character under the point.
+
                 if (c < count && horiz >= (xs[c] + xs[c + 1]) / 2) best = c + 1;
             }
-            // A line ends before the space that wraps it into the next.
+
             if (best == count && count > 0 && line < p.xs.length - 1 && Character.isWhitespace(p.text.charAt(p.lineStart[line] + count - 1))) best--;
             return p.lineStart[line] + best;
         }

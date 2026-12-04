@@ -2,6 +2,7 @@ package com.th3nekit.finegram.chats.ui;
 
 public final class MessageMenuSession {
     private Runnable pending;
+    private Runnable afterDismiss;
     private boolean ready;
     private boolean opened;
     private boolean cancelled;
@@ -51,6 +52,20 @@ public final class MessageMenuSession {
         closing = false;
         closed = true;
         return true;
+    }
+
+    public void runAfterDismiss(Runnable action) {
+        if (opened && !cancelled && afterDismiss == null) {
+            afterDismiss = action;
+        }
+    }
+
+    public void dispatchDismissed() {
+        if (closed && afterDismiss != null) {
+            Runnable action = afterDismiss;
+            afterDismiss = null;
+            action.run();
+        }
     }
 
     public boolean isClosing() {

@@ -154,11 +154,11 @@ public class EnableTopicsActivity extends BaseFragment {
     private static final int LAYOUT_TABS = 0, LAYOUT_LIST = 1, LAYOUT_SIDEBAR = 2;
 
     private int getLayout() {
-        // the sidebar wins over the tabs: a chat with both shows only the sidebar
+
         return isSidebar ? LAYOUT_SIDEBAR : isTabs ? LAYOUT_TABS : LAYOUT_LIST;
     }
 
-    // the sidebar is the third layout: with it the forum opens as the list, and the chats have the sidebar instead of tabs
+
     private void onLayoutSelected(int layout) {
         if (layout == getLayout()) return;
         isTabs = layout == LAYOUT_TABS;
@@ -183,7 +183,7 @@ public class EnableTopicsActivity extends BaseFragment {
         private static final int[] ANIMATIONS = { R.raw.topics_tabs, R.raw.topics_list, R.raw.topics_sidebar };
         private static final int[] TITLES = { R.string.TopicsLayoutTabs, R.string.TopicsLayoutList, R.string.TopicsSidebar };
         private static final int MAX_IMAGE_SIZE = 160;
-        // the drawing takes this much of the animation's width, the rest is empty
+
         private static final float ART_WIDTH = .61f;
 
         private final Theme.ResourcesProvider resourcesProvider;
@@ -213,7 +213,7 @@ public class EnableTopicsActivity extends BaseFragment {
                 ScaleStateListAnimator.apply(layout, .05f, 1.25f);
                 layout.setOnClickListener(v -> {
                     if (onSelected != null && index != selected) {
-                        // the item keeps the choice for rebinds, the list is not rebuilt: that would cut the animation short
+
                         if (item != null) item.intValue = index;
                         setSelected(index, true);
                         onSelected.run(index);
@@ -249,7 +249,7 @@ public class EnableTopicsActivity extends BaseFragment {
             setSelected(0, false);
         }
 
-        // three in a row: the pictures' empty sides go past the columns, only the drawings have to fit
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
@@ -268,7 +268,7 @@ public class EnableTopicsActivity extends BaseFragment {
         }
 
         public void setSelected(int index, boolean animated) {
-            // the rebind after a pick finds it chosen already, in the middle of its animation
+
             if (selected == index) return;
             selected = index;
             if (animator != null) {
@@ -333,7 +333,7 @@ public class EnableTopicsActivity extends BaseFragment {
                     Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider),
                     checkedT[i]
                 );
-                // only recreate the filters when the colors changed (runs on every theme frame)
+
                 if (color != lastColors[i]) {
                     lastColors[i] = color;
                     images[i].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));

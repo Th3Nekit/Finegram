@@ -271,6 +271,10 @@ textView.setTag(key);
         super.setPressed(pressed);
     }
 
+    public TextView getValueTextView() {
+        return valueTextView;
+    }
+
     public void setTextAndValueAndCheck(CharSequence text, String value, boolean checked, boolean multiline, boolean divider) {
         AvatarSpan.checkSpansParent(text, this);
         textView.setText(text);

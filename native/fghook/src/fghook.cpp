@@ -28,6 +28,7 @@ bool g_ready = false;
 std::string g_error;
 
 void *InlineHook(void *target, void *replacement) {
+    std::lock_guard<std::mutex> guard(g_stub_lock);
     void *original = nullptr;
     void *stub = shadowhook_hook_sym_addr(target, replacement, &original);
     if (stub == nullptr) {
@@ -38,21 +39,19 @@ void *InlineHook(void *target, void *replacement) {
         LOGE("inline hook %p: %d %s", target, error, shadowhook_to_errmsg(error));
         return nullptr;
     }
-    std::lock_guard<std::mutex> guard(g_stub_lock);
     g_stubs[target] = stub;
     return original;
 }
 
 bool InlineUnhook(void *target) {
-    void *stub = nullptr;
-    {
-        std::lock_guard<std::mutex> guard(g_stub_lock);
-        auto found = g_stubs.find(target);
-        if (found == g_stubs.end()) return false;
-        stub = found->second;
+    std::lock_guard<std::mutex> guard(g_stub_lock);
+    auto found = g_stubs.find(target);
+    if (found == g_stubs.end()) return false;
+    const int result = shadowhook_unhook(found->second);
+    if (result == 0 || shadowhook_get_errno() != SHADOWHOOK_ERRNO_DISABLED) {
         g_stubs.erase(found);
     }
-    return shadowhook_unhook(stub) == 0;
+    return result == 0;
 }
 
 void *ResolveSymbol(std::string_view name) {
@@ -83,12 +82,19 @@ bool Initialize(JNIEnv *env) {
         g_error = "нет класса Method";
         return false;
     }
-    g_method_class = static_cast<jclass>(env->NewGlobalRef(method));
-    g_method_invoke = env->GetMethodID(method, "invoke",
-                                       "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;");
-    env->DeleteLocalRef(method);
-    if (g_method_invoke == nullptr) {
+    jclass method_class = static_cast<jclass>(env->NewGlobalRef(method));
+    if (method_class == nullptr) {
+        env->DeleteLocalRef(method);
         env->ExceptionClear();
+        g_error = "не удалось сохранить класс Method";
+        return false;
+    }
+    jmethodID method_invoke = env->GetMethodID(method, "invoke",
+                                             "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;");
+    env->DeleteLocalRef(method);
+    if (method_invoke == nullptr) {
+        env->ExceptionClear();
+        env->DeleteGlobalRef(method_class);
         g_error = "нет Method.invoke";
         return false;
     }
@@ -101,15 +107,20 @@ bool Initialize(JNIEnv *env) {
         .generated_class_name = "FGHooker_",
         .generated_source_name = "FGHook",
     };
-    const bool ready = lsplant::Init(env, info);
+    bool ready = lsplant::Init(env, info);
     fghook::ReleaseArtSymbols();
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
+        ready = false;
     }
     if (!ready) {
+        env->DeleteGlobalRef(method_class);
         g_error = "LSPlant не нашёл нужные функции ART";
+        return false;
     }
-    return ready;
+    g_method_class = method_class;
+    g_method_invoke = method_invoke;
+    return true;
 }
 
 }

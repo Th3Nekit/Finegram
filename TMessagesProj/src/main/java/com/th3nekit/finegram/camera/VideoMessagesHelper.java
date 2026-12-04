@@ -19,7 +19,6 @@ import android.os.Build;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
-import org.telegram.ui.Components.InstantCameraView;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -27,6 +26,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 
 public class VideoMessagesHelper {
+    public interface RoundCameraHost {
+        Context getContext();
+        boolean isCameraXFrontFacing();
+        void onCameraXAttemptStarting(boolean dual);
+        void onCameraXSessionReady(CameraXSurfaceSession session, int width, int height);
+        void onCameraXUnavailable();
+        void onCameraXTransitionStarting();
+        void onCameraXDualUnavailable();
+        boolean shouldEnableCameraXRearTorch();
+    }
 
     private static final String TAG = "VideoMessagesHelper";
 
@@ -52,7 +61,7 @@ public class VideoMessagesHelper {
             new ArrayList<>(2);
     private final ArrayList<Runnable> cameraXCloseWaiters = new ArrayList<>(2);
 
-    public void createCameraX(InstantCameraView instantCameraView, final SurfaceTexture... surfaceTextures) {
+    public void createCameraX(RoundCameraHost instantCameraView, final SurfaceTexture... surfaceTextures) {
         if (instantCameraView == null || surfaceTextures == null || surfaceTextures.length == 0
                 || surfaceTextures[0] == null) {
             return;
@@ -66,7 +75,7 @@ public class VideoMessagesHelper {
                 requestedSecondary);
     }
 
-    private void createCameraXAttempt(InstantCameraView instantCameraView,
+    private void createCameraXAttempt(RoundCameraHost instantCameraView,
                                       boolean compatibilityMode,
                                       SurfaceTexture requestedSurface,
                                       SurfaceTexture requestedSecondary) {
@@ -81,7 +90,7 @@ public class VideoMessagesHelper {
         });
     }
 
-    private void startCameraX(InstantCameraView instantCameraView,
+    private void startCameraX(RoundCameraHost instantCameraView,
                               SurfaceTexture requestedSurface,
                               SurfaceTexture requestedSecondary,
                               boolean requestedFrontFacing,
@@ -182,7 +191,7 @@ public class VideoMessagesHelper {
         }
     }
 
-    private void handleCameraXFailure(InstantCameraView view, int expectedGeneration,
+    private void handleCameraXFailure(RoundCameraHost view, int expectedGeneration,
                                       Throwable error, boolean secondary) {
         AndroidUtilities.runOnUIThread(() -> {
             if (expectedGeneration != generation || cameraXSession == null
@@ -209,7 +218,7 @@ public class VideoMessagesHelper {
         });
     }
 
-    private boolean tryBindConcurrentRoundCamera(InstantCameraView view, int width, int height) {
+    private boolean tryBindConcurrentRoundCamera(RoundCameraHost view, int width, int height) {
         boolean primaryPrepared = cameraXSession != null && cameraXSession.isPrepared();
         boolean secondaryPrepared = cameraXSecondarySession != null && cameraXSecondarySession.isPrepared();
         if (!primaryPrepared || !secondaryPrepared) return false;
@@ -238,7 +247,7 @@ public class VideoMessagesHelper {
         return true;
     }
 
-    private boolean scheduleCameraXDualBusyRetry(InstantCameraView view) {
+    private boolean scheduleCameraXDualBusyRetry(RoundCameraHost view) {
         if (cameraXDualBusyRetryPending || cameraXDualBusyRetryCount >= 2
                 || surfaceTexture == null || secondarySurfaceTexture == null) {
             return false;
@@ -266,7 +275,7 @@ public class VideoMessagesHelper {
         return true;
     }
 
-    private void handleCameraXDualFailure(InstantCameraView view,
+    private void handleCameraXDualFailure(RoundCameraHost view,
                                           int expectedGeneration,
                                           boolean resourceFailure) {
         AndroidUtilities.runOnUIThread(() -> {
@@ -292,7 +301,7 @@ public class VideoMessagesHelper {
         return false;
     }
 
-    public boolean retryCameraXDual(InstantCameraView view) {
+    public boolean retryCameraXDual(RoundCameraHost view) {
         if (view == null || !cameraXDualMode || cameraXDualCompatibilityMode
                 || cameraXDualTransitionPending
                 || surfaceTexture == null || secondarySurfaceTexture == null) {
@@ -308,13 +317,13 @@ public class VideoMessagesHelper {
         return true;
     }
 
-    public void fallbackCameraXDualToSingle(InstantCameraView view) {
+    public void fallbackCameraXDualToSingle(RoundCameraHost view) {
         if (view == null) return;
         AndroidUtilities.runOnUIThread(
                 () -> collapseCameraXDualToSingle(view, generation));
     }
 
-    private void collapseCameraXDualToSingle(InstantCameraView view,
+    private void collapseCameraXDualToSingle(RoundCameraHost view,
                                              int expectedGeneration) {
         if (expectedGeneration != generation || cameraXSession == null
                 || cameraXDualTransitionPending) {
@@ -394,7 +403,7 @@ public class VideoMessagesHelper {
                 && cameraXSecondarySession.isInitiated();
     }
 
-    public void switchCameraX(InstantCameraView instantCameraView) {
+    public void switchCameraX(RoundCameraHost instantCameraView) {
         if (instantCameraView == null) return;
         frontFacing = instantCameraView.isCameraXFrontFacing();
         diagnosticsSwitchStartedNanos = System.nanoTime();
@@ -439,11 +448,11 @@ public class VideoMessagesHelper {
         }
     }
 
-    public void destroyCameraX(InstantCameraView instantCameraView) {
+    public void destroyCameraX(RoundCameraHost instantCameraView) {
         destroyCameraX(instantCameraView, null);
     }
 
-    public void destroyCameraX(InstantCameraView instantCameraView, Runnable onClosed) {
+    public void destroyCameraX(RoundCameraHost instantCameraView, Runnable onClosed) {
         int oldGeneration = generation;
         generation++;
         cameraXDualTransitionPending = false;
@@ -593,15 +602,15 @@ public class VideoMessagesHelper {
         return current != null && current.isZoomShortcutsReady();
     }
 
-    public boolean createFlashConfigurator(InstantCameraView instantCameraView) {
+    public boolean createFlashConfigurator(RoundCameraHost instantCameraView) {
         return false;
     }
 
-    public void checkFlash(InstantCameraView instantCameraView) {
+    public void checkFlash(RoundCameraHost instantCameraView) {
 
     }
 
-    public void updateCameraXFlash(InstantCameraView instantCameraView) {
+    public void updateCameraXFlash(RoundCameraHost instantCameraView) {
         CameraXSurfaceSession current = getCurrentSession();
         boolean enableRear = instantCameraView.shouldEnableCameraXRearTorch();
         applyCameraXFlash(cameraXSession, current, enableRear);
@@ -618,7 +627,7 @@ public class VideoMessagesHelper {
         }
     }
 
-    public void showExposureControls(InstantCameraView instantCameraView, boolean show) {
+    public void showExposureControls(RoundCameraHost instantCameraView, boolean show) {
 
     }
 

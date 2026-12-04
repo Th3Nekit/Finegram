@@ -90,7 +90,7 @@ public class AlertDialogDecor extends AlertDialog {
         array.recycle();
     }
 
-    // Some vendor themes leave windowEnterAnimation/windowExitAnimation unset in the dialog animation style
+
     @Nullable
     private Animation loadAnimation(int res) {
         if (res == 0 || res == -1) {

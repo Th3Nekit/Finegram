@@ -1024,7 +1024,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 .setHideByTouch(true)
                 .useScale(true)
                 .setInnerPadding(11, 6, 11, 7)
-                // the arrow on the speed button, as the old hint was
+
                 .setAnchorGap(-dp(6));
             hint.setPadding(dp(8), 0, dp(8), 0);
             if (fragment instanceof ChatActivity) {
@@ -1070,13 +1070,13 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     private int playButtonFilterColor, closeButtonFilterColor, lastSpeedButtonColor;
 
     public void updateColors() {
-        capsuleBlobDrawable.updateColors();  // final field, initialized before the constructor body
+        capsuleBlobDrawable.updateColors();
         float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(isMusic);
         final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
         if (speedIcon != null) {
             speedIcon.setColor(color);
         }
-        // also runs on every theme frame (Theme.Colorable): recolor in place, allocate only when a color changed
+
         if (playbackSpeedButton != null) {
             final android.graphics.drawable.Drawable background = playbackSpeedButton.getBackground();
             if (background == null || background != lastSpeedButtonBackground) {
@@ -1837,7 +1837,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         if (!show) {
             lastLocationSharingCount = -1;
             AndroidUtilities.cancelRunOnUIThread(checkLocationRunnable);
-            if (visible) {
+
+            if (visible || create) {
                 visible = false;
                 if (create) {
                     if (getVisibility() != GONE) {

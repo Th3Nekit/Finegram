@@ -158,7 +158,7 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
             float f = font();
             text.setTextSize(14 * f);
             text.setTypeface(AndroidUtilities.bold());
-            tools = MusicPlayerLayout.toolRow(Math.max(280, Math.round(w)), (int) Math.ceil(text.measureText(getString(R.string.Next))) + 54);
+            tools = MusicPlayerLayout.toolRow(Math.max(280, Math.round(w)), (int) Math.ceil(text.measureText(getString(R.string.Next))) + 54, MusicPlayerLayout.LYRICS_BUTTON_WIDTH);
             queueExtra = tools.stacked ? Math.max(48, (int) Math.ceil(20 * f)) + 8 : 0;
             full = MusicPlayerLayout.createScrollable(Math.max(280, Math.round(w)), 580 - queueExtra, f, false);
             compact = MusicPlayerLayout.compact(f, false);
@@ -179,7 +179,7 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
             base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
             foreground = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             gray = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
-            accent = FinegramPlayerConfig.INSTANCE.getAccent() == FinegramPlayerConfig.ACCENT_ARTWORK ? ART
+            accent = FinegramPlayerConfig.artworkAccent() ? ART
                     : Theme.getColor(Theme.key_player_buttonActive, resourcesProvider);
             long now = SystemClock.uptimeMillis();
             boolean moving = playing && motion.canAnimate();
@@ -349,7 +349,10 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
             }
             label(c, getString(R.string.FG_Player_Preview_Title), side, titleTop, width - side * 2 - (expanded ? 0 : 64), expanded ? 22 : 17, foreground, true);
             label(c, getString(R.string.FG_Player_Preview_Artist), side, authorTop, width - side * 2 - (expanded ? 0 : 64), expanded ? 14 : 13, gray, false);
-            seek(c, side, width - side, seekTop + 22, FinegramPlayerConfig.INSTANCE.getWavyProgress(), moving, accent);
+            final boolean allAccent = FinegramPlayerConfig.artworkAccentAll();
+            final int ink = allAccent ? accent : foreground;
+            seek(c, side, width - side, seekTop + 22, FinegramPlayerConfig.INSTANCE.getWavyProgress(), moving,
+                    allAccent ? accent : Theme.getColor(Theme.key_player_progress, resourcesProvider));
             label(c, "1:24", side, seekTop + 44, 80, 12, gray, false);
             label(c, "3:20", width - side - 45 * font, seekTop + 44, 45 * font, 12, gray, false);
             for (int i : new int[]{4, 1, 2, 3, 0}) {
@@ -357,28 +360,32 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
                 float size = expanded ? full.buttonSize(i) : 48;
                 float x = expanded ? full.buttonLeft(Math.round(width), i) : 4 + (48 + (width - 248) / 4) * i;
                 float y = controlsTop + (expanded ? full.controlsHeight : 66) / 2f;
-                int tonal = ColorUtils.blendARGB(base, foreground, .13f);
+                int tonal = allAccent ? ColorUtils.blendARGB(base, accent, .18f) : ColorUtils.blendARGB(base, foreground, .13f);
                 if (i == 2) play(c, x + size / 2, y, size, accent, onAccent());
                 else {
                     box(c, x, y - size / 2, x + size, y + size / 2, size / 2, tonal);
-                    icon(c, i == 1 ? -1 : i == 3 ? -2 : i == 4 ? R.drawable.player_new_shuffle : R.drawable.player_new_repeatall, x + size / 2, y, foreground);
+                    icon(c, i == 1 ? -1 : i == 3 ? -2 : i == 4 ? R.drawable.player_new_shuffle : R.drawable.player_new_repeatall, x + size / 2, y, ink);
                 }
             }
-            int tonal = ColorUtils.blendARGB(base, foreground, .13f);
+            int tonal = allAccent ? ColorUtils.blendARGB(base, accent, .18f) : ColorUtils.blendARGB(base, foreground, .13f);
             float toolsHeight = expanded ? full.toolsHeight : compact.toolsHeight;
             float speedLeft = expanded ? tools.speedLeft : 20;
-            float queueLeft = expanded ? tools.queueLeft : 88;
-            float queueWidth = expanded ? tools.queueWidth : width - 108;
+            float lyricsLeft = expanded ? tools.lyricsLeft : MusicPlayerLayout.COMPACT_LYRICS_LEFT;
+            float queueLeft = expanded ? tools.queueLeft : MusicPlayerLayout.COMPACT_QUEUE_LEFT;
+            float queueWidth = expanded ? tools.queueWidth : Math.max(0, width - queueLeft - 20);
             box(c, speedLeft, toolsTop, speedLeft + (expanded ? 72 : 48), toolsTop + toolsHeight, 16, tonal);
-            label(c, "1×", speedLeft + 14, toolsTop + (toolsHeight - 18 * font) / 2, expanded ? 48 : 32, 14, foreground, true);
+            label(c, "1×", speedLeft + 14, toolsTop + (toolsHeight - 18 * font) / 2, expanded ? 48 : 32, 14, ink, true);
+            box(c, lyricsLeft, toolsTop, lyricsLeft + MusicPlayerLayout.LYRICS_BUTTON_WIDTH, toolsTop + toolsHeight, 16, tonal);
+            label(c, getString(R.string.FG_Player_Lyrics), lyricsLeft + 10, toolsTop + (toolsHeight - 18 * font) / 2,
+                    MusicPlayerLayout.LYRICS_BUTTON_WIDTH - 20, 14, ink, true);
             if (expanded) {
                 box(c, tools.optionsLeft, toolsTop, tools.optionsLeft + 48, toolsTop + toolsHeight, 16, tonal);
-                icon(c, R.drawable.ic_ab_other, tools.optionsLeft + 24, toolsTop + toolsHeight / 2, foreground);
+                icon(c, R.drawable.ic_ab_other, tools.optionsLeft + 24, toolsTop + toolsHeight / 2, ink);
             }
             float queueTop = toolsTop + (expanded ? queueExtra : 0);
             box(c, queueLeft, queueTop, queueLeft + queueWidth, queueTop + toolsHeight, 16, tonal);
-            icon(c, R.drawable.msg_list, queueLeft + 24, queueTop + toolsHeight / 2, foreground);
-            label(c, getString(R.string.Next), queueLeft + 44, queueTop + (toolsHeight - 18 * font) / 2, Math.max(0, queueWidth - 54), 14, foreground, true);
+            icon(c, R.drawable.msg_list, queueLeft + 24, queueTop + toolsHeight / 2, ink);
+            label(c, getString(R.string.Next), queueLeft + 44, queueTop + (toolsHeight - 18 * font) / 2, Math.max(0, queueWidth - 54), 14, ink, true);
             c.restoreToCount(save);
             width = outerWidth;
         }

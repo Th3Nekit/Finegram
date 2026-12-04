@@ -55,7 +55,7 @@ public class ChatUnreadCell extends FrameLayout implements Theme.Colorable {
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 32, 0, 32, 0));
 
         if (Theme.isCompactMode(resourcesProvider)) {
-            // compact mode: a flat strip like compact action cells, no divider shadow and arrow
+
             ThemeBind.fillBackground(backgroundLayout, Theme.createRoundRectDrawable(0, getColor(Theme.key_chat_compact_actionBackground)), ThemeBind.of(Theme.key_chat_compact_actionBackground), resourcesProvider);
             imageView.setVisibility(GONE);
         }
@@ -98,7 +98,7 @@ public class ChatUnreadCell extends FrameLayout implements Theme.Colorable {
                 imageView.setColorFilter(new PorterDuffColorFilter(arrowColor, PorterDuff.Mode.MULTIPLY));
             }
             invalidate();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }

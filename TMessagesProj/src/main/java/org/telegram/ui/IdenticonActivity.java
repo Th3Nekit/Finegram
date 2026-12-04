@@ -316,12 +316,10 @@ public class IdenticonActivity extends BaseFragment implements NotificationCente
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-
-
         return themeDescriptions;
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

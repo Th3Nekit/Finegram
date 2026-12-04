@@ -30,7 +30,12 @@ export const EXPOSED = Symbol('tw.exposed');
 /** Set on a parent once script holds a live childNodes list of it: every child counts as exposed. */
 const KIDS_EXPOSED = Symbol('tw.kidsExposed');
 /** Hooks the capture layer fills in. */
-export const domHooks = { observing: (): boolean => false, markDirty: (_node: any): void => {} };
+export const domHooks = {
+  observing: (): boolean => false,
+  markDirty: (_node: any): void => {},
+  /** An element was inserted or removed or an `id` written (capture.ts): what the id lookups found no longer holds. */
+  idsMoved: (): void => {},
+};
 let inPlaceText = true;
 let inPlaceKilled = false;
 let rawFirstChild: () => any;
@@ -61,6 +66,41 @@ export function exposeAll(): void {
 
 export function setInPlaceText(enabled: boolean): void {
   inPlaceText = enabled && !inPlaceKilled;
+}
+
+/**
+ * Whether an element has an element child, read past the exposure tracking below: linkedom's own firstElementChild
+ * goes through the wrapped firstChild, which would mark a text child as handed to script and so end its in-place writes.
+ */
+export function hasElementChild(node: any): boolean {
+  for (let c = rawFirstChild.call(node); c; c = rawNextSibling.call(c)) if (c.nodeType === 1) return true;
+  return false;
+}
+
+// document.getElementById: linkedom walks every node of the document and reads each element's `id` attribute, for
+// each call. A widget that looks its elements up by id every frame paid for the whole document many times a frame.
+// What the lookups found is kept until the tree or an `id` changes (domHooks.idsMoved) and dropped then, all of it:
+// another element may have come before the one found, and a node that left the document is not held here.
+{
+  const proto = ownerOf(document, 'getElementById');
+  const scan = proto && proto.getElementById;
+  if (typeof scan === 'function') {
+    const found = new Map<string, any>();
+    domHooks.idsMoved = () => {
+      if (found.size) found.clear();
+    };
+    proto.getElementById = function (this: any, id: any) {
+      'use strict';
+      if (this !== document) return scan.call(this, id);
+      const key = String(id);
+      const hit = found.get(key);
+      if (hit !== undefined && hit.id === key && hit.isConnected) return hit;
+      const el = scan.call(this, key);
+      if (el) found.set(key, el);
+      else found.delete(key);
+      return el;
+    };
+  }
 }
 
 // Exposure tracking: every getter that can hand a text node to script marks it.
@@ -139,7 +179,8 @@ export function setInPlaceText(enabled: boolean): void {
         const a = s.length <= 256 && SINGLE.test(s) ? this.getAttributeNode('class') : null;
         if (!a) return set.call(this, v);
         const list = this[classListKey];
-        if (list && a.value !== s) {
+        // Also when the attribute was written past the list (an Attr's value): the list then still holds the old tokens.
+        if (list && (a.value !== s || list.size !== 1 || !list.has(s))) {
           list.clear();
           addToken.call(list, s);
         }
@@ -161,7 +202,8 @@ export function setInPlaceText(enabled: boolean): void {
         const first = this.nodeType === 1 ? firstChildOf.call(this) : null;
         if (typeof v === 'string' && v !== '' && first && first.nodeType === 3 && !nextSiblingOf.call(first)) {
           if (inPlaceText && !first[EXPOSED] && !this[KIDS_EXPOSED] && !domHooks.observing()) {
-            first.data = v;
+            // The text the node already has is no change: nothing to write, nobody to tell.
+            if (first.data !== v) first.data = v;
             return;
           }
           this.replaceChild(document.createTextNode(v), first);
@@ -183,11 +225,22 @@ function setAttrs(el: any, attrs: { name: string; value: string; prefix?: string
   }
 }
 
-/** Append linkedom nodes for the children of a parse5 node. */
+/**
+ * Append linkedom nodes for the children of a parse5 node, in document order. A loop over the open levels, not a
+ * recursion: markup nested 2000 deep is a legal widget, and each level of a recursion was a QuickJS call on the glue's
+ * native stack.
+ */
 export function build(p5: any, parent: any, inertScripts = false): void {
-  for (const c of p5.childNodes ?? []) {
-    if (c.nodeName === '#text') parent.appendChild(document.createTextNode(c.value));
-    else if (c.nodeName === '#comment') parent.appendChild(document.createComment(c.data));
+  const stack: { kids: any[]; i: number; parent: any }[] = [{ kids: p5.childNodes ?? [], i: 0, parent }];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top.i >= top.kids.length) {
+      stack.pop();
+      continue;
+    }
+    const c = top.kids[top.i++];
+    if (c.nodeName === '#text') top.parent.appendChild(document.createTextNode(c.value));
+    else if (c.nodeName === '#comment') top.parent.appendChild(document.createComment(c.data));
     else if (c.tagName) {
       let el: any;
       try {
@@ -197,9 +250,9 @@ export function build(p5: any, parent: any, inertScripts = false): void {
       }
       setAttrs(el, c.attrs);
       if (inertScripts && c.tagName === 'script') el[SCRIPT_INERT] = true;
-      parent.appendChild(el);
-      if (c.tagName === 'template' && c.content && el.content) build(c.content, el.content, inertScripts);
-      else build(c, el, inertScripts);
+      top.parent.appendChild(el);
+      if (c.tagName === 'template' && c.content && el.content) stack.push({ kids: c.content.childNodes ?? [], i: 0, parent: el.content });
+      else stack.push({ kids: c.childNodes ?? [], i: 0, parent: el });
     }
   }
 }
@@ -279,12 +332,17 @@ export function installAttributeFastPaths(): void {
     ...d,
     set(this: any, v: any) {
       'use strict';
-      if (attrFast && typeof v === 'string' && SINGLE_TOKEN.test(v) && !domHooks.observing() && !this.attributeChangedCallback) {
+      // The class the element already has, one token or many or none, with the token list (if there is one) holding
+      // the same: the setter would change nothing. The element is marked as the write would have marked it.
+      if (attrFast && typeof v === 'string' && v.length <= 256 && !domHooks.observing() && !this.attributeChangedCallback) {
         const a = getNode.call(this, 'class');
         if (a && a.value === v) {
-          domHooks.markDirty(this);
-          domHooks.markDirty(a);
-          return;
+          const list = this[classListKey];
+          if (list ? list.value === v : v === '' || SINGLE_TOKEN.test(v)) {
+            domHooks.markDirty(this);
+            domHooks.markDirty(a);
+            return;
+          }
         }
       }
       set.call(this, v);

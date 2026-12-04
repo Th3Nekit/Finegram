@@ -17,12 +17,7 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.FileLog;
 
-/**
- * A copy of a map's GL surface for the glass over the map: the glass captures views, not surfaces, so the surface is
- * copied (at a quarter of its size, the glass is blurred anyway) and the copy is drawn into the glass capture.
- * It is copied on every frame for a while after the map is touched or moves, and now and then while it is still
- * (the tiles load later).
- */
+
 public class MapGlassSnapshot {
     private static final int SCALE = 4;
     private static final long ACTIVE_MS = 1500;
@@ -50,12 +45,12 @@ public class MapGlassSnapshot {
         tick();
     };
 
-    /** @param onUpdated called on a new copy: the glass should capture the map again */
+
     public MapGlassSnapshot(Runnable onUpdated) {
         this.onUpdated = onUpdated;
     }
 
-    /** The surface of the map, once the map has made it. */
+
     public void setSurface(@Nullable SurfaceView surface) {
         if (this.surface == surface) {
             return;
@@ -64,7 +59,7 @@ public class MapGlassSnapshot {
         poke();
     }
 
-    /** Copies only while the map is on screen under the glass: the screen is resumed and the map is visible. */
+
     public void setRunning(boolean running) {
         if (this.running == running) {
             return;
@@ -77,7 +72,7 @@ public class MapGlassSnapshot {
         }
     }
 
-    /** The map has changed or is about to (a touch, a camera move): copies on every frame for a while. */
+
     public void poke() {
         activeUntil = SystemClock.uptimeMillis() + ACTIVE_MS;
         if (scheduledIdle) {
@@ -91,7 +86,7 @@ public class MapGlassSnapshot {
         return surface != null && surface.isAttachedToWindow();
     }
 
-    /** Draws the last copy over {@code rect}, where the surface is, with the alpha of the map. */
+
     public void draw(Canvas canvas, RectF rect, float alpha) {
         final Bitmap bitmap = shown;
         if (bitmap == null || bitmap.isRecycled() || alpha <= 0) {
@@ -106,7 +101,7 @@ public class MapGlassSnapshot {
         running = false;
         unschedule();
         surface = null;
-        // the bitmaps may still be in a recorded capture: left to the GC
+
         shown = null;
         spare = null;
     }
@@ -166,7 +161,7 @@ public class MapGlassSnapshot {
                 if (released || result != PixelCopy.SUCCESS) {
                     return;
                 }
-                // the shown copy is in the capture recorded last: it is copied into only after the next capture
+
                 spare = shown;
                 shown = target;
                 onUpdated.run();

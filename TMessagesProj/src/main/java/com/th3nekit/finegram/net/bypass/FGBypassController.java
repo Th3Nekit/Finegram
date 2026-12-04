@@ -16,13 +16,14 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public final class FGBypassController {
+public final class FGBypassController implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate {
 
     public static final String STATE_OFF = "off";
     public static final String STATE_STARTING = "starting";
     public static final String STATE_RUNNING = "running";
     public static final String STATE_FAILED = "failed";
-    public static final String STATE_VPN = "vpn"; 
+    public static final String STATE_VPN = "vpn";
+    public static final String STATE_PROXY = "proxy";
 
     private static final long WATCHDOG_INTERVAL_SEC = 30L;
 
@@ -50,6 +51,9 @@ public final class FGBypassController {
     private long activeStartToken;
     private long watchdogGeneration;
     private volatile boolean running;
+    private volatile boolean pausedForProxy;
+    private volatile boolean applyingVpnProxyPolicy;
+    private static final String VPN_FOREIGN_IDENTITY = "vpn_foreign_proxy_identity";
     private volatile boolean lastStartFailed;
     private volatile String lastError = "";
     private volatile int currentPort;
@@ -59,6 +63,53 @@ public final class FGBypassController {
     private volatile ScheduledFuture<?> watchdogTask;
 
     private FGBypassController() {
+        AndroidUtilities.runOnUIThread(() -> org.telegram.messenger.NotificationCenter.getGlobalInstance()
+                .addObserver(this, org.telegram.messenger.NotificationCenter.proxySettingsChanged), 1);
+    }
+
+    @Override
+    public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == org.telegram.messenger.NotificationCenter.proxySettingsChanged) {
+            if (!applyingVpnProxyPolicy && FGBypassConfig.proxyWasOnBeforeVpn) clearVpnProxyIdentity();
+            AndroidUtilities.runOnUIThread(this::onProxySelectionChanged, 1);
+        }
+    }
+
+    private void onProxySelectionChanged() {
+        if (!com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled()) return;
+        if (enforceProxyPause()) return;
+        synchronized (lifecycleLock) {
+            if (running && !ProxyApplier.isLocalProxyActive(WsBypassCore.LOCAL_PROXY_HOST, currentPort, currentSecret)) {
+                retireDataForProxy();
+            }
+            pausedForProxy = false;
+        }
+        ensureStarted();
+        notifyReloader();
+    }
+
+    private boolean enforceProxyPause() {
+        if (!ProxyApplier.hasForeignProxy()) return false;
+        synchronized (lifecycleLock) {
+            if (!pausedForProxy || running || starting.get()) retireDataForProxy();
+            pausedForProxy = true;
+            lastStartFailed = false;
+            lastError = "";
+            ensureWatchdogLocked();
+            notifyReloader();
+        }
+        return true;
+    }
+
+    private void retireDataForProxy() {
+        invalidateStartLocked();
+        WsRelayAuth.cancelPendingAuth();
+        WsBypassCore.getInstance().stop();
+        ProxyApplier.apply(0, false, "", WsBypassCore.LOCAL_PROXY_HOST);
+        ProxyApplier.removeLocalFromList(WsBypassCore.LOCAL_PROXY_HOST);
+        running = false;
+        currentPort = 0;
+        currentSecret = "";
     }
 
     public void setSettingsReloader(Runnable reloader) {
@@ -100,13 +151,20 @@ public final class FGBypassController {
     public String getConnectionState() {
         if (!com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
                 .isDataBypassEnabled()) return STATE_OFF;
+        if (ProxyApplier.hasForeignProxy()) return STATE_PROXY;
         if (blockedByVpn()) return STATE_VPN;
         if (running) {
             
             try {
                 WsBypassCore core = WsBypassCore.getInstance();
                 if (!core.isRunning() || !core.isAcceptThreadAlive()) return STATE_FAILED;
-                if (!core.hasActiveBridge() || core.getLastBridgeOkAtMs() == 0L) return STATE_STARTING;
+                if (!core.hasActiveBridge() || core.getLastBridgeOkAtMs() == 0L) {
+                    if (core.hasRouteFailure()) return STATE_FAILED;
+                    if (FGBypassConfig.source == FGBypassConfig.SOURCE_RELAY
+                            && "unavailable".equals(FGBypassVless.state())
+                            && !WsBypassCore.relayFallbackActive()) return STATE_FAILED;
+                    return STATE_STARTING;
+                }
             } catch (Throwable ignored) {}
             return STATE_RUNNING;
         }
@@ -117,7 +175,7 @@ public final class FGBypassController {
 
     public void ensureStarted() {
         if (!com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
-                .isDataBypassEnabled() || enforceVpnSuspensionFresh()) return;
+                .isDataBypassEnabled() || enforceProxyPause() || enforceVpnSuspensionFresh()) return;
         if (running || starting.get()) return;
         startAsync();
     }
@@ -152,7 +210,7 @@ public final class FGBypassController {
         WsBypassCore.dbg("ensureStartedSync: вызван, включён="
                 + com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled());
         if (!com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
-                .isDataBypassEnabled() || enforceVpnSuspensionFresh()) return;
+                .isDataBypassEnabled() || enforceProxyPause() || enforceVpnSuspensionFresh()) return;
         long token = claimStart();
         WsBypassCore.dbg("ensureStartedSync: token=" + token);
         if (token == 0L) return;
@@ -170,10 +228,9 @@ public final class FGBypassController {
             
             FGBypassConfig.setEnabled(v);
             if (v) {
-                if (blockedByVpnFresh()) {
-                    suspendForVpn();
-                } else {
-                    token = claimStartLocked();
+                if (!enforceProxyPause()) {
+                    if (blockedByVpnFresh()) suspendForVpn();
+                    else token = claimStartLocked();
                 }
             } else {
                 stop();
@@ -185,57 +242,66 @@ public final class FGBypassController {
 
     public void onVpnStateChanged(boolean vpnActive) {
         applyProxyPolicyForVpn(vpnActive);
+        if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled() && enforceProxyPause()) return;
+        boolean suspend = vpnActive && com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isSuspendOnVpnEnabled();
+        if (suspend) suspendForVpn();
+        else resumeAfterVpn();
+    }
 
-        boolean suspend = vpnActive
-                && com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
-                .isSuspendOnVpnEnabled();
-        if (suspend) {
-            suspendForVpn();
-        } else {
-            resumeAfterVpn();
-        }
+    private void clearVpnProxyIdentity() {
+        FGBypassConfig.setProxyWasOnBeforeVpn(false);
+        FGBypassConfig.editor().remove(VPN_FOREIGN_IDENTITY).apply();
     }
 
     private void applyProxyPolicyForVpn(boolean vpnActive) {
         if (!FGBypassConfig.disableProxyOnVpn) {
+            clearVpnProxyIdentity();
             return;
         }
-        try {
-            if (vpnActive) {
-                if (!org.telegram.messenger.SharedConfig.isProxyEnabled()) {
+        if (vpnActive && com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled()) enforceProxyPause();
+        boolean changed = false;
+        synchronized (org.telegram.messenger.SharedConfig.getProxyListSync()) {
+            try {
+                org.telegram.messenger.SharedConfig.ProxyInfo current = org.telegram.messenger.SharedConfig.currentProxy;
+                android.content.SharedPreferences settings = org.telegram.messenger.MessagesController.getGlobalMainSettings();
+                if (current == null || ProxyApplier.isOwnedProxy(current.settings)) {
+                    clearVpnProxyIdentity();
                     return;
                 }
-                if (ProxyApplier.isLocalProxyActive(
-                        WsBypassCore.LOCAL_PROXY_HOST, currentPort, currentSecret)) {
+                org.telegram.proxy.ProxySettings selected = current.settings;
+                if (!selected.equals(org.telegram.proxy.ProxySettings.fromSharedPreferences(settings))) {
+                    clearVpnProxyIdentity();
                     return;
                 }
-                FGBypassConfig.setProxyWasOnBeforeVpn(true);
-                setClientProxyEnabled(false);
-            } else if (FGBypassConfig.proxyWasOnBeforeVpn) {
-                FGBypassConfig.setProxyWasOnBeforeVpn(false);
-                setClientProxyEnabled(true);
-            }
-        } catch (Throwable t) {
-            FileLog.e(t);
+                boolean enabled = settings.getBoolean("proxy_enabled", false);
+                if (vpnActive) {
+                    if (!enabled) return;
+                    FGBypassConfig.editor().putString(VPN_FOREIGN_IDENTITY, ProxyApplier.fingerprint(selected)).apply();
+                    FGBypassConfig.setProxyWasOnBeforeVpn(true);
+                } else {
+                    String expected = FGBypassConfig.prefs().getString(VPN_FOREIGN_IDENTITY, "");
+                    boolean restore = FGBypassConfig.proxyWasOnBeforeVpn && !enabled
+                            && expected.equals(ProxyApplier.fingerprint(selected));
+                    clearVpnProxyIdentity();
+                    if (!restore) return;
+                }
+                settings.edit().putBoolean("proxy_enabled", !vpnActive).apply();
+                if (org.telegram.messenger.SharedConfig.currentProxy != current || current.settings != selected
+                        || !selected.equals(org.telegram.proxy.ProxySettings.fromSharedPreferences(settings))) {
+                    clearVpnProxyIdentity();
+                    return;
+                }
+                org.telegram.tgnet.ConnectionsManager.setProxySettings(!vpnActive, selected);
+                changed = true;
+            } catch (Exception ignored) { clearVpnProxyIdentity(); }
         }
-    }
-
-    private static void setClientProxyEnabled(boolean enabled) {
-        final org.telegram.messenger.SharedConfig.ProxyInfo current =
-                org.telegram.messenger.SharedConfig.currentProxy;
-        if (current == null) {
-            if (enabled) return;
-            org.telegram.messenger.MessagesController.getGlobalMainSettings().edit()
-                    .putBoolean("proxy_enabled", false).apply();
-            org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(
-                    org.telegram.messenger.NotificationCenter.proxySettingsChanged);
-            return;
-        }
-        org.telegram.messenger.MessagesController.getGlobalMainSettings().edit()
-                .putBoolean("proxy_enabled", enabled).apply();
-        org.telegram.tgnet.ConnectionsManager.setProxySettings(enabled, current.settings);
-        org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(
-                org.telegram.messenger.NotificationCenter.proxySettingsChanged);
+        if (changed) AndroidUtilities.runOnUIThread(() -> {
+            applyingVpnProxyPolicy = true;
+            try {
+                org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(
+                        org.telegram.messenger.NotificationCenter.proxySettingsChanged);
+            } finally { applyingVpnProxyPolicy = false; }
+        });
     }
 
     private void suspendForVpn() {
@@ -290,6 +356,9 @@ public final class FGBypassController {
                 ProxyApplier.removeLocalFromList(WsBypassCore.LOCAL_PROXY_HOST);
             } catch (Throwable ignored) {}
             running = false;
+            pausedForProxy = false;
+            lastStartFailed = false;
+            lastError = "";
             currentPort = 0;
             currentSecret = "";
             notifyReloader();
@@ -311,6 +380,7 @@ public final class FGBypassController {
             try {
                 
                 FGVpnDetector.recheckNow();
+                if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled() && enforceProxyPause()) return;
                 WsBypassCore.getInstance().wakeUp();
                 WsBypassCore.getInstance().resetResilienceState();
                 if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
@@ -339,6 +409,8 @@ public final class FGBypassController {
     }
 
     private long claimStartLocked() {
+        if (enforceProxyPause()) return 0L;
+        pausedForProxy = false;
         if (running || activeStartToken != 0L) return 0L;
         long token = ++nextStartToken;
         if (token == 0L) token = ++nextStartToken;
@@ -400,6 +472,7 @@ public final class FGBypassController {
                     WsBypassCore.dbg("startSync: обход выключен в настройках");
                     return; 
                 }
+                if (enforceProxyPause()) return;
                 if (blockedByVpnFresh()) {
                     WsBypassCore.dbg("startSync: спим под VPN");
                     suspendForVpn();
@@ -449,6 +522,7 @@ public final class FGBypassController {
                     return;
                 }
                 if (!proxyApplied) {
+                    if (enforceProxyPause()) return;
                     if (blockedByVpnFresh()) {
                         
                         lastStartFailed = false;
@@ -469,11 +543,12 @@ public final class FGBypassController {
                 }
 
                 running = true;
+                pausedForProxy = false;
                 lastStartFailed = false;
                 lastError = "";
                 try {
                     int account = org.telegram.messenger.UserConfig.selectedAccount;
-                    WsRelayAuth.prefetchAsync(account);
+
                     if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isVoipBypassEnabled()) {
                         com.th3nekit.finegram.net.bypass.voip.VoipRelayAuth.prefetchAsync(account);
                     }
@@ -545,11 +620,12 @@ public final class FGBypassController {
             if (!com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
                     .isDataBypassEnabled()) return;
             
+            if (enforceProxyPause()) return;
             if (blockedByVpnFresh()) {
-                
                 suspendForVpn();
                 return;
             }
+            pausedForProxy = false;
             if (activeStartToken != 0L) return;
 
             if (!running) {
@@ -575,11 +651,8 @@ public final class FGBypassController {
             if (p <= 0) return;
             if (!ProxyApplier.isLocalProxyActive(
                     WsBypassCore.LOCAL_PROXY_HOST, p, currentSecret)) {
-                FileLog.d("FGBypassController watchdog: proxy state diverged, re-applying");
-                if (!ProxyApplier.apply(
-                        p, true, currentSecret, WsBypassCore.LOCAL_PROXY_HOST)) {
-                    restartCoreLocked();
-                }
+                retireDataForProxy();
+                restartCoreLocked();
             }
         }
     }
@@ -615,7 +688,6 @@ public final class FGBypassController {
 
     private static void cancelRelayAuthConnections() {
         WsRelayAuth.cancelPendingAuth();
-        com.th3nekit.finegram.net.bypass.voip.VoipRelayAuth.cancelPendingAuth();
     }
 
     private void ensureWatchdogLocked() {

@@ -187,10 +187,112 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (labelOnTop) {
+            final LayoutParams label = (LayoutParams) valueTextView.getLayoutParams();
+            final int width = MeasureSpec.getSize(widthMeasureSpec) - label.leftMargin - label.rightMargin;
+            valueTextView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            final LayoutParams text = (LayoutParams) textView.getLayoutParams();
+            text.topMargin = label.topMargin + Math.max(dp(18), valueTextView.getMeasuredHeight()) + dp(3) - textView.getPaddingTop();
+            if (multiline) {
+                super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                setMeasuredDimension(getMeasuredWidth(), Math.max(dp(64), getMeasuredHeight()) + (needDivider ? 1 : 0));
+                return;
+            }
+        }
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(dp(60) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
+            multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(dp(labelOnTop ? 64 : 60) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
         );
+    }
+
+    private int modernLabel, modernValue, modernSeparator;
+    private Paint modernSeparatorPaint;
+
+    public void setModernColors(int label, int value, int separator) {
+        if (modernLabel == label && modernValue == value && modernSeparator == separator) return;
+        modernLabel = label;
+        modernValue = value;
+        modernSeparator = separator;
+        updateColors();
+        invalidate();
+    }
+
+    public void setModernDivider(boolean divider) {
+        if (needDivider == divider) return;
+        needDivider = divider;
+        setWillNotDraw(!divider);
+        requestLayout();
+        invalidate();
+    }
+
+    private boolean labelOnTop;
+    private int labelInset = -1;
+    private int textInset = -1;
+
+    public void setLabelOnTop(boolean onTop) {
+        if (labelOnTop == onTop) return;
+        labelOnTop = onTop;
+        final int side = LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT;
+        final LayoutParams label = (LayoutParams) valueTextView.getLayoutParams();
+        final LayoutParams right = (LayoutParams) rightValueTextView.getLayoutParams();
+        final LayoutParams text = (LayoutParams) textView.getLayoutParams();
+        if (onTop) {
+            if (labelInset < 0) {
+                labelInset = label.leftMargin;
+                textInset = text.leftMargin;
+            }
+            label.gravity = Gravity.TOP | side;
+            label.topMargin = dp(11);
+            label.bottomMargin = 0;
+            label.leftMargin = label.rightMargin = dp(16);
+            right.gravity = Gravity.TOP | side;
+            right.topMargin = dp(11);
+            right.bottomMargin = 0;
+            right.leftMargin = right.rightMargin = dp(16);
+            text.topMargin = dp(30);
+            text.bottomMargin = multiline ? dp(10) - textView.getPaddingBottom() : 0;
+            text.leftMargin = text.rightMargin = dp(16) - textView.getPaddingLeft();
+            valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            rightValueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            valueTextView.setPadding(0, 0, 0, 0);
+            rightValueTextView.setPadding(0, 0, 0, 0);
+            valueTextView.setIncludeFontPadding(false);
+            rightValueTextView.setIncludeFontPadding(false);
+            textView.setIncludeFontPadding(false);
+            if (multiline) {
+                textView.setSingleLine(false);
+                textView.setMaxLines(Integer.MAX_VALUE);
+                textView.setEllipsize(null);
+            }
+            final LayoutParams image = (LayoutParams) imageView.getLayoutParams();
+            image.gravity = Gravity.END | Gravity.TOP;
+            image.topMargin = dp(6);
+            image.setMarginEnd(dp(3));
+            imageView.setLayoutParams(image);
+        } else {
+            if (labelInset >= 0) {
+                label.leftMargin = label.rightMargin = labelInset;
+                right.leftMargin = right.rightMargin = labelInset;
+                text.leftMargin = text.rightMargin = textInset;
+            }
+            valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            rightValueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            valueTextView.setPadding(0, dp(1), 0, dp(6));
+            rightValueTextView.setPadding(0, dp(1), 0, dp(6));
+            label.gravity = (multiline ? Gravity.BOTTOM : 0) | side;
+            label.topMargin = dp(32);
+            label.bottomMargin = dp(4);
+            right.gravity = label.gravity;
+            right.topMargin = dp(32);
+            right.bottomMargin = dp(4);
+            text.topMargin = dp(6);
+            text.bottomMargin = multiline ? dp(27) : 0;
+        }
+        valueTextView.setLayoutParams(label);
+        rightValueTextView.setLayoutParams(right);
+        textView.setLayoutParams(text);
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {
@@ -215,7 +317,11 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setImage(Drawable drawable, CharSequence imageContentDescription) {
-        ((MarginLayoutParams) valueTextView.getLayoutParams()).rightMargin = !LocaleController.isRTL && drawable != null ? dp(28 + 12 + 12 + 6) : dp(23);
+        if (labelOnTop) {
+            ((MarginLayoutParams) valueTextView.getLayoutParams()).rightMargin = dp(16);
+        } else {
+            ((MarginLayoutParams) valueTextView.getLayoutParams()).rightMargin = !LocaleController.isRTL && drawable != null ? dp(28 + 12 + 12 + 6) : dp(23);
+        }
         imageView.setImageDrawable(drawable);
         imageView.setFocusable(drawable != null);
         imageView.setContentDescription(imageContentDescription);
@@ -226,7 +332,7 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
             ThemeBind.selectorBackground(imageView, Theme.createSimpleSelectorCircleDrawable(dp(48), Color.TRANSPARENT, Theme.getColor(Theme.key_listSelector, resourcesProvider)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
             imageView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         }
-        int margin = dp(23) + (drawable == null ? 0 : dp(48));
+        int margin = labelOnTop ? dp(drawable == null ? 16 : 50) - textView.getPaddingRight() : dp(23) + (drawable == null ? 0 : dp(48));
         if (LocaleController.isRTL) {
             ((MarginLayoutParams) textView.getLayoutParams()).leftMargin = margin;
         } else {
@@ -269,6 +375,12 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (needDivider && labelOnTop) {
+            if (modernSeparatorPaint == null) modernSeparatorPaint = new Paint();
+            modernSeparatorPaint.setColor(modernSeparator != 0 ? modernSeparator : Theme.getColor(Theme.key_divider, resourcesProvider));
+            canvas.drawRect(dp(16), getMeasuredHeight() - 1, getMeasuredWidth() - dp(16), getMeasuredHeight(), modernSeparatorPaint);
+            return;
+        }
         if (needDivider) {
             Paint paint = resourcesProvider != null ? resourcesProvider.getPaint(Theme.key_paint_divider) : Theme.dividerPaint;
             if (paint == null) paint = Theme.dividerPaint;
@@ -300,6 +412,16 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setLinkTextColor(processColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider)));
         valueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
         rightValueTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+        if (labelOnTop) {
+            final int value = modernValue != 0 ? modernValue : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+            textView.setTextColor(value);
+            textView.setLinkTextColor(value);
+            if (modernLabel != 0) {
+                valueTextView.setTextColor(modernLabel);
+                rightValueTextView.setTextColor(modernLabel);
+            }
+            if (imageView != null) imageView.setColorFilter(new android.graphics.PorterDuffColorFilter(value, android.graphics.PorterDuff.Mode.SRC_IN));
+        }
         valueTextView.invalidate();
     }
 

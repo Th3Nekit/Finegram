@@ -20,10 +20,7 @@ import java.util.HashMap;
 import me.vkryl.android.animator.ListAnimator;
 import me.vkryl.core.lambda.Destroyable;
 
-/**
- * Row of buttons of {@link SimpleActionBar}, used for the regular menu and for the action mode.
- * The bar draws a glass pill of {@link #getPillWidth()} behind the visible items.
- */
+
 public class SimpleActionBarMenu extends LinearLayout {
     final SimpleActionBar parentBar;
     final boolean isActionMode;
@@ -153,7 +150,6 @@ public class SimpleActionBarMenu extends LinearLayout {
         }
     }
 
-    /* Glass pill: the buttons stay anchored to the right edge, appear and disappear in place, the rest slide */
 
     private final HashMap<View, Slot> slots = new HashMap<>();
     private final ArrayList<Slot> visibleSlots = new ArrayList<>();
@@ -165,7 +161,7 @@ public class SimpleActionBarMenu extends LinearLayout {
         return metadata.getTotalWidth() + dp(8) * metadata.getTotalVisibility();
     }
 
-    /** Width of the pill after the running animation, known before the next layout. */
+
     public float getTargetPillWidth() {
         float width = 0;
         for (int a = 0, N = getChildCount(); a < N; a++) {
@@ -232,7 +228,7 @@ public class SimpleActionBarMenu extends LinearLayout {
         listAnimator.reset(visibleSlots, !skipNextAnimation && isLaidOut());
         skipNextAnimation = false;
         applySlots();
-        // a hidden item left without an entry (hidden while the menu was not laid out) must not stay visible
+
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View view = getChildAt(a);
             final Slot slot = slots.get(view);
@@ -254,16 +250,17 @@ public class SimpleActionBarMenu extends LinearLayout {
         }
         final float right = getWidth() - getPaddingRight();
         final float totalWidth = listAnimator.getMetadata().getTotalWidth();
-        // a pill narrower than a button shrinks as a circle (see SimpleActionBar#computeMenuPill), the buttons with it
+
         final float pillScale = Math.min(1f, getPillWidth() / dp(46));
+        final float circleInset = Math.max(0f, dp(23) * 2 - getPillWidth()) / 2f;
         for (ListAnimator.Entry<Slot> entry : listAnimator) {
             final Slot slot = entry.item;
             final View view = slot.view;
             final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) view.getLayoutParams();
             final RectF rect = entry.getRectF();
             slot.inAnimator = true;
-            // the last buttons do not slide out with the shrinking width, they stay in the circle
-            view.setTranslationX(right - Math.max(totalWidth, rect.right) + rect.left + lp.leftMargin - view.getLeft());
+
+            view.setTranslationX(right - circleInset - Math.max(totalWidth, rect.right) + rect.left + lp.leftMargin - view.getLeft());
             slot.setVisibilityFactor(entry.getVisibility(), pillScale);
         }
     }
@@ -279,7 +276,7 @@ public class SimpleActionBarMenu extends LinearLayout {
             this.view = view;
         }
 
-        /** Keeps the alpha set by the screen (a disabled button): untouched while fully shown, multiplied while fading. */
+
         void setVisibilityFactor(float factor, float pillScale) {
             if (visibilityFactor == factor && this.pillScale == pillScale) {
                 return;

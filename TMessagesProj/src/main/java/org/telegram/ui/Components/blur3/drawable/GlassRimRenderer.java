@@ -20,36 +20,21 @@ import androidx.annotation.NonNull;
 
 import org.telegram.ui.Components.blur3.utils.NinePatchBuilder;
 
-/**
- * Draws a {@link GlassRim} around a rounded rect. Each layer (the top crescent, the bottom one, the ring) is a white mask
- * baked once per geometry into a nine-patch: the corners as they are, the straight parts stretched (along a straight edge
- * a crescent of a shifted copy keeps its thickness, so the stretch is exact for any light angle). The masks are shared by
- * all glass through a cache; a renderer remembers the ones it draws, so a frame with the same geometry looks nothing up.
- * The color is applied when drawn (a source-in filter), so colors, themes and alpha never bake anything.
- * <p>
- * A side too short to slice (a circle, a shape still growing out of a button) is baked at its exact size, as is a shape
- * that is not a rounded rect ({@link #drawPath}, a hint with its arrow).
- */
+
 public final class GlassRimRenderer {
     private GlassRim finegramSourceRim;
     private GlassRim finegramAdjustedRim;
     private boolean finegramSolid;
-    private float finegramAngle;
 
     private GlassRim resolveFinegramRim(GlassRim rim) {
         boolean solid = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassSolidStroke();
-        float angle = solid ? rim.lightAngle : com.th3nekit.finegram.appearance.FGLivingGlass.lightAngle(rim.lightAngle);
-        if (finegramSourceRim == rim && finegramSolid == solid && finegramAngle == angle) return finegramAdjustedRim;
+        if (!solid) return rim;
+        if (finegramSourceRim == rim && finegramSolid) return finegramAdjustedRim;
         finegramSourceRim = rim;
-        finegramSolid = solid;
-        finegramAngle = angle;
-        if (solid) {
-            int color = rim.hasStroke() ? rim.strokeColor : Color.alpha(rim.topColor) >= Color.alpha(rim.bottomColor) ? rim.topColor : rim.bottomColor;
-            float width = Math.max(rim.strokeWidth, Math.max(rim.topWidth, rim.bottomWidth));
-            finegramAdjustedRim = new GlassRim(0, 0, 0, 0, 0, rim.ringWidth, rim.ringColor, 1, 1, 1, 0, width, color);
-        } else {
-            finegramAdjustedRim = rim.withLightAngle(angle);
-        }
+        finegramSolid = true;
+        int color = rim.hasStroke() ? rim.strokeColor : Color.alpha(rim.topColor) >= Color.alpha(rim.bottomColor) ? rim.topColor : rim.bottomColor;
+        float width = Math.max(rim.strokeWidth, Math.max(rim.topWidth, rim.bottomWidth));
+        finegramAdjustedRim = new GlassRim(0, 0, 0, 0, 0, rim.ringWidth, rim.ringColor, 1, 1, 1, 0, width, color);
         return finegramAdjustedRim;
     }
 
@@ -66,7 +51,7 @@ public final class GlassRimRenderer {
 
     private static final class Entry {
         final NinePatch patch;
-        // the exact size one, when there is no patch
+
         final Bitmap bitmap;
         final int pad;
         final int bytes;
@@ -87,7 +72,7 @@ public final class GlassRimRenderer {
     private final float[] radii = new float[8];
     private final Rect dst = new Rect();
 
-    /** Draws the rim of the rounded rect (left, top, right, bottom; radii as in Path#addRoundRect), faded by alpha. */
+
     public void draw(@NonNull Canvas canvas, float left, float top, float right, float bottom,
                      @NonNull float[] shapeRadii, @NonNull GlassRim rim, float alpha) {
         if (!com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlareEffects()) return;
@@ -111,10 +96,7 @@ public final class GlassRimRenderer {
         }
     }
 
-    /**
-     * Draws the rim of any shape: its path (in the coordinates of the canvas, within left, top, right, bottom) and a key
-     * of what the path depends on, its position in the bounds included. Baked at the exact size.
-     */
+
     public void drawPath(@NonNull Canvas canvas, @NonNull Path shape, long shapeKey, float left, float top, float right, float bottom,
                          @NonNull GlassRim rim, float alpha) {
         if (!com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlareEffects()) return;
@@ -139,7 +121,7 @@ public final class GlassRimRenderer {
 
     private void drawPathLayer(Canvas canvas, int layer, Path shape, long shapeKey, float left, float top, float right, float bottom, GlassRim rim, int color, float alpha) {
         final int w = Math.round(right - left), h = Math.round(bottom - top);
-        // the offsets and the ring of the layer as for a rounded rect, the shape instead of the radii
+
         final Geometry g = geometry(layer, rim, ZERO_RADII, w, h);
         long key = g.key();
         key = (key ^ shapeKey) * 0x100000001b3L;
@@ -185,7 +167,7 @@ public final class GlassRimRenderer {
         p.setColor(Color.WHITE);
         c.save();
         if (layer == RING) {
-            // the outer half of a stroke twice as wide: the ring just outside the shape, as around a rounded rect
+
             final RectF e = new RectF(pad, pad, pad + w, pad + h);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(rim.ringWidth * 2);
@@ -200,7 +182,7 @@ public final class GlassRimRenderer {
         } else if (layer == STROKE) {
             drawInnerStroke(c, local, rim.strokeWidth, p);
         } else {
-            // the crescent: the shape with its copy shifted along the light clipped out
+
             final Path shifted = new Path(local);
             shifted.offset(g.offsetX, g.offsetY);
             clipOut(c, shifted);
@@ -254,7 +236,7 @@ public final class GlassRimRenderer {
         entry.patch.draw(canvas, dst, paint);
     }
 
-    /** Radii scaled down together where a side is shorter than its two corners, as a path's round rect does. */
+
     private static void fitRadii(float[] in, float w, float h, float[] out) {
         float scale = 1f;
         scale = fit(scale, w, in[0] + in[2]);
@@ -270,20 +252,19 @@ public final class GlassRimRenderer {
         return sum > side && sum > 0 ? Math.min(scale, side / sum) : scale;
     }
 
-    /* Geometry of a layer, what its mask depends on */
 
     private static final Geometry tmpGeometry = new Geometry();
 
     private static final class Geometry {
         int layer;
-        final int[] radii = new int[8]; // quarter pixels
-        float offsetX, offsetY;         // the crescent's shift
+        final int[] radii = new int[8];
+        float offsetX, offsetY;
         int cornerL, cornerT, cornerR, cornerB;
-        int width, height;              // the baked content: the corners + 2 stretched px, or the exact side
+        int width, height;
         boolean sliceX, sliceY;
-        int ringWidth;                  // sixteenth pixels
-        int angle;                      // half degrees
-        int ringTop, ringBottom, ringSides, ringExp; // thousandths
+        int ringWidth;
+        int angle;
+        int ringTop, ringBottom, ringSides, ringExp;
 
         long key() {
             long k = 0xcbf29ce484222325L;
@@ -332,7 +313,7 @@ public final class GlassRimRenderer {
             g.ringExp = rim.isEvenRing() ? 0 : Math.round(rim.ringExp * 1000);
         } else {
             final float t = layer == TOP ? rim.topWidth : -rim.bottomWidth;
-            // quantized: the same rim at slightly different subpixel widths is one mask
+
             g.offsetX = Math.round(sin * t * 8) / 8f;
             g.offsetY = Math.round(cos * t * 8) / 8f;
             g.ringWidth = g.angle = g.ringTop = g.ringBottom = g.ringSides = g.ringExp = 0;
@@ -349,7 +330,6 @@ public final class GlassRimRenderer {
         return g;
     }
 
-    /* Baking */
 
     private static Entry bake(int layer, GlassRim rim, Geometry g) {
         final int pad = layer == RING ? (int) Math.ceil(rim.ringWidth) + 2 : 1;
@@ -383,12 +363,12 @@ public final class GlassRimRenderer {
             }
             c.drawPath(path, p);
         } else if (layer == STROKE) {
-            // the inner half of a stroke twice as wide: even along the whole edge
+
             final Path shape = new Path();
             shape.addRoundRect(e, radii, Path.Direction.CW);
             drawInnerStroke(c, shape, rim.strokeWidth, p);
         } else {
-            // the crescent: the shape with its copy shifted along the light clipped out
+
             final Path shape = new Path();
             shape.addRoundRect(e, radii, Path.Direction.CW);
             final Path shifted = new Path();
@@ -412,7 +392,7 @@ public final class GlassRimRenderer {
         return new Entry(new NinePatch(bitmap, chunk, null), null, pad, bitmap.getByteCount());
     }
 
-    /** The ring's strength around the shape, a(θ) = edge + (sides − edge)·|cos θ|^exp, the light's edge up. */
+
     private static SweepGradient ringSweep(GlassRim rim, RectF e) {
         final int n = 73;
         final int[] colors = new int[n];
@@ -420,14 +400,14 @@ public final class GlassRimRenderer {
         for (int i = 0; i < n; i++) {
             final double th = Math.toRadians(i * 5);
             final float side = (float) Math.pow(Math.abs(Math.cos(th)), rim.ringExp);
-            final float edge = Math.sin(th) < 0 ? rim.ringTop : rim.ringBottom; // + = down, away from the light
+            final float edge = Math.sin(th) < 0 ? rim.ringTop : rim.ringBottom;
             final float a = Math.max(0f, Math.min(1f, edge + (rim.ringSides - edge) * side));
             colors[i] = (Math.round(255 * a) << 24) | 0xFFFFFF;
             positions[i] = i / (float) (n - 1);
         }
         final SweepGradient sweep = new SweepGradient(0, 0, colors, positions);
         final Matrix m = new Matrix();
-        // up to the light: the light from the top-left turns the axis to the left
+
         m.setRotate(-rim.lightAngle);
         m.postScale(e.width() / Math.max(1f, e.height()), 1f);
         m.postTranslate(e.centerX(), e.centerY());

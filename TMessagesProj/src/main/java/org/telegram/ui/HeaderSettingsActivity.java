@@ -15,7 +15,7 @@ import org.telegram.utils.settings.SharedSettings;
 
 import java.util.ArrayList;
 
-/** Experimental settings of the simple header: the look of the done button, previewed in this screen's own header. */
+
 public class HeaderSettingsActivity extends UniversalFragment {
     private static final int ID_PREVIEW_DONE = 1;
 

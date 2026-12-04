@@ -1078,7 +1078,7 @@ public class AnimatedEmojiDrawable extends Drawable {
     private ColorFilter colorFilterToSet;
     private ColorFilter lastColorFilter;
 
-    /** the filter passed to setColorFilter last (lets ThemeBind.drawableColorFilter re-apply it on theme changes) */
+
     @Nullable
     @Override
     public ColorFilter getColorFilter() {

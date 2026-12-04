@@ -3,62 +3,34 @@ package org.telegram.utils.pip;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-/**
- * Splits a rectangle into a mosaic of tiles for several videos. Pure geometry, no Android.
- *
- * <p>A layout is a set of rows of tiles (or columns: the same thing transposed). Each video
- * fills its tile with a center crop. Two extremes exist for every split into rows:
- * <ul>
- *   <li>"justified": tile widths follow the videos' aspects and row heights follow the rows'
- *       total aspect, so nothing is cropped, but tiles in short rows get much larger;</li>
- *   <li>"equal": every row gets a height proportional to its number of tiles and equal widths,
- *       so every tile has exactly the same area, but videos are cropped.</li>
- * </ul>
- * Row heights are searched between the two ({@link #BLEND_STEPS} steps in log space); inside a
- * row widths follow the aspects only within {@link #FLEX} of an equal share. The layout with the
- * smallest cost wins:
- * <ul>
- *   <li>the share of each video that is cropped away, {@code crop = 1 - min(a, c) / max(a, c)}
- *       for a video of aspect {@code a} in a tile of aspect {@code c}, as
- *       {@code crop + 1.5 crop²}: one badly cropped face is worse than a little crop everywhere;</li>
- *   <li>tile areas: the largest one at most {@link #AREA_RATIO_LIMIT} times the smallest one
- *       (a practically hard constraint), and a small {@code ln²(area / mean)} inside it;</li>
- *   <li>tiles without a known aspect (an avatar) slightly prefer squares;</li>
- *   <li>a free container (the PiP window) slightly prefers to be close to a square;</li>
- *   <li>stability: tiles moved away from their previous order, a changed container aspect.</li>
- * </ul>
- * Searched: every split of the tiles into rows (all of them up to {@link #MAX_FULL_ENUMERATION}
- * tiles, balanced splits beyond that), rows and columns, the previous order and the order sorted
- * by aspect (similar videos share a row). For a free container the aspect is the best one for
- * each candidate (clamped to the range), or the previous one.
- */
+
 public final class MosaicLayout {
-    /** Aspect of a tile with no video (or not known yet). */
+
     public static final float UNKNOWN = 0f;
 
-    /** Max ratio between a tile's width and an equal share of its row: sqrt of the area limit. */
+
     static final float FLEX = 1.22f;
-    /** "Roughly equal": the largest tile is at most this much larger than the smallest one. */
+
     static final float AREA_RATIO_LIMIT = 1.5f;
-    /** Beyond the limit, per ln of the excess: practically a hard constraint. */
+
     static final float AREA_LIMIT_WEIGHT = 8f;
-    /** Inside the limit: equal areas are still a bit better. */
+
     static final float AREA_WEIGHT = 0.3f;
     static final float UNKNOWN_WEIGHT = 0.3f;
     static final float ORDER_WEIGHT = 0.05f;
     static final float ASPECT_CHANGE_WEIGHT = 0.08f;
     static final float COMPACT_WEIGHT = 0.4f;
-    /** Cropping one tile a lot is worse than cropping all of them a little. */
+
     static final float CROP_SQUARE_WEIGHT = 1.5f;
     static final int BLEND_STEPS = 8;
     static final int MAX_FULL_ENUMERATION = 8;
 
     public static final class Result {
-        /** Container width / height. */
+
         public float aspect;
-        /** Per input item: left, top, right, bottom in 0..1 of the container. */
+
         public float[] rects;
-        /** Input indices in the visual order (row by row, or column by column). */
+
         public int[] order;
         public boolean columns;
         public int[] counts;
@@ -76,15 +48,7 @@ public final class MosaicLayout {
         return layout(aspects, null, minAspect, maxAspect, previousRank, previousAspect);
     }
 
-    /**
-     * @param aspects         width / height of each video, {@link #UNKNOWN} for none
-     * @param cropWeights     how bad cropping is for each video (1 for a camera, more for a shared
-     *                        screen, where text is lost); null for all 1
-     * @param minAspect       container aspect range; equal values for a fixed container
-     * @param previousRank    per item its position in the previous visual order, -1 for a new item;
-     *                        null for no previous layout
-     * @param previousAspect  container aspect of the previous layout, 0 for none
-     */
+
     public static Result layout(float[] aspects, float[] cropWeights, float minAspect, float maxAspect, int[] previousRank, float previousAspect) {
         final int n = aspects.length;
         final Result best = new Result();
@@ -123,15 +87,15 @@ public final class MosaicLayout {
         return best;
     }
 
-    /** Rows in a container of aspect C x 1 (columns: the same with inverted aspects). */
+
     private static final class Evaluator {
         final float[] aspects;
         final float[] weights;
         final float minAspect, maxAspect, previousAspect;
         final boolean free;
 
-        final float[] share;      // per tile (by position): width share of its row
-        final float[] rowNatural; // per row: height that crops nothing, for a container of width 1
+        final float[] share;
+        final float[] rowNatural;
         final float[] rowHeight;
         final float[] candidates = new float[3];
 
@@ -150,7 +114,7 @@ public final class MosaicLayout {
         void evaluate(int[] order, int[] counts, float baseCost, Result best, boolean transposed) {
             final int n = order.length;
             final int rows = counts.length;
-            // width shares inside rows and the natural row heights
+
             float naturalSum = 0;
             for (int r = 0, index = 0; r < rows; index += counts[r], r++) {
                 final float rowAspect = rowShares(order, index, counts[r]);
@@ -188,7 +152,7 @@ public final class MosaicLayout {
             }
         }
 
-        /** Width shares of one row's tiles; returns the row's aspect when nothing is cropped (height 1). */
+
         private float rowShares(int[] order, int from, int count) {
             double logSum = 0;
             int known = 0;
@@ -213,14 +177,14 @@ public final class MosaicLayout {
             return mean * sum;
         }
 
-        /** Container aspect that balances cropping of the current row heights (geometric mean). */
+
         private float bestContainerAspect(int[] order, int[] counts) {
             double logSum = 0, weightSum = 0;
             int index = 0;
             for (int r = 0; r < counts.length; r++) {
                 for (int j = 0; j < counts[r]; j++, index++) {
                     final float a = aspects[order[index]];
-                    // tile aspect = C * share / height; weighted by how bad cropping is
+
                     final float weight = a > 0 ? weights[order[index]] : UNKNOWN_WEIGHT;
                     logSum += weight * Math.log((a > 0 ? a : 1f) * rowHeight[r] / share[index]);
                     weightSum += weight;
@@ -305,7 +269,7 @@ public final class MosaicLayout {
         }
     }
 
-    /** Old items in their previous order, then new ones in input order. */
+
     private static int[] stableOrder(int[] previousRank, int n) {
         final Integer[] items = new Integer[n];
         for (int i = 0; i < n; i++) {
@@ -325,7 +289,7 @@ public final class MosaicLayout {
         return order;
     }
 
-    /** The stable order and the stable order sorted by aspect, both ways (unknown counts as square). */
+
     private static int[][] candidateOrders(float[] aspects, int[] stable) {
         final int n = stable.length;
         if (n <= 1) {
@@ -364,7 +328,7 @@ public final class MosaicLayout {
         return moved;
     }
 
-    /** Tile counts per row: every composition of n for small n, balanced ones otherwise. */
+
     static int[][] compositions(int n) {
         if (n <= MAX_FULL_ENUMERATION) {
             final int total = 1 << (n - 1);

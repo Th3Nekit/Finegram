@@ -1,7 +1,6 @@
 package org.telegram.messenger;
 
 
-
 import java.util.ArrayList;
 
 public class FileLoaderPriorityQueue {
@@ -91,8 +90,9 @@ public class FileLoaderPriorityQueue {
         int activeCount = 0;
         int lastPriority = 0;
         boolean pauseAllNextOperations = false;
-        int max = type == TYPE_LARGE ? MessagesController.getInstance(currentAccount).largeQueueMaxActiveOperations : MessagesController.getInstance(currentAccount).smallQueueMaxActiveOperations;
+        int max = type == TYPE_LARGE ? MessagesController.getInstance(currentAccount).config.largeQueueMaxActiveOperations.get() : MessagesController.getInstance(currentAccount).config.smallQueueMaxActiveOperations.get();
         tmpListOperations.clear();
+
         FileLoadOperation visibleStory = null;
         if (type == TYPE_LARGE && !allOperations.isEmpty()) {
             FileLoadOperation first = allOperations.get(0);
@@ -105,6 +105,7 @@ public class FileLoaderPriorityQueue {
         for (int i = 0; i < allOperations.size(); i++) {
             FileLoadOperation prevOperation = i > 0 ? allOperations.get(i - 1) : null;
             FileLoadOperation operation = allOperations.get(i);
+
             if (visibleStory != null && operation != visibleStory && !(operation.parentObject == visibleStory.parentObject && DownloadSpeedEstimator.isFast())) {
                 if (operation.wasStarted()) {
                     operation.pause();
@@ -122,12 +123,20 @@ public class FileLoaderPriorityQueue {
                 }
             }
             if (operation.preFinished) {
+
+
                 max++;
+
+
                 continue;
             } else if (!pauseAllNextOperations && i < max) {
+
+
                 tmpListOperations.add(operation);
                 activeCount++;
             } else {
+
+
                 if (operation.wasStarted()) {
                     operation.pause();
                 }

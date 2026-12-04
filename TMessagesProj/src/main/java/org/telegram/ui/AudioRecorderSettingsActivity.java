@@ -26,6 +26,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.recorder.audio.AudioRecordingSession;
 import org.telegram.utils.settings.SharedSettings;
 
+
 public class AudioRecorderSettingsActivity extends BaseFragment {
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_CHECK = 1;
@@ -163,9 +164,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             boolean enabled = MediaController.shouldUseAudioRecorderV2(currentAccount);
             if (holder.getItemViewType() == TYPE_HEADER) {
-                ((HeaderCell) holder.itemView).setText(
-                        LocaleController.getString(R.string.AudioRecorderGeneral)
-                );
+                ((HeaderCell) holder.itemView).setText(LocaleController.getString(R.string.AudioRecorderGeneral));
             } else if (holder.getItemViewType() == TYPE_CHECK) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
                 cell.setTextAndCheck(

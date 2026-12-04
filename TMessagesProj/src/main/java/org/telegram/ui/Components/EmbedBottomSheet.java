@@ -29,8 +29,6 @@ import android.graphics.SurfaceTexture;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.net.Uri;
-import android.os.Build;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -235,7 +233,6 @@ public class EmbedBottomSheet extends BottomSheet {
     @SuppressLint("StaticFieldLeak")
     private static EmbedBottomSheet instance;
 
-    /* Universal PiP (org.telegram.utils.pip) */
 
     private PipSession pipSession;
     private View pipView;
@@ -288,7 +285,7 @@ public class EmbedBottomSheet extends BottomSheet {
 
         @Override
         public boolean isOverlayAllowed() {
-            return pipView != webView || !(isYouTube && "inapp".equals(MessagesController.getInstance(currentAccount).youtubePipType));
+            return pipView != webView || !(isYouTube && "inapp".equals(MessagesController.getInstance(currentAccount).config.youtubePipType.get()));
         }
 
         @Override
@@ -835,7 +832,7 @@ public class EmbedBottomSheet extends BottomSheet {
 
             @Override
             public boolean checkInlinePermissions() {
-                // an in-app floating window needs no permission
+
                 return true;
             }
 
@@ -1142,7 +1139,7 @@ public class EmbedBottomSheet extends BottomSheet {
             if (videoView.getTextureImageView() != null) {
                 videoView.getTextureImageView().setVisibility(View.INVISIBLE);
             }
-            if (currentYoutubeId != null && "disabled".equals(MessagesController.getInstance(currentAccount).youtubePipType)) {
+            if (currentYoutubeId != null && "disabled".equals(MessagesController.getInstance(currentAccount).config.youtubePipType.get())) {
                 pipButton.setVisibility(View.GONE);
             }
         }
@@ -1158,18 +1155,6 @@ public class EmbedBottomSheet extends BottomSheet {
 
     private void runJsCode(String code) {
         webView.evaluateJavascript(code, null);
-    }
-
-    public boolean checkInlinePermissions() {
-        if (parentActivity == null) {
-            return false;
-        }
-        if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(parentActivity)) {
-            return true;
-        } else {
-            AlertsCreator.createDrawOverlayPermissionDialog(parentActivity, null);
-        }
-        return false;
     }
 
     @Override
@@ -1225,7 +1210,7 @@ public class EmbedBottomSheet extends BottomSheet {
             return;
         }
         if (pipView != webView) {
-            // own player: it leaves the inline mode and hands the texture back itself
+
             videoView.exitFromInlineMode();
             return;
         }

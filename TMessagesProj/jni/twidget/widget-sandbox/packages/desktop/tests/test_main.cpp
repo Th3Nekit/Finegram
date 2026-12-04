@@ -62,6 +62,15 @@ static std::string readFile(const std::string& p) {
 
 static void sleepMs(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 
+/// The suite on Nova (`WIDGET_SANDBOX_ENGINE=nova`, a build with -DTW_NOVA=ON): what differs from QuickJS is the text
+/// of an uncaught error (no stack), an allocation that alone does not fit under the memory limit (a RangeError the
+/// script may catch; only a heap grown past the limit ends the widget), no `InternalError`, and no `.qbc`.
+static bool onNova() { return quickjsDefaultBackend() == QuickJSBackend::Nova; }
+
+/// Memory until the limit stops the widget, in any engine: small arrays (Nova refuses one large allocation with a
+/// RangeError instead).
+static const char* const kFlood = "var a = []; for (;;) a.push([1.5, 2.5, 3.5, 4.5]);";
+
 static SandboxConfig testConfig() {
     SandboxConfig c;
     c.cpuLimitMs = 2000;
@@ -128,6 +137,24 @@ TEST(json_fuzz_never_crashes) {
     CHECK(parsed > 0);
     CHECK(!Json::parse(std::string(200000, '[')).has_value());
     CHECK(!Json::parse(std::string("\"\\ud800")).has_value() || true);
+}
+
+// Numbers the sandbox sends are any doubles: asInt answers the nearest end of `int` past it, never an undefined conversion.
+TEST(json_as_int_saturates) {
+    auto v = Json::parse("[1e300,-1e300,2147483648,-2147483649,2147483647.5,-2147483648.5,1.9,-1.9,1e999,\"7\"]");
+    CHECK(v.has_value());
+    if (!v) return;
+    const int max = std::numeric_limits<int>::max(), min = std::numeric_limits<int>::min();
+    CHECK((*v)[0].asInt() == max);
+    CHECK((*v)[1].asInt() == min);
+    CHECK((*v)[2].asInt() == max);
+    CHECK((*v)[3].asInt() == min);
+    CHECK((*v)[4].asInt() == max);
+    CHECK((*v)[5].asInt() == min);
+    CHECK((*v)[6].asInt() == 1);
+    CHECK((*v)[7].asInt() == -1);
+    CHECK((*v)[8].asInt(5) == 5);
+    CHECK((*v)[9].asInt(5) == 5);
 }
 
 TEST(json_parse_and_dump) {
@@ -659,6 +686,7 @@ static const char* kDepthProbe ="(function(){ var n = 0; function r(){ n++; r();
 /// quickjs-ng needs a few hundred bytes per JS call, so this must comfortably exceed
 /// what css-tree and chart libraries recurse to.
 TEST(pinned_thread_gives_deep_recursion) {
+    if (!quickjsAvailable()) return; // quickjs-ng itself: not in a build without it
     JSThread t("test.js");
     double depth = t.sync([&] {
         QuickJSContext js(size_t(16) << 20, JSThread::kJSStackLimit);
@@ -688,6 +716,7 @@ TEST(pinned_thread_gives_deep_recursion) {
 /// The runtime re-reads the stack top on every entry, so a call from another thread
 /// (whose stack lives elsewhere) is measured correctly, not as a bogus overflow.
 TEST(stack_check_follows_the_calling_thread) {
+    if (!quickjsAvailable()) return; // quickjs-ng itself: not in a build without it
     JSThread t("creator");
     std::unique_ptr<QuickJSContext> js;
     double depthOnCreator = t.sync([&] {
@@ -700,6 +729,232 @@ TEST(stack_check_follows_the_calling_thread) {
     CHECK(depthHere > 20);
     CHECK(std::fabs(depthHere - depthOnCreator) / depthOnCreator < 0.1);
     t.sync([&] { js.reset(); });
+}
+
+/// A thread of the reserve (JSThread::reserve, made ahead for a process that may not start threads later): the same
+/// stack and recursion depth as a thread of its own, and back in the reserve once its JSThread stops, for the next.
+#ifndef _WIN32
+TEST(a_reserved_thread_runs_a_jsthread_and_comes_back) {
+    auto waitFor = [](size_t count) {
+        for (int i = 0; i < 200 && JSThread::reserved() != count; i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return JSThread::reserved();
+    };
+    size_t before = JSThread::reserved();
+    JSThread::reserve(2);
+    CHECK(waitFor(before + 2) == before + 2);
+    std::thread::id first;
+    {
+        JSThread t("reserved.a");
+        CHECK(JSThread::reserved() == before + 1);
+        first = t.sync([&] { return std::this_thread::get_id(); });
+        CHECK(first != std::this_thread::get_id());
+        if (quickjsAvailable()) {
+            double depth = t.sync([&] {
+                QuickJSContext js(size_t(16) << 20, JSThread::kJSStackLimit);
+                return js.evaluate(kDepthProbe, "t.js").number.value_or(-1);
+            });
+            CHECK(depth > 300);
+        }
+        std::promise<bool> fired;
+        t.after(0.01, [&] { fired.set_value(t.isCurrent()); });
+        auto f = fired.get_future();
+        CHECK(f.wait_for(std::chrono::seconds(2)) == std::future_status::ready);
+        CHECK(f.get());
+    }
+    CHECK(waitFor(before + 2) == before + 2);
+    // Taken again: one of the two threads, the one that ran `reserved.a` among them.
+    {
+        JSThread a("reserved.b"), b("reserved.c");
+        CHECK(JSThread::reserved() == before);
+        auto ida = a.sync([] { return std::this_thread::get_id(); });
+        auto idb = b.sync([] { return std::this_thread::get_id(); });
+        CHECK(ida != idb);
+        CHECK(ida == first || idb == first);
+    }
+    CHECK(waitFor(before + 2) == before + 2);
+}
+#endif
+
+/// QuickJSBackend::Nova behind the same QuickJSContext: values in and out, host functions, the limits, promise jobs,
+/// a bundle from code compiled once. A build without Nova (no -DTW_NOVA=ON) checks that such a context fails closed.
+/// A build without quickjs-ng (-DTW_QUICKJS=OFF, Android): a Native context fails closed, and what names no
+/// engine gets Nova.
+TEST(a_native_context_fails_closed_without_quickjs) {
+    if (quickjsAvailable()) return;
+    CHECK(quickjsDefaultBackend() == QuickJSBackend::Nova);
+    JSThread t("test.js");
+    t.sync([&] {
+        QuickJSContext js(size_t(16) << 20, JSThread::kJSStackLimit, QuickJSBackend::Native);
+        CHECK(!js.available());
+        CHECK(js.unavailableReason().find("QuickJS") != std::string::npos);
+        bool threw = false;
+        try { js.evaluate("1 + 1", "t.js"); } catch (const JSError&) { threw = true; }
+        CHECK(threw);
+        return 0;
+    });
+}
+
+TEST(the_nova_engine_runs_behind_the_same_context) {
+    JSThread t("test.nova");
+    t.sync([&] {
+        QuickJSContext js(size_t(16) << 20, JSThread::kJSStackLimit, QuickJSBackend::Nova);
+        if (!novaAvailable()) {
+            CHECK(!js.available() && !js.unavailableReason().empty() && novaDescription().empty());
+            bool threw = false;
+            try { js.evaluate("1", "t.js"); } catch (const JSError&) { threw = true; }
+            CHECK_MSG(threw, "a Nova context of a build without Nova must not evaluate anything");
+            return;
+        }
+        CHECK_MSG(js.available() && js.engineDescription().rfind("nova_embed ", 0) == 0, js.engineDescription());
+        CHECK(!js.runsBytecode());
+        CHECK(js.evaluate("6 * 7", "t.js").number == 42);
+        CHECK(js.evaluate("'a' + 'b'", "t.js").string == std::string("ab"));
+        CHECK(!js.evaluate("undefined", "t.js").string && !js.evaluate("({})", "t.js").number);
+
+        // Host functions: strings up to their first NUL, numbers formatted, anything else empty; every kind of return.
+        std::vector<std::string> seen;
+        HostReturn reply = HostReturn::undefined();
+        js.registerFunction("__h", [&](const std::vector<std::string>& args) { seen = args; return reply; });
+        js.evaluate("__h('one\\u0000two', 3, 2.5, null, {}, '\\ud800')", "t.js");
+        CHECK(seen.size() == 6 && seen[0] == "one" && seen[1] == "3" && seen[2] == "2.5" && seen[3].empty() && seen[4].empty() && seen[5] == "\xED\xA0\x80");
+        reply = HostReturn::string("x\xED\xB0\x80");
+        CHECK_MSG(js.evaluate("__h() === 'x\\udc00' ? 1 : 0", "t.js").number == 1, "a lone surrogate comes back from the host as it went out");
+        reply = HostReturn::number(2.5);
+        CHECK(js.evaluate("__h() * 2", "t.js").number == 5);
+        reply = HostReturn::null();
+        CHECK(js.evaluate("__h() === null ? 1 : 0", "t.js").number == 1);
+        reply = HostReturn::arrayBuffer({1, 2, 3});
+        CHECK(js.evaluate("var b = __h(); b instanceof ArrayBuffer ? new Uint8Array(b).join(',') : typeof b", "t.js").string == std::string("1,2,3"));
+        reply = HostReturn::rangeError("too long");
+        CHECK(js.evaluate("try { __h(); 'returned' } catch (e) { (e instanceof RangeError) + ' ' + e.message }", "t.js").string == std::string("true too long"));
+        // A host function that throws ends the script, and the script cannot catch it.
+        js.registerFunction("__fail", [](const std::vector<std::string>&) -> HostReturn { throw std::runtime_error("broken"); });
+        std::string failure;
+        try { js.evaluate("try { __fail(); } catch (e) {} 'went on'", "t.js"); } catch (const JSError& e) { failure = e.what(); }
+        CHECK_MSG(failure.find("host function failed: broken") != std::string::npos && js.uncatchable, failure);
+
+        // Errors as the native engine words them.
+        std::string thrown;
+        try { js.evaluate("throw new TypeError('nope')", "t.js"); } catch (const JSError& e) { thrown = e.what(); }
+        CHECK_MSG(thrown == "TypeError: nope" && !js.uncatchable, thrown);
+        thrown.clear();
+        try { js.call("missing"); } catch (const JSError& e) { thrown = e.what(); }
+        CHECK_MSG(thrown == "missing is not a function", thrown);
+        // A source that is not UTF-8 is read as QuickJS reads it, the bad byte as U+FFFD.
+        CHECK(js.evaluate("'a\xFF" "b'.length", "t.js").number == 3);
+
+        // A captured function outlives its global; call arguments are strings, lone surrogates included.
+        js.evaluate("function join(a, b) { return a + '|' + b + '|' + b.length; }", "t.js");
+        CHECK(js.captureGlobalFunction("join") && !js.captureGlobalFunction("nothing"));
+        js.evaluate("delete globalThis.join", "t.js");
+        CHECK(js.call("join", {"a", "\xED\xA0\x80"}).string == std::string("a|\xED\xA0\x80|1"));
+
+        // Promise jobs run one at a time; a job's error goes to the callback.
+        js.evaluate("var log = []; Promise.resolve().then(function () { log.push('job'); }); Promise.reject(new Error('late')).then(null, function (e) { throw e; });", "t.js");
+        CHECK(js.hasPendingJob());
+        std::vector<std::string> jobErrors;
+        for (int i = 0; i < 16 && js.executePendingJob([&](const JSError& e) { jobErrors.emplace_back(e.what()); }); i++) {}
+        CHECK(!js.hasPendingJob() && js.evaluate("log.join()", "t.js").string == std::string("job"));
+
+        // The interrupt: uncatchable, and the engine goes on with the next call.
+        js.deadline = QuickJSContext::now() + 0.05;
+        std::string stopped;
+        try { js.evaluate("try { for (;;) {} } catch (e) { 'caught' } finally { for (;;) {} }", "t.js"); } catch (const JSError& e) { stopped = e.what(); }
+        CHECK_MSG(stopped == "InternalError: interrupted" && js.interrupted && js.uncatchable, stopped);
+        js.deadline = std::numeric_limits<double>::infinity();
+        js.interrupted = false;
+        CHECK(js.evaluate("1 + 1", "t.js").number == 2);
+        // Deep recursion is a RangeError the script may catch, not a native stack overflow.
+        CHECK(js.evaluate("(function f() { try { return f(); } catch (e) { return e.name; } })()", "t.js").string == std::string("RangeError"));
+
+        // Our bundles: compiled once per process, evaluated by every engine.
+        const std::string bundle = "globalThis.bundled = (globalThis.bundled || 0) + 1;";
+        CHECK(js.evaluateBundle(bundle, "test-bundle.js"));
+        QuickJSContext other(size_t(16) << 20, JSThread::kJSStackLimit, QuickJSBackend::Nova);
+        CHECK(other.evaluateBundle(bundle, "test-bundle.js") && other.evaluate("bundled", "t.js").number == 1);
+        CHECK(js.evaluate("bundled", "t.js").number == 1);
+        bool syntax = false;
+        try { js.evaluateBundle("let = = 1", "broken-bundle.js"); } catch (const JSError& e) { syntax = std::string(e.what()).rfind("SyntaxError", 0) == 0; }
+        CHECK_MSG(syntax, "a bundle that does not compile reports its SyntaxError from the source");
+
+        // The memory limit: a heap grown past it ends the script, uncatchable.
+        QuickJSContext small(size_t(4) << 20, JSThread::kJSStackLimit, QuickJSBackend::Nova);
+        std::string memory;
+        try { small.evaluate(std::string("try { ") + kFlood + " } catch (e) { 'caught' }", "t.js"); } catch (const JSError& e) { memory = e.what(); }
+        CHECK_MSG(memory == "InternalError: out of memory" && small.uncatchable, memory);
+        // Nova's limit is the context's plus 3 MB for what it holds of our bundle (NovaEngine::memoryLimit), counted
+        // in the bytes its allocations hold: the script ends within a megabyte of it.
+        CHECK(small.memoryUsed() <= (size_t(4) << 20) + (size_t(3) << 20) + (size_t(1) << 20));
+    });
+}
+
+TEST(a_host_call_fails_when_its_argument_cannot_be_copied) {
+    if (!quickjsAvailable()) return; // quickjs-ng itself: not in a build without it
+    JSThread t("test.js");
+    int calls = 0;
+    std::string error = t.sync([&]() -> std::string {
+        QuickJSContext js(size_t(8) << 20, JSThread::kJSStackLimit);
+        js.registerFunction("__probe", [&](const std::vector<std::string>&) { calls++; return HostReturn::undefined(); });
+        try {
+            js.evaluate("var s = '\\u00e9'.repeat(5 << 20); __probe('fits'); __probe(s); __probe('after');", "t.js");
+        } catch (const JSError& e) {
+            return e.what();
+        }
+        return "no error";
+    });
+    CHECK_MSG(calls == 1, std::to_string(calls) + " calls");
+    CHECK_MSG(error.find("out of memory") != std::string::npos, error);
+    t.stop();
+}
+
+TEST(an_exception_from_a_host_function_stops_the_script) {
+    if (!quickjsAvailable()) return; // quickjs-ng itself: not in a build without it
+    JSThread t("test.js");
+    int after = 0;
+    auto outcome = [&](const std::string& which) {
+        return t.sync([&]() -> std::string {
+            QuickJSContext js(size_t(8) << 20, JSThread::kJSStackLimit);
+            js.registerFunction("__throws", [&](const std::vector<std::string>& args) -> HostReturn {
+                if (args[0] == "runtime") throw std::runtime_error("broken glue");
+                if (args[0] == "alloc") throw std::bad_alloc();
+                if (args[0] == "other") throw 42;
+                return HostReturn::string(std::string(size_t(64) << 20, 'x'));
+            });
+            js.registerFunction("__after", [&](const std::vector<std::string>&) { after++; return HostReturn::undefined(); });
+            try {
+                js.evaluate("try { __throws('" + which + "'); } catch (e) { __after(); } __after();", "t.js");
+            } catch (const JSError& e) {
+                return std::string(e.what()) + (js.uncatchable ? " (uncatchable)" : "");
+            }
+            return "no error";
+        });
+    };
+    CHECK_MSG(outcome("runtime") == "InternalError: host function failed: broken glue (uncatchable)", outcome("runtime"));
+    CHECK_MSG(outcome("other") == "InternalError: host function failed (uncatchable)", outcome("other"));
+    CHECK_MSG(outcome("alloc") == "InternalError: out of memory (uncatchable)", outcome("alloc"));
+    CHECK_MSG(outcome("a result past the limit") == "InternalError: out of memory (uncatchable)", outcome("a result past the limit"));
+    CHECK_MSG(after == 0, std::to_string(after) + " calls after a failed one");
+    t.stop();
+}
+
+TEST(a_result_that_cannot_be_copied_is_an_error) {
+    if (!quickjsAvailable()) return; // quickjs-ng itself: not in a build without it
+    JSThread t("test.js");
+    auto outcome = [&](bool byCall) {
+        return t.sync([&]() -> std::string {
+            QuickJSContext js(size_t(8) << 20, JSThread::kJSStackLimit);
+            try {
+                js.evaluate("function big() { return '\\u00e9'.repeat(5 << 20); }", "t.js");
+                JSResult r = byCall ? js.call("big") : js.evaluate("big()", "t.js");
+                return "a result of " + std::to_string(r.string.value_or("").size()) + " bytes";
+            } catch (const JSError& e) {
+                return e.what();
+            }
+        });
+    };
+    CHECK_MSG(outcome(false).find("out of memory") != std::string::npos, outcome(false));
+    CHECK_MSG(outcome(true).find("out of memory") != std::string::npos, outcome(true));
+    t.stop();
 }
 
 // ───────────── engine ─────────────
@@ -737,6 +992,23 @@ TEST(cpu_limit_kills_infinite_loop) {
     CHECK_MSG(r.host.died && r.host.died->find("CPU limit") != std::string::npos, r.host.died.value_or(""));
 }
 
+/// Once the widget is stopped the jobs still queued never run: the cleanup callback, a job whose throw is logged, shows one that did.
+TEST(jobs_queued_when_the_widget_is_stopped_never_run) {
+    const std::string cleanup = "var registry = new FinalizationRegistry(function () { throw new Error('ran after the stop'); });";
+    Run memory("<script>" + cleanup + "Promise.resolve().then(function () { registry.register({}, 1); " + (onNova() ? kFlood : "var a = []; for (;;) a.push(new Array(100000).fill(1.5));") + " });</script>");
+    memory.barrier();
+    {
+        auto l = memory.host.lock();
+        CHECK_MSG(memory.host.died && memory.host.died->find("Memory limit exceeded (8 MB)") != std::string::npos, memory.host.died.value_or("alive: " + memory.logsText()));
+        CHECK_MSG(!memory.host.hasLogPrefix("Uncaught Error: ran after the stop"), memory.logsText());
+    }
+    Run cap("<p id=p>start</p><script>" + cleanup + "Promise.resolve().then(function () { registry.register({}, 1); var p = document.getElementById('p'); p.textContent = 'x'.repeat(40000); p.getBoundingClientRect(); });</script>");
+    cap.barrier();
+    auto l = cap.host.lock();
+    CHECK_MSG(cap.host.died && cap.host.died->find("Text limit exceeded") != std::string::npos, cap.host.died.value_or("alive: " + cap.logsText()));
+    CHECK_MSG(!cap.host.hasLogPrefix("Uncaught Error: ran after the stop"), cap.logsText());
+}
+
 TEST(memory_limit_kills_allocation_flood) {
     auto cfg = testConfig();
     cfg.memoryLimitBytes = size_t(16) << 20;
@@ -754,6 +1026,52 @@ TEST(memory_limit_kills_allocation_flood) {
     d.barrier();
     auto l = d.host.lock();
     CHECK_MSG(d.host.died && d.host.died->find("Memory limit exceeded (8 MB)") != std::string::npos, d.host.died.value_or("alive: " + d.logsText()));
+}
+
+TEST(an_uncatchable_error_stops_the_widget_whatever_its_text) {
+    auto cfg = testConfig();
+    cfg.cpuLimitMs = 10000;
+    const std::string later = "setTimeout(function () { console.log('went on'); }, 0);";
+    const std::string flood = onNova() ? kFlood : "var a = []; for (;;) a.push(new Array(100000).fill(1.5));";
+    auto stopped = [&](const std::string& script, const std::string& reason) {
+        Run r("<script>" + later + script + "</script>", cfg);
+        r.barrier();
+        sleepMs(100);
+        r.barrier();
+        auto l = r.host.lock();
+        CHECK_MSG(r.host.died && r.host.died->find(reason) != std::string::npos, script + " → " + r.host.died.value_or("alive: " + r.logsText()));
+        CHECK_MSG(!r.host.hasLog("getter ran") && !r.host.hasLog("went on"), script + " → " + r.logsText());
+    };
+    if (onNova()) {
+        // No InternalError a script could make or rename: the memory limit is a termination, not an exception.
+        stopped("Object.defineProperty(RangeError.prototype, 'name', { get: function () { console.log('getter ran'); this.message = 'renamed'; return 'Quiet'; } });" + flood,
+                "Memory limit exceeded (8 MB)");
+    } else {
+        stopped("Object.defineProperty(InternalError.prototype, 'name', { get: function () { console.log('getter ran'); this.message = 'renamed'; return 'Quiet'; } });" + flood,
+                "Memory limit exceeded (8 MB)");
+        stopped("throw new InternalError('made by the widget');", "Engine error: InternalError: made by the widget");
+        stopped("var e = new InternalError('own'); Object.defineProperty(e, 'message', { get: function () { console.log('getter ran'); return 'read'; } }); throw e;",
+                "Engine error: InternalError: ");
+    }
+    stopped("throw { get name() { " + flood + " }, message: Symbol('m') };", "Memory limit exceeded (8 MB)");
+}
+
+TEST(an_ordinary_uncaught_error_is_logged_and_the_widget_goes_on) {
+    const std::string later = "setTimeout(function () { console.log('went on'); }, 0);";
+    auto logged = [&](const std::string& script, const std::string& text) {
+        Run r("<script>" + later + script + "</script>");
+        r.host.waitUntil([&] { return r.host.hasLog("went on"); }, 3);
+        auto l = r.host.lock();
+        CHECK_MSG(!r.host.died && r.host.hasLog("went on"), script + " → " + r.host.died.value_or("alive") + ": " + r.logsText());
+        CHECK_MSG(r.host.countLogPrefix("Uncaught ") == 1 && r.host.hasLogPrefix(text), script + " → " + r.logsText());
+    };
+    // Nova's errors have no stack.
+    logged("throw new Error('plain');", onNova() ? "Uncaught Error: plain" : "Uncaught Error: plain\n    at ");
+    logged("(function f() { f(); })();", onNova() ? "Uncaught RangeError: Maximum call stack size exceeded"
+                                                  : "Uncaught RangeError: Maximum call stack size exceeded\n    at f (inline-script-1.js:1:");
+    logged("throw { name: 'Custom', message: 'text' };", "Uncaught Custom: text");
+    logged("throw 'a string';", "Uncaught a string");
+    logged("throw { get name() { throw new Error('inner'); }, message: 'm' };", "Uncaught Error: ");
 }
 
 TEST(layout_query_round_trip) {
@@ -1625,8 +1943,11 @@ TEST(sdk_content_safe_area_reaches_the_renderer_and_the_widget) {
     CHECK(host.waitLoaded(20));
     {
         std::lock_guard<std::mutex> l(renderer->mutex);
-        CHECK_MSG(renderer->messages.size() > 1 && renderer->messages[1] == "{\"type\":\"safeArea\",\"inset\":{\"top\":99,\"right\":0,\"bottom\":24,\"left\":0,\"cornerLeft\":0,\"cornerRight\":72}}",
-                  renderer->messages.size() > 1 ? renderer->messages[1] : "nothing sent");
+        // The theme, then the place, then both safe-area layers, before any op.
+        CHECK_MSG(renderer->messages.size() > 3 && renderer->messages[1] == "{\"type\":\"surface\",\"surface\":\"message\",\"viewportHeight\":0}" &&
+                      renderer->messages[2] == "{\"type\":\"safeArea\",\"inset\":{\"top\":99,\"right\":0,\"bottom\":24,\"left\":0,\"cornerLeft\":0,\"cornerRight\":72}}" &&
+                      renderer->messages[3] == "{\"type\":\"deviceSafeArea\",\"inset\":{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0}}",
+                  renderer->messages.size() > 2 ? renderer->messages[2] : "nothing sent");
     }
     CHECK_MSG(host.probe("JSON.stringify(first)") == "{\"top\":0,\"right\":0,\"bottom\":24,\"left\":0,\"cornerLeft\":0,\"cornerRight\":72}", host.probe("JSON.stringify(first)"));
     WidgetContentSafeArea rtl;
@@ -1795,6 +2116,55 @@ TEST(sdk_resize_anchor_is_host_state_next_to_the_height) {
     CHECK(plain.waitLoaded(20));
     CHECK(plain.waitRendered(5));
     CHECK(plain.diagnostics().resizeAnchor == "top" && plain.diagnostics().height > 0);
+}
+
+/// The bot's profile page (docs/sdk-v1.md §2.19): the place and both layers reach the renderer and the widget from its
+/// first line (no corners on a page), setSafeArea fires one safeAreaChanged, the page is at least its viewport tall and
+/// at most the (provisional) ceiling, and the widget's resize anchor goes nowhere. In a bubble the device's edges are 0.
+TEST(sdk_profile_surface_layers_height_and_anchor) {
+    CHECK(surface::height(WidgetSurface::Message, 9000, 844) == 600 && surface::height(WidgetSurface::Message, 10, 844) == 50);
+    CHECK(surface::height(WidgetSurface::Profile, 120, 844) == 844 && surface::height(WidgetSurface::Profile, 9000, 844) == surface::kPageMaxHeight);
+    CHECK(surface::checkViewportHeight(WidgetSurface::Profile, 844.123) == 844.12 && surface::checkViewportHeight(WidgetSurface::Profile, 4001) == 0);
+    CHECK(surface::checkViewportHeight(WidgetSurface::Message, 844) == 0 && surface::kPageMaxHeight == 4000);
+    WidgetHostOptions options;
+    options.context.surface = WidgetSurface::Profile;
+    options.context.chatType = "private"; // a page has no chat: null for the widget
+    options.safeArea.top = 120; // past the old ranges: as passed on a page
+    options.safeArea.bottom = 34;
+    options.safeArea.left = -5; // negative: 0 for the widget
+    options.contentSafeArea.top = 90;
+    options.contentSafeArea.bottom = 150;
+    options.contentSafeArea.left = 40;
+    options.contentSafeArea.cornerRight = 64; // no corners on a page: 0 for the widget
+    options.viewportHeight = 844;
+    WidgetHost host("<p>x</p><script>var log = [], d = TelegramWidget.safeAreaInset, c = TelegramWidget.contentSafeAreaInset;"
+                    "var place = [TelegramWidget.surface, d.top, d.bottom, d.left, c.top, c.bottom, c.left, c.cornerRight, String(TelegramWidget.chatType)].join(':');"
+                    "TelegramWidget.onEvent('safeAreaChanged', function () { var a = TelegramWidget.safeAreaInset; log.push([a.top, a.left, a.right, a.bottom, Object.isFrozen(a), a !== d].join(':')); });"
+                    "TelegramWidget.setResizeAnchor('bottom');</script>",
+                    WidgetTheme{}, 390, options, RES,
+                    [](std::shared_ptr<SandboxResources>, const std::string&, double) -> std::unique_ptr<Renderer> { return std::make_unique<GrowingRenderer>(); });
+    host.start();
+    CHECK(host.waitLoaded(20));
+    CHECK(host.waitRendered(5));
+    CHECK_MSG(host.probe("place") == "profile:120:34:0:90:150:40:0:null", host.probe("place"));
+    CHECK_MSG(host.diagnostics().height == 844, std::to_string(host.diagnostics().height));
+    CHECK(host.diagnostics().resizeAnchor == "top");
+    WidgetSafeArea turned;
+    turned.left = 59;
+    turned.right = 59;
+    turned.bottom = 21;
+    host.setSafeArea(turned);
+    host.setSafeArea(turned);
+    host.onHostThread([] {});
+    CHECK_MSG(host.probe("log.join('|')") == "0:59:59:21:true:true", host.probe("log.join('|')"));
+    host.destroy();
+    WidgetHostOptions bubbleOptions;
+    bubbleOptions.safeArea.top = 47;
+    WidgetHost bubble("<script>var s = TelegramWidget.surface + ':' + JSON.stringify(TelegramWidget.safeAreaInset);</script>", WidgetTheme{}, 300, bubbleOptions, RES,
+                      [](std::shared_ptr<SandboxResources>, const std::string&, double) -> std::unique_ptr<Renderer> { return std::make_unique<GrowingRenderer>(); });
+    bubble.start();
+    CHECK(bubble.waitLoaded(20));
+    CHECK_MSG(bubble.probe("s") == "message:{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0}", bubble.probe("s"));
 }
 
 // ───────────── The bot's data and requests through the real engine and WidgetHost (docs/sdk-v1.md §2.13–§2.15) ─────────────
@@ -2332,6 +2702,30 @@ TEST(sdk_wallet_a_tap_pays_on_the_answer_to_its_request) {
     CHECK(r.host.actions.empty());
 }
 
+TEST(sdk_wallet_the_longest_transaction_reaches_the_client) {
+    SandboxConfig cfg = testConfig();
+    cfg.context = messageContext(false, true, true, "private");
+    cfg.context.wallet = true;
+    Run r("<button id='b'>pay</button><script>var log = [];"
+          "document.getElementById('b').onclick = function () { var messages = [];"
+          "  for (var i = 0; i < 255; i++) { var m = { address: 'EQ' + 'ab'.repeat(23), amount: '1' + '0'.repeat(36) }; if (i < 8) m.payload = 'A'.repeat(8192); messages.push(m); }"
+          "  TelegramWidget.wallet.sendTransaction({ valid_until: 4294967295, network: '-239', from: '0:' + 'ab'.repeat(32), messages: messages }, 'paid')"
+          "    .then(function (a) { log.push('ok:' + a.result); }, function (e) { log.push('err:' + e.code); }); };</script>", cfg, false);
+    r.host.onWallet = [](const WalletCall&, Respond respond) { respond(answered(std::string("thanks"))); };
+    r.engine.start();
+    r.host.waitLoaded(20);
+    r.engine.activationEvent(kTapOnButton, 1);
+    CHECK_MSG(probeUntil(r.engine, "log.join(' ')", "ok:thanks") == "ok:thanks", r.engine.probe("log.join(' ')") + " " + r.diagsText());
+    auto l = r.host.lock();
+    CHECK_MSG(r.host.walletCalls.size() == 1, std::to_string(r.host.walletCalls.size()));
+    if (!r.host.walletCalls.empty()) {
+        const WalletTransaction& tx = r.host.walletCalls[0].transaction;
+        size_t bytes = tx.toJson().dump().size();
+        CHECK(tx.messages.size() == sdk::MAX_WALLET_MESSAGES);
+        CHECK_MSG(bytes > sdk::MAX_HOST_CALL_BYTES && bytes + 1024 < sdk::MAX_BRIDGE_CALL_BYTES, std::to_string(bytes) + " bytes");
+    }
+}
+
 TEST(sdk_wallet_refusals_and_the_background) {
     SandboxConfig cfg = testConfig();
     cfg.context = messageContext(false, true, false, "group");
@@ -2660,6 +3054,20 @@ TEST(intl_fallback_formats_through_the_host) {
     CHECK_MSG(r.host.hasLog("1,234.5|one|25%"), r.logsText());
 }
 
+TEST(a_host_call_too_long_to_be_valid_fails_in_the_script) {
+    Run r("<script>var big = new Array(30000).fill('ab'), out = [];"
+          "try { out.push(new Intl.ListFormat('en').format(big).length); } catch (e) { out.push(e.name + ': ' + e.message); }"
+          "out.push(new Intl.ListFormat('en').format(['a', 'b', 'c']));"
+          "console.log(out.join('|'));</script>");
+    r.barrier();
+    auto l = r.host.lock();
+    CHECK_MSG(!r.host.died, r.host.died.value_or(""));
+    const std::string refused = "RangeError: arguments too long: ", then = " bytes of JSON, at most 65536 (intl)|a, b, and c";
+    bool found = false;
+    for (auto& log : r.host.logs) found = found || (log.second.rfind(refused, 0) == 0 && log.second.size() > then.size() && log.second.compare(log.second.size() - then.size(), then.size(), then) == 0);
+    CHECK_MSG(found, r.logsText().substr(0, 400));
+}
+
 // ECMA-402's date defaults come from the shim: a format without fields reaches the provider with numeric ones.
 TEST(intl_fallback_date_defaults_from_the_shim) {
     Run r("<script>var u={timeZone:'UTC'},d=new Date(0);"
@@ -2713,6 +3121,26 @@ TEST(intl_fallback_matches_v8_on_the_basic_cases) {
     CHECK(checked > 100);
 }
 
+TEST(intl_fallback_refuses_a_date_out_of_range) {
+    BasicIntl intl;
+    const std::string invalid = "[{\"type\":\"literal\",\"value\":\"Invalid Date\"}]";
+    auto parts = [&](const char* value) {
+        auto req = Json::parse(std::string("{\"kind\":\"dateParts\",\"value\":") + value +
+                               ",\"opts\":{\"weekday\":\"long\",\"month\":\"long\",\"year\":\"numeric\",\"second\":\"numeric\",\"fractionalSecondDigits\":3}}");
+        return req ? intl.format(*req) : std::string("bad request");
+    };
+    for (const char* value : {"1e300", "-1e300", "8640000000000001", "-8640000000000001", "9.3e21", "-9.3e21", "1e999"}) CHECK_MSG(parts(value) == invalid, std::string(value) + " → " + parts(value));
+    for (const char* value : {"8.64e15", "-8.64e15", "-62198755200000", "-1000000000000", "-1", "32535215999000", "32535216000000", "32535244800000"}) {
+        std::string got = parts(value);
+        auto list = Json::parse(got);
+        bool named = list && (*list)[0]["type"].asString() == "weekday" && (*list)[0]["value"].asString().size() >= 6 && (*list)[2]["type"].asString() == "month" &&
+                     (*list)[2]["value"].asString().size() >= 3;
+        CHECK_MSG(got == invalid || named, std::string(value) + " is a date with real names or, where the C library converts no such time, none → " + got);
+    }
+    CHECK_MSG(parts("0").rfind("[{\"type\":\"weekday\",\"value\":\"Thursday\"},{\"type\":\"literal\",\"value\":\", \"},{\"type\":\"month\",\"value\":\"January\"}", 0) == 0, parts("0"));
+    CHECK_MSG(parts("32535215999999").find("{\"type\":\"month\",\"value\":\"December\"},{\"type\":\"literal\",\"value\":\" \"},{\"type\":\"year\",\"value\":\"3000\"}") != std::string::npos, parts("32535215999999"));
+}
+
 #ifdef _WIN32
 /// IcuIntl, on the system's ICU, on every case of the fixture.
 TEST(icu_intl_matches_v8) {
@@ -2720,6 +3148,24 @@ TEST(icu_intl_matches_v8) {
     int checked = 0;
     for (const auto& m : intlMismatches(intl, false, checked)) CHECK_MSG(false, m);
     CHECK(checked > 100);
+}
+#endif
+
+#ifdef _WIN32
+// A tag whose ICU locale ID is exactly ULOC_FULLNAME_CAPACITY (157) bytes: ICU fills the buffer and writes no NUL.
+TEST(icu_intl_refuses_a_locale_that_fills_the_buffer) {
+    IcuIntl intl("en-US");
+    const std::string tag = "en-x-wwwwwwww-nnnnnnnn-eeeeeeee-vvvvvvvv-mmmmmmmm-dddddddd-uuuuuuuu-llllllll-cccccccc-tttttttt-kkkkkkkk-bbbbbbbb-ssssssss-jjjjjjjj-aaaaaaaa-rrrrrrrr-iiiiiiii";
+    for (const char* kind : {"numberOptions", "dateOptions"}) {
+        Json req = Json::object();
+        req.set("kind", kind).set("locale", tag).set("opts", Json::object());
+        auto options = Json::parse(intl.format(req));
+        CHECK(options.has_value());
+        if (options) CHECK_MSG((*options)["locale"].asString() == "en-US", (*options)["locale"].dump());
+    }
+    Json list = Json::object();
+    list.set("kind", "number").set("locale", Json::array().push(tag)).set("value", 1234.5).set("opts", Json::object());
+    CHECK_MSG(intl.format(list) == "1,234.5", intl.format(list));
 }
 #endif
 
@@ -2771,6 +3217,7 @@ TEST(engine_create_and_teardown_churn) {
 // ───────────── precompiled bundles ─────────────
 
 TEST(bytecode_round_trip_and_stale_blob_refused) {
+    if (!quickjsAvailable()) return; // quickjs-ng itself: not in a build without it
     QuickJSContext js(size_t(16) << 20);
     auto blob = js.compileBytecode("globalThis.answer = 6 * 7;", "t.js");
     CHECK(blob.size() > 24);
@@ -2798,7 +3245,8 @@ TEST(shipped_bytecode_is_used_and_no_library_is_bundled) {
     CHECK(!r.host.died);
     bool bootFromBytecode = false, skipped = false, fallback = false;
     for (auto& d : r.host.diags) {
-        if (d.first == "boot" && d.second.find("(bytecode)") != std::string::npos) bootFromBytecode = true;
+        // Nova runs the bundle from code compiled once per process, never the `.qbc`.
+        if (d.first == "boot" && d.second.find(onNova() ? "(compiled once)" : "(bytecode)") != std::string::npos) bootFromBytecode = true;
         if (d.first == "script-skipped" && d.second.find("chart.js") != std::string::npos) skipped = true;
         if (d.first == "bytecode") fallback = true;
     }

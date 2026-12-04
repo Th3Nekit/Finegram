@@ -259,7 +259,9 @@ public final class AnimatedFileDrawable extends BitmapDrawable implements Animat
         if (isRestarted) {
             isRestarted = false;
             repeatCount++;
-            checkRepeat();
+            if (isRunning) {
+                checkRepeat();
+            }
         }
 
         if (metaData[3] < lastTimeStamp) {

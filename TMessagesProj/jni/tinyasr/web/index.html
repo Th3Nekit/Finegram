@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tinyasr on device</title>
+<style>
+:root {
+  --bg: #f6f6f4; --surface: #ffffff; --text: #1c1c1a; --muted: #6b6b66; --faint: #a3a39d; --line: #e4e3df;
+  --accent: #2f6fde; --live: #c23b2b; --hl: #fff1b8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --surface: #1e1e1c; --text: #ececea; --muted: #a3a39d; --faint: #6b6b66; --line: #2e2e2b;
+          --accent: #6b9cf0; --live: #e06a5b; --hl: #4a4220; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
+a { color: var(--accent); }
+.sub { color: var(--muted); font-size: 13px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 18px 0 12px; }
+button, select, label.file { max-width: 100%; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
+button, label.file { cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.on { background: var(--live); border-color: var(--live); color: #fff; }
+button:disabled, select:disabled { opacity: .5; cursor: default; }
+label.file input { display: none; }
+#status { color: var(--muted); font-size: 13px; min-height: 20px; margin: 8px 0; }
+#lid { color: var(--muted); font-size: 12px; margin: -4px 0 8px; font-variant-numeric: tabular-nums; }
+#player { width: 100%; margin: 8px 0; display: none; max-height: 360px; border-radius: 8px; }
+#dl { position: sticky; top: 0; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 14px; }
+#out { unicode-bidi: plaintext; text-align: start; /* Persian lines right-to-left, each line by its own text */ background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-height: 200px;
+       max-height: 60vh; overflow-y: auto; font-size: 17px; line-height: 1.6; white-space: pre-wrap; }
+.tail { color: var(--muted); }
+.w.click { cursor: pointer; border-radius: 3px; }
+.w.now { background: var(--hl); }
+.empty { color: var(--faint); font-size: 15px; }
+progress { width: 160px; height: 8px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <h1>tinyasr on device</h1>
+  <div class="sub">Speech recognition running in this page (WebAssembly): no audio leaves the device.
+    <a href="https://github.com/dkaraush/tinyasr">tinyasr</a></div>
+  <div class="bar">
+    <button id="mic" class="primary" disabled>● Record</button>
+    <select id="model" disabled></select>
+    <select id="lang" disabled></select>
+    <label class="file" id="filebtn">Transcribe a file…<input type="file" id="file" accept="audio/*,video/*" disabled></label>
+    <button id="clear" disabled>Clear</button>
+    <button id="save" hidden>Save audio</button>
+  </div>
+  <div id="dl" hidden></div>
+  <div id="status">Loading…</div>
+  <div id="lid" hidden></div>
+  <video id="player" controls></video>
+  <div id="out"><span class="empty">Transcript appears here. Record, or drop an audio or video file on the page.</span></div>
+</main>
+
+<script id="worker-src" type="text/plain">
+// Recognition worker: tinyasr (WebAssembly), one Models per downloaded model, one Session per recording. All the
+// session logic (streaming pass, re-decodes, Silero VAD, end of turn) is in the library; this only moves bytes and JSON.
+let x = null;
+const models = {};  // file -> tinyasr_models pointer
+const BEAM = 1;  // beam width of the full-context pass (0: the library's default, 4; 1: greedy): greedy, beam 4 is ~20% slower in wasm
+let S = 0, M = 0;
+// threads (tinyasr-mt.wasm, the page cross-origin isolated): the memory is shared with H helper workers that run the
+// library's steps (its host parallel-for); else one thread and the module's own memory
+let MEM = null, H = 0;
+const ctl = new Int32Array(typeof SharedArrayBuffer === "function" ? new SharedArrayBuffer(64) : new ArrayBuffer(64));  // 0 step, 1 n, 2 next task, 3 helpers done, 4 task, 5 ctx
+const SPIN = 2000;  // checks before sleeping (the next step usually comes within microseconds)
+function parallel_for(n, task, ctx) {
+  ctl[1] = n; ctl[4] = task; ctl[5] = ctx; Atomics.store(ctl, 2, 0); Atomics.store(ctl, 3, 0);
+  Atomics.add(ctl, 0, 1); Atomics.notify(ctl, 0);
+  for (;;) { const i = Atomics.add(ctl, 2, 1); if (i >= n) break; x.tinyasr_web_task(task, ctx, i); }
+  // every helper reports once per step (all of them started before the first): ctx is not used after this returns
+  for (let k = 0; Atomics.load(ctl, 3) < H; k++) if (k > SPIN) Atomics.wait(ctl, 3, Atomics.load(ctl, 3), 1);
+}
+const mem = () => new Uint8Array(MEM.buffer);
+function put(b) { const p = x.tinyasr_alloc(b.length); mem().set(b, p); return [p, b.length]; }
+function cstr(s) { return put(new TextEncoder().encode(s + "\0")); }
+function str(p) { if (!p) return null; const m = mem(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.slice(p, e)); }
+function free([p, n]) { x.tinyasr_dealloc(p, n); }
+function withPcm(a, f) {
+  const p = x.tinyasr_alloc(a.length * 4);
+  new Float32Array(MEM.buffer, p, a.length).set(a);
+  try { return f(p); } finally { x.tinyasr_dealloc(p, a.length * 4); }
+}
+let vad = null;
+
+function load(file, buf) {
+  if (models[file]) return;
+  const a = put(new Uint8Array(buf)), v = put(vad), err = x.tinyasr_alloc(256);
+  const m = x.tinyasr_load(a[0], a[1], v[0], v[1], err, 256);
+  free(a); free(v);
+  const e = str(err); x.tinyasr_dealloc(err, 256);
+  if (!m) throw new Error(e || "could not load " + file);
+  if (H) x.tinyasr_set_parallel_for(m, x.tinyasr_web_parallel_for(), 0, H + 1);
+  models[file] = m;
+}
+function stop() {
+  if (!S) return;
+  postMessage({ type: "events", ev: JSON.parse(str(x.tinyasr_session_finish(S))) });
+  x.tinyasr_session_free(S); S = 0;
+}
+
+onmessage = ev => {
+  const m = ev.data;
+  try {
+    if (m.type === "init") {
+      const now = () => performance.now() / 1000;
+      vad = new Uint8Array(m.vad);
+      if (m.mt && m.threads > 1 && self.crossOriginIsolated) {
+        MEM = new WebAssembly.Memory({ initial: 1024, maximum: 16384, shared: true });  // the limits of build.sh
+        const mod = new WebAssembly.Module(m.mt);
+        x = new WebAssembly.Instance(mod, { env: { memory: MEM, now, parallel_for } }).exports;
+        // each helper: its own 1 MiB stack (the main thread's size; tasks are shallow) and thread-local storage; ready
+        // once all have started (they take steps only then)
+        const STACK = 1 << 20, want = m.threads - 1, src = URL.createObjectURL(new Blob([m.helper], { type: "text/javascript" }));
+        let up = 0;
+        for (let k = 0; k < want; k++) {
+          const w = new Worker(src), sp = x.tinyasr_alloc(STACK), tls = x.tinyasr_alloc(x.__tls_size.value);
+          w.onmessage = () => { if (++up === want) { H = want; postMessage({ type: "ready", threads: H + 1 }); } };
+          w.postMessage({ mod, memory: MEM, ctl, top: sp + STACK, tls, spin: SPIN });
+        }
+      } else {
+        x = new WebAssembly.Instance(new WebAssembly.Module(m.wasm), { env: { now } }).exports;
+        MEM = x.memory;
+        postMessage({ type: "ready", threads: 1 });
+      }
+    } else if (m.type === "model") {
+      const t = performance.now();
+      load(m.file, m.buf);
+      postMessage({ type: "loaded", file: m.file, ms: performance.now() - t });
+    } else if (m.type === "start") {
+      stop();
+      M = models[m.file];
+      const l = cstr(m.langs), s0 = m.start ? cstr(m.start) : null;
+      S = x.tinyasr_session_new(M, l[0], s0 ? s0[0] : 0, x.tinyasr_clock(), BEAM);
+      free(l); if (s0) free(s0);
+    } else if (m.type === "replay") {
+      // auto-detect switched the language: the old session is dropped (no events), a new one hears the recording so far
+      if (S) { x.tinyasr_session_free(S); S = 0; }
+      M = models[m.file];
+      const l = cstr(m.langs), s0 = cstr(m.langs.split(",")[0]);  // start in the first language (the library orders by the model)
+      S = x.tinyasr_session_new(M, l[0], s0[0], x.tinyasr_clock(), BEAM);
+      free(l); free(s0);
+      const ev = [];
+      for (const c of m.chunks) ev.push(...JSON.parse(str(withPcm(c, p => x.tinyasr_session_push(S, p, c.length)))));
+      postMessage({ type: "events", reset: true, ev });
+      if (m.finish) stop();
+    } else if (m.type === "audio") {
+      if (S) postMessage({ type: "events", ev: JSON.parse(str(withPcm(m.x, p => x.tinyasr_session_push(S, p, m.x.length)))) });
+    } else if (m.type === "stop") {
+      stop(); postMessage({ type: "stopped" });
+    } else if (m.type === "file") {
+      stop();
+      const t = performance.now(), l = cstr(m.langs);
+      const f = withPcm(m.x, p => x.tinyasr_file_new(models[m.file], p, m.x.length, l[0], BEAM));
+      free(l);
+      for (let r; (r = x.tinyasr_file_next(f));) {
+        postMessage({ type: "events", ev: [{ type: "commit", words: JSON.parse(str(r)) }] });
+        postMessage({ type: "progress", done: x.tinyasr_file_progress(f), lang: str(x.tinyasr_file_lang(f)) });
+      }
+      const lang = str(x.tinyasr_file_lang(f));
+      x.tinyasr_file_free(f);
+      postMessage({ type: "filedone", rtf: (performance.now() - t) / 1000 / (m.x.length / 16000), lang });
+    }
+  } catch (err) { postMessage({ type: "error", text: String(err && err.stack || err) }); }
+};
+</script>
+
+<script id="helper-src" type="text/plain">
+// A helper thread of the recognition worker: the same module on the shared memory, its own stack and thread-local
+// storage; runs its share of every parallel step (see parallel_for there)
+onmessage = ev => {
+  const w = ev.data;
+  const e = new WebAssembly.Instance(w.mod, { env: { memory: w.memory, now: () => performance.now() / 1000, parallel_for: () => { throw new Error("nested parallel step"); } } }).exports;
+  e.__stack_pointer.value = w.top; e.__wasm_init_tls(w.tls);
+  postMessage("up");
+  const ctl = w.ctl; let seen = 0;
+  for (;;) {
+    for (let k = 0; Atomics.load(ctl, 0) === seen; k++) if (k > w.spin) Atomics.wait(ctl, 0, seen);
+    seen = Atomics.load(ctl, 0);
+    const n = ctl[1], task = ctl[4], ctx = ctl[5];
+    for (;;) { const i = Atomics.add(ctl, 2, 1); if (i >= n) break; e.tinyasr_web_task(task, ctx, i); }
+    Atomics.add(ctl, 3, 1); Atomics.notify(ctl, 3);
+  }
+};
+</script>
+
+<script id="lid-src" type="text/plain">
+// tinylid (spoken language ID, WebAssembly): {type:"init", wasm, model} -> {type:"ready", langs};
+// {type:"predict", id, x} -> {type:"probs", id, probs} (16 kHz mono, the clip's real length)
+let ex, h, n;
+onmessage = ev => {
+  const m = ev.data;
+  if (m.type === "init") {
+    ex = new WebAssembly.Instance(new WebAssembly.Module(m.wasm), {}).exports;
+    const b = new Uint8Array(m.model), p = ex.tinylid_alloc(b.length);
+    new Uint8Array(ex.memory.buffer, p, b.length).set(b);
+    h = ex.tinylid_load(p, b.length); ex.tinylid_dealloc(p, b.length);
+    n = ex.tinylid_num_languages(h);
+    const langs = [];
+    for (let i = 0; i < n; i++) { const s = new Uint8Array(ex.memory.buffer, ex.tinylid_language(h, i), 16); langs.push(new TextDecoder().decode(s.subarray(0, s.indexOf(0)))); }
+    postMessage({ type: "ready", langs });
+  } else if (m.type === "predict") {
+    const a = ex.tinylid_alloc(m.x.length * 4), o = ex.tinylid_alloc(n * 4);
+    new Float32Array(ex.memory.buffer, a, m.x.length).set(m.x);
+    const rc = ex.tinylid_predict(h, a, m.x.length, 16000, 0, o);
+    const probs = new Float32Array(ex.memory.buffer, o, n).slice();
+    ex.tinylid_dealloc(a, m.x.length * 4); ex.tinylid_dealloc(o, n * 4);
+    postMessage({ type: "probs", id: m.id, probs: rc === 0 ? probs : null });
+  }
+};
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const status = s => $("status").innerHTML = s;
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+// models next to the page (repository root: models/); downloaded on first use. They're stored gzip-compressed
+// (name.gz, unpacked here); a plain file of the name is used when there's no .gz. mb: the download (gzip) size
+const BASE = "../models/";
+const MODELS = [
+  { file: "en-ru-uk.tzf", name: "English, Russian, Ukrainian", langs: ["en", "ru", "uk"], mb: 33.4 },
+  { file: "en-es-it-pt.tzf", name: "English, Spanish, Italian, Portuguese", langs: ["en", "es", "it", "pt"], mb: 32.2 },
+  { file: "uz.tzf", name: "Uzbek", langs: ["uz-Latn", "uz-Latin-Russian", "uz-Cyrl"], mb: 34.2 },
+  { file: "en-fa.tzf", name: "English, Persian", langs: ["en", "fa"], mb: 30.1 },
+  { file: "en-km.tzf", name: "English, Khmer", langs: ["en", "km"], mb: 30.1 },
+  // Arabic (TZF4: the code also sets the decoder, so each dialect is written its own way); English / French words inside
+  { file: "ar.tzf", name: "Arabic (standard + 11 dialects)", langs: ["ar", "ar-EG", "ar-Levantine", "ar-Gulf", "ar-IQ", "ar-MA", "ar-DZ", "ar-TN", "ar-LY", "ar-SD", "ar-YE", "ar-MR"], mb: 31.3 },
+  // Indonesian + Malay (TZF4: the code also sets the decoder, so each is written its own way: karena / kerana); English words inside kept
+  { file: "id-ms.tzf", name: "Indonesian, Malay", langs: ["id", "ms"], mb: 31.3 },
+  // French + German (TZF5, tinyasr 5: no English block, so each language keeps to its own pieces); English words and brands inside kept
+  { file: "fr-de.tzf", name: "French, German", langs: ["fr", "de"], mb: 32.3 },
+];
+// fetches name.gz, or name itself when there's no .gz
+async function fetchModelFile(name) {
+  const r = await fetch(name + ".gz");
+  if (r.ok) return r;
+  const plain = await fetch(name);
+  if (!plain.ok) throw new Error(`${name}: ${plain.status} ${plain.statusText}`);
+  return plain;
+}
+// gzip data unpacked; anything else as it is (a plain file, or one the server already unpacked: Content-Encoding)
+async function gunzip(buf) {
+  const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return buf;
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+const NAMES = { en: "English", ru: "Русский", uk: "Українська", es: "Español", it: "Italiano", pt: "Português", uz: "Oʻzbekcha", fa: "فارسی", km: "ខ្មែរ", ar: "العربية", id: "Bahasa Indonesia", ms: "Bahasa Melayu", fr: "Français", de: "Deutsch" };
+// Auto-detect: the model each language is recognized with (en, ru: the en-ru-uk model). tinylid v14 (60 classes, 2026-11-23)
+// knows Indonesian and Malay (-> id-ms.tzf: one model for both, so tinylid's id/ms mix-ups stay inside it and the code picks
+// the spelling), French and German (-> fr-de.tzf); Arabic is not here yet, so its model is chosen from the model list
+
+const MODEL_OF = { en: 0, ru: 0, uk: 0, es: 1, it: 1, pt: 1, uz: 2, fa: 3, km: 4, id: MODELS.findIndex(m => m.file === "id-ms.tzf"), ms: MODELS.findIndex(m => m.file === "id-ms.tzf"),
+  fr: MODELS.findIndex(m => m.file === "fr-de.tzf"), de: MODELS.findIndex(m => m.file === "fr-de.tzf") };
+// tinylid runs once the speech heard so far (pauses not counted) is this long; its top language counts when this sure.
+// Later checks hear more and can still correct an earlier verdict (a short window is often unsure or wrong).
+const LID_AT = [[1, 0.85], [2, 0.75], [5, 0.6], [10, 0.6], [20, 0.6]];
+// a model's code as shown: the language's own name, and for a variant ("uz-Cyrl", "uz-Latin-Russian") its label: the
+// browser's script / region names when it knows each subtag ("Cyrillic"), else the subtags capitalized, joined by ", "
+// ("Latin, Russian"); an app first looks up its own string Language<Subtags> (LanguageUzLatinRussian)
+const base = t => t.split("-")[0].toLowerCase();
+function variantName(tag) {
+  const p = tag.split("-").slice(1);
+  if (!p.length) return null;
+  const ui = navigator.language || "en";
+  const dn = type => { try { return new Intl.DisplayNames([ui], { type, fallback: "none" }); } catch { return null; } };
+  const known = p.map(s => { try { return /^[A-Za-z]{4}$/.test(s) ? dn("script")?.of(s) : /^([A-Za-z]{2}|\d{3})$/.test(s) ? dn("region")?.of(s) : undefined; } catch { return undefined; } });
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+  return (known.every(Boolean) ? known.map(s => s.charAt(0).toUpperCase() + s.slice(1)) : p.map(cap)).join(", ");
+}
+const langName = l => {
+  const b = base(l), v = variantName(l);
+  const name = NAMES[b] || (() => { try { return new Intl.DisplayNames(["en"], { type: "language" }).of(b); } catch { return b; } })();
+  return v ? `${name} (${v})` : name;
+};
+const auto = () => $("model").value === "auto";
+// the model's own codes for languages: tinylid's "uz" → the variant picked for it ("uz-Cyrl"; the model's first by
+// default). Every recognition in a language other than English also considers English when the model has it: an English
+// sentence comes out in English even before tinylid notices; the first language stays the session's start
+function codes(file, L) {
+  const M = MODELS.find(m => m.file === file);
+  const out = L.split(",").map(l => M.langs.includes(l) ? l : variantOf(M, l));
+  if (M.langs.includes("en") && !out.includes("en")) out.push("en");
+  return out.join(",");
+}
+function variantOf(M, l) {
+  const v = M.langs.filter(t => base(t) === l);
+  let picked = null;
+  try { picked = localStorage.getItem("tinyasr.variant." + l); } catch {}
+  return v.includes(picked) ? picked : v[0] || l;
+}
+// the last language tinylid was sure of: where the next recording starts (this browser only)
+function lastLang() {
+  let l = null;
+  try { l = localStorage.getItem("tinyasr.lang"); } catch {}
+  const ui = (navigator.language || "en").slice(0, 2);
+  return l in MODEL_OF ? l : ui in MODEL_OF ? ui : "en";
+}
+function saveLang(l) { try { localStorage.setItem("tinyasr.lang", l); } catch {} }
+
+let worker, recording = null, recAudio = [], fileMode = false, ready = false;
+let paras = [[]], frozen = [], openW = [], tail = [];  // frozen words, per recording (paragraph)
+const loaded = {}, loading = {};
+
+function fillLangs() {
+  $("lang").hidden = auto();
+  if (auto()) return;
+  const M = MODELS[+$("model").value], keep = $("lang").value;
+  $("lang").innerHTML = M.langs.map(l => `<option value="${l}">${esc(langName(l))}</option>`).join("");
+  const ui = (navigator.language || "en").slice(0, 2);
+  const v = variantOf(M, ui);
+  $("lang").value = M.langs.includes(keep) ? keep : M.langs.includes(v) ? v : M.langs[0];
+}
+// a variant picked by hand ("uz-Cyrl") is the one auto-detect uses for its language too
+$("lang").addEventListener("change", () => {
+  const t = $("lang").value;
+  if (t.includes("-")) try { localStorage.setItem("tinyasr.variant." + base(t), t); } catch {}
+});
+
+async function boot() {
+  $("model").insertAdjacentHTML("beforeend", `<option value="auto">Auto-detect language</option>`);
+  for (const [i, M] of MODELS.entries()) $("model").insertAdjacentHTML("beforeend", `<option value="${i}">${esc(M.name)}</option>`);
+  $("model").value = "auto";
+  fillLangs();
+  lidBoot().catch(err => console.warn("tinylid:", err));
+  // threads when the page is cross-origin isolated (here by sw.js): up to 4 (the browser's cores)
+  const threads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  const get = f => fetch(f).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); });
+  // the relaxed-SIMD build where the browser has it (the same results, faster), else the plain one
+  const pick = name => get(name + "-relaxed.wasm").catch(() => null).then(b => b && WebAssembly.validate(b) ? b : get(name + ".wasm"));
+  const [wasm, vad, mt] = await Promise.all([
+    pick("tinyasr"),
+    fetchModelFile(BASE + "silero_vad.onnx").then(r => r.arrayBuffer()).then(gunzip),
+    threads > 1 ? pick("tinyasr-mt").catch(() => null) : null,
+  ]);
+  worker = new Worker(URL.createObjectURL(new Blob([$("worker-src").textContent], { type: "text/javascript" })));
+  worker.onmessage = onWorker;
+  worker.postMessage({ type: "init", wasm, vad, mt, threads, helper: $("helper-src").textContent }, [wasm, vad].concat(mt ? [mt] : []));
+}
+
+// download a model (with progress) and hand it to the worker; resolves once it is loaded there
+function getModel(i) {
+  const M = MODELS[i];
+  if (loaded[M.file]) return Promise.resolve();
+  if (loading[M.file]) return loading[M.file].p;
+  let done; const p = new Promise(r => done = r); loading[M.file] = { p, done };
+  (async () => {
+    const dl = $("dl"); dl.hidden = false;
+    const show = (a, b) => dl.innerHTML = `Downloading the ${esc(M.name)} model… <progress value="${a}" max="${b || 1}"></progress> ${(a / 1e6).toFixed(1)} / ${(b / 1e6).toFixed(1)} MB`;
+    try {
+      const r = await fetchModelFile(BASE + M.file);
+      const total = +r.headers.get("content-length") || M.mb * 1e6, rd = r.body.getReader(), parts = [];
+      let got = 0; show(0, total);
+      for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; show(got, total); }
+      dl.innerHTML = `Loading the ${esc(M.name)} model…`;
+      const buf = await gunzip(await new Blob(parts).arrayBuffer());
+      worker.postMessage({ type: "model", file: M.file, buf }, [buf]);
+    } catch (err) { dl.innerHTML = `Could not download ${esc(BASE + M.file)}: ${esc(err.message)}`; }
+  })();
+  return p;
+}
+
+// words as HTML: a space before each unless it is joined to the one before (Khmer syllables); words of paragraph pi are
+// clickable (play from there) and highlighted during playback once that paragraph has its audio
+function spans(ws, pi) {
+  const click = pi !== undefined && paraSrc[pi];
+  return ws.map((w, i) => (i && !w.join ? " " : "") +
+    (click ? `<span class="w click" data-t="${w.start.toFixed(2)}" data-p="${pi}">${esc(w.text)}</span>` : esc(w.text))).join("");
+}
+let follow = true;
+$("out").addEventListener("scroll", () => { const o = $("out"); follow = o.scrollTop + o.clientHeight >= o.scrollHeight - 40; });
+const frozenEl = document.createElement("span"), openEl = document.createElement("span"), tailEl = document.createElement("span");
+tailEl.className = "tail";
+function show() {
+  const out = $("out");
+  if (!frozen.length && !openW.length && !tail.length) { out.innerHTML = '<span class="empty">Transcript appears here. Record, or drop an audio or video file on the page.</span>'; return; }
+  if (!out.contains(frozenEl)) { out.innerHTML = ""; out.append(frozenEl, openEl, tailEl); }
+  openEl.innerHTML = (frozen.length && openW.length && !openW[0].join ? " " : "") + spans(openW);
+  tailEl.innerHTML = tail.length ? ((frozen.length || openW.length) && !tail[0].join ? " " : "") + spans(tail) : "";
+  if (follow) out.scrollTop = out.scrollHeight;
+}
+function renderFrozen() {
+  frozen = paras.flat();
+  frozenEl.innerHTML = paras.map((p, i) => p.length ? spans(p, i) : null).filter(x => x !== null).join("\n\n");
+}
+let paraSrc = [null];  // each paragraph's audio (a recording's WAV, a file): clicking its words plays it
+function newPara() { if (paras[paras.length - 1].length) { paras.push([]); paraSrc.push(null); } }
+function clearText() {
+  if (recording?.rec) recording.rec.cleared = true;
+  paraSrc.forEach(u => u && u.startsWith("blob:") && u !== $("player").src && URL.revokeObjectURL(u));
+  paras = [[]]; paraSrc = [null]; openW = []; tail = []; renderFrozen(); show();
+}
+
+let rtfHint = "";
+function onWorker(ev) {
+  const m = ev.data;
+  if (m.type === "ready") {
+    ready = true; ["mic", "model", "lang", "clear", "file"].forEach(id => $(id).disabled = false);
+    status(`Ready${m.threads > 1 ? ` (${m.threads} threads)` : ""}. The speech model downloads when you first use it (about 31 MB).`);
+  } else if (m.type === "loaded") {
+    loaded[m.file] = true; $("dl").hidden = true; loading[m.file].done();
+  } else if (m.type === "error") {
+    status("Error: " + esc(m.text));
+  } else if (m.type === "events") {
+    if (m.reset) { paras[paras.length - 1].length = 0; openW = []; tail = []; renderFrozen(); }  // in place: rec.para stays this array
+    for (const e of m.ev) {
+      if (e.type === "commit") {
+        paras[paras.length - 1].push(...e.words); renderFrozen(); openW = []; tail = [];
+      } else if (e.type === "partial") { openW = e.open; tail = e.tail; }
+      else if (e.type === "language" && recording) status(`Listening… language: ${esc(langName(e.lang))}`);
+    }
+    show();
+  } else if (m.type === "progress") {
+    status(`Transcribing… <progress value="${m.done}" max="1"></progress> ${(100 * m.done).toFixed(0)}%`);
+  } else if (m.type === "filedone") {
+    status(`Done (${esc(langName(m.lang))}): ${(1 / m.rtf).toFixed(1)}× faster than real time on this device. Click a word to play from it.`);
+    busy(false);
+  }
+}
+function busy(b) { ["mic", "model", "lang", "file"].forEach(id => $(id).disabled = b); }
+function langs() { if (auto()) return lastLang(); const M = MODELS[+$("model").value]; return $("lang").value || M.langs.join(","); }
+
+// ---- language auto-detect (tinylid) ----
+let lid = null, lidLangs = null, lidSeq = 0;
+const lidWait = {};
+async function lidBoot() {
+  const [wasm, model] = await Promise.all([
+    fetch("tinylid.wasm").then(r => { if (!r.ok) throw new Error(`tinylid.wasm: ${r.status}`); return r.arrayBuffer(); }),
+    fetchModelFile(BASE + "tinylid.bin").then(r => r.arrayBuffer()).then(gunzip),
+  ]);
+  lid = new Worker(URL.createObjectURL(new Blob([$("lid-src").textContent], { type: "text/javascript" })));
+  lid.onmessage = ev => {
+    const m = ev.data;
+    if (m.type === "ready") lidLangs = m.langs;
+    else if (m.type === "probs") { lidWait[m.id]?.(m.probs); delete lidWait[m.id]; }
+  };
+  lid.postMessage({ type: "init", wasm, model }, [wasm, model]);
+}
+// top language and its probability for 16 kHz audio, or null
+function detect(x) {
+  if (!lid || !lidLangs) return Promise.resolve(null);
+  const id = ++lidSeq;
+  return new Promise(res => {
+    lidWait[id] = probs => {
+      if (!probs) return res(null);
+      const top = [...probs].map((p, i) => ({ lang: lidLangs[i], p })).sort((a, b) => b.p - a.p).slice(0, 5);
+      res({ lang: top[0].lang, p: top[0].p, top });
+    };
+    lid.postMessage({ type: "predict", id, x }, [x.buffer]);
+  });
+}
+// Only the speech, as in the tinylid demo: 30 ms frames louder than the mic's own noise floor (+12 dB, at least
+// -55 dBFS), plus 200 ms around them. Pauses and room noise never reach tinylid.
+function speechOnly(a) {
+  const hop = 480, nf = Math.floor(a.length / hop);
+  if (!nf) return a.subarray(0, 0);
+  const db = new Float32Array(nf);
+  for (let f = 0; f < nf; f++) {
+    let e = 0;
+    for (let i = f * hop; i < (f + 1) * hop; i++) e += a[i] * a[i];
+    db[f] = 10 * Math.log10(e / hop + 1e-12);
+  }
+  const floor = [...db].sort((x, y) => x - y)[Math.floor(nf * 0.1)];
+  const thr = Math.max(floor + 12, -55), pad = Math.round(0.2 / 0.03);
+  const keep = new Uint8Array(nf);
+  for (let f = 0; f < nf; f++) if (db[f] > thr) for (let g = Math.max(0, f - pad); g <= Math.min(nf - 1, f + pad); g++) keep[g] = 1;
+  const out = new Float32Array(keep.reduce((s, k) => s + k, 0) * hop);
+  let o = 0;
+  for (let f = 0; f < nf; f++) if (keep[f]) { out.set(a.subarray(f * hop, (f + 1) * hop), o); o += hop; }
+  return out;
+}
+// tinylid on the first `sec` s of speech of x: {lang, p} when it is that sure (not "other"), null when it is not sure,
+// undefined when there is not that much speech yet
+async function verdict(x, sec, minP) {
+  const sp = speechOnly(x);
+  if (sp.length < sec * 16000) return undefined;
+  const r = await detect(sp.slice(0, sec * 16000));
+  if (r) showLid(r, sec, minP);
+  if (r) r.sure = r.p >= minP && r.lang !== "other";
+  return r;
+}
+// when tinylid is not sure: the supported languages it gives >= 10%, in the model holding most of their probability,
+// plus the current language if that model has it. tinyasr then decodes in each and keeps the transcript it is surest of.
+function candidates(r, cur) {
+  const sup = r.top.filter(t => t.lang in MODEL_OF && t.p >= 0.1);
+  if (!sup.length) return null;
+  const mass = {};
+  for (const t of sup) mass[MODEL_OF[t.lang]] = (mass[MODEL_OF[t.lang]] || 0) + t.p;
+  const mi = +Object.keys(mass).sort((a, b) => mass[b] - mass[a])[0];
+  const langs = sup.filter(t => MODEL_OF[t.lang] === mi).map(t => t.lang);
+  if (cur && MODELS[mi].langs.includes(cur) && !langs.includes(cur)) langs.push(cur);
+  return { mi, langs };
+}
+// tinylid's last answer: its top 5 languages, the speech it heard, and whether that counted
+function showLid(r, sec, minP) {
+  const el = $("lid"); el.hidden = false;
+  el.textContent = `tinylid, ${sec.toFixed(1)} s of speech: ` + r.top.map(t => `${t.lang} ${Math.round(100 * t.p)}%`).join(" · ")
+    + (r.p >= minP && r.lang !== "other" ? "" : `  (not sure: needs ${Math.round(100 * minP)}%)`);
+}
+
+
+$("model").onchange = fillLangs;
+$("mic").onclick = async () => {
+  if (recording) { stopMic(); return; }
+  fileMode = false; $("player").style.display = "none"; $("save").hidden = true;
+  const startLang = auto() ? lastLang() : null;
+  const mi = auto() ? MODEL_OF[startLang] : +$("model").value;
+  busy(true);
+  try {
+    if (!loaded[MODELS[mi].file]) status("Downloading the model…");
+    await getModel(mi);
+    recAudio = [];
+    newPara();  // a new recording, a new paragraph
+    const rec = { lang: startLang, file: MODELS[mi].file, step: 0, busy: false, done: false, para: paras[paras.length - 1] };
+    let peak = 0, heard = 0, raw = true;
+    const onChunk = x => {
+      for (const v of x) peak = Math.max(peak, Math.abs(v));
+      heard += x.length;
+      // 2 s of (near) zeros from the raw microphone: some setups only deliver sound with the browser's own processing
+      // (gain control etc.); reopen it that way and keep recording. Still zeros: say which input it is.
+      if (heard >= 2 * 16000 && peak < 0.001 && recording?.rec === rec) {
+        if (raw) {
+          raw = false; heard = 0;
+          closeMic(recording);
+          openMic(false, onChunk).then(m => { if (recording?.rec === rec) Object.assign(recording, m); else closeMic(m); })
+            .catch(err => status("Microphone: " + esc(err.message)));
+        } else if (heard < 2 * 16000 + x.length) {
+          const t = recording.stream.getAudioTracks()[0], st = t?.getSettings?.() || {};
+          status(`No sound from the microphone "${esc(t?.label || "default")}" (${st.sampleRate || recording.ctx.sampleRate} Hz, peak ${peak ? (20 * Math.log10(peak)).toFixed(0) + " dBFS" : "exactly 0"}): it may be muted, or not the input you speak into.`);
+        }
+      }
+      recAudio.push(x.slice()); worker.postMessage({ type: "audio", x }, [x.buffer]);
+      if (auto()) autoStep(rec);
+    };
+    const { stream, ctx } = await openMic(true, onChunk);
+    worker.postMessage({ type: "start", file: MODELS[mi].file, langs: codes(MODELS[mi].file, auto() ? startLang : langs()), start: auto() ? codes(MODELS[mi].file, startLang).split(",")[0] : $("lang").value || (navigator.language || "en").slice(0, 2) });
+    recording = { stream, ctx, rec };
+    $("mic").disabled = false; $("mic").textContent = "■ Stop"; $("mic").classList.add("on");
+    status(auto() ? `Listening… (${esc(langName(startLang))}, detecting the language)` : "Listening…");
+  } catch (err) { busy(false); status("Microphone: " + esc(err.message)); }
+};
+// one detection at a time, at 1, 2 and 5 s of speech (pauses do not count); a sure answer that is not the current language switches
+// (the model downloads if needed; the recording so far is replayed into it)
+function autoStep(rec) {
+  if (rec.busy || rec.done || rec.step >= LID_AT.length) return;
+  const [sec, minP] = LID_AT[rec.step], n = recAudio.reduce((a, c) => a + c.length, 0);
+  if (n < sec * 16000) return;
+  rec.busy = true;
+  const x = new Float32Array(n); let k = 0; for (const c of recAudio) { x.set(c, k); k += c.length; }
+  verdict(x, sec, minP).then(r => {
+    rec.busy = false;
+    if (r !== undefined) rec.step++;  // that much speech heard: the next check waits for more
+    if (!r) return;
+    if (!r.sure) return;  // not sure: keep going (a session in several languages costs that many decodes: only at Stop)
+    if (!(r.lang in MODEL_OF)) {
+      if (recording?.rec === rec) status(`Listening… this sounds like ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%), which no model recognizes yet; staying with ${esc(langName(rec.lang))}`);
+      return;
+    }
+    if (r.lang === rec.lang && !rec.langs) {
+      rec.confirmed = true; saveLang(r.lang);
+      if (recording?.rec === rec) status(`Listening… ${esc(langName(r.lang))} (detected, ${Math.round(100 * r.p)}%)`);
+      return;
+    }
+    if (rec.confirmed && r.p < 0.8) return;  // a confirmed language moves only on a clearly surer answer (no ru/uk flip-flop)
+    saveLang(r.lang); rec.confirmed = true;
+    switchTo(rec, r);
+  });
+}
+// at Stop: tinylid on all the speech of the recording (>= 0.5 s, <= 30 s), unless a check already confirmed the language
+async function finalCheck(rec) {
+  if (rec.confirmed || !recAudio.length) return;
+  const n = recAudio.reduce((a, c) => a + c.length, 0), x = new Float32Array(n);
+  let k = 0; for (const c of recAudio) { x.set(c, k); k += c.length; }
+  const sec = speechOnly(x).length / 16000;
+  if (sec < 0.5 || sec > 30) return;  // long recordings: the checks while recording decided (or the language stays)
+  const r = await verdict(x, sec, 0.6);
+  if (!r) return;
+  if (r.sure) {
+    if (!(r.lang in MODEL_OF)) return;
+    saveLang(r.lang);
+    if (r.lang !== rec.lang) switchTo(rec, r);
+    return;
+  }
+  // not sure (a short phrase): let tinyasr choose among tinylid's candidates
+  const c = candidates(r, rec.lang);
+  if (!c || (c.langs.length === 1 && c.langs[0] === rec.lang) || c.langs.join(",") === rec.langs) return;
+  switchTo(rec, r, c);
+}
+async function switchTo(rec, r, c) {
+  const mi = c ? c.mi : MODEL_OF[r.lang], L = c ? c.langs.join(",") : r.lang;
+  if (recording?.rec === rec) status(`Listening… switching to ${esc(langName(r.lang))} (${Math.round(100 * r.p)}%)${loaded[MODELS[mi].file] ? "" : ", downloading its model"}`);
+  await getModel(mi);
+  if ((recording && recording.rec !== rec) || fileMode || rec.cleared || (rec.done && paras[paras.length - 1] !== rec.para)) return;  // something newer started meanwhile
+  rec.lang = c ? null : r.lang; rec.langs = c ? L : null; rec.file = MODELS[mi].file;
+  const live = recording?.rec === rec;
+  worker.postMessage({ type: "replay", file: rec.file, langs: codes(rec.file, L), chunks: recAudio.map(c => c.slice()), finish: !live });
+  const what = c ? `${c.langs.map(langName).map(esc).join(" / ")} (tinylid not sure; the recognizer picks)` : `${esc(langName(r.lang))} (detected, ${Math.round(100 * r.p)}%)`;
+  status(live ? `Listening… ${what}` : `Done: ${what}`);
+}
+// The microphone at the device's own rate (a 16 kHz AudioContext on a 48 kHz input gives silence on some setups),
+// resampled to 16 kHz in the worklet (linear interpolation over a 3-tap average), 40 ms pieces to onChunk.
+// raw: without the browser's echo cancellation / noise suppression / gain control (the model was trained on raw audio).
+async function openMic(raw, onChunk) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: raw ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : true });
+  const ctx = new AudioContext();
+  const proc = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.t=0;this.p=0;this.q=0;this.o=[]}
+process(i){const c=i[0][0];if(!c)return true;const r=this.r,n=c.length,x=new Float32Array(n);
+for(let j=0;j<n;j++){const a=j>0?c[j-1]:this.p,b=c[j],d=j+1<n?c[j+1]:c[j];x[j]=r>=2?(a+b+d)/3:b}
+let t=this.t;while(t<n-1){const k=Math.floor(t),f=t-k,a=k<0?this.q:x[k];this.o.push(a+(x[k+1]-a)*f);t+=r}
+this.t=t-n;this.p=c[n-1];this.q=x[n-1];
+if(this.o.length>=640){const o=Float32Array.from(this.o);this.o=[];this.port.postMessage(o,[o.buffer])}return true}}
+registerProcessor("p",P)`;
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([proc], { type: "text/javascript" })));
+  const src = ctx.createMediaStreamSource(stream), node = new AudioWorkletNode(ctx, "p");
+  node.port.onmessage = ev => onChunk(ev.data);
+  src.connect(node);
+  if (ctx.state === "suspended") await ctx.resume();
+  return { stream, ctx };
+}
+function closeMic(m) { m.stream.getTracks().forEach(t => t.stop()); m.ctx.close(); }
+function stopMic() {
+  const r = recording; recording = null;
+  if (r.rec) r.rec.done = true;
+  closeMic(r);
+  if (auto() && r.rec && !r.rec.cleared) finalCheck(r.rec);
+  worker.postMessage({ type: "stop" });
+  $("mic").textContent = "● Record"; $("mic").classList.remove("on"); busy(false);
+  status("Stopped.");
+  $("save").hidden = !recAudio.length;
+  // the recording becomes playable: click a word to hear it from there, words light up as it plays
+  const pi = r.rec ? paras.indexOf(r.rec.para) : -1;
+  if (recAudio.length && pi >= 0) {
+    paraSrc[pi] = URL.createObjectURL(wav(recAudio));
+    const pl = $("player"); pl.src = paraSrc[pi]; pl.dataset.p = String(pi); pl.style.display = "block"; pl.style.height = "54px"; pl.style.background = "transparent";
+    renderFrozen(); show();
+  }
+}
+// The last recording as a 16 kHz mono 16-bit WAV: the exact audio the model heard.
+function wav(chunks) {
+  const n = chunks.reduce((a, c) => a + c.length, 0), b = new DataView(new ArrayBuffer(44 + 2 * n));
+  const str = (o, t) => [...t].forEach((ch, i) => b.setUint8(o + i, ch.charCodeAt(0)));
+  str(0, "RIFF"); b.setUint32(4, 36 + 2 * n, true); str(8, "WAVEfmt "); b.setUint32(16, 16, true);
+  b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 16000, true); b.setUint32(28, 32000, true);
+  b.setUint16(32, 2, true); b.setUint16(34, 16, true); str(36, "data"); b.setUint32(40, 2 * n, true);
+  let o = 44;
+  for (const c of chunks) for (const v of c) { b.setInt16(o, Math.max(-1, Math.min(1, v)) * 32767, true); o += 2; }
+  return new Blob([b], { type: "audio/wav" });
+}
+$("save").onclick = () => {
+  const a = document.createElement("a"), d = new Date();
+  a.href = URL.createObjectURL(wav(recAudio));
+  a.download = `tinyasr-${d.toISOString().slice(0, 19).replace(/[T:]/g, "-")}.wav`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+async function transcribeFile(f) {
+  if (!ready) return;
+  if (recording) stopMic();
+  fileMode = true; clearText(); $("save").hidden = true;
+  const pl = $("player"); pl.src = URL.createObjectURL(f); pl.style.display = "block"; pl.dataset.p = "0";
+  paraSrc[0] = pl.src;
+  const video = f.type.startsWith("video");
+  pl.style.height = video ? "" : "54px"; pl.style.background = video ? "#000" : "transparent";
+  busy(true);
+  try {
+    const mi = +$("model").value;
+    status(`Decoding ${esc(f.name)}…`);
+    const tmp = new AudioContext(), dec = await tmp.decodeAudioData(await f.arrayBuffer()); tmp.close();
+    const off = new OfflineAudioContext(1, Math.ceil(dec.duration * 16000), 16000);
+    const s = off.createBufferSource(); s.buffer = dec; s.connect(off.destination); s.start();
+    const x = (await off.startRendering()).getChannelData(0).slice();
+    let L = auto() ? null : langs(), file = MODELS[mi]?.file;
+    if (auto()) {
+      // all the speech tinylid can take (<= 30 s; the more it hears, the surer it is), else the shorter windows; else the
+      // remembered language
+      let r = null;
+      const sp = speechOnly(x).length / 16000;
+      let first = null;
+      for (const [sec, minP] of [[Math.min(30, sp), 0.6], ...[...LID_AT].reverse()]) {
+        if (sec < 0.5) continue;
+        r = await verdict(x, sec, minP);
+        first = first || r;
+        if (r?.sure) break;
+      }
+      let mi2;
+      if (r?.sure && r.lang in MODEL_OF) { L = r.lang; mi2 = MODEL_OF[L]; saveLang(L); status(`Detected ${esc(langName(L))} (${Math.round(100 * r.p)}%)…`); }
+      else {
+        const c = first && !first.sure ? candidates(first, lastLang()) : null;
+        if (c) { L = c.langs.join(","); mi2 = c.mi; status(`Language not clear; the recognizer picks among ${c.langs.map(langName).map(esc).join(" / ")}…`); }
+        else { L = lastLang(); mi2 = MODEL_OF[L]; status(r?.sure ? `This sounds like ${esc(langName(r.lang))}, which no model recognizes yet; using ${esc(langName(L))}…` : `Language not clear; using ${esc(langName(L))}…`); }
+      }
+      file = MODELS[mi2].file;
+      await getModel(mi2);
+    } else await getModel(mi);
+    status("Transcribing…");
+    worker.postMessage({ type: "file", file, x, langs: codes(file, L) }, [x.buffer]);
+  } catch (err) { busy(false); status("Could not decode the file: " + esc(err.message)); }
+}
+$("file").onchange = () => $("file").files[0] && transcribeFile($("file").files[0]);
+document.addEventListener("dragover", ev => ev.preventDefault());
+document.addEventListener("drop", ev => { ev.preventDefault(); ev.dataTransfer.files[0] && transcribeFile(ev.dataTransfer.files[0]); });
+$("clear").onclick = clearText;
+$("out").addEventListener("click", ev => {
+  const w = ev.target.closest(".w.click"); if (!w) return;
+  const pl = $("player"), t = +w.dataset.t;
+  if (pl.dataset.p !== w.dataset.p) {  // another paragraph: its own audio
+    pl.src = paraSrc[+w.dataset.p]; pl.dataset.p = w.dataset.p; pl.style.display = "block";
+    pl.addEventListener("loadedmetadata", () => { pl.currentTime = t; pl.play(); }, { once: true });
+  } else { pl.currentTime = t; pl.play(); }
+});
+$("player").addEventListener("timeupdate", () => {
+  const pl = $("player"), t = pl.currentTime; let cur = null;
+  document.querySelectorAll(".w.click").forEach(w => { w.classList.remove("now"); if (w.dataset.p === pl.dataset.p && +w.dataset.t <= t) cur = w; });
+  if (cur) cur.classList.add("now");
+});
+
+// threads need the page cross-origin isolated (COOP / COEP headers), which a static host (GitHub Pages) can't send:
+// sw.js adds them to every response; the first visit reloads once it controls the page (once: if isolation still
+// fails, e.g. service workers off, the page runs on one thread)
+if (!self.crossOriginIsolated && window.isSecureContext && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    let tried = false;
+    try { tried = sessionStorage.getItem("tinyasr.coi") === "1"; sessionStorage.setItem("tinyasr.coi", "1"); } catch {}
+    if (!tried) location.reload();
+  }).catch(err => console.warn("sw.js:", err));
+}
+boot().catch(err => status("Failed to start: " + esc(err.message)));
+</script>
+</body>
+</html>

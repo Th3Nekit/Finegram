@@ -135,10 +135,7 @@ public class UItem extends AdapterWithDiffUtils.Item {
         return i;
     }
 
-    /**
-     * Adds a custom item whose wrapper always has the full measured height of its RecyclerView.
-     * Unlike asFullscreenCustom(), this method never subtracts ActionBar, inset or padding values.
-     */
+
     public static UItem asViewportCustom(View view) {
         UItem i = new UItem(UniversalAdapter.VIEW_TYPE_VIEWPORT_CUSTOM, false);
         i.view = view;

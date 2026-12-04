@@ -15,9 +15,13 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 import org.telegram.ui.Gifts.GiftSheet;
 
+
 class WalletGiftCell extends GiftSheet.GiftCell {
+
     TL_wallet.nftItem nft;
     WalletGiftStickers board;
+
+
     private float drawnScale = 1;
     private boolean wasPressed;
     private ValueAnimator drawnScaleAnimator;
@@ -25,7 +29,14 @@ class WalletGiftCell extends GiftSheet.GiftCell {
     WalletGiftCell(Context context, int account, Theme.ResourcesProvider provider) {
         super(context, account, provider);
         setStateListAnimator(null);
+
         setWillNotDraw(false);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        CollectibleFlickerCell.lastGiftCellHeight = getMeasuredHeight();
     }
 
     @Override
@@ -36,12 +47,14 @@ class WalletGiftCell extends GiftSheet.GiftCell {
         animateDrawnScale(wasPressed ? .96f : 1, wasPressed ? 80 : 350, wasPressed ? null : new OvershootInterpolator(1.5f));
     }
 
+
     void releaseIntoDrawnScale(long duration) {
         animate().cancel();
         setDrawnScale(getScaleX() * drawnScale);
         setScaleX(1); setScaleY(1);
         animateDrawnScale(1, duration, null);
     }
+
 
     void takeDrawnScale() {
         if (drawnScaleAnimator != null) drawnScaleAnimator.cancel();
@@ -62,6 +75,7 @@ class WalletGiftCell extends GiftSheet.GiftCell {
     private void setDrawnScale(float scale) {
         drawnScale = scale;
         invalidate();
+
         if (getParent() instanceof View) ((View) getParent()).invalidate();
     }
 
@@ -82,6 +96,7 @@ class WalletGiftCell extends GiftSheet.GiftCell {
         super.customDraw(view, canvas, width, height, progress);
         canvas.restore();
     }
+
 
     void setHintDemo(boolean on) {
         final float alpha = on ? 0 : 1;

@@ -378,12 +378,12 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
             colorEditText[a].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             ThemeBind.hintTextColor(colorEditText[a], Theme.key_windowBackgroundWhiteHintText, resourcesProvider);
             ThemeBind.textColor(colorEditText[a], Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-            colorEditText[a].setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText)); // re-applied in updateColors()
+            colorEditText[a].setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
             colorEditText[a].setCursorSize(AndroidUtilities.dp(18));
             colorEditText[a].setCursorWidth(1.5f);
             colorEditText[a].setSingleLine(true);
             colorEditText[a].setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-            colorEditText[a].setHeaderHintColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader)); // re-applied in updateColors()
+            colorEditText[a].setHeaderHintColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader));
             colorEditText[a].setTransformHintToHeader(true);
             colorEditText[a].setInputType(EditorInfo.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
             colorEditText[a].setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -1107,7 +1107,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
     public void updateColors() {
         try {
             if (menuItem != null) {
-                // background: ThemeBind selector binding (delegateThemeColors' setDrawableColor would allocate a filter per frame)
+
                 final int iconColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
                 if (iconColor != lastMenuIconColor) {
                     lastMenuIconColor = iconColor;

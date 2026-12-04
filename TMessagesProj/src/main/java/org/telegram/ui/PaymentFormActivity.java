@@ -3611,7 +3611,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
             }
             return false;
         }
-        if (botUser.username != null && botUser.username.equalsIgnoreCase(getMessagesController().premiumBotUsername) && invoiceSlug == null || invoiceSlug != null && getMessagesController().premiumInvoiceSlug != null && Objects.equals(invoiceSlug, getMessagesController().premiumInvoiceSlug)) {
+        if (botUser.username != null && botUser.username.equalsIgnoreCase(getMessagesController().config.premiumBotUsername.get()) && invoiceSlug == null || invoiceSlug != null && getMessagesController().config.premiumInvoiceSlug.get() != null && Objects.equals(invoiceSlug, getMessagesController().config.premiumInvoiceSlug.get())) {
             if (parentLayout != null) {
                 for (BaseFragment fragment : new ArrayList<>(parentLayout.getFragmentStack())) {
                     if (fragment instanceof ChatActivity || fragment instanceof PremiumPreviewFragment) {
@@ -4870,7 +4870,6 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
 
 
-
         arrayList.add(new ThemeDescription(checkCell1, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
         arrayList.add(new ThemeDescription(checkCell1, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
 
@@ -4878,7 +4877,6 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
 
         arrayList.add(new ThemeDescription(payTextView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlueText6));
-
 
 
         for (int a = 1; a < detailSettingsCell.length; a++) {
@@ -4947,7 +4945,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

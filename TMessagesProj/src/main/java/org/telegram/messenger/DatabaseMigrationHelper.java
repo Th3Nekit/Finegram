@@ -1090,6 +1090,7 @@ public class DatabaseMigrationHelper {
             version = 96;
         }
 
+
         if (version == 96) {
             database.executeFast("CREATE TABLE IF NOT EXISTS premium_promo(data BLOB, date INTEGER);").stepThis().dispose();
             database.executeFast("UPDATE stickers_v2 SET date = 0");
@@ -1237,6 +1238,7 @@ public class DatabaseMigrationHelper {
         }
 
         if (version == 113) {
+
 
             messagesStorage.reset();
             database.executeFast("PRAGMA user_version = 114").stepThis().dispose();
@@ -1437,6 +1439,7 @@ public class DatabaseMigrationHelper {
         }
 
         if (version == 144) {
+
 
             database.executeFast("PRAGMA user_version = 145").stepThis().dispose();
             version = 145;
@@ -1646,6 +1649,7 @@ public class DatabaseMigrationHelper {
             database.executeFast("CREATE INDEX IF NOT EXISTS flags_idx_4_saved_dialogs ON saved_dialogs(flags);").stepThis().dispose();
             database.executeFast("CREATE INDEX IF NOT EXISTS flags_idx_4_dialogs ON dialogs(flags);").stepThis().dispose();
 
+
             database.executeFast("DROP INDEX IF EXISTS uid_end_messages_holes;").stepThis().dispose();
             database.executeFast("DROP INDEX IF EXISTS date_idx_dialogs;").stepThis().dispose();
             database.executeFast("DROP INDEX IF EXISTS last_mid_idx_dialogs;").stepThis().dispose();
@@ -1697,6 +1701,8 @@ public class DatabaseMigrationHelper {
             version = 180;
         }
         if (version == 180) {
+
+
             if (hasColumn(database, "widget_state", "height")) {
                 database.executeFast("DROP TABLE widget_state").stepThis().dispose();
             }
@@ -1707,6 +1713,11 @@ public class DatabaseMigrationHelper {
             }
             database.executeFast("PRAGMA user_version = 181").stepThis().dispose();
             version = 181;
+        }
+        if (version == 181) {
+            database.executeFast("CREATE TABLE IF NOT EXISTS onchain_offer_intents(slug TEXT, amount INTEGER, duration INTEGER, random_id INTEGER, used_at INTEGER, PRIMARY KEY(slug, amount, duration));").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 182").stepThis().dispose();
+            version = 182;
         }
 
         return version;
@@ -1733,6 +1744,7 @@ public class DatabaseMigrationHelper {
             FileLog.e(e);
         }
     }
+
 
     public static boolean recoverDatabase(File oldDatabaseFile, File oldDatabaseWall, File oldDatabaseShm, int currentAccount) {
         File filesDir = ApplicationLoader.getFilesDirFixed();
@@ -1792,6 +1804,7 @@ public class DatabaseMigrationHelper {
             excludeTables.add("dialog_filter_ep");
             excludeTables.add("dialog_filter_pin_v2");
 
+
             for (int i = 0; i < MessagesStorage.DATABASE_TABLES.length; i++) {
                 String tableName = MessagesStorage.DATABASE_TABLES[i];
                 if (excludeTables.contains(tableName)) {
@@ -1811,6 +1824,7 @@ public class DatabaseMigrationHelper {
                 }
             }
             cursor.dispose();
+
 
             for (int i = 0; i < encryptedDialogs.size(); i++) {
                 long dialogId = encryptedDialogs.get(i);

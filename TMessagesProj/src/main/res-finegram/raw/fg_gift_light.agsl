@@ -1,0 +1,31 @@
+uniform float2 u_center;
+uniform float2 u_half;
+uniform float u_corner;
+uniform float u_rim;
+uniform float u_count;
+uniform float4 u_drops[12];
+uniform float4 u_colors[12];
+
+half4 main(float2 p) {
+    float2 q = abs(p - u_center) - u_half + u_corner;
+    float sd = length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - u_corner;
+    if (sd > 1.5) {
+        return half4(0.0);
+    }
+    float inside = clamp(0.5 - sd / 1.5, 0.0, 1.0);
+    float depth = max(-sd, 0.0) / u_rim;
+    float rim = exp(-depth * depth);
+    float3 acc = float3(0.0);
+    for (int i = 0; i < 12; i++) {
+        if (float(i) >= u_count) {
+            break;
+        }
+        float4 d = u_drops[i];
+        float dist = max(length(p - d.xy) - d.z, 0.0);
+        float fall = exp(-dist / (d.z * 1.6));
+        acc += u_colors[i].rgb * (u_colors[i].a * fall);
+    }
+    acc *= rim * inside * 0.6;
+    float a = clamp(max(acc.r, max(acc.g, acc.b)), 0.0, 1.0);
+    return half4(half3(acc), half(a));
+}

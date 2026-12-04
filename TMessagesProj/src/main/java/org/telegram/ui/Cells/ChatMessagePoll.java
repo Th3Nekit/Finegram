@@ -619,15 +619,8 @@ class ChatMessagePoll {
             for (int a = 0, N = media.todo.list.size(); a < N; a++) {
                 TLRPC.TodoItem task = media.todo.list.get(a);
                 boolean translated = false;
-//                        if (currentMessageObject.translated && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.translatedPoll != null) {
-//                            for (TLRPC.PollAnswer translatedPollAnswer : currentMessageObject.messageOwner.translatedPoll.answers) {
-//                                if (Arrays.equals(translatedPollAnswer.option, pollAnswer.option)) {
-//                                    translated = true;
-//                                    pollAnswer = translatedPollAnswer;
-//                                    break;
-//                                }
-//                            }
-//                        }
+
+
                 CharSequence answerText = new SpannableStringBuilder(task.title.text);
                 answerText = Emoji.replaceEmoji(answerText, Theme.chat_audioTitlePaint.getFontMetricsInt(), false, null, DynamicDrawableSpan.ALIGN_BOTTOM, 1.0f, emojisCount);
                 if (task.title.entities != null) {
@@ -723,7 +716,7 @@ class ChatMessagePoll {
         int width = cell.backgroundWidth - dp(76);
         for (int b = 0, N2 = cell.pollButtons.size(); b < N2; b++) {
             PollButton button = cell.pollButtons.get(b);
-            int div = 100; // maxVote;
+            int div = 100;
             button.percentProgress = Math.max(dp(5) / (float) width, div != 0 ? button.percent / (float) div : 0);
         }
 
@@ -755,7 +748,7 @@ class ChatMessagePoll {
                 instantTextWidth = Math.max(instantTextWidth, (int) Math.ceil(Theme.chat_instantViewPaint.measureText(str)));
             }
             int timeWidthTotal = cell.timeWidth + (messageObject.isOutOwner() ? dp(20) : 0) + cell.getExtraTimeX();
-            if (!cell.reactionsLayoutInBubble.isSmall && cell.reactionsLayoutInBubble.isEmpty && timeWidthTotal >= (cell.backgroundWidth - dp(76) - instantTextWidth) / 2) {
+            if (!cell.reactionsLayoutInBubble.isSmall && cell.reactionsLayoutInBubble.isEmpty && !cell.isCompactTimeInName() && timeWidthTotal >= (cell.backgroundWidth - dp(76) - instantTextWidth) / 2) {
                 cell.totalHeight += dp(18);
                 cell.instantTextNewLine = true;
             }
@@ -765,7 +758,7 @@ class ChatMessagePoll {
                 cell.reactionsLayoutInBubble.measure(maxWidth, Gravity.LEFT);
                 cell.totalHeight += cell.reactionsLayoutInBubble.height + dp(12);
                 int timeWidthTotal = cell.timeWidth + (messageObject.isOutOwner() ? dp(20) : 0) + cell.getExtraTimeX();
-                if (timeWidthTotal >= (cell.backgroundWidth - dp(24) - cell.reactionsLayoutInBubble.lastLineX)) {
+                if (!cell.isCompactTimeInName() && timeWidthTotal >= (cell.backgroundWidth - dp(24) - cell.reactionsLayoutInBubble.lastLineX)) {
                     cell.totalHeight += dp(16);
                     cell.reactionsLayoutInBubble.positionOffsetY -= dp(16);
                 }
@@ -821,7 +814,7 @@ class ChatMessagePoll {
         }
 
         final TLRPC.PollResults results = media.results;
-        final boolean canViewHiddenResultsWithoutVote = !cell.pollVoted && !cell.pollClosed && hasResults && results != null && results.total_voters != 0 && media.poll.creator; //pollHideResults;
+        final boolean canViewHiddenResultsWithoutVote = !cell.pollVoted && !cell.pollClosed && hasResults && results != null && results.total_voters != 0 && media.poll.creator;
         final boolean canVote = !cell.pollVoted && !cell.pollClosed && !hasVoteRestrictions;
         final boolean isAnonymousPoll = !media.poll.public_voters;
 
@@ -898,7 +891,7 @@ class ChatMessagePoll {
                 resetPollButtonSelectors();
                 cell.invalidate();
             } else if (cell.currentMessageObject.forceShowPollResults) {
-                // make buttons is non clickable when preview results
+
                 resetPollButtonSelectors();
                 cell.invalidate();
             } else {
@@ -955,13 +948,10 @@ class ChatMessagePoll {
                         cell.pressedVoteButton = a;
                         pressedVoteIsMedia = button.pollButtonDrawable != null && button.pollButtonDrawable.isHasMedia()
                             && x > button.x + cell.backgroundWidth - dp(31 + 36 + 9 + 5);
-                        if (/*!pollVoted && !pollClosed &&*/ !pressedVoteIsMedia) {
+                        if ( !pressedVoteIsMedia) {
                             cell.selectorDrawableMaskType[0] = 1;
-//                            if (Build.VERSION.SDK_INT >= 21 && selectorDrawable[0] != null) {
-//                                selectorDrawable[0].setBounds(button.x - dp(9), y2, button.x + backgroundWidth - dp(22), y2 + button.height + dp(26));
-//                                selectorDrawable[0].setHotspot(x, y);
-//                                selectorDrawable[0].setState(pressedState);
-//                            }
+
+
                             button.selectorDrawable.setHotspot(x, y);
                             button.selectorDrawable.setState(cell.pressedState);
                             cell.invalidate();
@@ -1126,7 +1116,7 @@ class ChatMessagePoll {
             }
         }
 
-        
+
         if (action == MotionEvent.ACTION_DOWN) {
             mediaPressedIndex = PollAttachedMediaPack.INDEX_NONE;
             if (contentDrawable != null && contentDrawable.isHasMedia() && contentDrawable.getBounds().contains(x, y)) {
@@ -1777,7 +1767,7 @@ class ChatMessagePoll {
             Theme.chat_audioPerformerPaint.setAlpha(oldAlpha3);
 
             if (!todo && (cell.pollVoted && (hasResults || !hideResults) || cell.pollClosed || cell.pollResultsPreview || (hasVoteRestrictions && (!hideResults || hasResults)) || animateAnswerAlpha && !isVotedButHiddenResults)) {
-                if (cell.lastPoll != null && cell.lastPoll.quiz/* && pollVoted*/) {
+                if (cell.lastPoll != null && cell.lastPoll.quiz) {
                     int key;
                     if (button.correct) {
                         key = cell.currentMessageObject.isOutOwner() ? Theme.key_chat_outPollCorrectAnswer : Theme.key_chat_inPollCorrectAnswer;
@@ -2034,7 +2024,7 @@ class ChatMessagePoll {
             if (cell.animatedInfoLayout != null) {
                 final float lvy = lastVoteY + dp(13 + 6 + 6) + dp(6) * (1f - timerVisibility);
                 if (cell.lastPoll != null && (cell.lastPoll.public_voters || cell.lastPoll.multiple_choice)) {
-                   // lastVoteY += dp(6);
+
                 }
                 canvas.save();
                 if (cell.transitionParams.animateBackgroundBoundsInner) {

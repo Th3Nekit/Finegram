@@ -152,11 +152,11 @@ public class GroupCallInvitedCell extends FrameLayout implements Theme.Colorable
                 final int grayColor = Theme.getColor(grayIconColor);
                 if (grayColor != themedGrayIconValue) {
                     themedGrayIconValue = grayColor;
-                    setGrayIconColor(grayIconColor, grayColor); // state key (scrolled / unscrolled)
+                    setGrayIconColor(grayIconColor, grayColor);
                 }
             }
             invalidate();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }

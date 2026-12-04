@@ -418,7 +418,7 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
             if (emptyView != null) {
                 emptyView.setProgressBarColor(Theme.getColor(Theme.key_progressCircle));
             }
-            // LoadingCell's RadialProgressView is Theme.Colorable: it re-reads key_progressCircle itself
+
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -429,14 +429,10 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-//        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-
-
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{LoadingCell.class}, new String[]{"progressBar"}, null, null, null, Theme.key_progressCircle));
-
 
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_USEBACKGROUNDDRAWABLE | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, new Class[]{ArchivedStickerSetCell.class}, new String[]{"addButton"}, null, null, null, Theme.key_featuredStickers_addButtonPressed));
@@ -450,7 +446,6 @@ public class ArchivedStickersActivity extends BaseFragment implements Notificati
     }
 
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

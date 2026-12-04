@@ -141,7 +141,7 @@ public class HintView extends FrameLayout {
     }
 
     public void setBackgroundColor(int background, int text) {
-        // custom colors from the caller replace the default key bindings
+
         ThemeBind.clear(textView);
         ThemeBind.clear(arrowImageView);
         textView.setTextColor(text);

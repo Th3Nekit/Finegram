@@ -25,10 +25,46 @@ public final class FGPluginSecurity {
     }
 
     public static JSONObject inspect(File file, boolean check) {
+        JSONObject report;
         try {
-            return new JSONObject(FGPluginsController.securityReport(file, check));
+            report = new JSONObject(FGPluginsController.securityReport(file, check));
         } catch (Exception e) {
-            return new JSONObject();
+            report = new JSONObject();
+        }
+        if (!report.optBoolean("reviewable") && !FGPluginSecuritySettings.checkOnInstall()) {
+            final String fingerprint = sha256(file);
+            if (!fingerprint.isEmpty()) {
+                try {
+                    report.put("fingerprint", fingerprint).put("reviewable", true)
+                            .put("requires_review", false).put("status", "skipped");
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        if (!report.optBoolean("reviewable")) {
+            final String error = FGPluginsController.getRuntimeError();
+            if (!error.isEmpty()) {
+                try {
+                    report.put("engine_error", error);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return report;
+    }
+
+    private static String sha256(File file) {
+        if (file == null || !file.isFile()) return "";
+        try (FileInputStream input = new FileInputStream(file)) {
+            final java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            final byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+            final StringBuilder out = new StringBuilder();
+            for (byte b : digest.digest()) out.append(String.format(java.util.Locale.ROOT, "%02x", b));
+            return out.toString();
+        } catch (Exception e) {
+            return "";
         }
     }
 

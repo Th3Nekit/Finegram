@@ -15,8 +15,6 @@
 
 #include <memory>
 #include <string>
-#include <unordered_map>
-#include <thread>
 
 #include "api/sequence_checker.h"
 #include "modules/utility/include/helpers_android.h"
@@ -37,6 +35,7 @@ class JvmThreadConnector {
 
  private:
   SequenceChecker thread_checker_;
+  bool attached_;
 };
 
 // This class is created by the NativeRegistration class and is used to wrap
@@ -124,7 +123,7 @@ class JNIEnvironment {
 //   JNIEnv* jni = ::base::android::AttachCurrentThread();
 //   JavaVM* jvm = NULL;
 //   jni->GetJavaVM(&jvm);
-//   webrtc::JVM::Initialize(jvm);
+//   JVM::Initialize(jvm);
 //
 //   // Header (.h) file of example class called User.
 //   std::unique_ptr<JNIEnvironment> env;
@@ -163,6 +162,8 @@ class JVM {
   // Gives access to the global Java VM interface pointer, which then can be
   // used to create a valid JNIEnvironment object or to get a JavaClass object.
   static JVM* GetInstance();
+  // Returns true if JVM has been initialized.
+  static bool IsInitialized();
 
   // Creates a JNIEnvironment object.
   // This method returns a NULL pointer if AttachCurrentThread() has not been
@@ -174,9 +175,6 @@ class JVM {
   // `loaded_classes` array defined in jvm_android.cc.
   // This method must be called on the construction thread.
   JavaClass GetClass(const char* name);
-
-  bool attachThread(std::thread::id id);
-  bool detachThread(std::thread::id id);
 
   // TODO(henrika): can we make these private?
   JavaVM* jvm() const { return jvm_; }
@@ -190,7 +188,6 @@ class JVM {
 
   SequenceChecker thread_checker_;
   JavaVM* const jvm_;
-  std::unordered_map<std::thread::id, int> threadAttachCounts;
 };
 
 }  // namespace webrtc

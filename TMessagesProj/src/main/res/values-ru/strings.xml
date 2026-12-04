@@ -276,4 +276,6 @@
     <string name="FG_RoundVideoRange">Начало: %1$s · Длительность: %2$s</string>
     <string name="FG_RoundPhotoDuration">Длительность: %1$s</string>
     <string name="FG_RoundMediaError">Не удалось подготовить медиа для отправки кружком.</string>
+    <string name="NewsForYou">Для вас</string>
+    <string name="Added">Добавленные</string>
 </resources>

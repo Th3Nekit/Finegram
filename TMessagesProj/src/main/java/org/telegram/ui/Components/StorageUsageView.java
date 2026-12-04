@@ -30,7 +30,7 @@ public class StorageUsageView extends FrameLayout implements Theme.Colorable {
     public void updateColors() {
         try {
             if (progressView != null && telegramCacheTextView != null && lastProgressColor != Theme.getColor(Theme.key_player_progress)) {
-                invalidate(); // re-reads the progress color
+                invalidate();
             }
         } catch (Exception e) {
             FileLog.e(e);

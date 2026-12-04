@@ -265,7 +265,7 @@ public class MentionCell extends LinearLayout {
 
     public void setIsDarkTheme(boolean isDarkTheme) {
         if (isDarkTheme) {
-            // fixed colors: drop the theme-key bindings so a theme switch does not overwrite them
+
             ThemeBind.clear(nameTextView);
             ThemeBind.clear(usernameTextView);
             nameTextView.setTextColor(0xffffffff);

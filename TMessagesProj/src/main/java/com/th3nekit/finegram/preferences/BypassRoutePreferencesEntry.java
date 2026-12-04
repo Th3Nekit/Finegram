@@ -5,6 +5,8 @@
 
 package com.th3nekit.finegram.preferences;
 
+import android.text.TextUtils;
+
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.view.View;
@@ -12,7 +14,6 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -21,9 +22,10 @@ import java.util.ArrayList;
 
 import com.th3nekit.finegram.net.bypass.FGBypassConfig;
 import com.th3nekit.finegram.net.bypass.FGBypassController;
-import com.th3nekit.finegram.net.bypass.FGBypassLocations;
 import com.th3nekit.finegram.net.bypass.TgwsRoute;
-import com.th3nekit.finegram.net.bypass.WsRelayAuth;
+import com.th3nekit.finegram.net.bypass.FGBypassVless;
+import com.th3nekit.finegram.net.bypass.WsBypassCore;
+import com.th3nekit.finegram.net.bypass.ProxyApplier;
 
 public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
 
@@ -35,6 +37,14 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
 
     private boolean measuring;
     private int tgwsPing;
+    private boolean resumed;
+    private final Runnable refreshState = new Runnable() {
+        @Override public void run() {
+            if (!resumed) return;
+            updateRows(false);
+            AndroidUtilities.runOnUIThread(this, 1000);
+        }
+    };
 
     @Override
     protected CharSequence getTitle() {
@@ -44,47 +54,71 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
     @Override
     public void onResume() {
         super.onResume();
+        resumed = true;
+        AndroidUtilities.cancelRunOnUIThread(refreshState);
+        AndroidUtilities.runOnUIThread(refreshState);
         measure();
+    }
+
+    @Override
+    public void onPause() {
+        resumed = false;
+        AndroidUtilities.cancelRunOnUIThread(refreshState);
+        super.onPause();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        resumed = false;
+        AndroidUtilities.cancelRunOnUIThread(refreshState);
+        super.onFragmentDestroy();
     }
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         final int source = FGBypassConfig.source;
 
-        items.add(UItem.asHeader(getString(R.string.FG_Bypass_Route)));
-        items.add(UItem.asRadio(MIXED_ROW, getString(R.string.FG_Bypass_Route_Mixed),
-                        pingText(relayPing()))
+        if (FGBypassConfig.enabled && ProxyApplier.hasForeignProxy()) {
+            items.add(UItem.asShadow(getString(R.string.FG_Bypass_Proxy_Pause_Desc)));
+        }
+        items.add(UItem.asRadio2(MIXED_ROW, getString(R.string.FG_Bypass_Vless_Mixed),
+                        getString(R.string.FG_Bypass_Vless_Mixed_Short))
                 .setChecked(source == FGBypassConfig.SOURCE_MIXED));
-        items.add(UItem.asRadio(TGWS_ROW, getString(R.string.FG_Bypass_Route_Tgws),
-                        pingText(tgwsPing))
+        final CharSequence tgws = pingText(tgwsPing);
+        items.add(UItem.asRadio2(TGWS_ROW, getString(R.string.FG_Bypass_Route_Tgws),
+                        TextUtils.isEmpty(tgws) ? getString(R.string.FG_Bypass_Tgws_Short) : tgws)
                 .setChecked(source == FGBypassConfig.SOURCE_TGWS));
-        items.add(UItem.asRadio(RELAY_ROW, getString(R.string.FG_Bypass_Route_Relay),
-                        pingText(relayPing()))
+        items.add(UItem.asRadio2(RELAY_ROW, getString(R.string.FG_Bypass_Vless_Own),
+                        vlessText())
                 .setChecked(source == FGBypassConfig.SOURCE_RELAY));
-        items.add(UItem.asShadow(getString(source == FGBypassConfig.SOURCE_MIXED ? R.string.FG_Bypass_Route_Mixed_Desc
-                : source == FGBypassConfig.SOURCE_TGWS ? R.string.FG_Bypass_Route_Tgws_Desc : R.string.FG_Bypass_Route_Relay_Desc)));
+        items.add(UItem.asShadow(getString(source == FGBypassConfig.SOURCE_MIXED ? R.string.FG_Bypass_Vless_Mixed_Desc
+                : source == FGBypassConfig.SOURCE_TGWS ? R.string.FG_Bypass_Vless_Tgws_Desc : R.string.FG_Bypass_Vless_Own_Desc)));
     }
 
-    private int relayPing() {
-        final FGBypassLocations.Location location = FGBypassLocations.selected();
-        if (location != null) return FGBypassLocations.ping(location);
-        int best = 0;
-        for (FGBypassLocations.Location candidate : FGBypassLocations.all()) {
-            final int ping = FGBypassLocations.ping(candidate);
-            if (ping > 0 && (best <= 0 || ping < best)) best = ping;
-            if (ping < 0 && best == 0) best = ping;
+    private CharSequence vlessText() {
+        if (FGBypassConfig.enabled && ProxyApplier.hasForeignProxy()) return getString(R.string.FG_Bypass_Status_Proxy);
+        switch (FGBypassVless.state()) {
+            case "authorizing": return getString(R.string.FG_Bypass_Vless_Authorizing);
+            case "connecting": return getString(R.string.FG_Bypass_Vless_Connecting);
+            case "connected":
+                int latency = FGBypassVless.probeLatencyMs();
+                return latency > 0 ? LocaleController.formatString(R.string.FG_Bypass_Vless_Ready_Latency, latency)
+                        : getString(R.string.FG_Bypass_Vless_Ready);
+            default: return WsBypassCore.relayFallbackActive() ? getString(R.string.FG_Bypass_Vless_Fallback)
+                    : getString(R.string.FG_Bypass_Vless_Unavailable);
         }
-        return best;
     }
 
     private CharSequence pingText(int ping) {
+        if (FGBypassConfig.enabled && ProxyApplier.hasForeignProxy()) return getString(R.string.FG_Bypass_Status_Proxy);
         if (ping > 0) return LocaleController.formatString(R.string.FG_Bypass_Location_Ping, ping);
         if (ping < 0) return getString(R.string.FG_Bypass_Location_Unreachable);
         return measuring ? getString(R.string.FG_Bypass_Location_Measuring) : "";
     }
 
     private void measure() {
-        if (measuring) return;
+        if (measuring || !FGBypassConfig.enabled || ProxyApplier.hasForeignProxy()
+                || FGBypassConfig.source != FGBypassConfig.SOURCE_TGWS) return;
         measuring = true;
         updateRows(false);
         Utilities.globalQueue.postRunnable(() -> {
@@ -92,10 +126,9 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
             AndroidUtilities.runOnUIThread(() -> {
                 tgwsPing = tgws;
                 measuring = false;
-                updateRows(false);
+                if (resumed) updateRows(false);
             });
         });
-        FGBypassLocations.measureAll(() -> updateRows(false));
     }
 
     @Override
@@ -116,8 +149,8 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
             final FGBypassController controller = FGBypassController.getInstance();
             controller.stop();
             controller.ensureStarted();
-            WsRelayAuth.prefetchAsync(UserConfig.selectedAccount);
         }
         updateRows(true);
+        measure();
     }
 }

@@ -3,8 +3,7 @@ import java.time.format.DateTimeFormatter
 
 apply plugin: 'com.android.library'
 apply plugin: 'com.chaquo.python'
-apply plugin: 'kotlin-android'
-apply plugin: 'org.telegram.lottie-meta'
+apply plugin: 'org.telegram.build-plugin'
 apply plugin: 'idea'
 
 idea {
@@ -18,8 +17,9 @@ idea {
             file('jni/third_party/libvpx'),
             file('jni/third_party/libyuv'),
             file('jni/third_party/openh264'),
+            file('jni/third_party/libsrtp'),
+            file('jni/third_party/sframe'),
             file('jni/third_party/xiph'),
-            file('jni/third_party/wamr'),
             file('jni/third_party/libprisma'),
             file('jni/third_party/boost-regex'),
             file('jni/tgcalls'),
@@ -41,16 +41,13 @@ static def isMacOS() {
 }
 
 def getGitHash = { ->
-    def stdout = new ByteArrayOutputStream()
-    exec {
+    return providers.exec {
         if (isMacOS()) {
             commandLine '/usr/bin/git', 'rev-parse', 'HEAD'
         } else {
             commandLine 'git', 'rev-parse', 'HEAD'
         }
-        standardOutput = stdout
-    }
-    return stdout.toString().trim()
+    }.standardOutput.asText.get().trim()
 }
 
 static def getCurrentDate() {
@@ -58,28 +55,19 @@ static def getCurrentDate() {
     return LocalDate.now().format(formatter)
 }
 
-configurations.configureEach {
-    resolutionStrategy.dependencySubstitution {
-        ['container', 'muxer', 'common', 'datasource', 'decoder', 'effect', 'extractor',
-         'transformer', 'exoplayer', 'ui', 'session', 'database'].each { name ->
-            def target = findProject(":TMessagesProj_Modules:media3:media-lib-${name}")
-            if (target != null) {
-                substitute module("androidx.media3:media3-${name}") using project(target.path)
-            }
-        }
-    }
-}
-
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     implementation('com.google.android.material:material:1.13.0') {
         exclude group: 'androidx.recyclerview', module: 'recyclerview'
     }
     implementation 'androidx.core:core-ktx:1.18.0'
+    implementation 'androidx.collection:collection:1.4.2'
     implementation 'androidx.palette:palette-ktx:1.0.0'
     implementation 'androidx.exifinterface:exifinterface:1.4.2'
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     implementation "androidx.sharetarget:sharetarget:1.2.0"
     implementation 'androidx.interpolator:interpolator:1.0.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.0.0'
     implementation 'androidx.graphics:graphics-shapes:1.0.1'
     implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.webkit:webkit:1.14.0'
@@ -97,6 +85,7 @@ dependencies {
     compileOnly 'org.checkerframework:checker-compat-qual:2.5.0'
     implementation files('libs/fghook-core.aar')
     implementation files('libs/libbox.aar')
+    implementation files('libs/mvel2-2.5.2.Final.jar')
     implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
     implementation 'com.google.android.gms:play-services-maps:20.0.0'
     implementation 'org.osmdroid:osmdroid-android:6.1.20'
@@ -150,13 +139,15 @@ dependencies {
         exclude group: 'ru.noties', module: 'jlatexmath-android'
     }
 
-    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer")
-    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-dash")
-    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-hls")
-    api project(":TMessagesProj_Modules:media3:media-lib-decoder-ffmpeg")
-    api project(":TMessagesProj_Modules:media3:media-lib-session")
+    def media3Version = '1.11.1'
+    api "androidx.media3:media3-exoplayer:$media3Version"
+    api "androidx.media3:media3-exoplayer-dash:$media3Version"
+    api "androidx.media3:media3-exoplayer-hls:$media3Version"
+    api "androidx.media3:media3-decoder-ffmpeg:$media3Version"
+    api "androidx.media3:media3-session:$media3Version"
     implementation 'com.google.android.play:integrity:1.3.0'
-    api project(':jlatexmath')
+    api project(':TMessagesProj_Modules:jlatexmath')
+    api project(':TMessagesProj_Modules:webrtc')
 
 
 
@@ -164,10 +155,6 @@ dependencies {
 }
 
 android {
-    kotlinOptions {
-        jvmTarget = '17'
-    }
-
     compileSdk 36
     buildToolsVersion = '36.0.0'
     ndkVersion "27.2.12479018"
@@ -179,10 +166,13 @@ android {
         }
     }
 
-    lintOptions {
-        disable 'MissingTranslation'
-        disable 'ExtraTranslation'
-        disable 'BlockedPrivateApi'
+    buildFeatures {
+        aidl true
+        buildConfig true
+    }
+
+    lint {
+        disable += ['MissingTranslation', 'ExtraTranslation', 'BlockedPrivateApi']
     }
 
     sourceSets.main {
@@ -203,8 +193,7 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 24
-        targetSdkVersion 36
+        minSdk 24
 
         ndk {
             //noinspection ChromeOsAbiSupport
@@ -219,7 +208,7 @@ android {
             cmake {
                 version '3.22.1'
                 arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23'
-                targets 'tmessages.49'
+                targets 'tmessages.49', 'twidget'
             }
         }
 

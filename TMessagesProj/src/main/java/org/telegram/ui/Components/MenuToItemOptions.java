@@ -41,7 +41,7 @@ public class MenuToItemOptions implements Menu {
 
     @Override
     public MenuItem add(int groupId, int itemId, int order, CharSequence title) {
-        // same filtering as FloatingToolbar.getVisibleAndEnabledMenuItems
+
         if (itemId == R.id.menu_quote && quoteVisible != null && !quoteVisible.run()) {
             return null;
         }

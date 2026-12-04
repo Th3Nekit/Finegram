@@ -125,7 +125,9 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
     private final FrameLayout dialogSelectorInnerLayout;
     private final BackupImageView dialogImageView;
     private final ImageView dialogSelectorIconView;
+
     private final TextView titleView;
+
     private final ImageView closeView;
     private final TextView statusView;
     private final ButtonWithCounterView buttonView;
@@ -285,8 +287,8 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                 }
             }
         };
-        int[] steps_arr = new int[] { 1, 50, 100,          500, 1_000, 2_000, 5_000, 7_500, 10_000 };
-        final long max = MessagesController.getInstance(currentAccount).starsPaidReactionAmountMax;
+        int[] steps_arr = new int[] { 1, 50, 100,  500, 1_000, 2_000, 5_000, 7_500, 10_000 };
+        final long max = MessagesController.getInstance(currentAccount).config.starsPaidReactionAmountMax.get();
         ArrayList<Integer> steps = new ArrayList<>();
         for (int i = 0; i < steps_arr.length; ++i) {
             if (steps_arr[i] > max) {
@@ -311,6 +313,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         if (!liveStories) {
             topLayout.addView(toptopLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 0, 0, 0));
         }
+
 
         dialogSelectorLayout = new FrameLayout(context);
         dialogSelectorInnerLayout = new FrameLayout(context);
@@ -343,7 +346,9 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         titleView.setText(getString(R.string.StarsReactionTitle2));
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setEllipsize(TextUtils.TruncateAt.END);
+
         toptopLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1, Gravity.FILL, 2, 0, 2, 0));
+
         updateCanSwitchPeer(false);
 
         closeView = new ImageView(context);
@@ -352,6 +357,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         ThemeBind.colorFilter(closeView, Theme.key_dialogEmptyImage, resourcesProvider, PorterDuff.Mode.SRC_IN);
         ScaleStateListAnimator.apply(closeView);
         closeView.setOnClickListener(v -> dismiss());
+
 
         toptopLayout.addView(closeView, LayoutHelper.createLinear(48, 48, 0, Gravity.TOP | Gravity.RIGHT, 0, 6, 6, 0));
 
@@ -719,6 +725,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
 
     private void updateCanSwitchPeer(boolean animated) {
         if ((dialogSelectorLayout.getVisibility() == View.VISIBLE) != canSwitchPeer()) {
+
             dialogSelectorLayout.setVisibility(canSwitchPeer() ? View.VISIBLE : View.GONE);
             if (animated) {
                 if (canSwitchPeer()) {
@@ -1349,6 +1356,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             textParticles.setSpeed(1f + progress * 15f);
             textParticles.process();
             canvas.save();
+
             textParticles.draw(canvas, particlesColor);
             canvas.restore();
 
@@ -1365,6 +1373,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             canvas.save();
             canvas.clipPath(textPath);
             canvas.rotate(-rotate, rotateCx, rotateCy);
+
             textParticles.draw(canvas, Color.WHITE);
             canvas.restore();
 
@@ -1439,6 +1448,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
                 if (!tracking && event.getPointerId(0) == pointerId && MathUtils.distance(lastX, lastY, event.getX(), event.getY()) < AndroidUtilities.touchSlop && System.currentTimeMillis() - pressTime <= ViewConfiguration.getTapTimeout() * 1.5f) {
                     if (!onTapCustom(event.getX(), event.getY())) {
+
                         float newProgress = Utilities.clamp01((event.getX() - sliderInnerRect.left) / (float) sliderInnerRect.width());
                         if (currentTop > 0 && Math.abs(getProgress((int) currentTop) - newProgress) < 0.035f) {
                             newProgress = Utilities.clamp01(getProgress((int) currentTop));
@@ -1654,9 +1664,11 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         static boolean isValidPoint(PointF[][] grid, int width, int height, float cellsize,
                                     int gwidth, int gheight,
                                     PointF p, float radius) {
+
             final int gp = dp(15) / 2;
             if ((p.x < gp) || (p.x >= (width - gp)) || (p.y < gp) || (p.y >= (height - gp)))
                 return false;
+
 
             int xindex = (int)Math.floor(p.x / cellsize);
             int yindex = (int)Math.floor(p.y / cellsize);
@@ -1671,6 +1683,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                         if (MathUtils.distance(grid[i][j].x, grid[i][j].y, p.x, p.y) < radius)
                             return false;
 
+
             return true;
         }
 
@@ -1683,8 +1696,11 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
 
         private static ArrayList<PointF> poissonDiskSampling(float radius, int width, int height, int k) {
             int N = 2;
+
             ArrayList<PointF> points = new ArrayList<PointF>();
+
             ArrayList<PointF> active = new ArrayList<PointF>();
+
             PointF p0 = new PointF(
                 lerp(0, width, Utilities.fastRandom.nextFloat()),
                 lerp(0, height, Utilities.fastRandom.nextFloat())
@@ -1692,8 +1708,10 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             PointF[][] grid;
             float cellsize = (float) Math.floor(radius/Math.sqrt(N));
 
+
             int ncells_width = (int)Math.ceil(width/cellsize) + 1;
             int ncells_height = (int)Math.ceil(height/cellsize) + 1;
+
 
             grid = new PointF[ncells_width][ncells_height];
             for (int i = 0; i < ncells_width; i++)
@@ -1727,6 +1745,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                     found = true;
                     break;
                 }
+
 
                 if (!found)
                     active.remove(random_index);
@@ -1943,6 +1962,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         }
 
         public void setSenders(ArrayList<SenderData> senders) {
+
             for (int i = 0; i < this.senders.size(); ++i) {
                 Sender sender = this.senders.get(i);
                 SenderData senderData = null;
@@ -1961,6 +1981,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                     this.oldSenders.add(sender);
                 }
             }
+
 
             for (int i = 0; i < senders.size(); ++i) {
                 SenderData senderData = senders.get(i);

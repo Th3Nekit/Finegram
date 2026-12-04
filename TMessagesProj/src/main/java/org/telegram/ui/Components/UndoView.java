@@ -72,7 +72,7 @@ import java.util.Map;
 import java.util.HashMap;
 
 @SuppressWarnings("FieldCanBeLocal")
-@Deprecated // use Bulletin instead
+@Deprecated
 public class UndoView extends FrameLayout implements Theme.Colorable {
 
     private int infoTextViewEmojiCacheType = AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES;
@@ -353,7 +353,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
         setLayerColorKey("Oval", Theme.key_undo_infoColor, false);
     }
 
-    // parallel lists (indexed loops: no iterator allocation in the per-frame updateColors)
+
     private final ArrayList<String> layerColorNames = new ArrayList<>();
     private final ArrayList<Integer> layerColorKeys = new ArrayList<>();
     private final ArrayList<Boolean> layerColorOpaque = new ArrayList<>();
@@ -410,7 +410,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
     public void setColors(int background, int text) {
         customColors = true;
         Theme.setDrawableColor(backgroundDrawable, background);
-        // caller-owned text color: drop the undo_infoColor text bindings (link color stays bound)
+
         ThemeBind.clear(infoTextView);
         ThemeBind.linkTextColor(infoTextView, Theme.key_undo_cancelColor, resourcesProvider);
         ThemeBind.clear(subinfoTextView);

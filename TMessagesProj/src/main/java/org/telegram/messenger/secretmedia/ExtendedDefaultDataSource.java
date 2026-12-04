@@ -232,10 +232,10 @@ public final class ExtendedDefaultDataSource implements DataSource {
     private DataSource getRtmpDataSource() {
         if (rtmpDataSource == null) {
             try {
-                // LINT.IfChange
+
                 Class<?> clazz = Class.forName("com.google.android.exoplayer2.ext.rtmp.RtmpDataSource");
                 rtmpDataSource = (DataSource) clazz.getConstructor().newInstance();
-                // LINT.ThenChange(../../../../../../../../proguard-rules.txt)
+
                 addListenersToDataSource(rtmpDataSource);
             } catch (ClassNotFoundException e) {
                 Log.w(TAG, "Attempting to play RTMP stream without depending on the RTMP extension");

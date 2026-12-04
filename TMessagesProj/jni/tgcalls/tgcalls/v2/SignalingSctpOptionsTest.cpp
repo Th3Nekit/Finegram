@@ -30,7 +30,28 @@ SignalingSctpConnection::Options optionsFromJson(std::string const &json) {
 }
 
 bool isDefault(SignalingSctpConnection::Options const &options) {
-    return options.t1InitTimeoutMs == 400 && options.t1CookieTimeoutMs == 400 && options.maxBackoffMs == 750;
+    return options.t1InitTimeoutMs == 400 && options.t1CookieTimeoutMs == 400 && options.maxBackoffMs == 750 && !options.sendBeforeConnected && !options.fastPath;
+}
+
+// Off unless the server sends an explicit true, independently of the other key.
+void TestFastPathIsOffUnlessTrue() {
+    CHECK_TRUE(!optionsFromJson("{}").fastPath);
+    CHECK_TRUE(optionsFromJson(R"({"network_sctp_fast_path": true})").fastPath);
+    CHECK_TRUE(!optionsFromJson(R"({"network_sctp_fast_path": true})").sendBeforeConnected);
+    CHECK_TRUE(!optionsFromJson(R"({"network_sctp_send_before_connected": true})").fastPath);
+    CHECK_TRUE(!optionsFromJson(R"({"network_sctp_fast_path": 1})").fastPath);
+    CHECK_TRUE(!optionsFromJson(R"({"network_sctp_fast_path": "true"})").fastPath);
+    CHECK_TRUE(!SignalingSctpConnection::Options().fastPath);
+}
+
+// Off unless the server sends an explicit true: an A/B arm turns it on.
+void TestSendBeforeConnectedIsOffUnlessTrue() {
+    CHECK_TRUE(!optionsFromJson("{}").sendBeforeConnected);
+    CHECK_TRUE(optionsFromJson(R"({"network_sctp_send_before_connected": true})").sendBeforeConnected);
+    CHECK_TRUE(!optionsFromJson(R"({"network_sctp_send_before_connected": false})").sendBeforeConnected);
+    CHECK_TRUE(!optionsFromJson(R"({"network_sctp_send_before_connected": 1})").sendBeforeConnected);
+    CHECK_TRUE(!optionsFromJson(R"({"network_sctp_send_before_connected": "true"})").sendBeforeConnected);
+    CHECK_TRUE(!SignalingSctpConnection::Options().sendBeforeConnected);
 }
 
 void TestAbsentKeysKeepTheDefaults() {
@@ -84,6 +105,14 @@ void TestTheRangeIsCapped() {
     CHECK_TRUE(isDefault(optionsFromJson(R"({"network_sctp_t1_init_ms": 60001, "network_sctp_t1_cookie_ms": 1500000, "network_sctp_max_backoff_ms": 2147483647})")));
 }
 
+// The field trials are the engine's to give (InstanceV2ReferenceImpl gives the call's own); the server's parameters
+// never set them, so the other engines keep the process-wide string.
+void TestFieldTrialsAreNotFromTheServer() {
+    CHECK_TRUE(SignalingSctpConnection::Options().fieldTrials == nullptr);
+    CHECK_TRUE(optionsFromJson("{}").fieldTrials == nullptr);
+    CHECK_TRUE(optionsFromJson(R"({"network_sctp_fast_path": true, "audio_dred": true})").fieldTrials == nullptr);
+}
+
 // Beyond int's range json11's int_value() is an unchecked static_cast from
 // double (undefined behaviour; INT_MAX on arm64, INT_MIN on x86_64).
 void TestNumbersBeyondIntKeepTheDefault() {
@@ -102,6 +131,9 @@ int main() {
     TestFractionsTruncate();
     TestTheRangeIsCapped();
     TestNumbersBeyondIntKeepTheDefault();
+    TestSendBeforeConnectedIsOffUnlessTrue();
+    TestFastPathIsOffUnlessTrue();
+    TestFieldTrialsAreNotFromTheServer();
 
     if (g_failures != 0) {
         std::printf("%d failure(s)\n", g_failures);

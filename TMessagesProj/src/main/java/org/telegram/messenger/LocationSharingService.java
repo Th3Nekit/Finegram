@@ -176,7 +176,7 @@ public class LocationSharingService extends Service implements NotificationCente
             startForeground(6, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             return true;
         } catch (Throwable e) {
-            // not allowed when started from background, the location is available only while the app is in use
+
             FileLog.e(e);
             return false;
         }
@@ -184,7 +184,7 @@ public class LocationSharingService extends Service implements NotificationCente
 
     private static final String PAUSED_NOTIFICATION_TAG = "live_location_paused";
 
-    // shown while there are active sharings but the service can't run, LocationController restarts it when the app is resumed
+
     public static void showPausedNotification() {
         boolean hasSharings = false;
         boolean forever = false;
@@ -223,7 +223,7 @@ public class LocationSharingService extends Service implements NotificationCente
             builder.setAutoCancel(true);
             builder.addAction(0, LocaleController.getString(R.string.StopLiveLocation), PendingIntent.getBroadcast(context, 2, stopIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             if (!forever) {
-                // nothing to resume once the last sharing expires
+
                 builder.setTimeoutAfter(timeLeft);
             }
             NotificationManagerCompat.from(context).notify(PAUSED_NOTIFICATION_TAG, 6, builder.build());

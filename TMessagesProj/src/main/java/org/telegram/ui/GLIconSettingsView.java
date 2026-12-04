@@ -186,7 +186,7 @@ public class GLIconSettingsView extends LinearLayout {
         saturationTextView.setSingleLine(true);
         ThemeBind.textColor(saturationTextView, (Theme.key_featuredStickers_buttonText));
         ThemeBind.selectorBackground(saturationTextView, Theme.AdaptiveRipple.filledRect(Theme.getColor(Theme.key_featuredStickers_addButton), 4), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.adaptiveRipple(Theme.key_featuredStickers_addButton));
-        // addView(saturationTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, 21, 13, 21, 0));
+
         saturationTextView.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -215,7 +215,6 @@ public class GLIconSettingsView extends LinearLayout {
             }
         });
         addView(saturationTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL, 16, 0, 16, 0));
-
 
 
         saturationTextView = new TextView(context);

@@ -675,7 +675,7 @@ public class GroupCreateUserCell extends FrameLayout implements Theme.Colorable 
     @Override
     public void updateColors() {
         try {
-            // no full update(0) re-bind per theme frame: the status color is bound, the avatar re-reads its colors on draw
+
             if (statusTextView != null && currentObject != null && !currentPremium && !currentMiniapps) {
                 final int statusColor = statusTextView.getTextColor();
                 if (statusColor != lastEmojiColor) {

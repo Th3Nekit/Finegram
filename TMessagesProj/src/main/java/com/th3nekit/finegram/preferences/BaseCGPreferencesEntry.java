@@ -19,6 +19,9 @@ import android.os.Build;
 import android.os.Parcelable;
 import android.view.Gravity;
 import android.view.View;
+import org.telegram.ui.ActionBar.BaseFragment;
+import android.view.MotionEvent;
+import android.view.GestureDetector;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
@@ -136,6 +139,7 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
         contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onSettingLongClick);
+        attachClassicHint();
         if (listView.getLayoutManager() instanceof LinearLayoutManager) {
             layoutManager = (LinearLayoutManager) listView.getLayoutManager();
         }
@@ -304,24 +308,83 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
         Runnable unknown = pendingSettingUnknown;
         pendingSettingSlug = null;
         pendingSettingUnknown = null;
-        int position = listView.findPositionByItemSlug(slug);
+        int position = findSlugPosition(slug);
         if (position < 0) {
             if (unknown != null) unknown.run();
             return;
         }
         layoutManager.scrollToPositionWithOffset(position, AndroidUtilities.dp(80));
-        listView.highlightRow(() -> listView.findPositionByItemSlug(slug));
+        listView.highlightRow(() -> findSlugPosition(slug));
+    }
+
+    private int findSlugPosition(String slug) {
+        int position = listView.findPositionByItemSlug(slug);
+        if (position < 0 && slug != null) {
+            final int id = rowFieldId(slug);
+            if (id > 0) {
+                position = listView.findPositionByItemId(id);
+            }
+        }
+        if (position < 0 && slug != null && slug.matches("row\\d{1,9}")) {
+            position = listView.findPositionByItemId(Integer.parseInt(slug.substring(3)));
+        }
+        return position;
+    }
+
+    private String rowFieldSlug(int id) {
+        if (id <= 0) {
+            return null;
+        }
+        for (Class<?> c = getClass(); c != null && c != BaseCGPreferencesEntry.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field field : c.getDeclaredFields()) {
+                final String name = field.getName();
+                if (field.getType() != int.class || name.length() <= 3 || !name.endsWith("Row")
+                        || java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                try {
+                    field.setAccessible(true);
+                    if (field.getInt(this) == id) {
+                        return name.substring(0, name.length() - 3);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private int rowFieldId(String slug) {
+        if (!slug.matches("[A-Za-z][A-Za-z0-9]{0,63}")) {
+            return -1;
+        }
+        for (Class<?> c = getClass(); c != null && c != BaseCGPreferencesEntry.class; c = c.getSuperclass()) {
+            try {
+                java.lang.reflect.Field field = c.getDeclaredField(slug + "Row");
+                if (field.getType() != int.class || java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                field.setAccessible(true);
+                return field.getInt(this);
+            } catch (Throwable ignored) {
+            }
+        }
+        return -1;
     }
 
     private boolean onSettingLongClick(UItem item, View view, int position, float x, float y) {
         if (onLongClick(item, view, position, x, y)) return true;
         String page = getKey();
-        if (page == null || item.slug == null || item.slug.isEmpty() || !item.enabled) return false;
+        if (page == null || !item.enabled) return false;
+        final boolean hasSlug = item.slug != null && !item.slug.isEmpty();
+        if (!hasSlug && item.id <= 0) return false;
+        final String fieldSlug = hasSlug ? null : rowFieldSlug(item.id);
+        final String slug = hasSlug ? item.slug : fieldSlug != null ? fieldSlug : "row" + item.id;
         Uri.Builder link = new Uri.Builder().scheme("https").authority("t.me").appendPath("fgSettings");
-        if (item.slug.startsWith("cg_")) {
-            link.appendPath(item.slug.substring(3));
+        if (slug.startsWith("cg_") || slug.startsWith("fg_")) {
+            link.appendPath(slug.substring(3));
         } else {
-            link.appendPath(page.startsWith("cg_") ? page.substring(3) : page).appendQueryParameter("r", item.slug);
+            link.appendPath(page.startsWith("cg_") ? page.substring(3) : page).appendQueryParameter("r", slug);
         }
         ItemOptions.makeOptions(this, view)
                 .setScrimViewBackground(listView.getClipBackground(view))
@@ -330,6 +393,43 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
                     BulletinFactory.of(this).createCopyLinkBulletin().show();
                 }).setMinWidth(190).show();
         return true;
+    }
+
+    private void attachClassicHint() {
+        final GestureDetector detector = new GestureDetector(getContext(), new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onSingleTapUp(@NonNull MotionEvent e) {
+                if (listView == null || !FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) return false;
+                View child = listView.findChildViewUnder(e.getX(), e.getY());
+                if (child == null) return false;
+                UItem item = listView.adapter.getItem(listView.getChildAdapterPosition(child));
+                if (item == null || item.enabled || item.viewType != UniversalAdapter.VIEW_TYPE_CHECK
+                        && item.viewType != UniversalAdapter.VIEW_TYPE_TEXT_CHECK) return false;
+                showClassicHint(BaseCGPreferencesEntry.this);
+                return true;
+            }
+        });
+        listView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            @Override
+            public boolean onInterceptTouchEvent(@NonNull RecyclerView rv, @NonNull MotionEvent e) {
+                detector.onTouchEvent(e);
+                return false;
+            }
+        });
+    }
+
+    public static void showClassicHint(BaseFragment fragment) {
+        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.info,
+                LocaleController.getString(R.string.FG_ClassicAppearance_Locked),
+                LocaleController.getString(R.string.FG_ClassicAppearance_Open), () -> {
+                    if (fragment instanceof AppearancePreferencesEntry) {
+                        ((AppearancePreferencesEntry) fragment).scrollToRow("classicAppearance", null);
+                    } else {
+                        AppearancePreferencesEntry appearance = new AppearancePreferencesEntry();
+                        appearance.scrollToRow("classicAppearance", null);
+                        fragment.presentFragment(appearance);
+                    }
+                }).show();
     }
 
     private int pendingSearchItemId = 0;

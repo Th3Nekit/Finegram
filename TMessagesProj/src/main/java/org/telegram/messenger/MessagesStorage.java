@@ -120,7 +120,7 @@ public class MessagesStorage extends BaseController {
         }
     }
 
-    public final static int LAST_DB_VERSION = 181;
+    public final static int LAST_DB_VERSION = 182;
     private boolean databaseMigrationInProgress;
     public boolean showClearDatabaseAlert;
 
@@ -782,6 +782,8 @@ public class MessagesStorage extends BaseController {
         database.executeFast("CREATE TABLE widget_state(uid INTEGER, mid INTEGER, local TEXT, PRIMARY KEY(uid, mid));").stepThis().dispose();
         database.executeFast("CREATE TABLE widget_heights(uid INTEGER, mid INTEGER, width INTEGER, height INTEGER, date INTEGER, anchor INTEGER default 0, PRIMARY KEY(uid, mid, width));").stepThis().dispose();
 
+        database.executeFast("CREATE TABLE onchain_offer_intents(slug TEXT, amount INTEGER, duration INTEGER, random_id INTEGER, used_at INTEGER, PRIMARY KEY(slug, amount, duration));").stepThis().dispose();
+
         database.executeFast("PRAGMA user_version = " + MessagesStorage.LAST_DB_VERSION).stepThis().dispose();
 
     }
@@ -1421,6 +1423,62 @@ public class MessagesStorage extends BaseController {
             }
         });
     }
+
+
+    public void getOnchainOfferIntent(String slug, long amount, int duration, long ttlMs, long newRandomId, Utilities.Callback<Long> done) {
+        storageQueue.postRunnable(() -> {
+            long randomId = newRandomId;
+            final long now = System.currentTimeMillis();
+            SQLiteCursor cursor = null;
+            SQLitePreparedStatement state = null;
+            try {
+                database.executeFast("DELETE FROM onchain_offer_intents WHERE used_at < " + (now - ttlMs) + " OR used_at > " + now).stepThis().dispose();
+                cursor = database.queryFinalized("SELECT random_id FROM onchain_offer_intents WHERE slug = ? AND amount = ? AND duration = ?", slug, amount, duration);
+                if (cursor.next()) {
+                    randomId = cursor.longValue(0);
+                }
+                cursor.dispose();
+                cursor = null;
+                state = database.executeFast("REPLACE INTO onchain_offer_intents VALUES(?, ?, ?, ?, ?)");
+                state.bindString(1, slug);
+                state.bindLong(2, amount);
+                state.bindInteger(3, duration);
+                state.bindLong(4, randomId);
+                state.bindLong(5, now);
+                state.step();
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+                if (state != null) {
+                    state.dispose();
+                }
+            }
+            final long result = randomId;
+            AndroidUtilities.runOnUIThread(() -> done.run(result));
+        });
+    }
+
+
+    public void removeOnchainOfferIntents(String slug) {
+        storageQueue.postRunnable(() -> {
+            SQLitePreparedStatement state = null;
+            try {
+                state = database.executeFast("DELETE FROM onchain_offer_intents WHERE slug = ?");
+                state.bindString(1, slug);
+                state.step();
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (state != null) {
+                    state.dispose();
+                }
+            }
+        });
+    }
+
 
     public Object[] getWidgetState(long dialogId, int messageId) {
         SQLiteCursor cursor = null;
@@ -5742,6 +5800,8 @@ public class MessagesStorage extends BaseController {
                 message.voiceTranscriptionFinal = isFinal;
                 message.voiceTranscriptionId = transcriptionId;
                 message.voiceTranscription = text;
+                message.voiceTranscriptionLocal = false;
+                message.voiceTranscriptionWords = null;
 
                 state = database.executeFast("UPDATE messages_v2 SET custom_params = ? WHERE mid = ? AND uid = ?");
                 state.requery();
@@ -5785,6 +5845,8 @@ public class MessagesStorage extends BaseController {
                 message.voiceTranscriptionForce = saveFromMessage.voiceTranscriptionForce;
                 message.voiceTranscriptionId = saveFromMessage.voiceTranscriptionId;
                 message.voiceTranscription = text;
+                message.voiceTranscriptionLocal = saveFromMessage.voiceTranscriptionLocal;
+                message.voiceTranscriptionWords = saveFromMessage.voiceTranscriptionWords;
 
                 for (int i = 0; i < 2; i++) {
                     if (i == 0) {
@@ -5819,6 +5881,74 @@ public class MessagesStorage extends BaseController {
                     state.dispose();
                 }
             }
+        });
+    }
+
+
+    public void deleteLocalVoiceTranscriptions(Utilities.Callback<Integer> done) {
+        storageQueue.postRunnable(() -> {
+            int count = 0;
+            SQLiteCursor cursor = null;
+            SQLitePreparedStatement state = null;
+            try {
+                database.beginTransaction();
+                for (String table : new String[] {"messages_v2", "messages_topics"}) {
+                    final ArrayList<long[]> ids = new ArrayList<>();
+                    final ArrayList<TLRPC.Message> messages = new ArrayList<>();
+                    cursor = database.queryFinalized("SELECT mid, uid, custom_params FROM " + table + " WHERE custom_params IS NOT NULL");
+                    while (cursor.next()) {
+                        final NativeByteBuffer data = cursor.byteBufferValue(2);
+                        if (data == null) continue;
+                        final TLRPC.Message message = new TLRPC.TL_message();
+                        MessageCustomParamsHelper.readLocalParams(message, data);
+                        data.reuse();
+                        if (!message.voiceTranscriptionLocal) continue;
+                        message.voiceTranscription = null;
+                        message.voiceTranscriptionWords = null;
+                        message.voiceTranscriptionLocal = false;
+                        message.voiceTranscriptionOpen = false;
+                        message.voiceTranscriptionFinal = false;
+                        message.voiceTranscriptionId = 0;
+                        ids.add(new long[] {cursor.intValue(0), cursor.longValue(1)});
+                        messages.add(message);
+                    }
+                    cursor.dispose();
+                    cursor = null;
+                    state = database.executeFast("UPDATE " + table + " SET custom_params = ? WHERE mid = ? AND uid = ?");
+                    for (int i = 0; i < ids.size(); i++) {
+                        state.requery();
+                        final NativeByteBuffer buffer = MessageCustomParamsHelper.writeLocalParams(messages.get(i));
+                        if (buffer != null) {
+                            state.bindByteBuffer(1, buffer);
+                        } else {
+                            state.bindNull(1);
+                        }
+                        state.bindInteger(2, (int) ids.get(i)[0]);
+                        state.bindLong(3, ids.get(i)[1]);
+                        state.step();
+                        if (buffer != null) {
+                            buffer.reuse();
+                        }
+                    }
+                    state.dispose();
+                    state = null;
+                    if (table.equals("messages_v2")) count = ids.size();
+                }
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (database != null) {
+                    database.commitTransaction();
+                }
+                if (cursor != null) {
+                    cursor.dispose();
+                }
+                if (state != null) {
+                    state.dispose();
+                }
+            }
+            final int deleted = count;
+            AndroidUtilities.runOnUIThread(() -> done.run(deleted));
         });
     }
 
@@ -7515,6 +7645,24 @@ public class MessagesStorage extends BaseController {
                         getMessagesController().putChats(chats, true);
                     });
                 }
+                ArrayList<Long> usersToLoad = new ArrayList<>();
+                if (info != null && info.settings != null) {
+                    if (info.settings.bot_inviter_id != 0) {
+                        usersToLoad.add(info.settings.bot_inviter_id);
+                    }
+                    if (info.settings.bot_owner_id != 0 && !usersToLoad.contains(info.settings.bot_owner_id)) {
+                        usersToLoad.add(info.settings.bot_owner_id);
+                    }
+                }
+                if (!usersToLoad.isEmpty()) {
+                    ArrayList<TLRPC.User> users = new ArrayList<>();
+                    getUsersInternal(usersToLoad, users);
+                    if (!users.isEmpty()) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            getMessagesController().putUsers(users, true);
+                        });
+                    }
+                }
             } catch (Exception e) {
                 checkSQLException(e);
             } finally {
@@ -8090,6 +8238,10 @@ public class MessagesStorage extends BaseController {
             checkSQLException(e);
         }
         return ref.get();
+    }
+
+    public TLRPC.Message getMessageOnQueue(long dialogId, long msgId) {
+        return getMessageInternal(dialogId, msgId);
     }
 
     private TLRPC.Message getMessageInternal(long dialogId, long msgId) {
@@ -13504,7 +13656,7 @@ public class MessagesStorage extends BaseController {
             }
             if (reportMessagesDelivery != null) {
                 final ArrayList<Pair<Long, Integer>> finalReportMessagesDelivery = reportMessagesDelivery;
-                AndroidUtilities.runOnUIThread(() -> {
+                Utilities.stageQueue.postRunnable(() -> {
                     for (Pair<Long, Integer> p : finalReportMessagesDelivery) {
                         getMessagesController().reportMessageDelivery(p.first, p.second, false);
                     }
@@ -16992,6 +17144,12 @@ public class MessagesStorage extends BaseController {
             if (message.action instanceof TLRPC.TL_messageActionManagedBotCreated) {
                 final TLRPC.TL_messageActionManagedBotCreated action = (TLRPC.TL_messageActionManagedBotCreated) message.action;
                 usersToLoad.add(action.bot_id);
+            }
+            if (message.action instanceof TLRPC.TL_messageActionBotInvite) {
+                final TLRPC.TL_messageActionBotInvite action = (TLRPC.TL_messageActionBotInvite) message.action;
+                if (action.inviter_id != 0 && !usersToLoad.contains(action.inviter_id)) {
+                    usersToLoad.add(action.inviter_id);
+                }
             }
             if (message.action instanceof TLRPC.TL_messageActionChangeCommunity) {
                 final TLRPC.TL_messageActionChangeCommunity action = (TLRPC.TL_messageActionChangeCommunity) message.action;

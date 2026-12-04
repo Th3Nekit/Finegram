@@ -734,6 +734,7 @@ dev app, a tap on the first button; memory also in the native C++ harness) and s
 | The document's text | 21.7 K | 48 K (was 256 K) | stops |
 | An attribute value | 1 066 (an inline style) | 8 K (was 4 MB) | stops |
 | Nodes in the document | 962 (604 elements) | 2000 (was 50 000, not created past it; 2026-11-02) | stops |
+| Nesting depth | 13 (the deepest widget of the corpora) | 1024 (2026-11-12, "The nesting-depth cap") | stops |
 | Ops in one batch | 2 700 | 10 000 (was 200 000) | stops |
 | CSS rules / `@keyframes` | 167 / 12 | 400 / 32 (no cap) | stops |
 | Canvas commands per canvas and task | 237 (the projected 3D showcase: 9 510 a frame, now under 2000) | 4000 (10 000 until 2026-11-02; was 400 000 buffered) | `RangeError`; stops past it in a batch |
@@ -806,6 +807,36 @@ dev app, a tap on the first button; memory also in the native C++ harness) and s
   `complex-text/8192` 80 ms a change, `text-volume/49152` 99 ms, `dom-static/2000` 77 ms). The prices (300 ms/s of JS,
   the 100 ms/s window at 25/2 µs) stay: the window slows a widget alike on every device; they were checked only on
   strong and middle devices and can move either way later.
+
+### The nesting-depth cap: 1024 levels (2026-11-12, v0.6.5)
+
+A separate strict limit from the node cap: how deeply a widget's elements may nest, not how many there are. The node cap
+(2000) does not bound a linear chain's depth, and a widget nested about 1,650–1,700 deep crashes before it reaches it.
+
+The motivation is the web product renderer. The web renders a widget through a **shadow root in the host chat page, with
+no per-widget iframe** ("The web renders through Shadow DOM", release plan D2), so the widget shares the page's renderer
+process. Chromium kills a page's renderer process at about 1,650–1,700 nested elements on a plain page (no widget code),
+under the 2000-node cap, and with no iframe to contain the crash the **whole chat page goes down**, not one bubble — the
+iframe-less model raises the stakes, so it is the shadow renderer that needs the cap most. The validator rejects a widget
+nested deeper than 1024 with the fatal `limit` diagnostic ("Nesting depth limit exceeded: N (max 1024)") before any
+renderer lays the tree out, so one cap in the shared validator shields every client at once; the native clients each
+render with their own renderer and their own thresholds, so this protects them too, but that is a bonus, not the reason.
+
+1024 follows the strict-limits rule (about twice the largest real use, and in fact far more): the deepest widget in the
+corpora and the conformance and stress sets nests 13 deep, so 1024 is about 79× it. It sits well below Chromium's crash
+point, with headroom for a browser whose threshold is lower (WebKit, Firefox), and above the deepest attack that must
+keep its own stop reason: `paint-filter-depth` nests 600 filters and must still stop with "Paint limit exceeded" (the
+renderer's heavy-box count), which it does because 600 is within the depth cap, which the validator checks first. A cap
+of 512 would have taken that attack's stop reason, so 1024 is the smallest round number that keeps it. The number was
+Artem's call (2026-11-12, "Да, 1024").
+
+The cap is enforced in `validator.ts` (`MAX_NESTING_DEPTH`, in `checkTotals` next to the node cap: an explicit-stack walk
+of the tree reachable from the document root, counted after each batch, so the validator never recurses on a deep
+document either), mirrored in the Swift `NativeValidator`; the other native hosts run the same validator bundle. A
+detached subtree in limbo is not reached from the root and does not count. `compat` keeps no cap. This is distinct from
+the deep-document glue fix of the same release (`docs/changes.md`, v0.6.5): that fix is about the native QuickJS-glue
+stack on every platform (the shim and renderer core walk with loops, not recursion) and is needed whether or not a cap
+exists; the cap is the renderer's protection.
 
 ### Heavy boxes: 16, of them 2 with backdrop-filter (2026-11-02)
 
@@ -2310,3 +2341,73 @@ clients' windows are not.
 
   Open: which message hash the server keeps (the normalised one, TEP-467, is what toncenter looks up), the TEP-81
   form of `bot<bot_id>` for a cell signature, how jettons and NFTs show in the window.
+
+## A widget's bubble with a gradient is one colour (2026-11-08)
+
+An outgoing bubble with a gradient that holds a widget is painted in one colour, the `bg_color` the client passes
+(`docs/sdk-v1.md` §5.1). Before, the client drew the theme's gradient and passed the colour it shows most: a widget
+that paints its own background (a card in `bg_color`, `var(--tg-theme-bg-color)`) showed a hard edge against the
+gradient around it, at the forward header, the caption and the bubble's sides (seen on Android, 2026-11-08, a forwarded
+prediction-market widget). The gradient spans the chat's height and moves under the bubble as it scrolls, so no single
+colour matches it, and a widget cannot follow it: the profile has no way to pass a gradient, and one that moves on
+scroll would need a theme update per frame. Painting the bubble in `bg_color` makes every widget's background meet it
+without an edge; the bubble's other parts (the header, the caption, the reactions, the time) sit on that colour, and a
+selected bubble gets the theme's selection overlay over it. Incoming bubbles have one colour already; a translucent
+fill keeps the old rule (the colour the widget's area shows most).
+
+## The bot's profile page (2026-11-12)
+
+The design talk with Artem of 2026-11-11 (`P1-profile` in `profile.json`; `docs/sdk-v1.md` §2.17, §2.19, §5.15): a bot
+can show a widget full screen on its profile page, before and after the user presses Start. The framework side is
+here. The server's call that sets a bot's profile widget, the whitelist and the clients' screens are not.
+
+**The same widget, another place.** One HTML, the payload of a message (4 KB after zlib, 32 KB uncompressed), profile
+1 and SDK v1 with the same counted caps. A second kind of widget (a profile-only format, other limits) would split
+the authors' guide and every client's renderer for one screen. The host is told where it is (`context.surface`,
+`message` or `profile`) and the widget reads it as `TelegramWidget.surface`. The geometry of each place is a fixed
+table in `profile.json` (`tables.surfaces`), the same on every client and never a host option: in a bubble 50–600 px
+tall with the content layer's ranges of v0.4.0, on a page at least the viewport and at most the page ceiling, 4000 px.
+The ceiling is provisional (the open question of the talk: one number for a page that should not grow without end and
+still fit a long one). There is no width cap: the page is the screen's width.
+
+**Two safe-area layers, as in Mini Apps.** A page reaches the screen's edges, so it has the device's insets (the notch,
+the status bar, the home indicator, the navigation bar) under the client's own chrome (the native header and the Start
+button). Mini Apps already split them as `safeAreaInset` and `contentSafeAreaInset`, measured one inside the other, and
+models know the names. The device layer is new (`--tg-safe-area-inset-*`, `TelegramWidget.safeAreaInset`,
+`safeAreaChanged`, `setSafeArea` on every host) and always 0 in a bubble. The content layer keeps its names and means
+the chrome in both places: the time's band in a bubble, the header and the button on a page, with no corners there.
+`env(safe-area-inset-*)` means "keep this clear" and is the sum of both: the validator rewrites it to
+`calc(var(--tg-safe-area-inset-…, 0px) + var(--tg-content-safe-area-inset-…[, fallback]))`, so a bubble (where the first
+term is 0) draws exactly as before, and the UA layer pads the body by the sum on all four sides. A unitless `0` fallback
+becomes `0px`, which a sum needs. A page has no ranges (Artem, 2026-11-14): every side of both layers is the client's
+value as it is, any finite number ≥ 0, and only NaN, an infinite, a negative or a non-number is 0. The client is trusted
+code, and its header and Start button grow with a large system font, a foldable or Split View: the first proposal (the
+device top, left and right 0–80 px and bottom 0–64 px, the header 0–64 px and the button 0–96 px, a value outside them
+0) put the content under the header exactly there. The page's corners stay 0 (they are the time's corner of a bubble),
+a bubble keeps v0.4.0's ranges with the device layer 0, and `viewportHeight` keeps its bound (0 < h ≤ 4000, the page
+ceiling).
+
+**The page's height.** A page is at least the viewport tall, so a widget that fills the screen needs no script, and
+`--tg-viewport-height` gives the whole area edge to edge for a hero that should fill it. `vh` stays out of the profile
+(it would mean the bubble's height in a message, a different value on every client). The resize anchor has no meaning on
+a page, which grows downward from its top: the call is checked and does nothing.
+
+**Before and after Start, with no new member** (Artem, 2026-11-14). The client passes the flags of the server's
+`bot_profile_widget` as they are, and the widget reads them as in a message. Before Start there is no `can_query`, so
+the widget has no requests, and the glue's rules of a message take the viewer and the wallet away with them. The
+whitelist decides only whether the page is shown before Start. After Start the server sends `can_query` and
+`background_query` (the widget is set only through BotFather, with `allow_queries` always true for now). A page is in
+no chat, before Start or after it: every host gives the widget no `chatType` there, whatever the client passes, as in a
+copy and a preview, and the shim drops one too. So the widget does not tell the phases apart by its context. The
+widget has no HTML version: the client gets the current one each time the profile opens and re-creates the host
+whenever `bot_profile_widget` changes (its payload or its flags, Start included). The checks are those of
+`sdk-policy.ts` and its three twins, unchanged (`WIDGET_MESSAGE_KINDS` has the two phases for the tooling). Storage is
+the client's, keyed by (account, bot) on a page: nothing in the framework names a message id. The first design
+(2026-11-12) gave the page a forward's flags before Start, with requests on a tap for a bot the server allowed them,
+and `chatType` `'private'` after Start. Artem replaced it on 2026-11-14.
+
+**A clarification of profile 1, an addition to SDK v1.** Like `P1-safe-area`, before any page launched:
+`TelegramWidget.profile` stays 1 and `VERSION.json`'s `sdk` stays 1, as for the widget's state, the safe area and the
+wallet. A widget detects them by presence (`TelegramWidget.surface !== undefined`). A client that shows widgets only in messages
+passes nothing and keeps v0.6.5's layout and behaviour, except that `env()` and the body's padding are now written as
+sums whose first term is 0.

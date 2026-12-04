@@ -30,7 +30,7 @@ public class StrokeDrawable extends Drawable {
     private int padding;
 
     private final Paint paintFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    // the rim of the glass: the same crescents as BlurredBackgroundDrawable's
+
     private final GlassRimRenderer rimRenderer = new GlassRimRenderer();
     private final float[] radii = new float[8];
     private GlassRim rim;
@@ -49,7 +49,7 @@ public class StrokeDrawable extends Drawable {
         updateColors();
     }
 
-    // not a view: nothing dispatches updateColors() for every owner on theme switches, so draw() refreshes once per theme update
+
     private int themeGeneration = org.telegram.ui.ActionBar.ThemeBind.generation();
 
     public void updateColors() {

@@ -1,200 +1,166 @@
-import json
-import os
 import sys
 
 _PREFIX = "finegram_plugin_"
+_PUBLIC = (
+    "Asset",
+    "AssetNotFoundException",
+    "Assets",
+    "AssetsDirNotFoundException",
+    "Callback",
+    "Callback2",
+    "Callback3",
+    "CallbackReturn",
+    "LazyDict",
+    "OnClickListener",
+    "Runnable",
+    "SettingsController",
+    "Strings",
+    "gen",
+    "gen2",
+    "get_environment",
+    "import_module",
+    "mvel_execute",
+)
+_BOUND = ("assets", "metainfo", "refmap", "settings", "strings")
+
+__all__ = _PUBLIC
 
 _roots = {}
 
-_meta_cache = {}
-
-_strings_cache = {}
+_cache = {}
 
 
 def register(plugin_id, root):
+    forget(plugin_id)
     _roots[plugin_id] = root
-    _meta_cache.pop(plugin_id, None)
-    _strings_cache.pop(plugin_id, None)
 
 
 def forget(plugin_id):
     _roots.pop(plugin_id, None)
-    _meta_cache.pop(plugin_id, None)
-    _strings_cache.pop(plugin_id, None)
+    for key in [key for key in _cache if key[0] == plugin_id]:
+        _cache.pop(key, None)
 
 
-def current_id():
-    depth = 1
-    while depth < 40:
-        try:
-            frame = sys._getframe(depth)
-        except ValueError:
-            return ""
-        name = frame.f_globals.get("__name__", "")
-        if name.startswith(_PREFIX):
-            tail = name[len(_PREFIX):]
-            return tail.split(".", 1)[0]
-        depth += 1
-    return ""
+def caller_id():
+    from finegram import runtime
 
-
-def _root_of(plugin_id):
-    if not plugin_id:
-        return None
-    return _roots.get(plugin_id)
+    frame = sys._getframe(1)
+    while frame is not None:
+        top = frame.f_globals.get("__name__", "").split(".", 1)[0]
+        if top.startswith(_PREFIX):
+            return _plugin_id_to_real(top[len(_PREFIX):])
+        if top in _roots and runtime.owns_root_package(top):
+            return top
+        frame = frame.f_back
+    owner = runtime._callback_owner.get()
+    return owner[0] if owner else ""
 
 
 def _plugin_id_to_real(marker):
     import re
+
+    if marker in _roots:
+        return marker
     for plugin_id in _roots:
         if re.sub(r"[^A-Za-z0-9_]", "_", plugin_id) == marker:
             return plugin_id
     return marker
 
 
-def _here():
-    return _plugin_id_to_real(current_id())
-
-
-class _Metainfo:
+class _Metainfo(dict):
 
     def all(self):
-        plugin_id = _here()
-        cached = _meta_cache.get(plugin_id)
-        if cached is not None:
-            return cached
-        root = _root_of(plugin_id)
-        if root is None:
-            return {}
-        from finegram import bundle
-        data = bundle.read_metadata(root)
-        _meta_cache[plugin_id] = data
-        return data
-
-    def get(self, key, default=None):
-        value = self.all().get(key)
-        return default if value is None else value
-
-    def __getitem__(self, key):
-        return self.all()[key]
+        return self
 
 
-class _Assets:
-
-    def dir(self):
-        root = _root_of(_here())
-        if root is None:
-            return None
-        from finegram import bundle
-        return bundle.assets_dir(root)
+class _NoAssets:
 
     def get(self, name):
-        base = self.dir()
-        if not base or not name:
-            return None
-        try:
-            base = os.path.realpath(base)
-            full = os.path.realpath(os.path.join(base, str(name)))
-            if os.path.commonpath((base, full)) != base:
-                return None
-            return full if os.path.exists(full) else None
-        except (OSError, ValueError):
-            return None
+        return None
 
-    def read(self, name, binary=False):
-        path = self.get(name)
-        if not path:
-            return None
-        mode = "rb" if binary else "r"
-        try:
-            if binary:
-                with open(path, mode) as handle:
-                    return handle.read()
-            with open(path, mode, encoding="utf-8") as handle:
-                return handle.read()
-        except OSError:
-            return None
+    __getitem__ = get
+
+    def __contains__(self, name):
+        return False
+
+    def __iter__(self):
+        return iter(())
+
+    def __len__(self):
+        return 0
 
 
-class _Strings:
-
-    def _language(self):
-        try:
-            from org.telegram.messenger import LocaleController
-            return LocaleController.getInstance().getCurrentLocale().getLanguage()
-        except Exception:
-            return "en"
-
-    def all(self):
-        plugin_id = _here()
-        cached = _strings_cache.get(plugin_id)
-        if cached is not None:
-            return cached
-        root = _root_of(plugin_id)
-        if root is None:
-            return {}
+def _table(plugin_id, kind):
+    key = (plugin_id, kind)
+    value = _cache.get(key)
+    if value is None:
         from finegram import bundle
-        folder = bundle.strings_dir(root)
-        data = {}
-        if folder:
-            for language in ("en", self._language()):
-                path = bundle._resolve(folder, "strings_%s.json" % language)
-                if not path or bundle._resolve(root, os.path.relpath(path, root)) is None:
-                    continue
-                try:
-                    with open(path, "r", encoding="utf-8") as handle:
-                        loaded = json.load(handle)
-                    if isinstance(loaded, dict):
-                        data.update(loaded)
-                except (OSError, ValueError):
-                    continue
-        _strings_cache[plugin_id] = data
-        return data
 
-    def get(self, key, default=None):
-        value = self.all().get(key)
-        if value is None:
-            return key if default is None else default
-        return value
-
-    def pluralize(self, count, key):
-        table = self.all()
-        number = int(count)
-        forms = []
-        for suffix in ("_one", "_few", "_many", "_other"):
-            value = table.get(key + suffix)
-            if value:
-                forms.append((suffix, value))
-        if not forms:
-            return "%d %s" % (number, self.get(key))
-
-        chosen = dict(forms)
-        tail = number % 10
-        hundred = number % 100
-        if tail == 1 and hundred != 11 and "_one" in chosen:
-            word = chosen["_one"]
-        elif 2 <= tail <= 4 and not 12 <= hundred <= 14 and "_few" in chosen:
-            word = chosen["_few"]
-        elif "_many" in chosen:
-            word = chosen["_many"]
+        root = _roots.get(plugin_id)
+        if root is None:
+            value = {}
+        elif kind == "strings":
+            value = bundle.read_strings(root)
+        elif kind == "refmap":
+            value = bundle.read_refmap(root)
         else:
-            word = chosen.get("_other") or forms[-1][1]
-        return word.replace("%d", str(number)).replace("{}", str(number)) \
-            if ("%d" in word or "{}" in word) else "%d %s" % (number, word)
+            value = bundle.read_metainfo(root)
+        _cache[key] = value
+    return value
 
 
-class _Settings:
-
-    def get(self, key, default=None):
-        from finegram import runtime
-        return runtime.get_setting(_here(), key, default)
-
-    def set(self, key, value):
-        from finegram import runtime
-        runtime.set_setting(_here(), key, value)
+def strings_of(plugin_id):
+    return _table(plugin_id, "strings")
 
 
-metainfo = _Metainfo()
-assets = _Assets()
-strings = _Strings()
-settings = _Settings()
+def _bound(plugin_id, name):
+    if name == "settings":
+        from elyxcore.settings import SettingsController
+
+        return SettingsController(plugin_id)
+    if name == "strings":
+        from elyxcore.localization import Strings
+
+        return Strings(_table(plugin_id, "strings"))
+    if name == "refmap":
+        return _table(plugin_id, "refmap")
+    if name == "metainfo":
+        return _Metainfo(_table(plugin_id, "metainfo"))
+    return _assets(plugin_id) or _NoAssets()
+
+
+def _assets(plugin_id):
+    from elyxcore.assets import Assets
+    from finegram import bundle
+
+    root = _roots.get(plugin_id)
+    folder = bundle.assets_dir(root) if root is not None else None
+    try:
+        return Assets(folder) if folder else None
+    except (OSError, ValueError):
+        return None
+
+
+def environment():
+    plugin_id = caller_id()
+    if not plugin_id:
+        return None
+    values = {name: _bound(plugin_id, name) for name in ("settings", "refmap", "metainfo")}
+    found = _assets(plugin_id)
+    if found is not None:
+        values["assets"] = found
+    if _table(plugin_id, "strings"):
+        values["strings"] = _bound(plugin_id, "strings")
+    return values
+
+
+def __getattr__(name):
+    if name in _PUBLIC:
+        import elyxcore
+
+        return getattr(elyxcore, name)
+    if name in _BOUND:
+        plugin_id = caller_id()
+        if plugin_id:
+            return _bound(plugin_id, name)
+    raise AttributeError(name)

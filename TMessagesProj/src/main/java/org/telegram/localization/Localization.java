@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 public class Localization {
-    private static SparseIntArray rawResBindings;
+    private static volatile SparseIntArray rawResBindings;
 
     public static final Localization EMPTY = new Localization();
 
@@ -37,10 +37,17 @@ public class Localization {
             return null;
         }
 
-        if (rawResBindings == null) {
-            rawResBindings = loadStringResBindings(context);
+        SparseIntArray bindings = rawResBindings;
+        if (bindings == null) {
+            synchronized (Localization.class) {
+                bindings = rawResBindings;
+                if (bindings == null) {
+                    bindings = loadStringResBindings(context);
+                    rawResBindings = bindings;
+                }
+            }
         }
-        final int hash = rawResBindings.get(resId);
+        final int hash = bindings.get(resId);
         if (hash == 0) {
             return null;
         }

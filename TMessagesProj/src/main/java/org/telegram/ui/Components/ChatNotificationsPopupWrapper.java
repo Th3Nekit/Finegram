@@ -318,7 +318,7 @@ public class ChatNotificationsPopupWrapper {
         }
     }
 
-    // same as setColors(Theme.getColor(key)) + setSelectorColor(multAlpha(.1f)), following theme changes when the item resolves the same color
+
     private static void setMuteButtonColorKey(ActionBarMenuSubItem item, int key) {
         final int color = Theme.getColor(key);
         item.setColorKeys(key, key);

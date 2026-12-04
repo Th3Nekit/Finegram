@@ -187,7 +187,7 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
     }
 
     public void setTextColor(int color) {
-        // custom color from the caller: drop the text color binding, keep the link color binding and the current link color
+
         final android.content.res.ColorStateList linkColors = textView.getLinkTextColors();
         ThemeBind.clear(textView);
         ThemeBind.linkTextColor(textView, linkTextColorKey, resourcesProvider);

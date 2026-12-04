@@ -340,7 +340,7 @@ public class ChannelWallpaperActivity extends BaseFragment {
     @Override
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
-        // theme frames: the cheap part of updateColors() (cells are bound / Colorable, no rebinds)
+
         try {
             if (actionBar != null) {
                 actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));

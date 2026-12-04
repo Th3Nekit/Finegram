@@ -335,7 +335,7 @@ public class UserCell2 extends FrameLayout implements Theme.Colorable {
         try {
             final int oldStatusColor = statusColor, oldStatusOnlineColor = statusOnlineColor;
             refreshStatusColors();
-            // recolor the status in place instead of a full update(0) re-bind on every theme frame
+
             if (statusTextView != null) {
                 final int current = statusTextView.getTextColor();
                 if (current == oldStatusOnlineColor && oldStatusOnlineColor != statusOnlineColor) {

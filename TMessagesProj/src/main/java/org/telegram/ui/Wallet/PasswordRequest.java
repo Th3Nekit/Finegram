@@ -63,6 +63,7 @@ public class PasswordRequest {
         init(currentAccount, null, makeRequestCallback, null, null, done, sheet, progress, new RequestScope(null));
     }
 
+
     public static <Result extends TLObject> void open(
         int currentAccount,
         Utilities.CallbackReturn<TLRPC.InputCheckPasswordSRP, TLMethod<Result>> makeRequest,
@@ -81,20 +82,34 @@ public class PasswordRequest {
         init(currentAccount, null, makeRequest, null, null, done, sheet, progress, new RequestScope(cleanup));
     }
 
+
+    public static <Result extends TLObject> void open(
+        int currentAccount,
+        Utilities.CallbackReturn<TLRPC.InputCheckPasswordSRP, TLMethod<Result>> makeRequest,
+        Utilities.Callback3<Result, TLRPC.TL_error, TLRPC.InputCheckPasswordSRP> done,
+        boolean sheet, boolean progress, Runnable cleanup, Runnable cancelled
+    ) {
+        init(currentAccount, makeRequest, null, null, null, done, sheet, progress, new RequestScope(cleanup, cancelled));
+    }
+
     private static final class RequestScope {
         final Runnable cleanup;
+        final Runnable cancelled;
         boolean finished;
         boolean delivering;
-        RequestScope(Runnable cleanup) { this.cleanup = cleanup; }
+        RequestScope(Runnable cleanup) { this(cleanup, null); }
+        RequestScope(Runnable cleanup, Runnable cancelled) { this.cleanup = cleanup; this.cancelled = cancelled; }
         void close() {
             if (finished) return;
             finished = true;
             if (cleanup != null) cleanup.run();
+
+            if (cancelled != null && !delivering) cancelled.run();
         }
         TwoStepVerificationActivity passwordFragment() {
             return new TwoStepVerificationActivity() {
                 @Override public void onFragmentDestroy() {
-                    if (cleanup != null && !delivering) RequestScope.this.close();
+                    if ((cleanup != null || cancelled != null) && !delivering) RequestScope.this.close();
                     super.onFragmentDestroy();
                 }
             };

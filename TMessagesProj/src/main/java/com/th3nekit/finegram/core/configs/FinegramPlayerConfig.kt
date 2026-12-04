@@ -26,6 +26,7 @@ object FinegramPlayerConfig {
 
     const val ACCENT_ARTWORK = 0
     const val ACCENT_THEME = 1
+    const val ACCENT_ARTWORK_ALL = 2
 
     const val CARD_ARTWORK = 0
     const val CARD_VIVID = 1
@@ -44,19 +45,40 @@ object FinegramPlayerConfig {
     var background by sharedPreferences.int("FG_PlayerBackground", BACKGROUND_ARTWORK)
     var accent by sharedPreferences.int("FG_PlayerAccent", ACCENT_ARTWORK)
     var wavyProgress by sharedPreferences.boolean("FG_PlayerWavyProgress", true)
+    var lyricsLookup by sharedPreferences.boolean("FG_PlayerLyricsLookup", true)
+    var lyricsWordFill by sharedPreferences.boolean("FG_PlayerLyricsWordFill", true)
+    var lyricsFollow by sharedPreferences.boolean("FG_PlayerLyricsFollow", true)
+    var lyricsOffsetMs by sharedPreferences.int("FG_PlayerLyricsOffsetMs", 0)
 
     var miniPlayerShowCover by sharedPreferences.boolean("FG_MiniPlayerShowCover", true)
     var miniPlayerNextTrack by sharedPreferences.boolean("FG_MiniPlayerNextTrack", true)
-    var miniPlayerGlass by sharedPreferences.boolean("FG_MiniPlayerGlass", true)
+    var miniPlayerGlass by sharedPreferences.boolean("FG_MiniPlayerGlass", true) { !FinegramAppearanceConfig.classicAppearance }
     var miniPlayerArtworkTint by sharedPreferences.boolean("FG_MiniPlayerArtworkTint", true)
 
-    var profileCardStyle by sharedPreferences.int("FG_ProfileMusicCard", CARD_CAPSULE)
+    var profileCardStyle: Int
+        get() {
+            if (FinegramAppearanceConfig.classicAppearance) return CARD_STOCK
+            val modern = FinegramAppearanceConfig.profileModern
+            val stored = if (sharedPreferences.contains("FG_ProfileMusicCard")) {
+                sharedPreferences.getInt("FG_ProfileMusicCard", CARD_CAPSULE)
+            } else if (modern) CARD_CAPSULE else CARD_ARTWORK
+            return if (stored == CARD_CAPSULE && !modern) CARD_ARTWORK else stored
+        }
+        set(value) {
+            sharedPreferences.edit().putInt("FG_ProfileMusicCard", value).apply()
+        }
     var profileRoundCover by sharedPreferences.boolean("FG_ProfileMusicRoundCover", false)
     var profileProgress by sharedPreferences.int("FG_ProfileMusicProgress", PROGRESS_LINE)
     var profileEqualizer by sharedPreferences.boolean("FG_ProfileMusicEqualizer", true)
 
     @JvmStatic
     fun liveBackground(): Boolean = background == BACKGROUND_LIVE
+
+    @JvmStatic
+    fun artworkAccent(): Boolean = accent == ACCENT_ARTWORK || accent == ACCENT_ARTWORK_ALL
+
+    @JvmStatic
+    fun artworkAccentAll(): Boolean = accent == ACCENT_ARTWORK_ALL
 
     @JvmStatic
     fun themeBackground(): Boolean = background == BACKGROUND_THEME
@@ -80,10 +102,14 @@ object FinegramPlayerConfig {
             }
         }
         private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (active && (key == null || key.startsWith(prefix))) schedule()
+            if (active && (key == null || observes(key))) schedule()
         }
 
-        private fun snapshot(): Map<String, *> = sharedPreferences.all.filterKeys { it.startsWith(prefix) }
+        private fun observes(key: String): Boolean = key.startsWith(prefix) ||
+            prefix == "FG_MiniPlayer" && key == "FG_ClassicAppearance" ||
+            prefix == "FG_ProfileMusic" && (key == "FG_ClassicAppearance" || key == "FG_ProfileModern")
+
+        private fun snapshot(): Map<String, *> = sharedPreferences.all.filterKeys { observes(it) }
 
         private fun schedule() {
             AndroidUtilities.cancelRunOnUIThread(pending)

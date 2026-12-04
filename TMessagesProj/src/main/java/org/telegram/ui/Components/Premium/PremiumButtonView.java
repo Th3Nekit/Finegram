@@ -39,7 +39,7 @@ import org.telegram.ui.Components.voip.CellFlickerDrawable;
 public class PremiumButtonView extends FrameLayout implements Loadable {
 
     private Paint paintOverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    // paintOverlayPaint is featuredStickers_addButton (read on every draw) once the overlay is created
+
     private boolean themedOverlayPaint;
     private Theme.ResourcesProvider overlayResourcesProvider;
 

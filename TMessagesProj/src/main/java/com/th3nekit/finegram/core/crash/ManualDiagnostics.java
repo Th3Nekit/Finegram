@@ -98,8 +98,7 @@ public final class ManualDiagnostics {
                 .append("\nPID: ").append(Process.myPid())
                 .append("\nGlobal logging: ").append(BuildVars.LOGS_ENABLED)
                 .append("\nCamera type values: 0=Telegram, 1=CameraX, 2=Camera2, 3=System; unset=automatic\n")
-                .append("Round engine setting: ").append(SharedSettings.roundVideoCamera2Enabled.isSet()
-                        ? (SharedSettings.roundVideoCamera2Enabled.get() ? "Camera2" : "legacy") : "automatic (see camera events)")
+                .append("Round engine setting: ").append(org.telegram.ui.Components.InstantCameraViewBase.isUsingCamera2Implementation() ? "Camera2" : "legacy")
                 .append("\nRuntime engine, active IDs and torch transitions: see camera-events.txt\n");
         SharedPreferences prefs = context.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
         String[] booleans = {"CP_DisableAttachCam", "CP_UseDualCameraX", "FG_CameraCompatibility", "CP_StartFromUltraWideCam",

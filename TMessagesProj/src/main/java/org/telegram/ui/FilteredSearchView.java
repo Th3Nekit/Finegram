@@ -1609,7 +1609,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
     }
 
     int lastAccount;
-    
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -1929,11 +1929,6 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         arrayList.add(new ThemeDescription(recyclerListView, ThemeDescription.FLAG_CHECKBOXCHECK, new Class[]{SharedLinkCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_checkboxCheck));
 
 
-
-
-
-
-
         arrayList.add(new ThemeDescription(emptyView.title, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
         arrayList.add(new ThemeDescription(emptyView.subtitle, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteGrayText));
 
@@ -1945,7 +1940,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
     public void updateColors() {
         try {
             cellDelegateThemeColors();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1957,7 +1952,7 @@ public class FilteredSearchView extends FrameLayout implements Theme.Colorable, 
         }
     }
 
-    /** theme editor: colors this view shows (former ThemeDescription keys) */
+
     @Override
     public void addColorKeys(HashSet<Integer> colors) {
         colors.add(Theme.key_graySection);

@@ -261,7 +261,7 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         selfBidderHeader.addView(selfBidderFutureGift, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 17, Gravity.LEFT | Gravity.TOP, 0, 12, 0, 0));
 
         selfBidderCell = new BidderCell(context, resourcesProvider);
-        ThemeBind.clear(selfBidderCell.placeTextView); // state color (blue/red/green), re-applied by updateColors() in onThemeColorsChanged()
+        ThemeBind.clear(selfBidderCell.placeTextView);
         selfBidderCell.placeTextView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader));
         selfBidderCell.setUser(userSelf, false);
         linearLayout.addView(selfBidderCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, -7));
@@ -278,7 +278,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
             topBidderCells[a].setOnClickListener(v -> {});
             linearLayout.addView(topBidderCells[a], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
-
 
 
         buttonView = new ButtonWithCounterView(context, resourcesProvider) {

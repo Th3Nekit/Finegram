@@ -74,7 +74,9 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.TranslateAlert2;
 
+import java.text.BreakIterator;
 import java.util.ArrayList;
+import java.util.List;
 
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 
@@ -564,7 +566,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
     private final ArrayList<TextView> popupItemViews = new ArrayList<>();
     private int popupSelectorColor;
 
-    /** the copy / cut / paste popup recolors itself on theme changes through getThemedColor (subclasses may override it) */
+
     private class SelectionPopupLayout extends ActionBarPopupWindow.ActionBarPopupWindowLayout implements Theme.Colorable {
 
         SelectionPopupLayout(Context context) {
@@ -724,6 +726,10 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
     }
 
     protected boolean canShowQuote() {
+        return false;
+    }
+
+    protected boolean isCopyOnlySelection() {
         return false;
     }
 
@@ -1683,18 +1689,20 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
 
             @Override
             public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
+                final boolean copyOnly = isCopyOnlySelection();
+                final boolean canCopy = canCopy();
                 MenuItem quoteItem = menu.findItem(R.id.menu_quote);
                 if (quoteItem != null) {
-                    quoteItem.setVisible(canShowQuote());
+                    quoteItem.setVisible(!copyOnly && canShowQuote());
                 }
                 MenuItem copyItem = menu.findItem(android.R.id.copy);
                 if (copyItem != null) {
-                    copyItem.setVisible(canCopy());
+                    copyItem.setVisible(canCopy);
                 }
                 MenuItem selectAllItem = menu.findItem(android.R.id.selectAll);
                 if (selectAllItem != null && selectedView != null) {
                     CharSequence charSequence = getText(selectedView, false);
-                    if (!canCopy()) {
+                    if (!canCopy) {
                         selectAllItem.setVisible(false);
                     } else if (forceShowSelectAll()) {
                         selectAllItem.setVisible(true);
@@ -1703,18 +1711,25 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     } else {
                         selectAllItem.setVisible(true);
                     }
-                    menu.getItem(SEARCH).setVisible(canCopy() && selectedView instanceof ChatMessageCell);
                 }
-                menu.getItem(3).setVisible(LanguageDetector.hasSupport() && getSelectedText() != null);
+                final MenuItem searchItem = menu.findItem(SEARCH);
+                if (searchItem != null) {
+                    searchItem.setVisible(!copyOnly && canCopy && selectedView instanceof ChatMessageCell);
+                }
+                final boolean canTranslate = !copyOnly && LanguageDetector.hasSupport() && getSelectedText() != null;
+                final MenuItem translateItem = menu.findItem(TRANSLATE);
+                if (translateItem != null) {
+                    translateItem.setVisible(canTranslate);
+                }
                 MenuItem cutItem = menu.findItem(android.R.id.cut);
                 if (cutItem != null) {
-                    cutItem.setVisible(canCut());
+                    cutItem.setVisible(!copyOnly && canCut());
                 }
                 MenuItem pasteItem = menu.findItem(android.R.id.paste);
                 if (pasteItem != null) {
-                    pasteItem.setVisible(canPaste() && clipboardHasContent());
+                    pasteItem.setVisible(!copyOnly && canPaste() && clipboardHasContent());
                 }
-                if (LanguageDetector.hasSupport() && getSelectedText() != null) {
+                if (canTranslate) {
                     LanguageDetector.detectLanguage(getSelectedText().toString(), lng -> {
                         translateFromLanguage = lng;
                     }, err -> {
@@ -1736,6 +1751,9 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     return true;
                 }
                 int itemId = item.getItemId();
+                if (isCopyOnlySelection() && itemId != android.R.id.copy && itemId != android.R.id.selectAll) {
+                    return true;
+                }
                 if (itemId == android.R.id.copy) {
                     copyText();
                     return true;
@@ -2260,9 +2278,13 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             if (cell == null) {
                 return;
             }
+            select(cell, start, end, cell.getMessageObject().type == MessageObject.TYPE_ARTICLE && cell.getMessageObject().richLayout != null);
+        }
+
+        private void select(ChatMessageCell cell, int start, int end, boolean rich) {
             selectedView = cell;
-            selectedCellId = selectedView.getMessageObject().getId();
-            isRich = selectedView.getMessageObject().type == MessageObject.TYPE_ARTICLE && selectedView.getMessageObject().richLayout != null;
+            selectedCellId = cell.getMessageObject().getId();
+            isRich = rich;
             if (isRich) {
                 isDescription = false;
                 isFactCheck = false;
@@ -2281,6 +2303,86 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 textSelectionOverlay.setVisibility(View.VISIBLE);
             }
             showHandleViews();
+        }
+
+        public boolean canSelectMessageText(ChatMessageCell cell) {
+            final MessageObject message = cell.getMessageObject();
+            if (message == null || message.isVoiceTranscriptionOpen()) {
+                return false;
+            }
+            if (!cell.hasCaptionLayout() && message.richLayout != null) {
+                final RichMessageLayout rich = message.richLayout;
+                for (TextLayoutBlock block : rich.textBlocks) {
+                    if (block instanceof RichMessageLayout.Text && !((RichMessageLayout.Text) block).spoilers.isEmpty()) {
+                        return false;
+                    }
+                }
+                return !rich.textBlocks.isEmpty() && firstSelectionCharacter(rich.joinedText, 0) < rich.joinedText.length();
+            }
+            final MessageObject.TextLayoutBlocks caption = cell.getCaptionLayout();
+            if (caption == null && message.type != MessageObject.TYPE_TEXT && message.type != MessageObject.TYPE_EMOJIS) {
+                return false;
+            }
+            final List<MessageObject.TextLayoutBlock> blocks = caption != null ? caption.textLayoutBlocks : message.textLayoutBlocks;
+            final CharSequence text = caption != null ? caption.text : message.messageText;
+            if (text == null || blocks == null || blocks.isEmpty() || firstSelectionCharacter(text, 0) == text.length()) {
+                return false;
+            }
+            for (MessageObject.TextLayoutBlock block : blocks) {
+                if (!block.spoilers.isEmpty()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public boolean selectMessageText(ChatMessageCell cell) {
+            if (parentRecyclerView == null || textSelectionOverlay == null || !canSelectMessageText(cell)) {
+                return false;
+            }
+            final boolean caption = cell.hasCaptionLayout();
+            final boolean rich = !caption && cell.getMessageObject().richLayout != null;
+            final int x = caption ? (int) cell.getCaptionX() : cell.getTextX();
+            final int y = caption ? (int) cell.getCaptionY() : cell.getTextY();
+            setIsDescription(false);
+            setIsFactCheck(false);
+            setIsRich(rich);
+
+            final CharSequence text = getText(cell, true);
+            final int top = getParentTopPadding() + dp(8);
+            final int bottom = parentView.getHeight() - getParentBottomPadding() - dp(28);
+            final int visibleY = Math.max(0, top - (int) cell.getY() - y);
+            fillLayoutForCoords(0, visibleY, cell, layoutBlock, true);
+            int offset = 0;
+            if (layoutBlock.layout != null) {
+                final int line = layoutBlock.layout.getLineForVertical((int) (visibleY - layoutBlock.yOffset));
+                offset = layoutBlock.charOffset + layoutBlock.layout.getLineStart(line);
+            }
+
+            int start = firstSelectionCharacter(text, Math.min(offset, text.length()));
+            if (start == text.length()) {
+                start = firstSelectionCharacter(text, 0);
+            }
+            final BreakIterator words = BreakIterator.getWordInstance();
+            words.setText(text.toString());
+            final int end = words.following(start);
+
+            clear(true);
+            updateTextPosition(x, y);
+            select(cell, start, end, rich);
+            final int handleY = (int) cell.getY() + y + offsetToCord(end)[1];
+            if (top < bottom && (handleY < top || handleY > bottom)) {
+                parentRecyclerView.scrollBy(0, handleY - (handleY < top ? top : bottom));
+            }
+            stopScrolling();
+            return true;
+        }
+
+        private static int firstSelectionCharacter(CharSequence text, int offset) {
+            while (offset < text.length() && (Character.isWhitespace(text.charAt(offset)) || Character.isSpaceChar(text.charAt(offset)))) {
+                offset++;
+            }
+            return offset;
         }
 
         @Override
@@ -2376,6 +2478,10 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             return cell.getMessageObject().messageText;
         }
 
+        protected boolean copyWholeRichTables() {
+            return true;
+        }
+
         @Override
         protected boolean onCopyOverride() {
             if (!isRich || selectedView == null || selectedView.getMessageObject() == null) return false;
@@ -2384,7 +2490,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             final CharSequence plain = getSelectedText();
             if (plain == null || plain.length() == 0) return false;
             String html = null;
-            try { html = rich.getSelectionHtml(selectionStart, selectionEnd); } catch (Exception e) { FileLog.e(e); }
+            try { html = rich.getSelectionHtml(selectionStart, selectionEnd, copyWholeRichTables()); } catch (Exception e) { FileLog.e(e); }
             if (html == null || html.length() == 0) return false;
             AndroidUtilities.addToClipboard(plain, html);
             return true;
@@ -2443,7 +2549,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 return;
             }
 
-            if (messageObject.getId() == selectedCellId) {
+            if (isSelected(messageObject)) {
                 int selectionStart = this.selectionStart - block.charactersOffset;
                 int selectionEnd = this.selectionEnd - block.charactersOffset;
                 selectionStart = Utilities.clamp(selectionStart, block.textLayout.getText().length(), 0);
@@ -2473,7 +2579,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             if (messageObject == null) {
                 return;
             }
-            if (isDescription || isFactCheck || isRich || selectedView == null || selectedView.getMessageObject() == null || selectedView.getMessageObject().getId() != messageObject.getId()) {
+            if (isDescription || isFactCheck || isRich || selectedView == null || !isSelected(messageObject)) {
                 return;
             }
 
@@ -2525,7 +2631,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     return -1;
                 }
                 TextLayoutBlock lastBlock = rich.textBlocks.get(rich.textBlocks.size() - 1);
-                // Any Layout: a widget's selectable text is a Layout of its own (WidgetText), not a StaticLayout.
+
                 lastLayout = lastBlock.getLayout();
                 yOffset = lastBlock.getY();
             } else if (cell.hasCaptionLayout()) {
@@ -2841,13 +2947,13 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
         }
 
         public void onChatMessageCellAttached(ChatMessageCell chatMessageCell) {
-            if (chatMessageCell.getMessageObject() != null && chatMessageCell.getMessageObject().getId() == selectedCellId) {
+            if (isSelected(chatMessageCell.getMessageObject())) {
                 this.selectedView = chatMessageCell;
             }
         }
 
         public void onChatMessageCellDetached(ChatMessageCell chatMessageCell) {
-            if (chatMessageCell.getMessageObject() != null && chatMessageCell.getMessageObject().getId() == selectedCellId) {
+            if (selectedView == chatMessageCell) {
                 this.selectedView = null;
             }
         }
@@ -2953,7 +3059,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             if (!isRich || layout == null || selectedView == null || selectedView.getMessageObject() == null) {
                 return;
             }
-            if (selectedView.getMessageObject().getId() != messageObject.getId()) {
+            if (!isSelected(messageObject)) {
                 return;
             }
             if (messageObject.isOutOwner()) {
@@ -2994,7 +3100,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             try {
                 currentEditDate = messageObject.messageOwner.edit_date;
             } catch (Exception ignore) {}
-            if (selectedCellId == messageObject.getId()) {
+            if (isSelected(messageObject)) {
                 clear(true);
             }
         }

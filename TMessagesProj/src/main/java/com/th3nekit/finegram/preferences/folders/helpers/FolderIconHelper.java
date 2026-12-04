@@ -51,6 +51,7 @@ public class FolderIconHelper {
         folderIcons.put("\uD83D\uDCBC", R.drawable.filter_work_solar);
         folderIcons.put("\uD83D\uDD14", R.drawable.filter_unmuted_solar);
         folderIcons.put("\uD83D\uDCE2", R.drawable.filter_channel);
+        folderIcons.put("\uD83D\uDCF0", R.drawable.tabs_news_24);
         folderIcons.put("\uD83D\uDCC1", R.drawable.filter_custom_solar);
         folderIcons.put("\uD83D\uDCCB", R.drawable.filter_setup_solar);
     }

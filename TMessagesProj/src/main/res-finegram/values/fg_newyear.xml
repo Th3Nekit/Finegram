@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_NY_Title">New Year</string>
+    <string name="FG_NY_Menu_Desc">Garland, snow, frost, fireworks and gifts</string>
+    <string name="FG_NY_Desc">Holiday effects in the chat list and in chats. Each one can be turned off separately.</string>
+    <string name="FG_NY_Enabled">New Year mode</string>
+    <string name="FG_NY_Enabled_Desc">Turns all the effects below on or off</string>
+    <string name="FG_NY_Season">Holidays only</string>
+    <string name="FG_NY_Season_Desc">Turn on automatically only from December 15 to January 14</string>
+    <string name="FG_NY_Inactive">It is not the holidays yet, so the effects are off. Turn on “New Year mode” to see them now.</string>
+    <string name="FG_NY_Header_Main">Chat list</string>
+    <string name="FG_NY_Header_Chats">Chats</string>
+    <string name="FG_NY_Garland">Garland</string>
+    <string name="FG_NY_Garland_Desc">Lights along the header twinkle in waves. Tap a bulb to make it flash</string>
+    <string name="FG_NY_Countdown">Countdown</string>
+    <string name="FG_NY_Countdown_Desc">On December 31 a sign on the garland counts down to midnight. Fireworks at 00:00</string>
+    <string name="FG_NY_Countdown_Sign">TO NEW YEAR</string>
+    <string name="FG_NY_Frost">Frost on glass</string>
+    <string name="FG_NY_Frost_Desc">Frost patterns along the chat list header. They melt under your finger and grow back</string>
+    <string name="FG_NY_Star">Online star</string>
+    <string name="FG_NY_Star_Desc">A sparkling star instead of the online dot</string>
+    <string name="FG_NY_Tilt">Snow follows tilt</string>
+    <string name="FG_NY_Tilt_Desc">Snowflakes in chats drift where the phone is tilted. Shake it to start a blizzard. Works with “Snow in chats” on</string>
+    <string name="FG_NY_Greeting">Fireworks on greetings</string>
+    <string name="FG_NY_Greeting_Desc">Send “Happy New Year” or 🎆 and fireworks fly out of the input field. Only you see them</string>
+    <string name="FG_NY_Gift">Gift message</string>
+    <string name="FG_NY_Gift_Desc">Long-press send and choose “Send as gift”. In Finegram the message arrives in a box that opens on tap. Other apps show the text under a spoiler</string>
+    <string name="FG_NY_Gift_Send">Send as gift</string>
+    <string name="FG_NY_Gift_Title">Gift</string>
+    <string name="FG_NY_Gift_Tap">Tap to open</string>
+    <string name="FG_NY_Letters">Frost letters</string>
+    <string name="FG_NY_Letters_Desc">Typed characters emerge from ice with sparks around them</string>
+    <string name="FG_NY_Fireworks">Launch fireworks</string>
+    <string name="FG_NY_Fireworks_Hint">Shows the fireworks you will see at midnight. Long-press any row to copy a link to it.</string>
+    <string name="FG_UnreadOnly_Show">Show unread</string>
+    <string name="FG_UnreadOnly_ShowAll">Show all chats</string>
+    <string name="FG_UnreadOnly_On">Showing unread chats only. Bring back all chats from the tab menu</string>
+    <string name="FG_UnreadOnly_Off">Showing all chats</string>
+    <string name="FG_Dictation">Swipe to dictate</string>
+    <string name="FG_Dictation_Desc">Swipe left while recording a voice message and your words appear as text in the input field. In chats where voice messages are off, hold the mic and speak</string>
+    <string name="FG_Dictation_Speak">Speak, the text will appear in the input field</string>
+    <string name="FG_Dictation_Failed">Could not recognize speech</string>
+    <string name="FG_NY_Gift_Open">Open</string>
+</resources>

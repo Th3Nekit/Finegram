@@ -27,23 +27,19 @@ import org.telegram.utils.settings.SharedSettings;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
-/**
- * The confirm button of {@link SimpleActionBar}, placed right of the menu. Its look comes from the
- * experimental settings: {@link Style} picks the color and {@link Shape} picks a check or a text.
- * A glass button appears only while it is active; an accent button stays and dims when inactive.
- */
+
 public class SimpleActionBarDoneButton extends View implements FactorAnimator.Target {
     public enum Style {
-        /** White glass, shown only while active. */
+
         GLASS,
-        /** Filled accent color, always shown; an inactive button mixes the accent with the background. */
+
         ACCENT
     }
 
     public enum Shape {
-        /** A round button with a check, of the back button size. */
+
         ICON,
-        /** A pill with the action text: "Save", "Create", "Apply". */
+
         TEXT
     }
 
@@ -100,12 +96,7 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
         return id;
     }
 
-    /* State */
 
-    /**
-     * Whether the action can be done now (there are changes to save). A glass button appears and
-     * disappears, an accent button changes its color.
-     */
     public void setActive(boolean active, boolean animated) {
         if (activeAnimator.getValue() == active && (animated || !activeAnimator.isAnimating())) {
             return;
@@ -119,7 +110,7 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
         return activeAnimator.getValue();
     }
 
-    /** Replaces the check or the text with a spinner while the action is being done. */
+
     public void setLoading(boolean loading, boolean animated) {
         loadingAnimator.setValue(loading, animated && parentBar.isAnimationsAllowed());
         invalidate();
@@ -151,7 +142,7 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
         }
     }
 
-    /** How much the button is shown: an accent button is always there, a glass one only while active. */
+
     float getVisibleFactor() {
         return style == Style.ACCENT ? 1f : activeAnimator.getFloatValue();
     }
@@ -172,7 +163,6 @@ public class SimpleActionBarDoneButton extends View implements FactorAnimator.Ta
         invalidate();
     }
 
-    /* Colors and size */
 
     void updateColors() {
         final Theme.ResourcesProvider resourcesProvider = parentBar.resourcesProvider;

@@ -609,7 +609,7 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
 
     @Override
     public void updateColors() {
-        // pooled FilterViews are Theme.Colorable and are recolored by the theme dispatcher (no pool clear on every frame)
+
         for (int i = 0; i < getCachedChildCount(); i++) {
             View view = getCachedChildAt(i);
             if (view instanceof FilterView) {
@@ -623,7 +623,7 @@ public class FiltersView extends RecyclerListView implements Theme.Colorable {
                 ((FilterView) view).updateColors();
             }
         }
-        // list selector: bound in the constructor (ThemeBind.listSelectorColor), recreating it here would allocate every frame
+
     }
 
     private class Adapter extends RecyclerListView.SelectionAdapter {

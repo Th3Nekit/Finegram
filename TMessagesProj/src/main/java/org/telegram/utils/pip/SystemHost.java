@@ -10,6 +10,7 @@ import android.content.IntentFilter;
 import android.graphics.drawable.Icon;
 import android.app.PictureInPictureParams;
 import android.app.PictureInPictureUiState;
+import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Build;
@@ -29,10 +30,7 @@ import org.telegram.messenger.utils.WindowVisibilityManager;
 
 import java.util.ArrayList;
 
-/**
- * System PiP of the whole activity. At most one session at a time.
- * Owns PictureInPictureParams while it has a candidate; otherwise resets them.
- */
+
 final class SystemHost {
     private static final float MIN_RATIO = 0.45f;
     private static final float MAX_RATIO = 2.35f;
@@ -97,15 +95,14 @@ final class SystemHost {
         return isOwner;
     }
 
-    /* Params */
 
     void update() {
         if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
         }
         if (active != null) {
-            // not while entering: the system reads the params during its enter transition, and a
-            // change then (auto-enter off, a hint taken from the shrinking window) cancels its animation
+
+
             if (!entering) {
                 applyParams(active);
             }
@@ -121,13 +118,11 @@ final class SystemHost {
             appliedParamsKey = null;
             AndroidUtilities.resetPictureInPictureParams(activity);
         }
-        updateMediaSession(candidate);
+
+        releaseMediaSession();
     }
 
-    /**
-     * Content shown in its primary UI wins (the user is looking at it); otherwise an in-app
-     * floating window with the highest priority, the most recent on a tie.
-     */
+
     private @Nullable PipSession findCandidate() {
         if (!PipEnvironment.canUseSystemPip(activity) || PipEnvironment.canDrawOverlays(activity)) {
             return null;
@@ -135,6 +130,9 @@ final class SystemHost {
         final ArrayList<PipSession> sessions = coordinator.getSessions();
         for (int i = sessions.size() - 1; i >= 0; i--) {
             final PipSession session = sessions.get(i);
+            if (!canUseSystem(session)) {
+                continue;
+            }
             if (session.state == PipSession.STATE_PRIMARY && session.content.getFloatingView() == null && session.content.isPrimaryVisible() && session.content.needsPipOutsideApp()) {
                 return session;
             }
@@ -142,7 +140,7 @@ final class SystemHost {
         PipSession best = null;
         for (int i = sessions.size() - 1; i >= 0; i--) {
             final PipSession session = sessions.get(i);
-            if (session.state != PipSession.STATE_FLOATING || !session.content.needsPipOutsideApp()) {
+            if (!canUseSystem(session) || session.state != PipSession.STATE_FLOATING || !session.content.needsPipOutsideApp()) {
                 continue;
             }
             final boolean inAppWindow;
@@ -160,7 +158,7 @@ final class SystemHost {
         }
         for (int i = sessions.size() - 1; i >= 0; i--) {
             final PipSession session = sessions.get(i);
-            if (session.state == PipSession.STATE_PRIMARY && session.content.canEnterWithoutUi() && session.content.needsPipOutsideApp()
+            if (canUseSystem(session) && session.state == PipSession.STATE_PRIMARY && session.content.canEnterWithoutUi() && session.content.needsPipOutsideApp()
                 && (best == null || session.content.getPriority() > best.content.getPriority())) {
                 best = session;
             }
@@ -168,7 +166,12 @@ final class SystemHost {
         return best;
     }
 
-    /** What was set last: the same params are not sent again (the hint is refreshed often). */
+
+    private static boolean canUseSystem(@NonNull PipSession session) {
+        return session.content.getFloatingShape() != PipContent.SHAPE_ROUND;
+    }
+
+
     private @Nullable String appliedParamsKey;
 
     @RequiresApi(api = Build.VERSION_CODES.O)
@@ -181,14 +184,14 @@ final class SystemHost {
         AndroidUtilities.setPictureInPictureParams(activity, params);
     }
 
-    /** Between the start of entering system PiP and PiP mode reported by the activity. */
+
     private boolean entering;
 
-    /** Source rect hint taken while the content was shown in its primary UI or floating window. */
+
     private final Rect lastHint = new Rect();
     private boolean lastHintValid;
 
-    /** Key of the params built last by {@link #buildParams}. */
+
     private @Nullable String paramsKey;
     private final StringBuilder keyBuilder = new StringBuilder();
 
@@ -211,8 +214,8 @@ final class SystemHost {
             builder.setAspectRatio(rational);
             keyBuilder.append(rational);
         }
-        // the primary UI is gone in PiP: keep the hint taken before, the system may read the
-        // params again while the enter transition starts (an empty hint cancels its animation)
+
+
         if (session.state != PipSession.STATE_SYSTEM) {
             lastHintValid = getSourceRect(session, lastHint);
         }
@@ -235,7 +238,6 @@ final class SystemHost {
         return builder.build();
     }
 
-    /* Actions */
 
     private static final String ACTION_INTENT = "org.telegram.utils.pip.ACTION";
     private static final String EXTRA_ACTION_ID = "action_id";
@@ -266,7 +268,7 @@ final class SystemHost {
             final Intent intent = new Intent(ACTION_INTENT);
             intent.setPackage(activity.getPackageName());
             intent.putExtra(EXTRA_ACTION_ID, action.id);
-            // the request code is the action id: the same PendingIntent is reused, not piled up
+
             final PendingIntent pendingIntent = PendingIntent.getBroadcast(activity, action.id, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             final RemoteAction remoteAction = new RemoteAction(Icon.createWithResource(activity, action.iconRes), action.title, action.title, pendingIntent);
             remoteAction.setEnabled(action.enabled);
@@ -285,9 +287,10 @@ final class SystemHost {
         return result;
     }
 
-    /** Enter system PiP right now, e.g. from a PiP button in the content's own UI. */
+
     boolean enterNow(@NonNull PipSession session) {
-        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || active != null || !PipEnvironment.canUseSystemPip(activity)) {
+        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || active != null || !PipEnvironment.canUseSystemPip(activity)
+            || !canUseSystem(session)) {
             return false;
         }
         final PictureInPictureParams params = buildParams(session);
@@ -303,7 +306,7 @@ final class SystemHost {
         return false;
     }
 
-    /** Source rect hint in activity window coordinates (the decor view). */
+
     private boolean getSourceRect(@NonNull PipSession session, @NonNull Rect out) {
         if (activity == null) {
             return false;
@@ -324,11 +327,10 @@ final class SystemHost {
         if (!out.intersect(0, 0, decorView.getWidth(), decorView.getHeight())) {
             return false;
         }
-        // cut by the window edge (zoomed in): another aspect than the content, the system rejects it
+
         return Math.abs(out.width() / (float) out.height() / aspect - 1f) < 0.02f;
     }
 
-    /* Media session */
 
     private void updateMediaSession(@Nullable PipSession session) {
         final Player player = session != null ? session.content.getMediaSessionPlayer() : null;
@@ -356,7 +358,6 @@ final class SystemHost {
         }
     }
 
-    /* Activity callbacks */
 
     void onUserLeaveHint() {
         if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || PipEnvironment.useAutoEnter()) {
@@ -411,7 +412,7 @@ final class SystemHost {
                 startEnter(candidate);
             }
             if (active == null) {
-                // nothing of ours is shown: never hide the activity content for an empty window
+
                 return;
             }
         }
@@ -424,7 +425,6 @@ final class SystemHost {
         }
     }
 
-    /* Transitions */
 
     private void startEnter(@NonNull PipSession session) {
         if (layout == null || activity == null) {
@@ -441,11 +441,8 @@ final class SystemHost {
         session.stateBeforeSystem = session.state;
 
         final View systemView = session.floating == null ? session.content.createSystemView(activity) : null;
-        // Without a hint (calls) the system covers the window with the app icon while it shrinks:
-        // the own UI stays until PiP mode is reported, the system view would fill the whole
-        // window before that. With a hint the content is hidden now, not when PiP mode is
-        // reported: the primary UI (e.g. the viewer's own window) goes away below, and the
-        // activity content would show through for a frame.
+
+
         final boolean showOnComplete = systemView != null && hint.isEmpty();
         if (contentVisibility != null && !showOnComplete) {
             contentVisibility.setHidden(true);
@@ -470,6 +467,7 @@ final class SystemHost {
         activeTarget = target;
         activeSystemView = systemView;
         session.state = PipSession.STATE_SYSTEM;
+        updateMediaSession(session);
     }
 
     private void completeEnter() {
@@ -500,6 +498,16 @@ final class SystemHost {
         final PipTextureView target = activeTarget;
         final View systemView = activeSystemView;
         PipCoordinator.log("system: exit to app");
+
+
+        Bitmap lastFrame = null;
+        if (session != null && systemView == null && target != null && session.stateBeforeSystem != PipSession.STATE_FLOATING && target.isAvailable()) {
+            try {
+                lastFrame = target.getBitmap();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
         active = null;
         activeTarget = null;
         activeSystemView = null;
@@ -529,12 +537,12 @@ final class SystemHost {
             session.state = PipSession.STATE_PRIMARY;
             android.graphics.SurfaceTexture texture = target.takeSurfaceTexture();
             if (texture == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // entering failed before the target was drawn: the content still has to take its
-                // UI back (it released it in releasePrimary), with an empty texture
+
+
                 texture = new android.graphics.SurfaceTexture(false);
             }
             if (texture != null) {
-                session.content.restorePrimary(texture);
+                session.content.restorePrimary(texture, lastFrame);
             }
         }
         coordinator.invalidateSystem();
@@ -574,7 +582,7 @@ final class SystemHost {
             session.content.releaseSystemView(systemView);
         }
         if (activity != null && isInPip && AndroidUtilities.isInPictureInPictureMode(activity)) {
-            // the content ended while shown in system PiP
+
             activity.moveTaskToBack(false);
         }
         isInPip = false;

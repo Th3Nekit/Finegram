@@ -863,11 +863,12 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         useProxySettings = !useProxySettings;
         updateRows(true);
 
-        SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
-        editor.putBoolean("proxy_enabled", useProxySettings);
-        editor.apply();
-
-        ConnectionsManager.setProxySettings(useProxySettings, SharedConfig.currentProxy.settings);
+        synchronized (SharedConfig.getProxyListSync()) {
+            SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
+            editor.putBoolean("proxy_enabled", useProxySettings);
+            editor.apply();
+            ConnectionsManager.setProxySettings(useProxySettings, SharedConfig.currentProxy.settings);
+        }
         NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
         NotificationCenter.getGlobalInstance().addObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
@@ -905,14 +906,16 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             return;
         }
         if (!selectedItems.isEmpty()) listAdapter.clearSelected();
-        if (FGBypassConfig.enabled) FGBypassController.getInstance().setEnabled(false);
         useProxySettings = true;
-        SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
-        info.settings.toSharedPreferences(editor);
-        editor.putBoolean("proxy_enabled", true);
-        editor.apply();
-        SharedConfig.currentProxy = info;
-        ConnectionsManager.setProxySettings(true, info.settings);
+        synchronized (SharedConfig.getProxyListSync()) {
+            SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
+            info.settings.toSharedPreferences(editor);
+            editor.putBoolean("proxy_enabled", true);
+            editor.apply();
+            SharedConfig.currentProxy = info;
+            ConnectionsManager.setProxySettings(true, info.settings);
+        }
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
         updateRows(true);
         updateProxyStatus(null);
         presentFragment(new com.th3nekit.finegram.core.ui.proxy.ProxyConnectionActivity(currentAccount, info));
@@ -967,8 +970,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
     private static boolean isOwnBypass(SharedConfig.ProxyInfo proxy) {
         return proxy != null
-                && com.th3nekit.finegram.net.bypass.WsBypassCore.LOCAL_PROXY_HOST.equals(proxy.settings.getAddress())
-                && proxy.settings.getPort() == com.th3nekit.finegram.net.bypass.FGBypassConfig.localPort;
+                && com.th3nekit.finegram.net.bypass.ProxyApplier.isOwnedProxy(proxy.settings);
     }
 
     @Override
@@ -1005,7 +1007,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         SharedConfig.ProxyInfo info = SharedConfig.currentProxy;
         boolean connected = currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
         boolean enabled = useProxySettings && info != null;
-        CharSequence title = info == null ? getString(R.string.ProxyConnections) : com.exteragram.messenger.proxy.ProxyController.getDisplayName(info);
+        CharSequence title = info == null ? getString(R.string.FG_Proxy_HeroTitle) : com.exteragram.messenger.proxy.ProxyController.getDisplayName(info);
         String status = getString(currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork ? R.string.WaitingForNetwork : connected ? R.string.FG_ProxyOnline : R.string.Connecting);
         if (!enabled) {
             status = getString(R.string.MenuProxyDisabled) + " · " + status;
@@ -1231,7 +1233,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 }
                 case VIEW_TYPE_HEADER: {
                     ProxySettingsSheet25.SectionHeader header = (ProxySettingsSheet25.SectionHeader) holder.itemView;
-                    header.setText(position == subscriptionHeaderRow ? FGSubscriptionUi.text("FG_Subscription_Heading") : getString(R.string.ProxyConnections));
+                    header.setText(position == subscriptionHeaderRow ? FGSubscriptionUi.text("FG_Subscription_Heading") : getString(R.string.FG_Proxy_ListHeader));
                     header.updateColors();
                     break;
                 }
@@ -1472,17 +1474,10 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
 
-//        themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
-
-
-
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG | ThemeDescription.FLAG_IMAGECOLOR, new Class[]{TextDetailProxyCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText6));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG | ThemeDescription.FLAG_IMAGECOLOR, new Class[]{TextDetailProxyCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText2));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG | ThemeDescription.FLAG_IMAGECOLOR, new Class[]{TextDetailProxyCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGreenText));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG | ThemeDescription.FLAG_IMAGECOLOR, new Class[]{TextDetailProxyCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_text_RedRegular));
-
-
 
 
         return themeDescriptions;
@@ -1491,7 +1486,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     private int safeSurfShadowRow = -1;
 
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

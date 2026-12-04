@@ -18,7 +18,9 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CornerPath;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EditTextBoldCursor;
 
 public class EditTextOutline extends EditTextBoldCursor {
@@ -77,6 +79,15 @@ public class EditTextOutline extends EditTextBoldCursor {
     }
 
     @Override
+    protected void onScrollChanged(int horiz, int vert, int oldHoriz, int oldVert) {
+        super.onScrollChanged(horiz, vert, oldHoriz, oldVert);
+        if (horiz != oldHoriz) {
+            isFrameDirty = true;
+            invalidate();
+        }
+    }
+
+    @Override
     public void setGravity(int gravity) {
         super.setGravity(gravity);
         mUpdateCachedBitmap = true;
@@ -94,6 +105,7 @@ public class EditTextOutline extends EditTextBoldCursor {
         if (mFrameColor == 0 && frameColor != 0) {
             setPadding(dp(7 + 12), dp(7), dp(7 + 12), dp(7));
             setCursorColor(0xffffffff);
+
         } else if (mFrameColor != 0 && frameColor == 0) {
             setPadding(dp(7), dp(7), dp(7), dp(7));
             setCursorColor(0xffffffff);
@@ -178,13 +190,23 @@ public class EditTextOutline extends EditTextBoldCursor {
                     lines[i].set(layout.getLineLeft(i), layout.getLineTop(i), layout.getLineRight(i), layout.getLineBottom(i));
 
                     if (lines[i].width() > dp(1)) {
-                        lines[i].inset(-getTextSize() / 3f, 0);
+
+                        lines[i].inset(tallFrame ? -getTextSize() * (SPOKEN_PADDING + SPOKEN_FRAME_GAP) : -getTextSize() / 3f, 0);
                         lines[i].top += AndroidUtilities.dpf2(1.2f);
                         lines[i].bottom += AndroidUtilities.dpf2(1);
-                        lines[i].left = Math.max(-getPaddingLeft(), lines[i].left);
-                        lines[i].right = Math.min(getWidth() - getPaddingLeft(), lines[i].right);
+
+                        lines[i].left = Math.max(getScrollX() - getPaddingLeft(), lines[i].left);
+                        lines[i].right = Math.min(getScrollX() + getWidth() - getPaddingLeft(), lines[i].right);
                     } else {
                         lines[i].left = lines[i].right;
+                    }
+
+                    if (tallFrame && lines[i].width() > 0) {
+
+                        final Paint.FontMetrics fm = getPaint().getFontMetrics();
+                        final float base = layout.getLineBaseline(i), gap = getTextSize() * (SPOKEN_PADDING + SPOKEN_FRAME_GAP);
+                        lines[i].top = Math.max(-getPaddingTop(), base + fm.ascent * SPOKEN_ASCENT - gap);
+                        lines[i].bottom = Math.min(getHeight() - getPaddingTop(), base + fm.descent * SPOKEN_DESCENT + gap);
                     }
 
                     if (i > 0 && lines[i - 1].width() > 0) {
@@ -253,7 +275,111 @@ public class EditTextOutline extends EditTextBoldCursor {
         } else {
             framePadding = null;
         }
+        drawSpokenWord(canvas);
         super.onDraw(canvas);
+    }
+
+
+    private static final long SPOKEN_APPEAR_MS = 220, SPOKEN_MOVE_MS = 240;
+
+
+    private static final float SPOKEN_ASCENT = .86f, SPOKEN_DESCENT = .9f, SPOKEN_PADDING = .14f, SPOKEN_FRAME_GAP = .12f;
+
+    private boolean tallFrame;
+
+
+    public void setTallFrame(boolean tall) {
+        if (tallFrame == tall) return;
+        tallFrame = tall;
+        isFrameDirty = true;
+        invalidate();
+    }
+    private static final int SPOKEN_NONE = -1, SPOKEN_ANIMATING = -2;
+
+    private int[] spokenWords;
+    private long spokenTime;
+    private int spokenDrawn = Integer.MIN_VALUE;
+    private Paint spokenPaint;
+    private final Path spokenPath = new Path();
+    private final RectF spokenRect = new RectF(), spokenFrom = new RectF();
+
+
+    public void setSpokenWords(int[] words) {
+        if (spokenWords == words) return;
+        spokenWords = words;
+        spokenDrawn = Integer.MIN_VALUE;
+        invalidate();
+    }
+
+
+    public boolean setSpokenTime(long ms) {
+        spokenTime = ms;
+        if (spokenWords == null) return false;
+        final int index = spokenIndex(ms);
+        final int state = index < 0 ? SPOKEN_NONE : ms - spokenWords[index * 4 + 2] < Math.max(SPOKEN_APPEAR_MS, SPOKEN_MOVE_MS) ? SPOKEN_ANIMATING : index;
+        if (state == spokenDrawn && state != SPOKEN_ANIMATING) return false;
+        spokenDrawn = state;
+        invalidate();
+        return true;
+    }
+
+
+    private int spokenIndex(long ms) {
+        int index = -1;
+        for (int i = 0; i * 4 + 3 < spokenWords.length; ++i) {
+            if (spokenWords[i * 4 + 2] > ms) break;
+            index = i;
+        }
+        return index;
+    }
+
+    private boolean spokenWordRect(Layout layout, int index, RectF out) {
+        final int start = spokenWords[index * 4], end = spokenWords[index * 4 + 1];
+        if (start < 0 || start >= end || end > layout.getText().length()) return false;
+        spokenPath.rewind();
+        layout.getSelectionPath(start, end, spokenPath);
+        spokenPath.computeBounds(out, false);
+        if (out.isEmpty()) return false;
+        final Paint.FontMetrics fm = getPaint().getFontMetrics();
+        final float base = layout.getLineBaseline(layout.getLineForOffset(start)), padding = getTextSize() * SPOKEN_PADDING;
+        out.set(out.left - padding, base + fm.ascent * SPOKEN_ASCENT - padding, out.right + padding, base + fm.descent * SPOKEN_DESCENT + padding);
+        return true;
+    }
+
+    private void drawSpokenWord(Canvas canvas) {
+        final Layout layout = getLayout();
+        if (spokenWords == null || layout == null) return;
+        final int index = spokenIndex(spokenTime);
+        if (index < 0 || !spokenWordRect(layout, index, spokenRect)) return;
+        final long dt = spokenTime - spokenWords[index * 4 + 2];
+        float scale = 1f, alpha = 1f;
+        if (index > 0 && spokenWordRect(layout, index - 1, spokenFrom) && Math.abs(spokenFrom.centerY() - spokenRect.centerY()) < 1f) {
+
+            if (dt < SPOKEN_MOVE_MS) {
+                final float t = dt / (float) SPOKEN_MOVE_MS;
+                final float e = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(t);
+                spokenRect.set(
+                    AndroidUtilities.lerp(spokenFrom.left, spokenRect.left, e),
+                    AndroidUtilities.lerp(spokenFrom.top, spokenRect.top, e),
+                    AndroidUtilities.lerp(spokenFrom.right, spokenRect.right, e),
+                    AndroidUtilities.lerp(spokenFrom.bottom, spokenRect.bottom, e)
+                );
+                scale = 1f - .2f * (float) Math.sin(Math.PI * e);
+            }
+        } else {
+
+            final float v = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(1f, dt / (float) SPOKEN_APPEAR_MS));
+            scale = .75f + .25f * v;
+            alpha = v;
+        }
+        if (spokenPaint == null) spokenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        spokenPaint.setColor(Theme.multAlpha(getCurrentTextColor(), .3f * alpha));
+        final float r = getTextSize() * .25f;
+        canvas.save();
+        canvas.translate(getPaddingLeft(), getPaddingTop());
+        canvas.scale(scale, scale, spokenRect.centerX(), spokenRect.centerY());
+        canvas.drawRoundRect(spokenRect, r, r, spokenPaint);
+        canvas.restore();
     }
 
     @Override

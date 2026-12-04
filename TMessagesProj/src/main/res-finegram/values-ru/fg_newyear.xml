@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_NY_Title">Новый год</string>
+    <string name="FG_NY_Menu_Desc">Гирлянда, снег, иней, салют и подарки</string>
+    <string name="FG_NY_Desc">Праздничные эффекты в списке чатов и в чатах. Каждый можно выключить отдельно.</string>
+    <string name="FG_NY_Enabled">Новогодний режим</string>
+    <string name="FG_NY_Enabled_Desc">Общий выключатель всех эффектов ниже</string>
+    <string name="FG_NY_Season">Только в праздники</string>
+    <string name="FG_NY_Season_Desc">Сами включаются только с 15 декабря по 14 января</string>
+    <string name="FG_NY_Inactive">Сейчас не праздники, поэтому эффекты выключены. Включи «Новогодний режим», чтобы увидеть их сейчас.</string>
+    <string name="FG_NY_Header_Main">Список чатов</string>
+    <string name="FG_NY_Header_Chats">Чаты</string>
+    <string name="FG_NY_Garland">Гирлянда</string>
+    <string name="FG_NY_Garland_Desc">Лампочки на шапке мерцают волнами. Нажми на лампочку, и она вспыхнет</string>
+    <string name="FG_NY_Countdown">Обратный отсчёт</string>
+    <string name="FG_NY_Countdown_Desc">31 декабря на гирлянде висит табличка с часами до полуночи. В 00:00 салют</string>
+    <string name="FG_NY_Countdown_Sign">ДО НОВОГО ГОДА</string>
+    <string name="FG_NY_Frost">Иней на стекле</string>
+    <string name="FG_NY_Frost_Desc">Морозные узоры по краям шапки списка чатов. Под пальцем тают и потом нарастают снова</string>
+    <string name="FG_NY_Star">Звезда «в сети»</string>
+    <string name="FG_NY_Star_Desc">Вместо точки онлайна искрящаяся звёздочка</string>
+    <string name="FG_NY_Tilt">Снег по наклону</string>
+    <string name="FG_NY_Tilt_Desc">Снежинки в чате летят туда, куда наклонён телефон. Встряхни, и поднимется метель. Работает при включённом «Снеге в чатах»</string>
+    <string name="FG_NY_Greeting">Салют на поздравление</string>
+    <string name="FG_NY_Greeting_Desc">Отправь «С Новым годом», «С наступающим» или 🎆, и из поля ввода вылетит салют. Его видишь только ты</string>
+    <string name="FG_NY_Gift">Сообщение-подарок</string>
+    <string name="FG_NY_Gift_Desc">Зажми кнопку отправки и выбери «Отправить подарком». В Finegram сообщение придёт в коробке, её открывают нажатием. В других клиентах это текст под спойлером</string>
+    <string name="FG_NY_Gift_Send">Отправить подарком</string>
+    <string name="FG_NY_Gift_Title">Подарок</string>
+    <string name="FG_NY_Gift_Tap">Нажми, чтобы открыть</string>
+    <string name="FG_NY_Letters">Буквы из инея</string>
+    <string name="FG_NY_Letters_Desc">Набранные символы проступают изо льда, вокруг разлетаются искры</string>
+    <string name="FG_NY_Fireworks">Запустить салют</string>
+    <string name="FG_NY_Fireworks_Hint">Показывает салют, который будет в полночь. Долгое нажатие на любой пункт копирует ссылку на него.</string>
+    <string name="FG_UnreadOnly_Show">Показать непрочитанные</string>
+    <string name="FG_UnreadOnly_ShowAll">Показать все чаты</string>
+    <string name="FG_UnreadOnly_On">Показаны только непрочитанные. Вернуть все можно в меню вкладки</string>
+    <string name="FG_UnreadOnly_Off">Показаны все чаты</string>
+    <string name="FG_Dictation">Диктовка свайпом</string>
+    <string name="FG_Dictation_Desc">Смахни влево во время записи голосового, и сказанное появится текстом в поле ввода. В чатах, где голосовые запрещены, зажми микрофон и говори</string>
+    <string name="FG_Dictation_Speak">Говори, текст появится в поле ввода</string>
+    <string name="FG_Dictation_Failed">Не удалось распознать речь</string>
+    <string name="FG_NY_Gift_Open">Открыть</string>
+</resources>

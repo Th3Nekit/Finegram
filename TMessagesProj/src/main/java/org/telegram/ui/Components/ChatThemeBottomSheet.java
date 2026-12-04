@@ -41,6 +41,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.utils.wallpaper.WallpaperFiles;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ChatThemeController;
@@ -419,7 +420,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                     applyTextView.setText(LocaleController.getString(R.string.ChatResetTheme));
                 } else {
                     applyTextView.setText(LocaleController.getString(R.string.ChatApplyTheme));
-                    if (chat != null && boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().channelWallpaperLevelMin) {
+                    if (chat != null && boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()) {
                         showSubText = true;
                         SpannableStringBuilder text = new SpannableStringBuilder("l");
                         if (lockSpan == null) {
@@ -427,7 +428,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                             lockSpan.setTopOffset(1);
                         }
                         text.setSpan(lockSpan, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        text.append(" ").append(LocaleController.formatPluralString("ReactionLevelRequiredBtn", chatActivity.getMessagesController().channelWallpaperLevelMin));
+                        text.append(" ").append(LocaleController.formatPluralString("ReactionLevelRequiredBtn", chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()));
                         applySubTextView.setText(text);
                     }
                 }
@@ -614,6 +615,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         if (forceDark != originalIsDark) {
             final Theme.ThemeInfo activeTheme = Theme.getActiveTheme().isDark() == originalIsDark ? Theme.getActiveTheme() : appThemeFor(originalIsDark);
             if (appThemeSwitched) {
+
                 switchAppTheme(activeTheme);
             } else {
                 Theme.applyTheme(activeTheme, false, originalIsDark);
@@ -622,6 +624,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         appThemeSwitched = false;
         startChatReveal(reveal);
     }
+
 
     private static Theme.ThemeInfo appThemeFor(boolean dark) {
         SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("themeconfig", Activity.MODE_PRIVATE);
@@ -636,8 +639,11 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         return dark ? Theme.getTheme(nightThemeName) : Theme.getTheme(dayThemeName);
     }
 
+
     private boolean switchingAppTheme;
+
     private boolean appThemeSwitched;
+
 
     private void switchAppTheme(Theme.ThemeInfo theme) {
         if (theme == null || theme == Theme.getActiveTheme()) {
@@ -650,6 +656,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             switchingAppTheme = false;
         }
     }
+
 
     private static Bitmap captureForReveal(Window lowerWindow, View lowerDecor, Window upperWindow, View upperDecor) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || upperDecor.getWidth() <= 0 || upperDecor.getHeight() <= 0) {
@@ -674,6 +681,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         upper.recycle();
         return bitmap;
     }
+
 
     private ThemeRevealView captureChatForReveal() {
         final Activity activity = chatActivity != null ? chatActivity.getParentActivity() : null;
@@ -813,6 +821,8 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         }
         FrameLayout decorView1 = (FrameLayout) chatActivity.getParentActivity().getWindow().getDecorView();
         FrameLayout decorView2 = (FrameLayout) getWindow().getDecorView();
+
+
         Bitmap bitmap = captureForReveal(chatActivity.getParentActivity().getWindow(), decorView1, getWindow(), decorView2);
         if (bitmap != null) {
             ThemeRevealView.eraseFromSnapshot(bitmap, null, darkThemeView);
@@ -830,6 +840,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         final float cx = position[0] + darkThemeView.getMeasuredWidth() / 2f;
         final float cy = position[1] + darkThemeView.getMeasuredHeight() / 2f;
         final float r = ThemeRevealView.coverRadius(cx, cy, bitmap.getWidth(), bitmap.getHeight());
+
 
         final ThemeRevealView revealView = new ThemeRevealView(getContext());
         revealView.setScaleType(ImageView.ScaleType.MATRIX);
@@ -850,6 +861,8 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                 revealView.setRadius(r * (isDark ? changeDayNightViewProgress : 1f - changeDayNightViewProgress));
                 if (!changedNavigationBarColor && changeDayNightViewProgress > .5f) {
                     changedNavigationBarColor = true;
+
+
                 }
             }
         });
@@ -887,6 +900,8 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                 }
             }
             if (AndroidUtilities.isTablet()) {
+
+
                 final Theme.ThemeInfo appTheme = appThemeFor(isDark);
                 if (appTheme != null && appTheme != Theme.getActiveTheme()) {
                     appThemeSwitched = isDark != originalIsDark;
@@ -939,7 +954,6 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             selectedItem = noThemeItem;
         }
 
-//            wallpaperItem.emoji = "\uD83C\uDFA8";
 
         boolean hasCurrentItem = false;
         ThemeKey currentThemeKey = currentTheme != null ? currentTheme.getThemeKey() : null;
@@ -1071,7 +1085,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         if (checkingBoostsLevel) {
             return;
         }
-        if (boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().channelWallpaperLevelMin) {
+        if (boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()) {
             chatActivity.getMessagesController().getBoostsController().userCanBoostChannel(chatActivity.getDialogId(), boostsStatus, canApplyBoost -> {
                 if (getContext() == null) {
                     return;
@@ -1233,7 +1247,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                                 String wallpaperLink = line.substring(4);
                                 Uri uri = Uri.parse(wallpaperLink);
                                 themeInfo.slug = uri.getQueryParameter("slug");
-                                themeInfo.pathToWallpaper = new File(ApplicationLoader.getFilesDirFixed(), Utilities.MD5(wallpaperLink) + ".wp").getAbsolutePath();
+                                themeInfo.pathToWallpaper = WallpaperFiles.themePicture(wallpaperLink).getAbsolutePath();
 
                                 String mode = uri.getQueryParameter("mode");
                                 if (mode != null) {
@@ -1599,6 +1613,8 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                 chatAttachButtonText.setText(LocaleController.getString(R.string.SetColorAsBackground));
                 chatAttachAlert.showLayout(chatAttachAlert.getPhotoLayout());
             }
+
+
         });
         chatAttachAlert.sizeNotifierFrameLayout.addView(chatAttachButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
     }
@@ -1760,6 +1776,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             FileLog.e(e);
         }
     }
+
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

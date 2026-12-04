@@ -190,13 +190,13 @@ public class UnconfirmedAuthHintCell extends FrameLayout implements Theme.Colora
         if (titleTextView == null || messageTextView == null || yesButton == null || noButton == null) {
             return;
         }
-        // setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+
         titleTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         messageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         yesButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
         final int yesRipple = Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteValueText), Theme.isCurrentThemeDark() ? .3f : .15f);
         if (yesButton.getBackground() != null) {
-            if (yesRipple != lastYesRipple) { // recoloring a RippleDrawable allocates a ColorStateList
+            if (yesRipple != lastYesRipple) {
                 Theme.setSelectorDrawableColor(yesButton.getBackground(), yesRipple, true);
             }
         } else {

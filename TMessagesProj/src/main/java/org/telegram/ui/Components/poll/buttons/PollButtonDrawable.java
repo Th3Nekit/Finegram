@@ -137,7 +137,7 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
                 Theme.getColor(Theme.key_chat_mediaLoaderPhotoIcon),
                 Theme.getColor(Theme.key_chat_mediaLoaderPhotoIconSelected));
         } else {
-            // keys: read on every draw, follow theme changes
+
             radialProgress.setColors(
                 Theme.getColor(Theme.key_chat_mediaLoaderPhoto),
                 Theme.getColor(Theme.key_chat_mediaLoaderPhotoSelected),
@@ -265,8 +265,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
     }
 
 
-
-
     public void setVotersCount(int count, boolean animated) {
         votersCountDrawable.setText(count > 0 ? LocaleController.formatShortNumber(count, null) : null, animated);
     }
@@ -298,7 +296,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
         final Rect bounds = getBounds();
 
         final int rightPadding = dp(hasMediaPadding ? 56.33f : 19);
-
 
 
         if (animatorShowVoters.getFloatValue() > 0) {

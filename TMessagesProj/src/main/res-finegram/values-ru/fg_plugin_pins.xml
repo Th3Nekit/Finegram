@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Plugins_Pin">Закрепить</string>
+    <string name="FG_Plugins_Unpin">Открепить</string>
+    <string name="FG_Plugins_PinHint">Нажмите на плагин, чтобы открыть настройки. Чтобы закрепить плагин, удерживайте его и выберите «Закрепить».</string>
+</resources>

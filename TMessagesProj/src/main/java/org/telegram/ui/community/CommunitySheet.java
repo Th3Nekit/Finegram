@@ -104,7 +104,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
         this, CubicBezierInterpolator.EASE_OUT_QUINT, 350);
 
 
-
     private ViewPagerFixed viewPager;
 
     private static final int ROW_ID_PENDING_REQUESTS = 100;
@@ -449,7 +448,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     }
 
 
-
     private void onClickCommunity(UItem item, View view, int position, float x, float y) {
         if (checkPendingRequestClick(item)) {
             return;
@@ -626,7 +624,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
             }
         }
     }
-
 
 
     @Override
@@ -1105,7 +1102,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
         }
 
 
-
         private boolean scrolling;
         public boolean wasAtTop;
         public boolean atTop() {
@@ -1181,12 +1177,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     }
 
 
-
-
-
-
-
-
     private void linkToCommunity(TLRPC.Chat chat, long communityId, boolean isHidden) {
         final long dialogId = -chat.id;
         final boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
@@ -1221,8 +1211,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
         CommunityUtils.showCommunityLinkSuccessToast(BulletinFactory.of((FrameLayout) containerView, resourcesProvider), status, isChannel);
         viewPager.scrollToPosition(0);
     }
-
-
 
 
     private void onChatsSearchTextChanged(String text) {
@@ -1328,7 +1316,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
     }
 
 
-
     private class FadeView extends View {
 
         public FadeView(Context context) {
@@ -1358,8 +1345,6 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
             gradientProtectionDrawableBottom.draw(canvas);
         }
     }
-
-
 
 
     @Override
@@ -1408,7 +1393,7 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
             if (backgroundPaint.getColor() != gray) {
                 setBackgroundColor(gray);
                 backgroundPaint.setColor(gray);
-                // navigation bar: follows the theme through fixNavigationBarKey (BottomSheet)
+
                 if (containerView != null) {
                     containerView.invalidate();
                 }

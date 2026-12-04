@@ -12,4 +12,6 @@ import com.th3nekit.finegram.core.icons.newHashMap
 
 class NoIconReplace : BaseIconReplace() {
     override val replaces: HashMap<Int, Int> = newHashMap()
+
+    override fun wrap(id: Int): Int = id
 }

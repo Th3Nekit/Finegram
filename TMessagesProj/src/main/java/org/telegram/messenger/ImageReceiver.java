@@ -942,7 +942,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             if (fileDrawable != null) {
                 fileDrawable.setAllowVibration(allowLottieVibration);
             }
-            if (allowStartLottieAnimation && (!fileDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
+            if (allowStartLottieAnimation && !emojiPaused && (!fileDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
                 fileDrawable.start();
             }
             fileDrawable.setAllowDecodeSingleFrame(true);
@@ -1169,7 +1169,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             if (lottieDrawable != null) {
                 lottieDrawable.setAllowVibration(allowLottieVibration);
             }
-            if (lottieDrawable != null && allowStartLottieAnimation && (!lottieDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
+            if (lottieDrawable != null && allowStartLottieAnimation && !emojiPaused && (!lottieDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
                 lottieDrawable.start();
             }
             return true;
@@ -1205,7 +1205,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             lottieDrawable.addParentView(this);
             lottieDrawable.setAllowVibration(allowLottieVibration);
         }
-        if (lottieDrawable != null && allowStartLottieAnimation && (!lottieDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
+        if (lottieDrawable != null && allowStartLottieAnimation && !emojiPaused && (!lottieDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
             lottieDrawable.start();
         }
         final AnimatedFileDrawable animatedFileDrawable = getAnimation();
@@ -2752,7 +2752,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             animation.start();
         }
         RLottieDrawable lottie = getLottieAnimation();
-        if (lottie != null && allowStartLottieAnimation && (!lottie.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
+        if (lottie != null && allowStartLottieAnimation && !emojiPaused && (!lottie.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
             lottie.start();
         }
     }
@@ -2761,12 +2761,12 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     public void setEmojiPaused(boolean paused) {
         if (emojiPaused == paused) return;
         emojiPaused = paused;
-        allowStartLottieAnimation = !paused;
         RLottieDrawable rLottieDrawable = getLottieAnimation();
         if (rLottieDrawable != null) {
             if (paused) {
                 rLottieDrawable.stop();
-            } else if (!rLottieDrawable.isRunning()) {
+            } else if (attachedToWindow && allowStartLottieAnimation && !rLottieDrawable.isRunning()
+                    && (!rLottieDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
                 rLottieDrawable.start();
             }
         }
@@ -3029,7 +3029,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             if (attachedToWindow) {
                 fileDrawable.addParentView(this);
             }
-            if (allowStartLottieAnimation && (!fileDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
+            if (allowStartLottieAnimation && !emojiPaused && (!fileDrawable.isHeavyDrawable() || currentOpenedLayerFlags == 0)) {
                 fileDrawable.start();
             }
             fileDrawable.setAllowDecodeSingleFrame(true);
@@ -3202,7 +3202,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 if (lottieDrawable != null) {
                     lottieDrawable.setAllowVibration(allowLottieVibration);
                 }
-                if (allowStartLottieAnimation && lottieDrawable != null && lottieDrawable.isHeavyDrawable()) {
+                if (allowStartLottieAnimation && !emojiPaused && lottieDrawable != null && lottieDrawable.isHeavyDrawable()) {
                     lottieDrawable.start();
                 }
                 AnimatedFileDrawable animatedFileDrawable = getAnimation();

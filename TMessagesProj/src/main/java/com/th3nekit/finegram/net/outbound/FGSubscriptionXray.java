@@ -108,14 +108,22 @@ final class FGSubscriptionXray {
             case "httpupgrade": transportKey = "httpupgradeSettings"; break;
             case "grpc": transportKey = "grpcSettings"; break;
             case "http": case "h2": transportKey = "httpSettings"; break;
-            case "tcp": transportKey = "tcpSettings"; break;
-            case "raw": transportKey = "rawSettings"; break;
+            case "tcp": case "raw":
+                transportKey = !stream.isNull("rawSettings") ? "rawSettings" : "tcpSettings";
+                break;
             case "hysteria": case "hysteria2": transportKey = "hysteriaSettings"; break;
-            case "xhttp": transportKey = "xhttpSettings"; break;
-            case "splithttp": transportKey = "splithttpSettings"; break;
+            case "xhttp": case "splithttp":
+                transportKey = !stream.isNull("xhttpSettings") ? "xhttpSettings" : "splithttpSettings";
+                break;
             default: fail(FGSubscriptionError.Code.UNSUPPORTED_LINK); return null;
         }
-        keys(stream, "network", "method", "security", tlsKey, transportKey);
+        if ("tcp".equals(network) || "raw".equals(network)) {
+            keys(stream, "network", "method", "security", tlsKey, "rawSettings", "tcpSettings");
+        } else if (FGSubscriptionParser.isXhttp(network)) {
+            keys(stream, "network", "method", "security", tlsKey, "xhttpSettings", "splithttpSettings");
+        } else {
+            keys(stream, "network", "method", "security", tlsKey, transportKey);
+        }
         if (stream.has("method") && stream.has("network") && !stream.getString("method").equals(network)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
         if (!Arrays.asList("none", "tls", "reality").contains(security) || (!vless && !"tls".equals(security))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
         JSONObject tls = object(stream, tlsKey);

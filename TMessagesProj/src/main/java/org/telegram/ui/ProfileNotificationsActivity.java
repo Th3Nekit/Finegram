@@ -338,7 +338,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
 
         avatarContainer = new ChatAvatarContainer(context, null, false, resourcesProvider);
         avatarContainer.setOccupyStatusBar(!AndroidUtilities.isTablet());
-        // only the avatar image is shown, on the right side of the header (see onViewCreated)
+
         if (dialogId < 0) {
             if (topicId != 0) {
                 TLRPC.TL_forumTopic forumTopic = getMessagesController().getTopicsController().findTopic(-dialogId, topicId);
@@ -1033,14 +1033,6 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
         ThemeDescription.ThemeDescriptionDelegate cellDelegate = this::cellDelegateThemeColors;
 
 
-
-
-
-
-
-
-
-
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
 
@@ -1066,7 +1058,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
         try {
             super.onThemeColorsChanged();
             cellDelegateThemeColors();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1075,7 +1067,7 @@ public class ProfileNotificationsActivity extends BaseFragment implements Notifi
     private void cellDelegateThemeColors() {
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

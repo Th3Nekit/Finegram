@@ -128,6 +128,9 @@ public class ChatActivityHelper extends BaseController {
     public final static int OPTION_FOR_ADMINS_RECENT_ACTIONS = 2011;
     public final static int OPTION_COPY_PHOTO = 2012;
     public final static int OPTION_CREATE_QUOTE = 2062;
+    public final static int OPTION_EDIT_HISTORY = 2071;
+    public final static int OPTION_SAVE_SELF_DESTRUCT = 2072;
+    public final static int OPTION_CLEAR_DELETED = 2073;
     public final static int OPTION_COPY_PHOTO_AS_STICKER = 2013;
     public final static int OPTION_CLEAR_FROM_CACHE = 2014;
     public final static int OPTION_VIEW_HISTORY = 2015;
@@ -173,6 +176,8 @@ public class ChatActivityHelper extends BaseController {
             createSearchWithIDAlert(chatActivity);
         } else if (id == OPTION_JUMP_TO_BEGINNING) {
             chatActivity.jumpToDate(2);
+        } else if (id == OPTION_CLEAR_DELETED) {
+            chatActivity.clearSavedDeletedInChat();
         } else if (id == OPTION_DELETE_ALL_FROM_SELF) {
             chatActivity.getMessageHelper().createDeleteOwnMessagesAlert(chatActivity, chatActivity.getDialogId(),
                     forumTopic != null ? forumTopic.id : 0, mergeDialogId, -1);
@@ -365,6 +370,18 @@ public class ChatActivityHelper extends BaseController {
                 DialogsActivity fragment = new DialogsActivity(args);
                 fragment.setDelegate(chatActivity);
                 chatActivity.presentFragment(fragment);
+                break;
+            }
+            case OPTION_SAVE_SELF_DESTRUCT: {
+                if (selectedObject != null) {
+                    com.th3nekit.finegram.privacy.FGSecretMediaSaver.save(chatActivity, chatActivity.getParentActivity(), selectedObject);
+                }
+                break;
+            }
+            case OPTION_EDIT_HISTORY: {
+                if (selectedObject != null) {
+                    com.th3nekit.finegram.privacy.FGEditHistorySheet.show(chatActivity, selectedObject);
+                }
                 break;
             }
             case OPTION_CREATE_QUOTE: {
@@ -826,8 +843,6 @@ public class ChatActivityHelper extends BaseController {
     public static class KeyboardHiderOnFastScroll {
         public static void attachTo(@NonNull RecyclerView recyclerView, @NonNull View contentView, ChatActivityEnterView chatActivityEnterView) {
             if (recyclerView == null || contentView == null || chatActivityEnterView == null) return;
-            final int VELOCITY_THRESHOLD = dp(FinegramChatsConfig.INSTANCE.getHideKeyboardOnScrollIntensity() * 1000);
-            final int invertedSensitivity = dp(10000) - VELOCITY_THRESHOLD + 1;
 
             recyclerView.addOnItemTouchListener(new RecyclerView.OnItemTouchListener() {
                 private VelocityTracker velocityTracker = null;
@@ -856,7 +871,8 @@ public class ChatActivityHelper extends BaseController {
                                 velocityTracker.computeCurrentVelocity(1000);
                                 float velocityY = velocityTracker.getYVelocity();
 
-                                if (Math.abs(velocityY) > invertedSensitivity && FinegramChatsConfig.INSTANCE.getHideKeyboardOnScrollIntensity() > 0) {
+                                int sensitivity = FinegramChatsConfig.INSTANCE.getHideKeyboardOnScrollIntensity();
+                                if (sensitivity > 0 && Math.abs(velocityY) > dp(10000) - dp(sensitivity * 1000) + 1) {
                                     chatActivityEnterView.hidePopup(true);
                                     AndroidUtilities.hideKeyboard(contentView);
                                 }

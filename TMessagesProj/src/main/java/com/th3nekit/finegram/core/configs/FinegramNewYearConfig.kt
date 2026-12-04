@@ -1,0 +1,22 @@
+package com.th3nekit.finegram.core.configs
+
+import android.app.Activity
+import android.content.SharedPreferences
+import org.telegram.messenger.ApplicationLoader
+import com.th3nekit.finegram.preferences.boolean
+
+object FinegramNewYearConfig {
+
+    private val sharedPreferences: SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
+
+    var enabled by sharedPreferences.boolean("FG_NY_Enabled", true)
+    var seasonOnly by sharedPreferences.boolean("FG_NY_SeasonOnly", true)
+    var garland by sharedPreferences.boolean("FG_NY_Garland", true)
+    var frost by sharedPreferences.boolean("FG_NY_Frost", true)
+    var tiltSnow by sharedPreferences.boolean("FG_NY_TiltSnow", true)
+    var onlineStar by sharedPreferences.boolean("FG_NY_OnlineStar", true)
+    var countdown by sharedPreferences.boolean("FG_NY_Countdown", true)
+    var greeting by sharedPreferences.boolean("FG_NY_Greeting", true)
+    var giftBox by sharedPreferences.boolean("FG_NY_GiftBox", true)
+    var frostLetters by sharedPreferences.boolean("FG_NY_FrostLetters", true)
+}

@@ -350,6 +350,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     private VideoPlayer videoPlayer;
     private boolean isPlaying;
     private ActionBar actionBar;
+    private org.telegram.ui.ActionBar.ActionBarMenuItem saveItem;
     private AnimatorSet currentActionBarAnimation;
     private boolean videoWatchedOneTime;
     private boolean closeVideoAfterWatch;
@@ -906,9 +907,14 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             public void onItemClick(int id) {
                 if (id == -1) {
                     closePhoto(true, false);
+                } else if (id == 1) {
+                    com.th3nekit.finegram.privacy.FGSecretMediaSaver.saveFromViewer(parentActivity, currentMessageObject);
                 }
             }
         });
+        saveItem = actionBar.createMenu().addItem(1, R.drawable.msg_download);
+        saveItem.setContentDescription(LocaleController.getString(R.string.SaveToGallery));
+        saveItem.setVisibility(View.GONE);
 
         secretHint = new HintView2(activity, HintView2.DIRECTION_TOP);
         secretHint.setJoint(1, -26);
@@ -1287,6 +1293,14 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
 
         ignoreDelete = messageObject.messageOwner.ttl == 0x7FFFFFFF;
         this.onClose = onClose;
+        final boolean canSave = com.th3nekit.finegram.privacy.FGSecretMediaSaver.canSave(messageObject);
+        if (saveItem != null) {
+            saveItem.setVisibility(canSave ? View.VISIBLE : View.GONE);
+        }
+        if (secretDeleteTimer != null && secretDeleteTimer.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            ((FrameLayout.LayoutParams) secretDeleteTimer.getLayoutParams()).rightMargin = canSave ? dp(48) : 0;
+            secretDeleteTimer.requestLayout();
+        }
 
         currentProvider = provider;
         openTime = System.currentTimeMillis();

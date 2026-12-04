@@ -62,24 +62,13 @@ import java.util.List;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
-/**
- * Group call in utils.pip: a simplified system PiP fallback when there is no overlay permission.
- * With the overlay permission the call keeps {@link org.telegram.ui.Components.GroupCallPip}
- * as is, and this content never asks for system PiP. Closing the window never leaves the call.
- *
- * <p>System PiP shows a mosaic of all remote videos ({@link MosaicLayout}: roughly equal areas,
- * little cropping); the window takes the mosaic's aspect. The mosaic is rebuilt, with an
- * animation, only when the set of videos changes or a video changes its proportions, never
- * because the participants were reordered. A tile whose frames stopped shows the avatar of its
- * participant with voice waves; with no videos at all a single tile shows the current (or the
- * last) speaker, or the chat. Actions: microphone and leave.
- */
+
 public class GroupCallPipContent implements PipContent {
     private static final int PRIORITY = 10;
-    /** The range SystemHost passes to the system. */
+
     private static final float MIN_ASPECT = 0.45f, MAX_ASPECT = 2.35f;
     private static final String AVATAR_KEY = "avatar";
-    /** Cropping a shared screen loses text: twice as bad as cropping a camera. */
+
     private static final float PRESENTATION_CROP_WEIGHT = 2f;
 
     private static GroupCallPipContent instance;
@@ -87,11 +76,11 @@ public class GroupCallPipContent implements PipContent {
     private PipSession session;
 
     private @Nullable MosaicView mosaic;
-    /** Window aspect before entering system PiP: the mosaic the current videos would get. */
+
     private float plannedAspect = 1f;
     private @Nullable String plannedSignature;
 
-    /** Call state, its UI or the participants changed. */
+
     public static void update() {
         RtmpStreamPipContent.update();
         final VoIPService service = VoIPService.getSharedInstance();
@@ -115,10 +104,7 @@ public class GroupCallPipContent implements PipContent {
         instance.session.invalidate();
     }
 
-    /**
-     * The call bubble ({@link GroupCallPip}) appeared or disappeared: it is the call's own floating
-     * window, so an in-app bubble wins system PiP over a lower-priority floating video.
-     */
+
     public static void onBubbleChanged() {
         if (instance == null || instance.session == null || !instance.session.isAlive()) {
             return;
@@ -127,7 +113,7 @@ public class GroupCallPipContent implements PipContent {
         instance.session.setOwnFloating(bubble != null, bubble != null && bubble.isOverlay());
     }
 
-        /** The call is shown in system PiP right now (an in-app bubble must not be shown then). */
+
     public static boolean isInSystemPip() {
         return instance != null && instance.mosaic != null;
     }
@@ -145,11 +131,7 @@ public class GroupCallPipContent implements PipContent {
         return service != null ? service.groupCall : null;
     }
 
-    /**
-     * Remote videos in the order new tiles are added: the one opened full screen in the sheet,
-     * then the call's order. Own video and the "video unavailable" stub are skipped; a paused
-     * stream stays (its tile shows the avatar until frames come back).
-     */
+
     private static ArrayList<ChatObject.VideoParticipant> collectVideos(@NonNull ChatObject.Call call, long selfId) {
         final ArrayList<ChatObject.VideoParticipant> result = new ArrayList<>();
         final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
@@ -178,12 +160,12 @@ public class GroupCallPipContent implements PipContent {
         return stream != null && keyOf(video) != null;
     }
 
-    /** A stream is identified by its endpoint: VideoParticipant objects are reused. */
+
     private static @Nullable String keyOf(@NonNull ChatObject.VideoParticipant video) {
         return video.presentation ? video.participant.presentationEndpoint : video.participant.videoEndpoint;
     }
 
-    /** The most recent speaker other than us, or 0. */
+
     private static long pickSpeaker(@NonNull ChatObject.Call call, long selfId) {
         long best = 0;
         long bestTime = 0;
@@ -199,6 +181,17 @@ public class GroupCallPipContent implements PipContent {
             }
         }
         return best;
+    }
+
+
+    private static long pickParticipant(@NonNull ChatObject.Call call, long selfId) {
+        for (int i = 0; i < call.sortedParticipants.size(); i++) {
+            final long peerId = MessageObject.getPeerId(call.sortedParticipants.get(i).peer);
+            if (peerId != selfId) {
+                return peerId;
+            }
+        }
+        return selfId;
     }
 
     private void planAspect() {
@@ -228,7 +221,6 @@ public class GroupCallPipContent implements PipContent {
         }
     }
 
-    /* Geometry */
 
     private float getAspect() {
         return mosaic != null ? mosaic.containerAspect : plannedAspect;
@@ -249,7 +241,6 @@ public class GroupCallPipContent implements PipContent {
         return PRIORITY;
     }
 
-    /* Policy */
 
     @Override
     public boolean needsPipOutsideApp() {
@@ -278,7 +269,6 @@ public class GroupCallPipContent implements PipContent {
         outScreenRect.setEmpty();
     }
 
-    /* Actions */
 
     @Override
     public void getSystemActions(@NonNull List<PipAction> out, int maxActions) {
@@ -291,7 +281,6 @@ public class GroupCallPipContent implements PipContent {
         AndroidUtilities.runOnUIThread(GroupCallPipContent::update, 300);
     }
 
-    /* System PiP */
 
     @Override
     public View createSystemView(@NonNull Context context) {
@@ -304,14 +293,14 @@ public class GroupCallPipContent implements PipContent {
         mosaic = (MosaicView) systemView;
         final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
         if (sheet != null) {
-            // the activity is only paused in PiP: detach the grid renderers ourselves
+
             sheet.onPause();
             if (sheet.getWindow() != null) {
                 sheet.getWindow().getDecorView().setVisibility(View.INVISIBLE);
             }
         }
         mosaic.start();
-        // the in-app bubble would be drawn inside the PiP window
+
         GroupCallPip.updateVisibility(systemView.getContext());
     }
 
@@ -343,7 +332,7 @@ public class GroupCallPipContent implements PipContent {
 
     @Override
     public void onDismissed() {
-        // the PiP window was closed: the call goes on with its notification
+
         session = null;
         final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
         if (sheet != null && sheet.getWindow() != null) {
@@ -352,33 +341,23 @@ public class GroupCallPipContent implements PipContent {
         AndroidUtilities.runOnUIThread(GroupCallPipContent::update);
     }
 
-    /**
-     * The system PiP view: tiles of the mosaic, our microphone state and the connection status.
-     * Tile positions are kept in 0..1 of the view, so they follow the window while the system
-     * resizes it; transitions between layouts interpolate those positions.
-     */
+
     private final class MosaicView extends ViewGroup {
         private static final long TICK_MS = 250;
         private static final long ANIMATION_MS = 420;
-        /** Relayout when a video's proportions change by more than ~10%. */
+
         private static final float ASPECT_EPSILON = 0.1f;
-        /**
-         * A new window aspect is applied by the system a bit later: the transition waits for the
-         * resized window (it would otherwise run in the old window and jump), but not longer than this.
-         */
+
         private static final long WINDOW_RESIZE_TIMEOUT_MS = 500;
-        /**
-         * A new video joins the mosaic with its first frame, when its proportions are known, so the
-         * mosaic is rebuilt once and right; without frames it joins after this anyway (as an avatar).
-         */
+
         private static final long NEW_VIDEO_TIMEOUT_MS = 2000;
         private static final long ENTER_GRACE_MS = 1000;
 
-        /** Alive tiles in the visual order. */
+
         private final ArrayList<Tile> tiles = new ArrayList<>();
-        /** Tiles of streams that are gone, fading out. */
+
         private final ArrayList<Tile> removing = new ArrayList<>();
-        /** New streams waiting for their first frame, not shown yet. */
+
         private final ArrayList<Tile> pending = new ArrayList<>();
         private final TextView statusView;
         private final ImageView micView;
@@ -394,11 +373,11 @@ public class GroupCallPipContent implements PipContent {
         private final Runnable startPendingAnimation = () -> {
             if (animationPending) {
                 startAnimation();
-                // the system did not give the window the asked aspect in time
+
                 post(this::checkWindowFit);
             }
         };
-        /** Container aspect the current layout was made for: the declared one, or the window's own. */
+
         private float layoutContainerAspect;
 
         private long lastSpeakerId;
@@ -425,7 +404,7 @@ public class GroupCallPipContent implements PipContent {
             micView = new ImageView(context);
             micView.setScaleType(ImageView.ScaleType.CENTER);
             micView.setColorFilter(Color.WHITE);
-            // readable over a bright video
+
             micView.setBackground(Theme.createCircleDrawable(dp(28), 0x66000000));
             addView(micView);
 
@@ -500,7 +479,7 @@ public class GroupCallPipContent implements PipContent {
             final long now = SystemClock.elapsedRealtime();
             updateOverlays(service);
 
-            // the set of streams
+
             final LinkedHashMap<String, ChatObject.VideoParticipant> wanted = new LinkedHashMap<>();
             for (ChatObject.VideoParticipant video : collectVideos(call, selfId)) {
                 wanted.put(keyOf(video), video);
@@ -509,7 +488,7 @@ public class GroupCallPipContent implements PipContent {
             boolean changed = false;
             for (int i = tiles.size() - 1; i >= 0; i--) {
                 final Tile tile = tiles.get(i);
-                // the avatar tile stays until a video tile replaces it (new videos wait for frames)
+
                 if (avatarOnly ? !tile.isAvatar() : !tile.isAvatar() && !wanted.containsKey(tile.key)) {
                     tiles.remove(i);
                     tile.unsubscribe();
@@ -541,7 +520,7 @@ public class GroupCallPipContent implements PipContent {
                     if (tile == null) {
                         tile = new Tile(getContext(), key, video);
                         if (initial) {
-                            // entering PiP: everything at once, proportions from the call grid if known
+
                             addTile(tile);
                             changed = true;
                         } else {
@@ -557,7 +536,7 @@ public class GroupCallPipContent implements PipContent {
             }
             for (int i = 0; i < pending.size(); i++) {
                 final Tile tile = pending.get(i);
-                // real frames only: the grid's hint may be left from an earlier stream of the same endpoint
+
                 tile.updateAspect(false);
                 if (tile.aspect > 0 || now - tile.pendingSince >= NEW_VIDEO_TIMEOUT_MS) {
                     pending.remove(i--);
@@ -580,8 +559,8 @@ public class GroupCallPipContent implements PipContent {
                     }
                 }
             }
-            // proportions: a new or a changed one rebuilds the mosaic, the order of participants does not;
-            // while a video that just appeared has no frames yet, wait for it (once for all of them)
+
+
             boolean aspectChanged = false, waitingForFrames = false;
             for (Tile tile : tiles) {
                 tile.updateAspect(true);
@@ -600,8 +579,7 @@ public class GroupCallPipContent implements PipContent {
                 relayout(!initial);
             }
 
-            // avatars: a tile's own participant; the avatar-only tile shows the current speaker, else
-            // the last one (or the last person whose video was shown), else the chat
+
             final long speakerId = pickSpeaker(call, selfId);
             if (speakerId != 0) {
                 lastSpeakerId = speakerId;
@@ -613,8 +591,11 @@ public class GroupCallPipContent implements PipContent {
                 avatarPeerId = speakerId;
             } else if (lastSpeakerId != 0 && call.participants.get(lastSpeakerId) != null) {
                 avatarPeerId = lastSpeakerId;
-            } else {
+            } else if (service.getChat() != null) {
                 avatarPeerId = -service.getChat().id;
+            } else {
+
+                avatarPeerId = pickParticipant(call, selfId);
             }
             for (Tile tile : tiles) {
                 tile.updateState(service, call, now, avatarPeerId);
@@ -627,7 +608,7 @@ public class GroupCallPipContent implements PipContent {
             selfView.update();
             final long actionsKey = CallPipActions.stateKey();
             if (actionsKey != lastActionsKey) {
-                // mic or camera changed from the notification, the call sheet or a PiP button
+
                 lastActionsKey = actionsKey;
                 if (session != null) {
                     session.invalidate();
@@ -659,14 +640,14 @@ public class GroupCallPipContent implements PipContent {
             addView(tile);
         }
 
-        /** New layout for the current tiles; everything moves from where it is now. */
+
         private void relayout(boolean animate) {
             final int n = tiles.size();
             final float[] aspects = new float[n];
             final float[] weights = new float[n];
             final int[] rank = new int[n];
-            // the previous layout was a guess (a video without known proportions): no reason to
-            // keep its window aspect, only the order of the tiles
+
+
             boolean guessed = false;
             for (int i = 0; i < n; i++) {
                 final Tile tile = tiles.get(i);
@@ -679,9 +660,8 @@ public class GroupCallPipContent implements PipContent {
             final int width = getWidth(), height = getHeight();
             boolean fitted = false;
             if (Math.abs(result.aspect - containerAspect) <= 0.001f && width > 0 && height > 0 && !matchesAspect(width, height) && isWindowInPip()) {
-                // the system keeps the window in another shape than asked (e.g. expanded by a double
-                // tap with the aspect from entering PiP): lay out for the window as it is, the
-                // declared aspect stays
+
+
                 final float windowAspect = width / (float) height;
                 result = MosaicLayout.layout(aspects, weights, windowAspect, windowAspect, rank, 0);
                 fitted = true;
@@ -706,7 +686,7 @@ public class GroupCallPipContent implements PipContent {
                 tile.toShown = 1f;
                 tile.layoutAspect = aspects[i];
                 if (!tile.hasLayout || !animate) {
-                    // appears in place (scale and fade); without animation: just there
+
                     System.arraycopy(tile.toRect, 0, tile.fromRect, 0, 4);
                     tile.fromShown = animate ? 0f : 1f;
                     tile.hasLayout = true;
@@ -738,7 +718,7 @@ public class GroupCallPipContent implements PipContent {
             if (animate) {
                 progress = 0f;
                 if (aspectChanged && getWidth() > 0 && getHeight() > 0 && !matchesAspect(getWidth(), getHeight())) {
-                    // the old layout stays until the system resizes the window
+
                     animationPending = true;
                     AndroidUtilities.runOnUIThread(startPendingAnimation, WINDOW_RESIZE_TIMEOUT_MS);
                 } else {
@@ -751,12 +731,7 @@ public class GroupCallPipContent implements PipContent {
             layoutTiles();
         }
 
-        /**
-         * The window got a shape other than the layout was made for: lay out for the window as it
-         * is. The system computes PiP min / max sizes for the aspect PiP was entered with and does
-         * not update them when the aspect changes, so its expand / collapse (double tap) and pinch
-         * may give the window another shape; asking for ours again would fight the user.
-         */
+
         private void checkWindowFit() {
             final int width = getWidth(), height = getHeight();
             if (started && !animationPending && width > 0 && height > 0 && !tiles.isEmpty() && layoutContainerAspect > 0 && isWindowInPip()
@@ -765,10 +740,7 @@ public class GroupCallPipContent implements PipContent {
             }
         }
 
-        /**
-         * Not while entering: the activity reports PiP mode a moment before its window shrinks,
-         * and the window has the activity's size until then.
-         */
+
         private boolean isWindowInPip() {
             final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
             return activity != null && AndroidUtilities.isInPictureInPictureMode(activity) && SystemClock.elapsedRealtime() - startTime > ENTER_GRACE_MS;
@@ -813,7 +785,7 @@ public class GroupCallPipContent implements PipContent {
             drawingOrder = null;
         }
 
-        /** Each video is laid out at the size that covers its target tile; see {@link Tile#onLayout}. */
+
         private void updateTextureSizes() {
             final int width = getWidth(), height = getHeight();
             if (width == 0 || height == 0) {
@@ -871,7 +843,7 @@ public class GroupCallPipContent implements PipContent {
             super.onSizeChanged(w, h, oldw, oldh);
             updateTextureSizes();
             if (animationPending && w > 0 && h > 0 && matchesAspect(w, h)) {
-                // started from the next layout pass, after the tiles got the new size
+
                 post(startPendingAnimation);
             } else if (!animationPending) {
                 post(this::checkWindowFit);
@@ -899,7 +871,7 @@ public class GroupCallPipContent implements PipContent {
             drawingOrder = null;
         }
 
-        /** Fading tiles below the alive ones, the overlays on top. */
+
         @Override
         protected int getChildDrawingOrder(int childCount, int drawingPosition) {
             if (drawingOrder == null || drawingOrder.length != childCount) {
@@ -940,11 +912,7 @@ public class GroupCallPipContent implements PipContent {
         }
     }
 
-    /**
-     * One stream of the mosaic: the remote video, or the avatar with voice waves when there are
-     * no frames (paused by the sender, no frames for a while, waiting for the first frame).
-     * The avatar-only tile has no video at all.
-     */
+
     private final class Tile extends ViewGroup {
         private static final long STALL_MS = 1500;
         private static final long FIRST_FRAME_WAIT_MS = 1200;
@@ -962,23 +930,23 @@ public class GroupCallPipContent implements PipContent {
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF borderRect = new RectF();
 
-        // what is actually subscribed: VideoParticipant objects are reused with new participants
+
         private @Nullable TLRPC.GroupCallParticipant subscribedParticipant;
         private boolean subscribedPresentation;
         private volatile long lastFrameTime;
         private volatile int frameWidth, frameHeight;
         long pendingSince;
         final long createdAt = SystemClock.elapsedRealtime();
-        /** Starts with the avatar shown (the views' initial state). */
+
         private boolean videoShown = false;
         private long shownPeerId;
         private boolean speaking;
         private float speakingProgress;
         private long lastDrawTime;
 
-        /** Known proportions of the video (w / h), {@link MosaicLayout#UNKNOWN} otherwise. */
+
         float aspect = MosaicLayout.UNKNOWN;
-        /** {@link #aspect} the current layout was made for. */
+
         float layoutAspect = MosaicLayout.UNKNOWN;
         boolean hasLayout;
         final float[] fromRect = new float[4], toRect = new float[4], currentRect = new float[4];
@@ -1030,13 +998,13 @@ public class GroupCallPipContent implements PipContent {
                 if (textureView.backgroundView != null) {
                     textureView.backgroundView.setVisibility(View.GONE);
                 }
-                // stays visible: a TextureView that is GONE has no surface and never renders the first frame
+
                 addView(textureView);
             } else {
                 textureView = null;
             }
 
-            // above the video: covers it until frames arrive and while they are missing
+
             avatarView = new CallPipAvatarView(context);
             addView(avatarView);
 
@@ -1096,7 +1064,7 @@ public class GroupCallPipContent implements PipContent {
         void updateAspect(boolean allowHint) {
             final int w = frameWidth, h = frameHeight;
             if (w > 0 && h > 0) {
-                // straight from the frames: known before the first frame is rendered
+
                 aspect = w / (float) h;
             } else if (textureView != null && textureView.renderer.isFirstFrameRendered() && textureView.renderer.rotatedFrameWidth > 0 && textureView.renderer.rotatedFrameHeight > 0) {
                 aspect = textureView.renderer.rotatedFrameWidth / (float) textureView.renderer.rotatedFrameHeight;
@@ -1110,7 +1078,7 @@ public class GroupCallPipContent implements PipContent {
                 subscribe();
             }
             final boolean hasFrames = textureView != null && subscribedParticipant != null && textureView.renderer.isFirstFrameRendered() && now - lastFrameTime < STALL_MS;
-            // a new tile of a live stream waits a moment for its first frame: no avatar flash
+
             final boolean waitingForFirstFrame = textureView != null && subscribedParticipant != null && !textureView.renderer.isFirstFrameRendered()
                 && video != null && !isStreamPaused(video) && now - createdAt < FIRST_FRAME_WAIT_MS;
             setVideoShown(hasFrames || waitingForFirstFrame);
@@ -1159,7 +1127,6 @@ public class GroupCallPipContent implements PipContent {
             nameView.setText(name);
         }
 
-        /* Animation state */
 
         void captureFrom(float progress) {
             getRect(progress, fromRect);
@@ -1176,11 +1143,7 @@ public class GroupCallPipContent implements PipContent {
             return fromShown + (toShown - fromShown) * progress;
         }
 
-        /**
-         * The video is laid out once per layout at the size that covers the target tile with the
-         * video's proportions; during transitions it is only scaled (uniformly) to cover the
-         * current tile, so its buffer is not reallocated on every frame and nothing is stretched.
-         */
+
         void setTargetSize(int width, int height) {
             targetWidth = width;
             targetHeight = height;
@@ -1235,7 +1198,7 @@ public class GroupCallPipContent implements PipContent {
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
             super.dispatchDraw(canvas);
-            // speaking: a border around the video (the avatar has its own waves)
+
             final long now = SystemClock.uptimeMillis();
             final long dt = lastDrawTime == 0 ? 16 : Math.min(48, now - lastDrawTime);
             lastDrawTime = now;
@@ -1256,7 +1219,6 @@ public class GroupCallPipContent implements PipContent {
         }
     }
 
-    /* Not used: the call has its own UI */
 
     @Override
     public boolean isPlaying() {

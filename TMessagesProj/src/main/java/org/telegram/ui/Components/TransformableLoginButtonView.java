@@ -26,7 +26,7 @@ public class TransformableLoginButtonView extends View implements Theme.Colorabl
     @Override
     public void updateColors() {
         try {
-            // only while the background still has the theme color (callers may set their own with setBackgroundColor)
+
             if (backgroundPaint.getColor() == themedBackgroundColor) {
                 themedBackgroundColor = Theme.getColor(Theme.key_chats_actionBackground);
                 if (backgroundPaint.getColor() != themedBackgroundColor) {

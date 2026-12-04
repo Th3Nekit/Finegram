@@ -13,9 +13,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.RadialGradient;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -68,7 +66,6 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
 
     private final Theme.ResourcesProvider resourcesProvider;
     private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF cardRect = new RectF();
 
     private final LinearLayout content;
@@ -84,7 +81,6 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
 
     private Delegate delegate;
     private boolean introPlayed;
-    private int glowWidth;
 
     public FGPluginsHeroCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -192,25 +188,31 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
         statsView.setText(stats);
         statsView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
 
-        styleChip(storeChip, store, storeIcon, true, accent);
+        styleChip(storeChip, store, storeIcon, false, accent);
         styleChip(installChip, install, installIcon, false, accent);
-        styleChip(updatesChip, updates, updatesIcon, updatesHighlighted, accent);
+        styleChip(updatesChip, updates, updatesIcon, false, accent);
 
         fillStack(avatars);
-        glowWidth = 0;
         invalidate();
+    }
+
+    private int chipForeground(boolean filled) {
+        return Theme.getColor(filled ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+    }
+
+    private Drawable chipBackground(boolean filled, int accent) {
+        final int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        return Theme.createSimpleSelectorRoundRectDrawable(dp(18),
+                filled ? accent : ColorUtils.setAlphaComponent(text, 20),
+                ColorUtils.setAlphaComponent(filled ? Color.WHITE : text, 40));
     }
 
     private void styleChip(TextView chip, CharSequence text, int icon, boolean filled, int accent) {
         chip.setTag(filled);
-        final int foreground = filled
-                ? Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider)
-                : accent;
+        final int foreground = chipForeground(filled);
         chip.setText(text);
         chip.setTextColor(foreground);
-        chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18),
-                filled ? accent : ColorUtils.setAlphaComponent(accent, 30),
-                ColorUtils.setAlphaComponent(filled ? Color.WHITE : accent, 40)));
+        chip.setBackground(chipBackground(filled, accent));
         final Drawable drawable = icon == 0 ? null : getContext().getResources().getDrawable(icon, null).mutate();
         if (drawable != null) {
             drawable.setColorFilter(new PorterDuffColorFilter(foreground, PorterDuff.Mode.SRC_IN));
@@ -228,11 +230,9 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
         final int accent = accent();
         for (TextView chip : new TextView[]{storeChip, installChip, updatesChip}) {
             final boolean filled = Boolean.TRUE.equals(chip.getTag());
-            final int foreground = filled ? Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider) : accent;
+            final int foreground = chipForeground(filled);
             chip.setTextColor(foreground);
-            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(18),
-                    filled ? accent : ColorUtils.setAlphaComponent(accent, 30),
-                    ColorUtils.setAlphaComponent(filled ? Color.WHITE : accent, 40)));
+            chip.setBackground(chipBackground(filled, accent));
             for (Drawable drawable : chip.getCompoundDrawables()) {
                 if (drawable != null) drawable.setColorFilter(new PorterDuffColorFilter(foreground, PorterDuff.Mode.SRC_IN));
             }
@@ -304,17 +304,8 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
     protected void onDraw(Canvas canvas) {
         cardRect.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
         final float radius = dp(16);
-        cardPaint.setColor(ColorUtils.setAlphaComponent(accent(), 14));
+        cardPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         canvas.drawRoundRect(cardRect, radius, radius, cardPaint);
-
-        if (glowWidth != getMeasuredWidth()) {
-            glowWidth = getMeasuredWidth();
-            glowPaint.setShader(new RadialGradient(LocaleController.isRTL ? cardRect.left + dp(40) : cardRect.right - dp(40), cardRect.top + dp(36),
-                    Math.max(1, cardRect.width() * 0.62f),
-                    new int[]{ColorUtils.setAlphaComponent(accent(), 58), ColorUtils.setAlphaComponent(accent(), 18), Color.TRANSPARENT},
-                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-        }
-        canvas.drawRoundRect(cardRect, radius, radius, glowPaint);
     }
 
     @Override

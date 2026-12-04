@@ -20,6 +20,7 @@ object MainTabsManager {
 
     enum class TabType {
         CHATS,
+        NEWS,
         CONTACTS,
         CALLS,
         SETTINGS,
@@ -92,6 +93,13 @@ object MainTabsManager {
                 resourceProvider,
                 GlassTabView.TabAnimation.CHATS,
                 R.string.MainTabsChats
+            )
+
+            TabType.NEWS -> GlassTabView.createMainTab(
+                context,
+                resourceProvider,
+                GlassTabView.TabAnimation.NEWS,
+                R.string.NewsTitle
             )
 
             TabType.CONTACTS -> GlassTabView.createMainTab(

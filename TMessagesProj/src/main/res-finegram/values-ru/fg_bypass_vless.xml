@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_Bypass_Vless_Own">Наш сервер · VLESS</string>
+    <string name="FG_Bypass_Vless_Mixed">Автоматически</string>
+    <string name="FG_Bypass_Vless_Own_Desc">Данные Telegram идут через наш VLESS-сервер с проверкой TLS или Reality. Если он не отвечает или не запускается, его заменяет прежний WebSocket-обход через наш сервер, пока VLESS не вернётся.</string>
+    <string name="FG_Bypass_Vless_Mixed_Desc">Файлы идут через Flowseal WebSocket, всё остальное через наш VLESS-сервер. Если VLESS не отвечает, используется прежний WebSocket-обход через наш сервер, затем Flowseal.</string>
+    <string name="FG_Bypass_Vless_Tgws_Desc">Данные Telegram идут через Flowseal WebSocket. Этот источник не запрашивает доступ к нашему VLESS-серверу.</string>
+    <string name="FG_Bypass_Vless_Fallback">VLESS не отвечает · работает WebSocket</string>
+    <string name="FG_Bypass_Vless_Unavailable">Недоступен</string>
+    <string name="FG_Bypass_Vless_Authorizing">Получаем доступ…</string>
+    <string name="FG_Bypass_Vless_Connecting">Подключение…</string>
+    <string name="FG_Bypass_Vless_Ready">Готов</string>
+    <string name="FG_Bypass_Vless_Ready_Latency">Готов · %1$d мс</string>
+    <string name="FG_Bypass_Status_Proxy">Пауза · включён ручной прокси</string>
+    <string name="FG_Bypass_Proxy_Pause_Desc">Сейчас используется ваш ручной прокси. Чтобы включить встроенный обход, отключите ручной прокси в настройках прокси. Переключатель обхода остаётся включённым.</string>
+    <string name="FG_Bypass_Vless_Mixed_Short">Файлы через Flowseal, остальное через VLESS</string>
+    <string name="FG_Bypass_Tgws_Short">Без нашего сервера</string>
+</resources>

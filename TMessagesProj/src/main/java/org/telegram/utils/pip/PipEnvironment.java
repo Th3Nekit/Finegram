@@ -9,18 +9,16 @@ import android.provider.Settings;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 
-/**
- * The only place that answers which PiP mechanisms are available right now.
- */
+
 public final class PipEnvironment {
     private PipEnvironment() {}
 
-    /** SYSTEM_ALERT_WINDOW: floating window above everything. */
+
     public static boolean canDrawOverlays(Context context) {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context);
     }
 
-    /** API 26+, PiP feature and the OPSTR_PICTURE_IN_PICTURE app op. */
+
     public static boolean canUseSystemPip(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return false;
@@ -35,7 +33,7 @@ public final class PipEnvironment {
 
     private static AppOpsManager.OnOpChangedListener opListener;
 
-    /** Calls {@code onChanged} on the main thread when either permission changes. */
+
     public static void startWatching(Context context, Runnable onChanged) {
         if (opListener != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             return;

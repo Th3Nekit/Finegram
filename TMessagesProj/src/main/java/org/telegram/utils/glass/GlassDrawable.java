@@ -26,16 +26,9 @@ public abstract class GlassDrawable extends Drawable {
     }
 
 
-
-    /* Reserved bounds */
-
     private final Rect reservedBounds = new Rect();
 
-    /**
-     * The area the glass may grow to (e.g. a menu growing out of its button), in the coordinates of
-     * {@link #getBoundsWithPaddingInset}. The engine captures what is under it as a whole: while the glass changes inside
-     * it, the capture stays as it is, only the glass itself is recorded again. Empty for the bounds alone.
-     */
+
     public final void setReservedBounds(int left, int top, int right, int bottom) {
         reservedBounds.set(left, top, right, bottom);
     }
@@ -44,7 +37,7 @@ public abstract class GlassDrawable extends Drawable {
         reservedBounds.setEmpty();
     }
 
-    /** The reserved bounds into rect; false when there are none. */
+
     public final boolean getReservedBounds(@NonNull Rect rect) {
         rect.set(reservedBounds);
         return !reservedBounds.isEmpty();
@@ -59,8 +52,6 @@ public abstract class GlassDrawable extends Drawable {
         return 0;
     }
 
-
-    /* Power Saving */
 
     private GlassSettings glassSettings = GlassEngine.getCurrentGlassSettings();
 
@@ -79,10 +70,6 @@ public abstract class GlassDrawable extends Drawable {
 
     }
 
-
-
-
-    /* DrawableAlpha */
 
     private int alpha = 255;
 
@@ -104,9 +91,6 @@ public abstract class GlassDrawable extends Drawable {
 
     }
 
-
-
-    /* View position relative root */
 
     private float sourceOffsetX, sourceOffsetY;
 

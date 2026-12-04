@@ -35,7 +35,7 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
 
     private int backgroundColor, shadowColor, strokeColorTop, strokeColorBottom;
 
-    // compact mode draws this glass as in the design: an outline (this key; 0 for none) and soft shadows instead of the white highlight
+
     private int compactOutlineKey = -1;
 
     public BlurredBackgroundColorProviderThemed setCompactOutlineKey(int key) {
@@ -84,7 +84,7 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
 
     private int themeGeneration = ThemeBind.generation();
 
-    // not a view: nothing dispatches updateColors() on theme switches for every owner, so the getters refresh lazily
+
     private void checkThemeGeneration() {
         final int generation = ThemeBind.generation();
         if (themeGeneration != generation) {

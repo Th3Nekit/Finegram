@@ -14,6 +14,7 @@ import android.graphics.drawable.Drawable
 import android.content.res.Resources
 import android.net.Uri
 import android.util.LruCache
+import android.util.SparseArray
 import org.json.JSONObject
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
@@ -29,6 +30,15 @@ object IconPackManager {
     private const val SLASH = '\\'
 
     private val drawableCache = object : LruCache<String, Drawable>(300) {}
+
+    private val slotLock = Any()
+    private val MISSING_SLOT = Any()
+    private val resourceFileCache = SparseArray<Any>()
+
+    @Volatile
+    private var cachedActiveId: String? = null
+    @Volatile
+    private var cachedActivePack: IconPack? = null
 
     private var packsCache: List<IconPack>? = null
 
@@ -53,10 +63,21 @@ object IconPackManager {
         return installed().firstOrNull { it.id == id }
     }
 
-    fun active(): IconPack? = byId(FinegramAppearanceConfig.activeIconPackId)
+    fun active(): IconPack? {
+        val id = FinegramAppearanceConfig.activeIconPackId
+        if (id.isEmpty()) return null
+        if (cachedActiveId == id) return cachedActivePack
+        val resolved = byId(id)
+        cachedActivePack = resolved
+        cachedActiveId = id
+        return resolved
+    }
 
     fun setActive(pack: IconPack?) {
         FinegramAppearanceConfig.activeIconPackId = pack?.id ?: ""
+        cachedActiveId = null
+        cachedActivePack = null
+        synchronized(slotLock) { resourceFileCache.clear() }
         drawableCache.evictAll()
     }
 
@@ -70,6 +91,9 @@ object IconPackManager {
 
     fun invalidate() {
         packsCache = null
+        cachedActiveId = null
+        cachedActivePack = null
+        synchronized(slotLock) { resourceFileCache.clear() }
         drawableCache.evictAll()
     }
 
@@ -274,13 +298,33 @@ object IconPackManager {
     fun drawableFor(resourceId: Int, source: Resources, theme: Resources.Theme? = null, density: Int = 0): Drawable? {
         val pack = active() ?: return null
 
-        val resourceName = try {
-            source.getResourceEntryName(resourceId)
-        } catch (e: Throwable) {
-            return null
+        val cachedSlot = synchronized(slotLock) { resourceFileCache.get(resourceId) }
+        val file: File = when {
+            cachedSlot === MISSING_SLOT -> return null
+            cachedSlot is File -> cachedSlot
+            else -> {
+                val resourceName = try {
+                    source.getResourceEntryName(resourceId)
+                } catch (e: Throwable) {
+                    return null
+                }
+                if (resourceName == "abc_vector_test") {
+                    synchronized(slotLock) { resourceFileCache.put(resourceId, MISSING_SLOT) }
+                    return null
+                }
+                val resolved = pack.fileFor(resourceName)
+                synchronized(slotLock) { resourceFileCache.put(resourceId, resolved ?: MISSING_SLOT) }
+                resolved ?: return null
+            }
         }
-        if (resourceName == "abc_vector_test") return null
-        val file = pack.fileFor(resourceName) ?: return null
+
+        val sourceDensity = source.displayMetrics.densityDpi.takeIf { it > 0 } ?: 160
+        val cacheKey = "${pack.id}:$resourceId:$sourceDensity:$density:${source.configuration.uiMode}:${theme?.hashCode()}"
+        drawableCache.get(cacheKey)?.let { cached ->
+            return (cached.constantState?.newDrawable(source)?.mutate() ?: cached).also {
+                it.colorFilter = cached.colorFilter
+            }
+        }
 
         val stock = try {
             if (density > 0) {
@@ -291,17 +335,9 @@ object IconPackManager {
         } catch (e: Throwable) {
             null
         }
-        val sourceDensity = source.displayMetrics.densityDpi.takeIf { it > 0 } ?: 160
         val fallbackSize = maxOf(1, kotlin.math.ceil(24f * sourceDensity / 160f).toInt())
         val targetWidth = stock?.intrinsicWidth?.takeIf { it > 0 } ?: fallbackSize
         val targetHeight = stock?.intrinsicHeight?.takeIf { it > 0 } ?: fallbackSize
-
-        val cacheKey = "${pack.id}:$resourceName:${targetWidth}x$targetHeight:$sourceDensity:$density:${source.configuration.uiMode}:${theme?.hashCode()}"
-        drawableCache.get(cacheKey)?.let { cached ->
-            return (cached.constantState?.newDrawable(source)?.mutate() ?: cached).also {
-                it.colorFilter = cached.colorFilter
-            }
-        }
 
         return try {
             val bitmap = decodeIcon(file.name, file.readBytes(), maxOf(targetWidth, targetHeight)) ?: return null
@@ -315,7 +351,7 @@ object IconPackManager {
                 it.colorFilter = drawable.colorFilter
             }
         } catch (e: Throwable) {
-            FinegramLogger.e("IconPackManager", { "иконка $resourceName не читается" }, e)
+            FinegramLogger.e("IconPackManager", { "иконка ${file.name} не читается" }, e)
             null
         }
     }

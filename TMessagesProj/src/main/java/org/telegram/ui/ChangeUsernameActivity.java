@@ -248,6 +248,8 @@ public class ChangeUsernameActivity extends BaseFragment {
                 if (!user.usernames.get(i).active)
                     usernames.add(user.usernames.get(i));
             }
+
+
         }
 
         fragmentView = new FrameLayout(context);
@@ -341,7 +343,9 @@ public class ChangeUsernameActivity extends BaseFragment {
                                 });
                             });
                             loadingUsernames.add(username.username);
+
                             ((UsernameCell) view).setLoading(true);
+
                         })
                         .setNegativeButton(LocaleController.getString(R.string.Cancel), (di, e) -> {
                             di.dismiss();
@@ -568,21 +572,16 @@ public class ChangeUsernameActivity extends BaseFragment {
                 needReorder = true;
             }
 
-            swapListElements(usernames, index1, index2);
+
+            usernames.add(index2, usernames.remove(index1));
 
             notifyItemMoved(fromIndex, toIndex);
 
             int end = 4 + usernames.size() - 1;
             if (fromIndex == end || toIndex == end) {
-                notifyItemChanged(fromIndex, 3);
                 notifyItemChanged(toIndex, 3);
+                notifyItemChanged(toIndex == end ? end - 1 : end, 3);
             }
-        }
-
-        private void swapListElements(List<TLRPC.TL_username> list, int index1, int index2) {
-            TLRPC.TL_username username1 = list.get(index1);
-            list.set(index1, list.get(index2));
-            list.set(index2, username1);
         }
 
         public void moveElement(int fromIndex, int toIndex) {
@@ -779,6 +778,7 @@ public class ChangeUsernameActivity extends BaseFragment {
             ThemeBind.hintTextColor(field, Theme.key_windowBackgroundWhiteHintText);
             ThemeBind.textColor(field, Theme.key_windowBackgroundWhiteBlackText);
             field.setBackgroundDrawable(null);
+
             field.setMaxLines(1);
             field.setLines(1);
             field.setPadding(0, 0, 0, 0);
@@ -830,7 +830,9 @@ public class ChangeUsernameActivity extends BaseFragment {
                         if (index >= 0) {
                             textSpan.setSpan(new LinkSpan(url), index, index + url.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         }
+
                     } else {
+
                     }
                 }
 
@@ -870,13 +872,13 @@ public class ChangeUsernameActivity extends BaseFragment {
                 MeasureSpec.makeMeasureSpec(dp(50), MeasureSpec.EXACTLY)
             );
         }
-    
+
         @Override
         public void updateColors() {
             try {
                 field.setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
                 invalidate();
-        
+
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -1173,6 +1175,9 @@ public class ChangeUsernameActivity extends BaseFragment {
             adapter.swapElements(source.getAdapterPosition(), target.getAdapterPosition());
             return true;
         }
+
+        @Override
+        public void onMoved(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, int fromPos, @NonNull RecyclerView.ViewHolder target, int toPos, int x, int y) {}
 
         @Override
         public void onChildDraw(@NonNull Canvas c, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, float dX, float dY, int actionState, boolean isCurrentlyActive) {
@@ -1516,6 +1521,7 @@ public class ChangeUsernameActivity extends BaseFragment {
 
         return themeDescriptions;
     }
+
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

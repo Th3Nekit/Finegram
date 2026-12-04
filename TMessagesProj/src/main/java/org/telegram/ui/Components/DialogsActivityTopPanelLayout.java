@@ -88,7 +88,7 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
         this.defaultRadiusDp = defaultRadius;
     }
 
-    /** also called on every theme update (Theme.Colorable) */
+
     @Override
     public void updateColors() {
         if (backgroundDrawable != null) {
@@ -192,7 +192,6 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
             super.dispatchDraw(canvas);
         }
     }
-
 
 
     private boolean exceptCall;

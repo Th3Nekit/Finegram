@@ -41,7 +41,7 @@ public class TextInfoCell extends TextInfoPrivacyCell {
     public void updateColors() {
         super.updateColors();
         try {
-            // fields are null while the super constructor runs
+
             if (themedBackground != null) {
                 themedBackground.setColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
             }

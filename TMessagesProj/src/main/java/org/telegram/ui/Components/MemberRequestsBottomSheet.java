@@ -163,7 +163,7 @@ public class MemberRequestsBottomSheet extends UsersAlertBase {
     public void onThemeColorsChanged() {
         super.onThemeColorsChanged();
         final int color = getThemedColor(Theme.key_windowBackgroundGray);
-        if (color != lastThemedBackgroundColor) { // setBackgroundColor allocates a color filter
+        if (color != lastThemedBackgroundColor) {
             lastThemedBackgroundColor = color;
             setBackgroundColor(color);
         }

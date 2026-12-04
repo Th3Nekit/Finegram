@@ -113,8 +113,9 @@ public class FGWrappedView extends View {
     private final int account;
     private final int period;
     private FGWrappedStats stats;
+    private FGWrappedStats.Progress loadingProgress;
     private float progress;
-    private Runnable cancel;
+    private Runnable detach;
     private final ArrayList<Integer> pages = new ArrayList<>();
     private int index;
     private int previousIndex = -1;
@@ -157,6 +158,25 @@ public class FGWrappedView extends View {
     private int backgroundHeight;
     private int backgroundColorTop;
     private int backgroundColorBottom;
+    private Bitmap bgBitmap;
+    private Canvas bgCanvas;
+    private final Paint bgBitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Rect bgDestRect = new Rect();
+    private long lastBgDrawMs;
+    private int bgPalette0;
+    private int bgPalette1;
+    private int bgPalette2;
+    private LinearGradient bgBitmapGradient;
+    private RadialGradient blobAccentShader;
+    private RadialGradient blobWhiteShader;
+    private int blobAccentColor;
+    private final Matrix blobMatrix = new Matrix();
+    private String loadingBgHint;
+    private String loadingBgBtn;
+    private String loadingCancelBtn;
+    private int loadingPercentValue = -1;
+    private String loadingPercentText;
+    private float loadingPercentWidth;
     private final TextPaint displayPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint headPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint bodyPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -187,6 +207,10 @@ public class FGWrappedView extends View {
     private boolean sharing;
     private final RectF shareButton = new RectF();
     private final RectF saveButton = new RectF();
+    private final RectF bgButton = new RectF();
+    private final RectF cancelButton = new RectF();
+    private final String[] loadingLayoutKeys = new String[3];
+    private final StaticLayout[] loadingLayouts = new StaticLayout[3];
 
     private static final class Particle {
         float x;
@@ -231,17 +255,34 @@ public class FGWrappedView extends View {
 
     private void collect() {
         progress = 0f;
-        cancel = FGWrappedStats.collect(account, period, new FGWrappedStats.Listener() {
+        loadingProgress = null;
+        detach = FGWrappedStats.collect(account, period, new FGWrappedStats.Listener() {
             @Override
-            public void onProgress(float value) {
-                progress = Math.max(progress, value);
-                invalidate();
+            public void onProgress(FGWrappedStats.Progress value) {
+                if (value != null) {
+                    loadingProgress = value;
+                    progress = Math.max(progress, value.progress);
+                }
+                if (!attached || clockPaused || reduceMotion) {
+                    invalidate();
+                }
             }
 
             @Override
             public void onDone(FGWrappedStats result) {
                 if (attached) {
+                    detach = null;
                     onStats(result);
+                }
+            }
+
+            @Override
+            public void onCancelled() {
+                if (attached) {
+                    detach = null;
+                    if (onClose != null) {
+                        onClose.run();
+                    }
                 }
             }
         });
@@ -627,7 +668,7 @@ public class FGWrappedView extends View {
         attached = true;
         requestApplyInsets();
         readMotionSettings();
-        if (stats == null && cancel == null) {
+        if (stats == null && detach == null) {
             collect();
         }
         for (ImageReceiver receiver : receivers) {
@@ -645,9 +686,15 @@ public class FGWrappedView extends View {
         for (ImageReceiver receiver : receivers) {
             receiver.onDetachedFromWindow();
         }
-        if (cancel != null) {
-            cancel.run();
-            cancel = null;
+        if (detach != null) {
+            detach.run();
+            detach = null;
+        }
+        if (bgBitmap != null) {
+            bgBitmap.recycle();
+            bgBitmap = null;
+            bgCanvas = null;
+            bgBitmapGradient = null;
         }
     }
 
@@ -797,7 +844,7 @@ public class FGWrappedView extends View {
                     ColorUtils.blendARGB(from[2], palette[2], eased)};
         }
         float seconds = export || reduceMotion && stats != null ? 4f : (t - born) / 1000f;
-        drawBackground(canvas, width, height, palette, seconds);
+        drawBackground(canvas, width, height, palette, seconds, export);
         float availableWidth = export ? width : contentWidth;
         float availableHeight = export ? height : contentHeight;
         float scale = Math.min(availableWidth / W, availableHeight / H);
@@ -900,31 +947,77 @@ public class FGWrappedView extends View {
         return PALETTES[Math.min(page, PALETTES.length - 1)];
     }
 
-    private void drawBackground(Canvas canvas, int width, int height, int[] palette, float s) {
-        shaderPaint.setAlpha(255);
-        if (backgroundGradient == null || backgroundWidth != width || backgroundHeight != height
-                || backgroundColorTop != palette[0] || backgroundColorBottom != palette[1]) {
-            backgroundGradient = new LinearGradient(0, 0, width * 0.4f, height, palette[0], palette[1], Shader.TileMode.CLAMP);
-            backgroundWidth = width;
-            backgroundHeight = height;
-            backgroundColorTop = palette[0];
-            backgroundColorBottom = palette[1];
+    private void drawBlobs(Canvas canvas, int width, int height, int[] palette, float s) {
+        if (blobWhiteShader == null) {
+            blobWhiteShader = new RadialGradient(0f, 0f, 1f, ColorUtils.setAlphaComponent(Color.WHITE, 30), 0x00ffffff, Shader.TileMode.CLAMP);
         }
-        shaderPaint.setShader(backgroundGradient);
-        canvas.drawRect(0, 0, width, height, shaderPaint);
-        shaderPaint.setShader(null);
+        if (blobAccentShader == null || blobAccentColor != palette[2]) {
+            blobAccentColor = palette[2];
+            blobAccentShader = new RadialGradient(0f, 0f, 1f, ColorUtils.setAlphaComponent(blobAccentColor, 80), ColorUtils.setAlphaComponent(blobAccentColor, 0), Shader.TileMode.CLAMP);
+        }
         float base = Math.max(width, height);
         for (int i = 0; i < 3; i++) {
             float phase = s * (0.2f + i * 0.08f) + i * 2.1f;
             float cx = width * (0.5f + 0.45f * (float) Math.sin(phase * 1.3f + i));
             float cy = height * (0.5f + 0.4f * (float) Math.cos(phase + i * 1.7f));
-            float r = base * (0.45f + 0.1f * (float) Math.sin(phase * 0.7f));
-            int color = i == 1 ? Color.WHITE : palette[2];
-            blobPaint.setShader(new RadialGradient(cx, cy, r, ColorUtils.setAlphaComponent(color, i == 1 ? 30 : 80),
-                    ColorUtils.setAlphaComponent(color, 0), Shader.TileMode.CLAMP));
+            float r = Math.max(1f, base * (0.45f + 0.1f * (float) Math.sin(phase * 0.7f)));
+            RadialGradient shader = i == 1 ? blobWhiteShader : blobAccentShader;
+            blobMatrix.setScale(r, r);
+            blobMatrix.postTranslate(cx, cy);
+            shader.setLocalMatrix(blobMatrix);
+            blobPaint.setShader(shader);
             canvas.drawCircle(cx, cy, r, blobPaint);
         }
         blobPaint.setShader(null);
+    }
+
+    private void drawBackground(Canvas canvas, int width, int height, int[] palette, float s, boolean export) {
+        if (export) {
+            shaderPaint.setAlpha(255);
+            if (backgroundGradient == null || backgroundWidth != width || backgroundHeight != height
+                    || backgroundColorTop != palette[0] || backgroundColorBottom != palette[1]) {
+                backgroundGradient = new LinearGradient(0, 0, width * 0.4f, height, palette[0], palette[1], Shader.TileMode.CLAMP);
+                backgroundWidth = width;
+                backgroundHeight = height;
+                backgroundColorTop = palette[0];
+                backgroundColorBottom = palette[1];
+            }
+            shaderPaint.setShader(backgroundGradient);
+            canvas.drawRect(0, 0, width, height, shaderPaint);
+            shaderPaint.setShader(null);
+            drawBlobs(canvas, width, height, palette, s);
+        } else {
+            int bw = Math.max(1, Math.min(180, width));
+            int bh = Math.max(1, Math.min(360, Math.round(bw * (float) height / Math.max(1, width))));
+            boolean recreated = false;
+            if (bgBitmap == null || bgBitmap.getWidth() != bw || bgBitmap.getHeight() != bh) {
+                if (bgBitmap != null) {
+                    bgBitmap.recycle();
+                }
+                bgBitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                bgCanvas = new Canvas(bgBitmap);
+                bgBitmapGradient = null;
+                recreated = true;
+            }
+            boolean paletteChanged = bgPalette0 != palette[0] || bgPalette1 != palette[1] || bgPalette2 != palette[2];
+            long nowMs = SystemClock.uptimeMillis();
+            if (recreated || paletteChanged || nowMs - lastBgDrawMs >= 33) {
+                if (bgBitmapGradient == null || bgPalette0 != palette[0] || bgPalette1 != palette[1]) {
+                    bgBitmapGradient = new LinearGradient(0, 0, bw * 0.4f, bh, palette[0], palette[1], Shader.TileMode.CLAMP);
+                }
+                bgPalette0 = palette[0];
+                bgPalette1 = palette[1];
+                bgPalette2 = palette[2];
+                lastBgDrawMs = nowMs;
+                shaderPaint.setAlpha(255);
+                shaderPaint.setShader(bgBitmapGradient);
+                bgCanvas.drawRect(0, 0, bw, bh, shaderPaint);
+                shaderPaint.setShader(null);
+                drawBlobs(bgCanvas, bw, bh, palette, s);
+            }
+            bgDestRect.set(0, 0, width, height);
+            canvas.drawBitmap(bgBitmap, null, bgDestRect, bgBitmapPaint);
+        }
         float unit = Math.min(width, height) / 360f;
         for (int i = 0; i < twinkle.length; i += 4) {
             float a = 0.15f + 0.6f * (0.5f + 0.5f * (float) Math.sin(s * twinkle[i + 2] + twinkle[i + 3]));
@@ -1376,9 +1469,36 @@ public class FGWrappedView extends View {
     private float loadingSweepY;
     private int loadingSweepDeg;
 
+    private void dynamicText(Canvas canvas, String value, TextPaint textPaint, float size, float top, float width, float alpha, int slot) {
+        if (TextUtils.isEmpty(value) || alpha <= 0.002f) {
+            return;
+        }
+        String key = value + "|" + size + "|" + width;
+        StaticLayout built = loadingLayouts[slot];
+        if (built == null || !key.equals(loadingLayoutKeys[slot])) {
+            textPaint.setTextSize(size);
+            built = StaticLayout.Builder.obtain(value, 0, value.length(), textPaint, (int) Math.ceil(width))
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setMaxLines(2)
+                    .setEllipsize(TextUtils.TruncateAt.END)
+                    .setLineSpacing(0, 1.08f)
+                    .build();
+            loadingLayoutKeys[slot] = key;
+            loadingLayouts[slot] = built;
+        }
+        textPaint.setTextSize(size);
+        int prevAlpha = textPaint.getAlpha();
+        textPaint.setAlpha((int) (255 * alpha));
+        canvas.save();
+        canvas.translate((W - width) / 2f, top);
+        built.draw(canvas);
+        canvas.restore();
+        textPaint.setAlpha(prevAlpha);
+    }
+
     private void drawLoading(Canvas canvas, float time) {
         float cx = W / 2f;
-        float cy = H / 2f - 30;
+        float cy = H / 2f - 62;
         strokePaint.setStrokeWidth(7);
         strokePaint.setStrokeCap(Paint.Cap.ROUND);
         strokePaint.setColor(0x33ffffff);
@@ -1402,12 +1522,29 @@ public class FGWrappedView extends View {
         canvas.save();
         canvas.scale(pulse, pulse, cx, cy);
         displayPaint.setTextSize(22);
-        String percent = Math.round(progress * 100) + "%";
-        float w = displayPaint.measureText(percent);
+        int percentInt = Math.round(progress * 100);
+        if (loadingPercentValue != percentInt) {
+            loadingPercentValue = percentInt;
+            loadingPercentText = percentInt + "%";
+            loadingPercentWidth = displayPaint.measureText(loadingPercentText);
+        }
         displayPaint.setAlpha(255);
-        canvas.drawText(percent, cx - w / 2f, cy + 8, displayPaint);
+        canvas.drawText(loadingPercentText, cx - loadingPercentWidth / 2f, cy + 8, displayPaint);
         canvas.restore();
-        text(canvas, LocaleController.getString(R.string.FG_Wrapped_Loading), bodyPaint, 17, cy + 85, 300, 1f, 1f);
+        String stageTitle = loadingProgress != null ? loadingProgress.title() : LocaleController.getString(R.string.FG_Wrapped_Loading);
+        String detail = loadingProgress != null ? loadingProgress.detail() : "";
+        String secondary = loadingProgress != null ? loadingProgress.secondaryDetail() : "";
+        dynamicText(canvas, stageTitle, headPaint, 18, cy + 72, 310, 1f, 0);
+        dynamicText(canvas, detail, bodyPaint, 14, cy + 102, 310, 0.88f, 1);
+        dynamicText(canvas, secondary, bodyPaint, 12.5f, cy + 128, 300, 0.68f, 2);
+        if (loadingBgHint == null) {
+            loadingBgHint = LocaleController.getString(R.string.FG_Wrapped_BackgroundHint);
+            loadingBgBtn = LocaleController.getString(R.string.FG_Wrapped_BackgroundBtn);
+            loadingCancelBtn = LocaleController.getString(R.string.FG_Wrapped_CancelBtn);
+        }
+        text(canvas, loadingBgHint, bodyPaint, 12, 468, 296, 1f, 0.62f);
+        drawButton(canvas, bgButton, 28, 514, W - 56, loadingBgBtn, 1f, true);
+        drawButton(canvas, cancelButton, 86, 572, W - 172, loadingCancelBtn, 0.85f, false);
     }
 
     private void brandPill(Canvas canvas, float cy, float alpha) {
@@ -2133,7 +2270,23 @@ public class FGWrappedView extends View {
                     }
                     return true;
                 }
-                if (stats != null && page() == P_SUMMARY && (reduceMotion || now() - pageStart >= 1400)) {
+                if (stats == null) {
+                    if (hitSummary(x, y, bgButton)) {
+                        if (onClose != null) {
+                            onClose.run();
+                        }
+                        return true;
+                    }
+                    if (hitSummary(x, y, cancelButton)) {
+                        FGWrappedStats.cancel(account, period);
+                        if (onClose != null) {
+                            onClose.run();
+                        }
+                        return true;
+                    }
+                    return true;
+                }
+                if (page() == P_SUMMARY && (reduceMotion || now() - pageStart >= 1400)) {
                     if (hitSummary(x, y, shareButton)) {
                         export(true);
                         return true;
@@ -2181,6 +2334,7 @@ public class FGWrappedView extends View {
                 ok = result.compress(Bitmap.CompressFormat.PNG, 100, out);
             } catch (Throwable t) {
                 FileLog.e(t);
+                ok = false;
             }
             result.recycle();
             final boolean saved = ok;
@@ -2208,8 +2362,12 @@ public class FGWrappedView extends View {
                         showExportError();
                     }
                 } else {
-                    MediaController.saveFile(file.getAbsolutePath(), getContext(), 0, null, "image/png", uri -> AndroidUtilities.runOnUIThread(() -> {
+                    MediaController.saveFile(file.getAbsolutePath(), getContext(), 0, null, "image/png", null, true, uri -> {
                         file.delete();
+                        if (uri == null) {
+                            showExportError();
+                            return;
+                        }
                         try {
                             if (attached && getParent() instanceof android.widget.FrameLayout) {
                                 BulletinFactory.of((android.widget.FrameLayout) getParent(), null)
@@ -2217,7 +2375,7 @@ public class FGWrappedView extends View {
                             }
                         } catch (Throwable ignored) {
                         }
-                    }));
+                    });
                 }
             });
         });

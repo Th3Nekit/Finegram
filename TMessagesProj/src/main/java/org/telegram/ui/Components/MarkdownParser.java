@@ -135,9 +135,9 @@ public class MarkdownParser {
         return file;
     }
 
-    // larger files are opened in another app, like too large markdown
+
     private static final int MAX_DIFF_FILE_SIZE = 2 * 1024 * 1024;
-    // longer lines (minified code, lock files) are cut, so that a line never wraps or takes a huge layout
+
     private static final int MAX_DIFF_LINE_LENGTH = 400;
     private static final int DIFF_CHUNK_LINES = 80;
     private static final int DIFF_MAX_CHUNK_LINES = 160;
@@ -177,7 +177,7 @@ public class MarkdownParser {
                     if (line.length() > MAX_DIFF_LINE_LENGTH) {
                         line = line.substring(0, MAX_DIFF_LINE_LENGTH) + "…";
                     }
-                    // split into small blocks, so that only visible ones are laid out and highlighted
+
                     final boolean fileStart = line.startsWith("diff ") || line.startsWith("Index: ");
                     final boolean hunkStart = line.startsWith("@@");
                     if (lines > 0 && (fileStart || lines >= DIFF_MAX_CHUNK_LINES || lines >= DIFF_CHUNK_LINES && hunkStart)) {
@@ -208,7 +208,7 @@ public class MarkdownParser {
             return null;
         }
         if (page.blocks.isEmpty()) return null;
-        // text size is picked by the whole document length, not by chunk
+
         int codeLength = 0;
         for (int i = 0; i < page.blocks.size(); ++i) {
             codeLength += richTextToString(page.blocks.get(i).text).length();
@@ -237,7 +237,7 @@ public class MarkdownParser {
         return b;
     }
 
-    // language of the changed file, by the extension of the last path in a diff header line
+
     private static String diffLanguage(String line) {
         String path = line;
         final int tab = path.indexOf('\t');
@@ -284,7 +284,7 @@ public class MarkdownParser {
         return DIFF_LINE_META;
     }
 
-    // same length as text: meta lines and +/- markers are blanked out, so that only the code gets highlighted
+
     public static String maskDiff(CharSequence text) {
         final char[] chars = new char[text.length()];
         int lineStart = 0;

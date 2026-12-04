@@ -208,11 +208,11 @@ public class SearchField extends FrameLayout implements Theme.Colorable {
     public void updateColors() {
         try {
             if (searchBackground != null) {
-                // recolor the round rect in place (ShapeDrawable): no new drawable per theme frame
+
                 Theme.setDrawableColor(searchBackground.getBackground(), getThemedColor(Theme.key_dialogSearchBackground));
                 searchBackground.invalidate();
             }
-            // searchEditText cursor: kept by its ThemeBind.cursorColor binding
+
             invalidate();
         } catch (Exception e) {
             FileLog.e(e);

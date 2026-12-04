@@ -52,8 +52,8 @@ public class FormattedDateSpan extends URLSpan {
 
     @Override
     public void onClick(@NonNull View widget) {
-    }
 
+    }
 
 
     public static CharSequence applyFormatedDateEntities(CharSequence text) {
@@ -113,6 +113,11 @@ public class FormattedDateSpan extends URLSpan {
 
             final int start = ssb.getSpanStart(span);
             final int end = ssb.getSpanEnd(span);
+            if (start < 0 || end < start) {
+
+
+                continue;
+            }
             final String toReplace = apply ? LocaleController.formatEntityFormattedDate(span.entity) : span.originalText;
 
             ssb.removeSpan(span);

@@ -29,17 +29,9 @@ import org.telegram.utils.glass.source.GlassSourceCrossfade;
 
 import me.vkryl.core.reference.ReferenceList;
 
-/**
- * The glass of the profile's buttons: the action buttons, the music pills and the header's buttons are made of the same thing.
- * Over the colored header it is the button color of the peer over the header (a tint, or a radial gradient with a profile color),
- * over the expanded photo it is the photo under the button, blurred, more saturated and darker. The header's buttons go over
- * to the glass of the simple screens when the header becomes one.
- * <p>
- * The capture is there with the blur off too: the buttons have no other look over the photo, so they ignore the power saving.
- * Without a capture (before Android 12) the photo under them is darkened as the capture has it, without the blur.
- */
+
 public final class ProfileButtonsGlass {
-    /** What the photo under the buttons goes through, as the blur of the photo under the action buttons had it. */
+
     private static final float PHOTO_SATURATION = .65f;
     private static final float PHOTO_BRIGHTNESS = .5f;
 
@@ -53,7 +45,7 @@ public final class ProfileButtonsGlass {
         PHOTO_MATRIX = matrix.getArray();
     }
 
-    /** Transparent: the color is the source's, the action buttons have no stroke and no shadow. */
+
     public static final BlurredBackgroundColorProvider NO_COLORS = new BlurredBackgroundColorProvider() {
         @Override
         public int getShadowColor() {
@@ -76,7 +68,29 @@ public final class ProfileButtonsGlass {
         }
     };
 
-    /** {@link GlassCaptureSourceCanvas} (Android 12+), null without a capture. */
+    public static final BlurredBackgroundColorProvider RIM_COLORS = new BlurredBackgroundColorProvider() {
+        @Override
+        public int getShadowColor() {
+            return 0;
+        }
+
+        @Override
+        public int getBackgroundColor() {
+            return 0;
+        }
+
+        @Override
+        public int getStrokeColorTop() {
+            return 0x26FFFFFF;
+        }
+
+        @Override
+        public int getStrokeColorBottom() {
+            return 0x15FFFFFF;
+        }
+    };
+
+
     @Nullable
     private final Object captureCanvas;
     @Nullable
@@ -85,11 +99,11 @@ public final class ProfileButtonsGlass {
     private final Source actionsSource;
     private final Source headerSource;
 
-    /** The action buttons and the music pills: no lens, the buttons are flat. */
+
     public final BlurredBackgroundDrawableViewFactory actionsFactory;
-    /** The header's buttons: the lens of the simple screens, their glass once the header is one. */
+
     public final BlurredBackgroundDrawableViewFactory headerFactory;
-    /** The menus of the header's buttons: the glass of the button going over to the frosted glass of the open menu. */
+
     public final BlurredBackgroundDrawableViewFactory menuFactory;
     public final GlassSourceCrossfade menuSource;
 
@@ -115,7 +129,9 @@ public final class ProfileButtonsGlass {
         headerSource = new Source(new SettingsSource(simpleGlass.factory));
 
         actionsFactory = createFactory(engine, actionsSource);
-        actionsFactory.setLiquidGlassEffectAllowed(true);
+        if (com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getProfileModern()) {
+            actionsFactory.setLiquidGlassEffectAllowed(true);
+        }
         headerFactory = createFactory(engine, headerSource);
         headerFactory.setLiquidGlassEffectAllowed(true);
 
@@ -142,7 +158,7 @@ public final class ProfileButtonsGlass {
         ((GlassCaptureSourceCanvas) captureCanvas).setFilteredColorFilter(filter);
     }
 
-    /** The color of the buttons over the colored header, see {@code ProfileActivity.TopView}. */
+
     public void setButtonColor(int color, boolean hasColorById) {
         if (buttonColor != color || this.hasColorById != hasColorById) {
             buttonColor = color;
@@ -155,7 +171,7 @@ public final class ProfileButtonsGlass {
         return buttonColor;
     }
 
-    /** 0 over the colored header, 1 over the expanded photo. */
+
     public void setPhotoProgress(float progress) {
         if (photoProgress != progress) {
             photoProgress = progress;
@@ -166,7 +182,7 @@ public final class ProfileButtonsGlass {
         }
     }
 
-    /** 0 for the profile's own header, 1 where the header is the glass of the simple screens; the header's buttons only. */
+
     public void setSimpleProgress(float progress) {
         if (simpleProgress != progress) {
             simpleProgress = progress;
@@ -174,7 +190,7 @@ public final class ProfileButtonsGlass {
         }
     }
 
-    /** The drawables record the source into their display lists: they are recorded again for its new state. */
+
     private void invalidate() {
         for (BlurredBackgroundDrawable drawable : drawables) {
             drawable.updateColors();
@@ -192,7 +208,7 @@ public final class ProfileButtonsGlass {
         return out;
     }
 
-    /** The source of a factory for the glass settings as they are now. */
+
     private static final class SettingsSource implements GlassSource, GlassFadeBlurredDrawable.GlassFadeDownsampledSource {
         private final BlurredBackgroundDrawableViewFactory factory;
 
@@ -264,7 +280,7 @@ public final class ProfileButtonsGlass {
         public void draw(@NonNull Canvas canvas, float left, float top, float right, float bottom) {
             final float simple = simpleSource != null ? simpleProgress : 0f;
             if (simple < 1f) {
-                // the photo ignores the blur setting: the button color over the photo is a blot (white in the light theme)
+
                 final boolean photo = photoSource != null && canvas.isHardwareAccelerated();
                 if (photo) {
                     photoSource.draw(canvas, left, top, right, bottom);
@@ -288,7 +304,6 @@ public final class ProfileButtonsGlass {
             }
         }
 
-        /* Downsampled, for the lens: the finer of the photo and the simple glass, the other one is on its grid */
 
         @Nullable
         private GlassFadeBlurredDrawable.GlassFadeDownsampledSource photoDownsampled() {
@@ -339,7 +354,7 @@ public final class ProfileButtonsGlass {
                     canvas.save();
                     canvas.scale(1f / targetDownsample, 1f / targetDownsample);
                     canvas.translate(-targetOriginX, -targetOriginY);
-                    // the node goes beyond the bounds by its padding
+
                     drawFill(canvas, boundsRelativeRoot.left, boundsRelativeRoot.top, boundsRelativeRoot.right, boundsRelativeRoot.bottom, fill, targetDownsample * 2);
                     canvas.restore();
                 }
@@ -355,7 +370,7 @@ public final class ProfileButtonsGlass {
             }
         }
 
-        /** The button over the colored header, as {@link ProfileActionsView} had it; the rect goes beyond its bounds by outset. */
+
         private void drawFill(Canvas canvas, float left, float top, float right, float bottom, float alpha, float outset) {
             if (hasColorById) {
                 final float width = right - left;

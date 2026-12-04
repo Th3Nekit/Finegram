@@ -42,7 +42,7 @@ public class StarParticlesView extends View implements Theme.Colorable {
     public boolean doNotFling;
     public Drawable drawable;
 
-    // star bitmaps are regenerated when the color changes: on theme switches do it once, after the animation settles
+
     private final Runnable updateColorsRunnable = new Runnable() {
         @Override
         public void run() {

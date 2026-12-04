@@ -44,45 +44,35 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Objects;
 
-/**
- * A widget's wallet call (widget-sandbox docs/sdk-v1.md §2.18, §5.13): TON Connect's `sendTransaction` or `signData`
- * from a widget message, shown in the wallet's own window with the bot of the message in its header (never anything the
- * widget says about itself). There is no TON Connect connection: on confirmation the transfer goes out the wallet's usual
- * way (`wallet.sendTransfer`) or the payload is signed for the domain `bot<bot_id>`, and the outcome, with the device's
- * wallet (`userWallet`), goes to the bot as the widget's query ({@link Delegate#sendOutcome}). The widget gets the bot's
- * answer, never the signed message. UI thread.
- */
+
 public final class GramWalletWidget {
 
-    /** Where the call came from: the widget's message. Exactly one of these is called, once. */
+
     public interface Delegate {
-        /** Confirmed and done: send `queryType` to the bot as the widget's query with the call's `data`. */
+
         void sendOutcome(TLRPC.WidgetQueryType queryType);
 
-        /** The user declined or closed the window. */
+
         void rejected();
 
-        /** The wallet refused the call: network, sender, cells, an expired `valid_until`, no wallet here. */
+
         void badRequest();
 
-        /** The call could not be completed for another reason (the transfer's fate is unknown, for one). */
+
         void failed();
     }
 
-    /** Taps on the window in its first ms are ignored: the second tap of a double tap on the widget must not confirm. */
+
     private static final long TAP_GUARD_MS = 700;
-    /** How long a wallet that is still loading is waited for before the call is refused. */
+
     private static final long READY_WAIT_MS = 10_000;
-    /** Wallets being waited for: GramWallet#whenReady keeps its callbacks weakly. */
+
     private static final ArrayList<Runnable> waiting = new ArrayList<>();
 
     private GramWalletWidget() {
     }
 
-    /**
-     * Shows the window for `call` ({"method":"sendTransaction"|"signData","transaction"|"payload",…}, TON Connect's field
-     * names, checked by the framework) from a widget of `bot`, and settles it through `delegate`.
-     */
+
     public static void open(Context context, int account, TLRPC.User bot, JSONObject call,
             Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
         Delegate once = once(delegate);
@@ -136,7 +126,6 @@ public final class GramWalletWidget {
         }
     }
 
-    // ── the transaction ──
 
     private static void showTransaction(Context context, int account, TLRPC.User bot, GramWalletTonConnect.Transaction transaction,
             String address, byte[] publicKey, Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
@@ -184,7 +173,7 @@ public final class GramWalletWidget {
         sheet.setFixedFooter(footer);
 
         Window window = new Window(sheet, delegate);
-        // 0: previewing, 1: ready to send, 2: not enough Gram (the button tops the wallet up), 3: the preview failed.
+
         int[] state = {0};
         Runnable updateButtons = () -> {
             boolean guard = window.guarded();
@@ -217,7 +206,7 @@ public final class GramWalletWidget {
                             ? LocaleController.formatSpannable(R.string.WalletFeeAmount, amount)
                             : LocaleController.formatSpannable(R.string.WalletFeeAmountWithCurrency, amount, currency));
                 } else if (wallet.getBalance() < transaction.total) {
-                    // An empty or short wallet: top it up over the chat, then the preview runs again with the new balance.
+
                     state[0] = 2;
                     status.setText(LocaleController.getString(R.string.WalletNotEnoughGram));
                 } else {
@@ -242,7 +231,7 @@ public final class GramWalletWidget {
         confirm.setOnClickListener(v -> {
             if (window.guarded() || window.busy) return;
             if (state[0] == 2) {
-                WalletActivity.openOnramp(account, transaction.total - wallet.getBalance(), error -> {});
+                WalletActivity.openWalletQRAlert(context, account, resourcesProvider);
                 return;
             }
             if (state[0] != 1) return;
@@ -283,7 +272,7 @@ public final class GramWalletWidget {
                     AndroidUtilities.runOnUIThread(() -> {
                         try {
                             if (window.closed) return;
-                            // The engine copies the phrase before it returns.
+
                             engine.prepareTonConnectTransfer(phrase, transaction, "widget:" + bot.id + ":" + Utilities.random.nextLong(),
                                     (transfer, error) -> send(account, wallet, sheet, window, transfer, error, address, publicKey, stateInit, resourcesProvider));
                         } finally {
@@ -298,7 +287,7 @@ public final class GramWalletWidget {
         preview[0].run();
     }
 
-    /** The prepared transfer goes out the wallet's usual way; its message hash goes to the bot. */
+
     private static void send(int account, GramWallet wallet, BottomSheet sheet, Window window, TL_wallet.sendTransfer transfer,
             String error, String address, byte[] publicKey, byte[] stateInit, Theme.ResourcesProvider resourcesProvider) {
         if (window.closed && !window.busy) return;
@@ -325,22 +314,18 @@ public final class GramWalletWidget {
             } else {
                 String message = GramWalletTonConnect.rpc("widget sendTransfer", rpcError);
                 BulletinFactory.showError(message);
-                // A refusal is the wallet's; anything else leaves the transfer's fate unknown.
+
                 window.finish(rpcError != null && rpcError.code == 400 ? Delegate::badRequest : Delegate::failed);
             }
         });
     }
 
-    /**
-     * The normalised hash the bot looks the transaction up by, failing that the server's: in base64, as the server's own
-     * (it refuses any other form with WIDGET_MSG_HASH_INVALID and gives the bot the hash in hex).
-     */
+
     private static String botMessageHash(TL_wallet.sendTransfer transfer, String sent) {
         String normalized = WalletMessageHash.normalized(transfer.data_normal);
         return normalized != null ? Base64.encodeToString(Utilities.hexToBytes(normalized), Base64.NO_WRAP) : sent;
     }
 
-    // ── signData ──
 
     private static void showSignData(Context context, int account, TLRPC.User bot, JSONObject payload, String address,
             byte[] publicKey, Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
@@ -361,7 +346,7 @@ public final class GramWalletWidget {
         label.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(label, text ? Theme.key_windowBackgroundWhiteBlueHeader : Theme.key_text_RedBold, resourcesProvider);
         card.addView(label, LayoutHelper.createLinear(-1, -2, 0, 0, 0, text ? 12 : 4));
-        // Bytes and cells cannot be shown: the user signs them on the bot's word, and is warned so.
+
         TextView content = GramWalletTonConnect.requestText(context, text ? payload.optString("text")
                 : LocaleController.getString(R.string.WalletBinaryDataWarning), text ? 14 : 16, resourcesProvider);
         content.setGravity(Gravity.LEFT);
@@ -460,10 +445,7 @@ public final class GramWalletWidget {
         updateButtons.run();
     }
 
-    /**
-     * signData has no TON Connect connection: the engine derives a session for any call, so a throwaway one is enough
-     * (the signature is over the payload, the domain, the time and the wallet's own key; the session takes no part).
-     */
+
     private static TL_wallet.tonConnectSession signingSession() {
         TL_wallet.tonConnectSession session = new TL_wallet.tonConnectSession();
         byte[] client = new byte[32];
@@ -474,12 +456,7 @@ public final class GramWalletWidget {
         return session;
     }
 
-    // ── shared ──
 
-    /**
-     * The device's wallet, the one that pays or signs (with the backup off it can differ from the profile's card). The key
-     * and the StateInit go together (one flag): without the StateInit neither goes.
-     */
     private static TLRPC.TL_userWallet userWallet(GramWallet wallet, String address, byte[] publicKey, byte[] stateInit) {
         TLRPC.TL_userWallet result = new TLRPC.TL_userWallet();
         result.address = address;
@@ -491,10 +468,7 @@ public final class GramWalletWidget {
         return result;
     }
 
-    /**
-     * The wallet contract's StateInit (a bag of cells), the `walletStateInit` of TON Connect's `ton_addr`: with it the bot
-     * checks the key of a wallet that is not deployed yet. Off the UI thread; null if the engine can't give it.
-     */
+
     private static byte[] stateInit(SecretPhrase phrase, String address, byte[] publicKey) {
         try {
             JSONObject crypto = WalletEngine2.tonConnectCrypto(phrase, signingSession(), address, publicKey, new JSONObject().put("account", true));
@@ -509,7 +483,7 @@ public final class GramWalletWidget {
         return Objects.equals(address, wallet.getAddress()) && Arrays.equals(publicKey, wallet.getPublicKey());
     }
 
-    /** The bot of the message: its avatar, the title, its username. */
+
     private static void addBotHeader(Context context, LinearLayout layout, TLRPC.User bot, CharSequence title, Theme.ResourcesProvider resourcesProvider) {
         BackupImageView avatar = new BackupImageView(context);
         avatar.setRoundRadius(dp(38));
@@ -539,7 +513,7 @@ public final class GramWalletWidget {
         };
     }
 
-    /** Shown with taps ignored for its first {@link #TAP_GUARD_MS}: no button, no tap outside. */
+
     private static void showGuarded(BottomSheet sheet, Window window) {
         sheet.setCanDismissWithTouchOutside(false);
         sheet.setDelegate(new BottomSheet.BottomSheetDelegate() {
@@ -557,7 +531,7 @@ public final class GramWalletWidget {
         }, TAP_GUARD_MS);
     }
 
-    /** One window: settles its delegate once; closing it without a decision declines. */
+
     private static final class Window {
         final BottomSheet sheet;
         final Delegate delegate;

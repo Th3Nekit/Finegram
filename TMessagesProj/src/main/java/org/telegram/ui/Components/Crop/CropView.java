@@ -478,6 +478,7 @@ public class CropView extends FrameLayout implements CropAreaView.AreaViewListen
 
     public void show() {
         updateCropTransform();
+
         areaView.setDimVisibility(true);
         areaView.setFrameVisibility(true, true);
         areaView.invalidate();
@@ -1080,7 +1081,7 @@ public class CropView extends FrameLayout implements CropAreaView.AreaViewListen
                         bw = b.getHeight();
                         bh = b.getWidth();
                     }
-                    if (entity.type == VideoEditedInfo.MediaEntity.TYPE_TEXT) {
+                    if (entity.type == VideoEditedInfo.MediaEntity.TYPE_TEXT || entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
                         entity.width = entity.width * w / canvasBitmap.getWidth() * scale * stateScale;
                         entity.height = entity.height * h / canvasBitmap.getHeight() * scale * stateScale;
                     } else {
@@ -1284,6 +1285,7 @@ public class CropView extends FrameLayout implements CropAreaView.AreaViewListen
         if (state == null) {
             return;
         }
+
 
         if (hasAspectRatioDialog) {
             return;

@@ -54,6 +54,7 @@ import java.util.ArrayList;
 
 public class MessageEntityView extends EntityView {
 
+
     public final FrameLayout container;
     public final RecyclerListView listView;
     public final ArrayList<MessageObject> messageObjects = new ArrayList<>();
@@ -96,6 +97,7 @@ public class MessageEntityView extends EntityView {
             newMsg.setType();
             messageObjects.add(newMsg);
         }
+
 
         groupedMessages = null;
         if (messageObjects.size() > 1) {
@@ -1076,6 +1078,7 @@ public class MessageEntityView extends EntityView {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 
+
         container.measure(widthMeasureSpec, heightMeasureSpec);
         setMeasuredDimension(container.getMeasuredWidth(), container.getMeasuredHeight());
         updatePosition();
@@ -1391,6 +1394,9 @@ public class MessageEntityView extends EntityView {
         newmsg.message = msg.message;
         newmsg.media = msg.media;
         newmsg.flags = msg.flags;
+        newmsg.flags2 = msg.flags2;
+        newmsg.rich_message = msg.rich_message;
+        newmsg.translatedRichMessage = msg.translatedRichMessage;
         newmsg.mentioned = msg.mentioned;
         newmsg.media_unread = msg.media_unread;
         newmsg.out = msg.out;

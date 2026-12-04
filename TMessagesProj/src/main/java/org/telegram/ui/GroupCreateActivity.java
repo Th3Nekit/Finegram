@@ -243,7 +243,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
         if (isAlwaysShare || isNeverShare || addToGroup) {
             maxCount = 0;
         } else if (isCall) {
-            maxCount = getMessagesController().conferenceCallSizeLimit - 1;
+            maxCount = getMessagesController().config.conferenceCallSizeLimit.get() - 1;
         } else {
             maxCount = chatType == ChatObject.CHAT_TYPE_CHAT ? getMessagesController().maxMegagroupCount : getMessagesController().maxBroadcastCount;
         }
@@ -1697,7 +1697,6 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
         ThemeDescription.ThemeDescriptionDelegate cellDelegate = this::cellDelegateThemeColors;
 
 
-
         themeDescriptions.add(new ThemeDescription(spansContainer, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_windowBackgroundWhite));
 
 
@@ -1848,8 +1847,6 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
     }
 
 
-
-
     private final @Nullable DownscaleScrollableNoiseSuppressor scrollableViewNoiseSuppressor;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlassFrosted;
 
@@ -1889,7 +1886,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
             super.onThemeColorsChanged();
             cellDelegateThemeColors();
             updateThemeColorsExtra();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -1926,7 +1923,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
         }
     }
 
-    /** theme editor: colors this page shows (former ThemeDescription keys) */
+
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
         super.addThemeColorKeys(keys);

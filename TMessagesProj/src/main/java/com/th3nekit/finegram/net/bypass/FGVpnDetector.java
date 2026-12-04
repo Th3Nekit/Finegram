@@ -10,9 +10,15 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.os.Looper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class FGVpnDetector {
 
@@ -23,6 +29,16 @@ public final class FGVpnDetector {
     private static final Object VPN_LOSS_LOCK = new Object();
     private static volatile Runnable pendingVpnLossCheck;
     private static long vpnLossGeneration;
+
+    private static final String LEAN_PACKAGE = "com.th3web.lean";
+    private static final byte[] CAPTURE_PROBE_ADDRESS = {(byte) 192, 0, 2, 1};
+    private static final int CAPTURE_PROBE_PORT = 9;
+    private static final int CAPTURE_PROBE_TIMEOUT_MS = 400;
+    private static final long CAPTURE_RECHECK_ACTIVE_MS = 15_000L;
+    private static final long CAPTURE_RECHECK_IDLE_MS = 30_000L;
+    private static final AtomicBoolean captureProbeRunning = new AtomicBoolean();
+    private static final AtomicBoolean captureTickScheduled = new AtomicBoolean();
+    private static volatile boolean captureActive;
 
     public static boolean isVpnActive() {
         if (callbackRegistered) return vpnActive;
@@ -76,11 +92,11 @@ public final class FGVpnDetector {
     private static Boolean probeVpnState() {
         try {
             ConnectivityManager cm = cm();
-            if (cm == null) return null;
+            if (cm == null) return captureActive ? Boolean.TRUE : null;
 
             final Network active = cm.getActiveNetwork();
             if (active != null) {
-                return looksLikeVpn(cm.getNetworkCapabilities(active));
+                return looksLikeVpn(cm.getNetworkCapabilities(active)) || captureActive;
             }
 
             for (Network n : cm.getAllNetworks()) {
@@ -89,9 +105,77 @@ public final class FGVpnDetector {
                 }
             }
         } catch (Throwable ignored) {
-            return null;
+            return captureActive ? Boolean.TRUE : null;
         }
-        return Boolean.FALSE;
+        return captureActive;
+    }
+
+    public static boolean isCaptureActive() {
+        return captureActive;
+    }
+
+    private static boolean leanInstalled() {
+        try {
+            Context ctx = ApplicationLoader.applicationContext;
+            if (ctx == null) return false;
+            ctx.getPackageManager().getPackageInfo(LEAN_PACKAGE, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean probeCapture() {
+        if (!leanInstalled()) return false;
+        Socket socket = new Socket();
+        try {
+            socket.connect(new InetSocketAddress(InetAddress.getByAddress(CAPTURE_PROBE_ADDRESS), CAPTURE_PROBE_PORT),
+                    CAPTURE_PROBE_TIMEOUT_MS);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try {
+                socket.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void refreshCapture() {
+        if (!captureProbeRunning.compareAndSet(false, true)) return;
+        try {
+            boolean now = probeCapture();
+            if (now != captureActive) {
+                captureActive = now;
+                recheck();
+            }
+        } finally {
+            captureProbeRunning.set(false);
+            scheduleCaptureTick();
+        }
+    }
+
+    private static void refreshCaptureAsync() {
+        try {
+            Thread thread = new Thread(FGVpnDetector::refreshCapture, "fg-capture-probe");
+            thread.setDaemon(true);
+            thread.start();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void scheduleCaptureTick() {
+        if (!captureActive && !leanInstalled()) return;
+        if (!captureTickScheduled.compareAndSet(false, true)) return;
+        AndroidUtilities.runOnUIThread(() -> {
+            captureTickScheduled.set(false);
+            if (captureActive || !ApplicationLoader.mainInterfacePaused) {
+                refreshCaptureAsync();
+            } else {
+                scheduleCaptureTick();
+            }
+        }, captureActive ? CAPTURE_RECHECK_ACTIVE_MS : CAPTURE_RECHECK_IDLE_MS);
     }
 
     public static void start() {
@@ -113,6 +197,7 @@ public final class FGVpnDetector {
                         .build();
                 cm.registerNetworkCallback(req, new ConnectivityManager.NetworkCallback() {
                     @Override public void onAvailable(Network network) {
+                        refreshCaptureAsync();
                         recheck();
                     }
                     @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
@@ -122,7 +207,10 @@ public final class FGVpnDetector {
                             recheck();
                         }
                     }
-                    @Override public void onLost(Network network) { recheck(); }
+                    @Override public void onLost(Network network) {
+                        refreshCaptureAsync();
+                        recheck();
+                    }
                 });
                 callbackRegistered = true;
                 started = true;
@@ -130,10 +218,16 @@ public final class FGVpnDetector {
                 
             }
         }
+        refreshCaptureAsync();
     }
 
     public static void recheckNow() {
         if (!started) start();
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            refreshCaptureAsync();
+        } else {
+            refreshCapture();
+        }
         recheck();
     }
 

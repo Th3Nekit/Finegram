@@ -10,29 +10,26 @@
 
 #include "modules/utility/include/jvm_android.h"
 
-#include <android/log.h>
+#include <jni.h>
 
+#include <cstdarg>
+#include <cstring>
 #include <memory>
+#include <string>
 
+#include "modules/utility/include/helpers_android.h"
 #include "rtc_base/checks.h"
 #include "rtc_base/logging.h"
-#include "rtc_base/platform_thread.h"
-#include "tgnet/FileLog.h"
 
 namespace webrtc {
 
-JVM* g_jvm;
+JVM* g_jvm = nullptr;
 
 // TODO(henrika): add more clases here if needed.
 struct {
   const char* name;
   jclass clazz;
-} loaded_classes[] = {
-    {"org/webrtc/voiceengine/BuildInfo", nullptr},
-    {"org/webrtc/voiceengine/WebRtcAudioManager", nullptr},
-    {"org/webrtc/voiceengine/WebRtcAudioRecord", nullptr},
-    {"org/webrtc/voiceengine/WebRtcAudioTrack", nullptr},
-};
+} loaded_classes[] = {};
 
 // Android's FindClass() is trickier than usual because the app-specific
 // ClassLoader is not consulted when there is no app-specific frame on the
@@ -45,7 +42,6 @@ void LoadClasses(JNIEnv* jni) {
     RTC_LOG(LS_INFO) << "name: " << c.name;
     CHECK_EXCEPTION(jni) << "Error during FindClass: " << c.name;
     RTC_CHECK(localRef) << c.name;
-    DEBUG_REF("webrtc 4 globalref");
     jclass globalRef = reinterpret_cast<jclass>(jni->NewGlobalRef(localRef));
     CHECK_EXCEPTION(jni) << "Error during NewGlobalRef: " << c.name;
     RTC_CHECK(globalRef) << c.name;
@@ -55,7 +51,6 @@ void LoadClasses(JNIEnv* jni) {
 
 void FreeClassReferences(JNIEnv* jni) {
   for (auto& c : loaded_classes) {
-    DEBUG_DELREF("FreeClassReferences");
     jni->DeleteGlobalRef(c.clazz);
     c.clazz = nullptr;
   }
@@ -71,22 +66,23 @@ jclass LookUpClass(const char* name) {
 }
 
 // JvmThreadConnector implementation.
-JvmThreadConnector::JvmThreadConnector() {
+JvmThreadConnector::JvmThreadConnector() : attached_(false) {
   RTC_LOG(LS_INFO) << "JvmThreadConnector::ctor";
   JavaVM* jvm = JVM::GetInstance()->jvm();
   RTC_CHECK(jvm);
   JNIEnv* jni = GetEnv(jvm);
-  if (JVM::GetInstance()->attachThread(std::this_thread::get_id())) {
+  if (!jni) {
     RTC_LOG(LS_INFO) << "Attaching thread to JVM";
     JNIEnv* env = nullptr;
     jint ret = jvm->AttachCurrentThread(&env, nullptr);
+    attached_ = (ret == JNI_OK);
   }
 }
 
 JvmThreadConnector::~JvmThreadConnector() {
   RTC_LOG(LS_INFO) << "JvmThreadConnector::dtor";
   RTC_DCHECK(thread_checker_.IsCurrent());
-  if (JVM::GetInstance()->detachThread(std::this_thread::get_id())) {
+  if (attached_) {
     RTC_LOG(LS_INFO) << "Detaching thread from JVM";
     jint res = JVM::GetInstance()->jvm()->DetachCurrentThread();
     RTC_CHECK(res == JNI_OK) << "DetachCurrentThread failed: " << res;
@@ -96,13 +92,11 @@ JvmThreadConnector::~JvmThreadConnector() {
 // GlobalRef implementation.
 GlobalRef::GlobalRef(JNIEnv* jni, jobject object)
     : jni_(jni), j_object_(NewGlobalRef(jni, object)) {
-  DEBUG_REF("webrtc jvm globalref");
   RTC_LOG(LS_INFO) << "GlobalRef::ctor";
 }
 
 GlobalRef::~GlobalRef() {
   RTC_LOG(LS_INFO) << "GlobalRef::dtor";
-  DEBUG_DELREF("webrtc jvm globalref");
   DeleteGlobalRef(jni_, j_object_);
 }
 
@@ -140,7 +134,7 @@ NativeRegistration::NativeRegistration(JNIEnv* jni, jclass clazz)
 
 NativeRegistration::~NativeRegistration() {
   RTC_LOG(LS_INFO) << "NativeRegistration::dtor";
-  // jni_->UnregisterNatives(j_class_);
+  jni_->UnregisterNatives(j_class_);
   CHECK_EXCEPTION(jni_) << "Error during UnregisterNatives";
 }
 
@@ -218,10 +212,9 @@ std::string JNIEnvironment::JavaToStdString(const jstring& j_string) {
   return ret;
 }
 
-// static
 void JVM::Initialize(JavaVM* jvm) {
   RTC_LOG(LS_INFO) << "JVM::Initialize";
-  RTC_CHECK(!g_jvm);
+  RTC_CHECK(g_jvm == nullptr);
   g_jvm = new JVM(jvm);
 }
 
@@ -236,18 +229,20 @@ void JVM::Initialize(JavaVM* jvm, jobject context) {
   jni->CallStaticVoidMethod(context_utils, initialize_method, context);
 }
 
-// static
 void JVM::Uninitialize() {
   RTC_LOG(LS_INFO) << "JVM::Uninitialize";
-  RTC_DCHECK(g_jvm);
+  RTC_DCHECK(g_jvm != nullptr);
   delete g_jvm;
   g_jvm = nullptr;
 }
 
-// static
 JVM* JVM::GetInstance() {
-  RTC_DCHECK(g_jvm);
+  RTC_DCHECK(g_jvm != nullptr);
   return g_jvm;
+}
+
+bool JVM::IsInitialized() {
+  return g_jvm != nullptr;
 }
 
 JVM::JVM(JavaVM* jvm) : jvm_(jvm) {
@@ -283,20 +278,6 @@ JavaClass JVM::GetClass(const char* name) {
   RTC_LOG(LS_INFO) << "JVM::GetClass: " << name;
   RTC_DCHECK(thread_checker_.IsCurrent());
   return JavaClass(jni(), LookUpClass(name));
-}
-
-bool JVM::attachThread(std::thread::id id) {
-    auto& count = threadAttachCounts[id];
-    bool first = count == 0;
-    ++count;
-    return first;
-}
-
-bool JVM::detachThread(std::thread::id id) {
-    auto& count = threadAttachCounts[id];
-    count = count - 1;
-    if (count < 0) count = 0;
-    return count == 0;
 }
 
 }  // namespace webrtc

@@ -132,6 +132,7 @@ public final class FGBypassConfig {
     }
 
     public static void setSource(int v) {
+        if (source != normalizeSource(v)) FGBypassVless.stop();
         source = normalizeSource(v);
         editor().putInt("source", source).apply();
     }
@@ -157,8 +158,10 @@ public final class FGBypassConfig {
     private static String loadOrGenerateSecret() {
         SharedPreferences p = prefs();
         String s = p.getString("mtproto_secret", "");
-        if (MtprotoHandshake.validSecretHex(s) != null) {
-            return MtprotoHandshake.validSecretHex(s);
+        String normalized = MtprotoHandshake.validSecretHex(s);
+        if (!normalized.isEmpty()) {
+            if (!normalized.equals(s)) p.edit().putString("mtproto_secret", normalized).apply();
+            return normalized;
         }
         String gen = MtprotoHandshake.generateSecretHex();
         p.edit().putString("mtproto_secret", gen).apply();
@@ -167,7 +170,7 @@ public final class FGBypassConfig {
 
     public static void setMtprotoSecret(String v) {
         String norm = MtprotoHandshake.validSecretHex(v);
-        if (norm == null) {
+        if (norm.isEmpty()) {
             
             return;
         }

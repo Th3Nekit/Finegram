@@ -653,7 +653,7 @@ public class PhonebookShareAlert extends BottomSheet {
         buttonTextView = new TextView(context);
         buttonTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
         buttonTextView.setGravity(Gravity.CENTER);
-        buttonTextView.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText)); // state color (enabled), re-applied in onThemeColorsChanged()
+        buttonTextView.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
         buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         if (isImport) {
             buttonTextView.setText(LocaleController.getString(R.string.AddContactPhonebookTitle));

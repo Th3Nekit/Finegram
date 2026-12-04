@@ -7,7 +7,7 @@ object RulesHolder {
             "Chat", "User",
             "UserFull", "ChatFull",
             "StarsTransaction", "StarGift",
-            "SavedStarGift", "InputStorePaymentPurpose",
+            "SavedStarGift", "InputStorePaymentPurpose", //, "ChatTheme"
             "ForumTopic", "EphemeralMessage"
         ),
         ignoredTypes = setOf(
