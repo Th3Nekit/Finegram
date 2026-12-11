@@ -2,8 +2,8 @@
 <resources>
     <string name="FG_ProxyNoNetwork">Нет подключения к интернету. Проверьте сеть на телефоне.</string>
     <string name="FG_ProxyTelegram">Telegram</string>
-    <string name="FG_FolderCovers">Обложки папок</string>
-    <string name="FG_FolderCoversCustomize">Настроить обложки</string>
+    <string name="FG_FolderCovers">Фон шапки по папкам</string>
+    <string name="FG_FolderCoversCustomize">Настроить фон шапки</string>
     <string name="FG_CoverFolder">Папка</string>
     <string name="FG_CoverArtwork">Рисунок</string>
     <string name="FG_CoverImage">Выбрать изображение</string>

@@ -49,7 +49,7 @@ public class LiteMode {
     public static final int FLAG_CHAT_SCALE = 32768;
     public static final int FLAG_CHAT_THANOS = 65536;
     public static final int FLAG_LIQUID_GLASS = 1 << 18;
-    private static final int GLASS_FLAGS = FLAG_CHAT_BLUR | FLAG_LIQUID_GLASS;
+    private static final int GLASS_FLAGS = FLAG_LIQUID_GLASS;
     public static final int FLAGS_CHAT = FLAG_CHAT_BACKGROUND | FLAG_CHAT_FORUM_TWOCOLUMN | FLAG_CHAT_SPOILER | FLAG_CHAT_BLUR | FLAG_CHAT_SCALE | FLAG_CHAT_THANOS | FLAG_LIQUID_GLASS;
 
     public static final int FLAG_CALLS_ANIMATIONS = 512;
@@ -208,9 +208,17 @@ public class LiteMode {
         return flag;
     }
 
+
+    public static boolean isBlurSupported() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+    }
+
     public static boolean isEnabled(int flag) {
         if (flag == FLAG_CHAT_FORUM_TWOCOLUMN && AndroidUtilities.isTablet()) {
             return true;
+        }
+        if (!isBlurSupported()) {
+            flag &= ~FLAG_CHAT_BLUR;
         }
         int enabled = getValue() & preprocessFlag(flag);
         if ((enabled & GLASS_FLAGS) != 0 && FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) {

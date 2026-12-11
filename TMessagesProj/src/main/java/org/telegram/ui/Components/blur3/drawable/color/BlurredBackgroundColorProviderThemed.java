@@ -34,6 +34,12 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
     }
 
     private int backgroundColor, shadowColor, strokeColorTop, strokeColorBottom;
+    private boolean cachedDark;
+    private int cachedOutlineColor;
+    private int cachedCompactShadowColor;
+    private int cachedCompactOutlineShadowColor;
+    private boolean cachedCompactGlass;
+    private boolean cachedHasCompactOutline;
 
 
     private int compactOutlineKey = -1;
@@ -48,13 +54,10 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
         return compactOutlineKey >= 0 && Theme.isCompactMode(resourcesProvider);
     }
 
-    private boolean hasCompactOutline() {
-        return isCompactGlass() && Color.alpha(Theme.getColor(compactOutlineKey, resourcesProvider)) != 0;
-    }
-
     @Override
     public int getOutlineColor() {
-        return isCompactGlass() ? Theme.getColor(compactOutlineKey, resourcesProvider) : 0;
+        checkThemeGeneration();
+        return cachedOutlineColor;
     }
 
     @Override
@@ -64,30 +67,40 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
 
     @Override
     public int getOutlineShadowColor() {
-        return isCompactGlass() ? Theme.getColor(Theme.key_chat_compact_glassHairline, resourcesProvider) : 0;
+        checkThemeGeneration();
+        return cachedCompactOutlineShadowColor;
     }
 
     @Override
     public float getShadowRadiusOverride() {
-        return isCompactGlass() ? AndroidUtilities.dpf2(2.25f) : -1;
+        checkThemeGeneration();
+        return cachedCompactGlass ? AndroidUtilities.dpf2(2.25f) : -1;
     }
 
     @Override
     public float getShadowDyOverride() {
-        return isCompactGlass() ? AndroidUtilities.dpf2(1) : -1;
+        checkThemeGeneration();
+        return cachedCompactGlass ? AndroidUtilities.dpf2(1) : -1;
     }
 
     public boolean isDark() {
-        final int color = Theme.getColor(backgroundColorId, resourcesProvider);
-        return AndroidUtilities.computePerceivedBrightness(color) < .721f;
+        checkThemeGeneration();
+        return cachedDark;
     }
 
     private int themeGeneration = ThemeBind.generation();
+    private int lastGlassOpacity = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassOpacity();
+    private boolean lastGlassLightOutline = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassLightOutline();
 
 
     private void checkThemeGeneration() {
         final int generation = ThemeBind.generation();
-        if (themeGeneration != generation) {
+        final int opacity = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassOpacity();
+        final boolean lightOutline = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassLightOutline();
+        final boolean compactGlass = isCompactGlass();
+        if (themeGeneration != generation || lastGlassOpacity != opacity || lastGlassLightOutline != lightOutline || cachedCompactGlass != compactGlass) {
+            lastGlassOpacity = opacity;
+            lastGlassLightOutline = lightOutline;
             updateColors();
         }
     }
@@ -95,12 +108,32 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
     public void updateColors() {
         themeGeneration = ThemeBind.generation();
         final int color = Theme.getColor(backgroundColorId, resourcesProvider);
-        backgroundColor = Theme.multAlpha(color, alpha);
+        final int customOpacity = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassOpacity();
+        final float effectiveAlpha = customOpacity == 85 ? alpha : Math.max(0.25f, Math.min(1f, alpha * (customOpacity / 85f)));
+        backgroundColor = Theme.multAlpha(color, effectiveAlpha);
 
-        if (isDark()) {
+        cachedDark = AndroidUtilities.computePerceivedBrightness(color) < .721f;
+        cachedCompactGlass = isCompactGlass();
+        if (cachedCompactGlass) {
+            cachedOutlineColor = Theme.getColor(compactOutlineKey, resourcesProvider);
+            cachedHasCompactOutline = Color.alpha(cachedOutlineColor) != 0;
+            cachedCompactOutlineShadowColor = Theme.getColor(Theme.key_chat_compact_glassHairline, resourcesProvider);
+            cachedCompactShadowColor = Theme.getColor(Theme.key_chat_compact_glassShadow, resourcesProvider);
+        } else {
+            cachedHasCompactOutline = false;
+            cachedCompactOutlineShadowColor = 0;
+            cachedCompactShadowColor = 0;
+            cachedOutlineColor = (!cachedDark && lastGlassLightOutline) ? 0x1E000000 : 0;
+        }
+
+        if (cachedDark) {
             strokeColorTop = 0x28FFFFFF;
             strokeColorBottom = 0x14FFFFFF;
             shadowColor = 0;
+        } else if (com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassLightOutline()) {
+            strokeColorTop = 0x26000000;
+            strokeColorBottom = 0x18000000;
+            shadowColor = 0x22000000;
         } else {
             strokeColorTop = 0xFFFFFFFF;
             strokeColorBottom = 0xFFFFFFFF;
@@ -111,8 +144,8 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
     @Override
     public int getShadowColor() {
         checkThemeGeneration();
-        if (isCompactGlass()) {
-            return Theme.getColor(Theme.key_chat_compact_glassShadow, resourcesProvider);
+        if (cachedCompactGlass) {
+            return cachedCompactShadowColor;
         }
         return shadowColor;
     }
@@ -126,14 +159,14 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
     @Override
     public int getStrokeColorTop() {
         checkThemeGeneration();
-        if (hasCompactOutline()) return 0;
+        if (cachedHasCompactOutline) return 0;
         return strokeColorTop;
     }
 
     @Override
     public int getStrokeColorBottom() {
         checkThemeGeneration();
-        if (hasCompactOutline()) return 0;
+        if (cachedHasCompactOutline) return 0;
         return strokeColorBottom;
     }
 }

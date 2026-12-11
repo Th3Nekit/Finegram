@@ -35,8 +35,7 @@
 //! ```
 
 use crate::{
-    cbb_to_buffer, parse_with_cbs, scoped, with_output_array, Buffer, FfiMutSlice, FfiSlice,
-    InvalidSignatureError,
+    cbb_to_buffer, scoped, with_output_array, Buffer, FfiMutSlice, FfiSlice, InvalidSignatureError,
 };
 
 /// The length in bytes of an Ed25519 public key.
@@ -54,7 +53,11 @@ pub const SIGNATURE_LEN: usize = bssl_sys::ED25519_SIGNATURE_LEN as usize;
 // public key, so the keypair length is the same as the private key length.
 const KEYPAIR_LEN: usize = bssl_sys::ED25519_PRIVATE_KEY_LEN as usize;
 
+// The longest Ed25519ph context permitted by RFC 8032.
+const MAX_CONTEXT_LEN: usize = 255;
+
 /// An Ed25519 private key.
+#[derive(Clone)]
 pub struct PrivateKey([u8; KEYPAIR_LEN]);
 
 /// An Ed25519 public key used to verify a signature + message.
@@ -126,6 +129,41 @@ impl PrivateKey {
         sig_bytes
     }
 
+    /// Signs the given `sha512_digest` with the given `context` using Ed25519ph.
+    ///
+    /// Note that Ed25519ph (pre-hashed) and "pure" Ed25519 are different algorithms
+    /// defined in RFC 8032. Calling `sign` with the digest of a message will *not*
+    /// return the same output as `sign_prehashed`.
+    ///
+    /// This function returns None if `context` is longer than 255 bytes.
+    pub fn sign_prehashed(&self, context: &[u8], sha512_digest: &[u8; 64]) -> Option<Signature> {
+        if context.len() > MAX_CONTEXT_LEN {
+            return None;
+        }
+
+        let mut sig_bytes = [0u8; SIGNATURE_LEN];
+
+        // Safety:
+        // - On allocation failure we panic.
+        // - The context length is checked above.
+        // - Signature and private keys are always the correct length.
+        let result = unsafe {
+            bssl_sys::ED25519_sign_prehashed(
+                sig_bytes.as_mut_ffi_ptr(),
+                context.as_ffi_ptr(),
+                context.len(),
+                sha512_digest.as_ffi_ptr(),
+                self.0.as_ffi_ptr(),
+            )
+        };
+        assert_eq!(
+            result, 1,
+            "allocation failure in bssl_sys::ED25519_sign_prehashed"
+        );
+
+        Some(sig_bytes)
+    }
+
     /// Returns the [`PublicKey`] corresponding to this private key.
     pub fn to_public(&self) -> PublicKey {
         let keypair_bytes = &self.0;
@@ -138,6 +176,24 @@ impl PrivateKey {
                 .try_into()
                 .expect("The slice is always the correct size for a public key"),
         )
+    }
+
+    // Safety: caller must make sure that the key type is ED25519
+    pub(crate) unsafe fn from_evp_pkey(mut pkey: scoped::EvpPkey) -> Self {
+        let mut seed = [0; SEED_LEN];
+        let len = &mut { SEED_LEN };
+        // Safety: pkey is now owned and len is set
+        let ret = unsafe {
+            bssl_sys::EVP_PKEY_get_raw_private_key(
+                pkey.as_ffi_ptr(),
+                seed.as_mut_ptr(),
+                len as *mut _,
+            )
+        };
+        // Sanity check, in case the seed is not as long as expected.
+        assert_eq!(ret, 1);
+        assert_eq!(*len, SEED_LEN);
+        Self::from_seed(&seed)
     }
 }
 
@@ -154,39 +210,20 @@ impl PublicKey {
 
     /// Parse a public key in SubjectPublicKeyInfo format.
     pub fn from_der_subject_public_key_info(spki: &[u8]) -> Option<Self> {
-        let mut pkey = scoped::EvpPkey::from_ptr(parse_with_cbs(
-            spki,
-            // Safety: `pkey` is a non-null result from `EVP_parse_public_key` here.
-            |pkey| unsafe { bssl_sys::EVP_PKEY_free(pkey) },
-            // Safety: cbs is valid per `parse_with_cbs`.
-            |cbs| unsafe { bssl_sys::EVP_parse_public_key(cbs) },
-        )?);
-
-        let mut out_len = 0;
-        // When the out buffer is null, `out_len` is set to the size of the raw public key.
-        // Safety: the arguments are valid.
-        let result = unsafe {
-            bssl_sys::EVP_PKEY_get_raw_public_key(
-                pkey.as_ffi_ptr(),
-                core::ptr::null_mut(),
-                &mut out_len,
-            )
-        };
-        if result != 1 {
-            return None;
-        }
-        if out_len != PUBLIC_KEY_LEN {
-            return None;
-        }
-
-        // When the out buffer is not null, the raw public key is written into it.
-        // Safety: the arguments are valid.
+        // Safety: `EVP_pkey_ed25519` is always safe to call.
+        let alg = unsafe { bssl_sys::EVP_pkey_ed25519() };
+        let mut pkey =
+            scoped::EvpPkey::from_der_subject_public_key_info(spki, core::slice::from_ref(&alg))?;
         let raw_pkey: [u8; PUBLIC_KEY_LEN] = unsafe {
-            with_output_array(|out, _| {
+            with_output_array(|out, mut out_len| {
+                // We only passed one key type, so `pkey` must be an Ed25519
+                // key. The raw public key then must be available, and must be
+                // `PUBLIC_KEY_LEN` bytes.
                 assert_eq!(
                     1,
                     bssl_sys::EVP_PKEY_get_raw_public_key(pkey.as_ffi_ptr(), out, &mut out_len)
                 );
+                assert_eq!(out_len, PUBLIC_KEY_LEN);
             })
         };
         Some(PublicKey(raw_pkey))
@@ -196,13 +233,13 @@ impl PublicKey {
     pub fn to_der_subject_public_key_info(&self) -> Buffer {
         // Safety: this only copies from the `self.0` buffer.
         let mut pkey = scoped::EvpPkey::from_ptr(unsafe {
-            bssl_sys::EVP_PKEY_new_raw_public_key(
-                bssl_sys::EVP_PKEY_ED25519,
-                /*unused=*/ core::ptr::null_mut(),
+            bssl_sys::EVP_PKEY_from_raw_public_key(
+                bssl_sys::EVP_pkey_ed25519(),
                 self.0.as_ffi_ptr(),
                 PUBLIC_KEY_LEN,
             )
         });
+        // Safety: we are only testing pointer nullness, we do not mutate the data
         assert!(!pkey.as_ffi_ptr().is_null());
 
         cbb_to_buffer(PUBLIC_KEY_LEN + 32, |cbb| unsafe {
@@ -229,11 +266,44 @@ impl PublicKey {
             Err(InvalidSignatureError)
         }
     }
+
+    /// Verifies that `signature` is a valid signature under the given `context`
+    /// of `sha512_digest` using Ed25519ph.
+    ///
+    /// Note that Ed25519ph (pre-hashed) and "pure" Ed25519 are different algorithms
+    /// defined in RFC 8032. Calling `verify` with the digest of a message will *not*
+    /// return the same output as `verify_prehashed`.
+    ///
+    /// A `context` longer than 255 bytes, the maximum permitted by RFC 8032, is
+    /// reported as an invalid signature.
+    pub fn verify_prehashed(
+        &self,
+        context: &[u8],
+        sha512_digest: &[u8; 64],
+        signature: &Signature,
+    ) -> Result<(), InvalidSignatureError> {
+        let ret = unsafe {
+            // Safety: `self.0` is the correct length and other buffers are valid.
+            bssl_sys::ED25519_verify_prehashed(
+                context.as_ffi_ptr(),
+                context.len(),
+                sha512_digest.as_ffi_ptr(),
+                signature.as_ffi_ptr(),
+                self.0.as_ffi_ptr(),
+            )
+        };
+        if ret == 1 {
+            Ok(())
+        } else {
+            Err(InvalidSignatureError)
+        }
+    }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::digest::Sha512;
     use crate::test_helpers;
 
     #[test]
@@ -266,6 +336,14 @@ mod test {
         .is_none());
 
         assert!(PublicKey::from_der_subject_public_key_info(b"").is_none());
+    }
+
+    #[test]
+    fn der_subject_public_key_info_wrong_type() {
+        // This is an X25519 key, not an Ed25519 key.
+        let spki = test_helpers::decode_hex_into_vec("302a300506032b656e032100e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c");
+        // `from_der_subject_public_key_info` should reject it.
+        assert!(PublicKey::from_der_subject_public_key_info(&spki).is_none());
     }
 
     #[test]
@@ -307,5 +385,52 @@ mod test {
         let pub_key = PublicKey::from_bytes(&pk);
         assert_eq!(pub_key.as_bytes(), kp.to_public().as_bytes());
         assert!(pub_key.verify(&msg, &sig).is_ok());
+    }
+
+    #[test]
+    fn ed25519ph_sign_and_verify() {
+        // Test Case 15 from RFC test vectors: https://www.rfc-editor.org/rfc/rfc8032#section-7.3
+        let pk = test_helpers::decode_hex(
+            "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf",
+        );
+        let sk = test_helpers::decode_hex(
+            "833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42",
+        );
+        let msg: [u8; 3] = test_helpers::decode_hex("616263");
+        let mut ctx = Sha512::new();
+        ctx.update(&msg);
+        let sha512_digest = ctx.digest();
+        let sig_expected = test_helpers::decode_hex("98a70222f0b8121aa9d30f813d683f809e462b469c7ff87639499bb94e6dae4131f85042463c2a355a2003d062adf5aaa10b8c61e636062aaad11c2a26083406");
+        let kp = PrivateKey::from_seed(&sk);
+
+        let sig = kp.sign_prehashed(&[], &sha512_digest).unwrap();
+        assert_eq!(sig_expected, sig);
+
+        let pub_key = PublicKey::from_bytes(&pk);
+        assert_eq!(pub_key.as_bytes(), kp.to_public().as_bytes());
+        assert!(pub_key.verify_prehashed(&[], &sha512_digest, &sig).is_ok());
+    }
+
+    #[test]
+    fn ed25519ph_max_context_length() {
+        let kp = PrivateKey::generate();
+        let pub_key = kp.to_public();
+        let mut ctx = Sha512::new();
+        ctx.update(b"test message");
+        let sha512_digest = ctx.digest();
+
+        let context = [0u8; 255]; // Maximum allowed context length.
+        let sig = kp.sign_prehashed(&context, &sha512_digest).unwrap();
+        assert!(pub_key
+            .verify_prehashed(&context, &sha512_digest, &sig)
+            .is_ok());
+
+        let too_long_context = [0u8; 256];
+        assert!(kp
+            .sign_prehashed(&too_long_context, &sha512_digest)
+            .is_none());
+        assert!(pub_key
+            .verify_prehashed(&too_long_context, &sha512_digest, &sig)
+            .is_err());
     }
 }

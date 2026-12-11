@@ -411,6 +411,10 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     }
 
     private void applyConfirmedTransaction(TL_wallet.walletTransaction pending, TL_wallet.walletTransaction remote) {
+
+
+        final boolean keepStaking = pending.peer instanceof TL_wallet.walletTransactionPeerStaking
+                && !(remote.peer instanceof TL_wallet.walletTransactionPeerStaking);
         pending.id = remote.id;
         pending.incoming = remote.incoming;
         pending.gasless = remote.gasless;
@@ -418,14 +422,14 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         pending.key_change = remote.key_change;
         pending.comment_encrypted = remote.comment_encrypted;
         pending.comment_encrypted_preparing = false;
-        pending.amount = remote.amount;
+        if (!keepStaking) pending.amount = remote.amount;
         pending.fee = remote.fee;
         pending.date = remote.date;
 
 
         final boolean dropPendingGift = pending.peer instanceof TL_wallet.walletTransactionPeerOnchainGift
                 && !(remote.peer instanceof TL_wallet.walletTransactionPeerOnchainGift);
-        pending.peer = mergeRecipientPeer(pending.peer, remote.peer);
+        if (!keepStaking) pending.peer = mergeRecipientPeer(pending.peer, remote.peer);
         pending.comment = remote.comment;
         pending.tx_hash = remote.tx_hash;
         if (remote.nft != null) pending.nft = remote.nft;
@@ -441,6 +445,22 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             nfts.onTransferUpdated(pending);
             nfts.invalidate();
         }
+    }
+
+
+    public boolean hasPendingStaking() {
+        for (TL_wallet.walletTransaction t : pendingTransactions) {
+            if (t.pending && t.peer instanceof TL_wallet.walletTransactionPeerStaking) return true;
+        }
+        return false;
+    }
+
+
+    public boolean hasPendingOutgoing() {
+        for (TL_wallet.walletTransaction t : pendingTransactions) {
+            if (t.pending && !t.incoming) return true;
+        }
+        return false;
     }
 
     public void invalidateState() {
@@ -1689,6 +1709,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
 
         private boolean topUp;
 
+        private TL_wallet.WalletStakingAction pendingStaking;
+        private long pendingStakingAmount;
         public volatile boolean handedToServer;
 
         public PreparedMessage(String address, long amount, byte[] body, byte[] stateInit, int mode) {
@@ -1721,6 +1743,13 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
         public PreparedMessage withPending(TL_wallet.WalletOnchainGiftAction action, TL_stars.StarGift gift) {
             this.pendingAction = action;
             this.pendingGift = gift;
+            return this;
+        }
+
+
+        public PreparedMessage withPendingStaking(TL_wallet.WalletStakingAction action, long amount) {
+            this.pendingStaking = action;
+            this.pendingStakingAmount = amount;
             return this;
         }
 
@@ -1979,6 +2008,12 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                         transaction.peer = peer;
                         transaction.nft = pendingGiftItem(prepared.pendingGift);
                         transaction.amount = pendingGiftAmount(peer.action, amount);
+                    } else if (prepared != null && prepared.pendingStaking != null) {
+                        final TL_wallet.walletTransactionPeerStaking peer = new TL_wallet.walletTransactionPeerStaking();
+                        peer.action = prepared.pendingStaking;
+                        peer.address = address;
+                        transaction.peer = peer;
+                        transaction.amount = prepared.pendingStakingAmount;
                     } else if (raw != null && collectible != null) {
 
                         final TL_wallet.walletTransactionPeerTelegramGift peer = new TL_wallet.walletTransactionPeerTelegramGift();
@@ -3153,6 +3188,8 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
 
         private final HashMap<String, TL_wallet.walletTransaction> streamRows = new HashMap<>();
 
+        private final HashMap<String, TL_wallet.walletTransaction> stakingTraces = new HashMap<>();
+
         private void onStreamEvent(JSONObject event) {
             final String type = event.optString("type");
             if ("trace_invalidated".equals(type)) {
@@ -3168,6 +3205,17 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             boolean updated = false;
             final ArrayList<String> skippedIds = new ArrayList<>();
             TL_wallet.walletTransaction signedRow = null;
+            final String trace = event.optString("trace_external_hash_norm");
+            for (int i = 0; i < array.length(); ++i) {
+
+
+                final JSONObject transaction = array.optJSONObject(i);
+                if (transaction == null || TextUtils.isEmpty(trace) || stakingTraces.containsKey(trace)) continue;
+                final TL_wallet.walletTransaction converted = fromStreamTransaction(transaction, event);
+                final TL_wallet.walletTransaction staking = converted != null ? pendingStakingSend(converted) : null;
+                if (staking != null) stakingTraces.put(trace, staking);
+            }
+            final TL_wallet.walletTransaction stakingSend = TextUtils.isEmpty(trace) ? null : stakingTraces.get(trace);
             for (int i = 0; i < array.length(); ++i) {
                 final JSONObject transaction = array.optJSONObject(i);
                 if (transaction == null || transaction.optBoolean("emulated")
@@ -3177,6 +3225,11 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 final TL_wallet.walletTransaction converted = fromStreamTransaction(transaction, event);
                 if (converted == null) {
                     skippedIds.add(id);
+                    continue;
+                }
+                if (stakingSend != null && converted.incoming) {
+
+                    if (!streamRows.containsKey(id)) streamRows.put(id, stakingSend);
                     continue;
                 }
                 final TL_wallet.walletTransaction signed = reconcileSignedTransaction(converted);
@@ -3363,6 +3416,19 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
             return false;
         }
 
+
+        private TL_wallet.walletTransaction pendingStakingSend(TL_wallet.walletTransaction remote) {
+            if (remote.incoming) return null;
+            for (TL_wallet.walletTransaction pending : pendingTransactions) {
+                if (pending.incoming || !(pending.peer instanceof TL_wallet.walletTransactionPeerStaking)) continue;
+                if (sameTransactionHash(pending.gaslessMessageBodyHash, remote.gaslessMessageBodyHash)
+                        || sameTransactionHash(pending.normalMessageBodyHash, remote.normalMessageBodyHash)) {
+                    return pending;
+                }
+            }
+            return null;
+        }
+
         private TL_wallet.walletTransaction reconcileSignedTransaction(TL_wallet.walletTransaction remote) {
             if (remote.incoming) return null;
             for (TL_wallet.walletTransaction pending : new ArrayList<>(pendingTransactions)) {
@@ -3370,7 +3436,7 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
                 final boolean normal = sameTransactionHash(pending.normalMessageBodyHash, remote.normalMessageBodyHash);
                 if (pending.incoming || !(gasless || normal)) continue;
                 remote.gasless = gasless;
-                if (remote.nft == null && pending.nft != null) {
+                if (remote.nft == null && pending.nft != null && !(pending.peer instanceof TL_wallet.walletTransactionPeerStaking)) {
 
 
                     remote.nft = pending.nft;

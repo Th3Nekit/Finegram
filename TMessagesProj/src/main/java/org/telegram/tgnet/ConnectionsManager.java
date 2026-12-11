@@ -782,6 +782,8 @@ public class ConnectionsManager extends BaseController {
             packageId = "";
         }
 
+
+        native_setRustEngine(currentAccount, isMtprotoEngineEnabled(currentAccount));
         native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
         AndroidUtilities.runOnUIThread(() -> {
             final int currentProxyRequest = proxySettingsGeneration.get();
@@ -792,6 +794,10 @@ public class ConnectionsManager extends BaseController {
             }
         });
         checkConnection();
+    }
+
+    private static boolean isMtprotoEngineEnabled(int account) {
+        return org.telegram.messenger.AppGlobalConfig.mtprotoEngineAtStart(account);
     }
 
     public static void setLangCode(String langCode) {
@@ -1000,37 +1006,65 @@ public class ConnectionsManager extends BaseController {
         }
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean dnsTaskQueued = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private static volatile long lastDnsQueueRealtimeMs;
+
     public static void onRequestNewServerIpAndPort(final int second, final int currentAccount) {
-        Utilities.globalQueue.postRunnable(() -> {
-            boolean networkOnline = ApplicationLoader.isNetworkOnline();
-            Utilities.stageQueue.postRunnable(() -> {
-                FileLog.d("13. currentTask == " + currentTask);
-                if (currentTask != null || second == 0 && Math.abs(lastDnsRequestTime - System.currentTimeMillis()) < 10000 || !networkOnline) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("don't start task, current task = " + currentTask + " next task = " + second + " time diff = " + Math.abs(lastDnsRequestTime - System.currentTimeMillis()) + " network = " + ApplicationLoader.isNetworkOnline());
+        final long nowElapsed = SystemClock.elapsedRealtime();
+        if (currentTask != null
+                || (second == 0 && lastDnsRequestTime != 0 && Math.abs(lastDnsRequestTime - System.currentTimeMillis()) < 10000)
+                || (second != 0 && lastDnsQueueRealtimeMs != 0 && nowElapsed - lastDnsQueueRealtimeMs < 1500)
+                || !dnsTaskQueued.compareAndSet(false, true)) {
+            return;
+        }
+        lastDnsQueueRealtimeMs = nowElapsed;
+        try {
+            Utilities.globalQueue.postRunnable(() -> {
+                boolean postedStage = false;
+                try {
+                    boolean networkOnline = ApplicationLoader.isNetworkOnline();
+                    Utilities.stageQueue.postRunnable(() -> {
+                        try {
+                            FileLog.d("13. currentTask == " + currentTask);
+                            if (currentTask != null || second == 0 && Math.abs(lastDnsRequestTime - System.currentTimeMillis()) < 10000 || !networkOnline) {
+                                if (BuildVars.LOGS_ENABLED) {
+                                    FileLog.d("don't start task, current task = " + currentTask + " next task = " + second + " time diff = " + Math.abs(lastDnsRequestTime - System.currentTimeMillis()) + " network = " + ApplicationLoader.isNetworkOnline());
+                                }
+                                return;
+                            }
+                            lastDnsRequestTime = System.currentTimeMillis();
+                            if (second == 2) {
+                                if (BuildVars.LOGS_ENABLED) {
+                                    FileLog.d("start mozilla txt task");
+                                }
+                                MozillaDnsLoadTask task = new MozillaDnsLoadTask(currentAccount);
+                                task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
+                                FileLog.d("9. currentTask = mozilla");
+                                currentTask = task;
+                            } else {
+                                if (BuildVars.LOGS_ENABLED) {
+                                    FileLog.d("start google txt task");
+                                }
+                                GoogleDnsLoadTask task = new GoogleDnsLoadTask(currentAccount);
+                                task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
+                                FileLog.d("11. currentTask = dnstxt");
+                                currentTask = task;
+                            }
+                        } finally {
+                            dnsTaskQueued.set(false);
+                        }
+                    });
+                    postedStage = true;
+                } finally {
+                    if (!postedStage) {
+                        dnsTaskQueued.set(false);
                     }
-                    return;
-                }
-                lastDnsRequestTime = System.currentTimeMillis();
-                if (second == 2) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("start mozilla txt task");
-                    }
-                    MozillaDnsLoadTask task = new MozillaDnsLoadTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    FileLog.d("9. currentTask = mozilla");
-                    currentTask = task;
-                } else {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.d("start google txt task");
-                    }
-                    GoogleDnsLoadTask task = new GoogleDnsLoadTask(currentAccount);
-                    task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, null, null, null);
-                    FileLog.d("11. currentTask = dnstxt");
-                    currentTask = task;
                 }
             });
-        });
+        } catch (Throwable e) {
+            dnsTaskQueued.set(false);
+            FileLog.e(e);
+        }
     }
 
     public static void onProxyError() {
@@ -1209,6 +1243,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setRegId(int currentAccount, String regId);
     public static native void native_setSystemLangCode(int currentAccount, String langCode);
     public static native void native_setJava(boolean useJavaByteBuffers);
+    public static native void native_setRustEngine(int currentAccount, boolean value);
     public static native void native_setPushConnectionEnabled(int currentAccount, boolean value);
     public static native void native_applyDnsConfig(int currentAccount, long address, String phone, int date);
     public static native long native_checkProxy(int currentAccount, String address, int port, String username, String password, String secret, RequestTimeDelegate requestTimeDelegate);

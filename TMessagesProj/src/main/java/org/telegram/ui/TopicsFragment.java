@@ -552,22 +552,6 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 }
             }
 
-            @Override
-            protected void drawList(Canvas blurCanvas, boolean top, ArrayList<IViewWithInvalidateCallback> views) {
-                for (int i = 0; i < recyclerListView.getChildCount(); i++) {
-                    View child = recyclerListView.getChildAt(i);
-                    if (child.getY() < AndroidUtilities.dp(100) && child.getVisibility() == View.VISIBLE) {
-                        int restore = blurCanvas.save();
-                        blurCanvas.translate(recyclerListView.getX() + child.getX(), getY() + recyclerListView.getY() + child.getY());
-                        if (views != null && child instanceof IViewWithInvalidateCallback) {
-                            views.add((IViewWithInvalidateCallback) child);
-                        }
-                        child.draw(blurCanvas);
-                        blurCanvas.restoreToCount(restore);
-                    }
-                }
-            }
-
             private Paint actionBarPaint = new Paint();
 
             @Override
@@ -605,24 +589,6 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 if (parentDialogsActivity == null) {
                     AndroidUtilities.drawNavigationBarProtection(canvas, this, getThemedColor(Theme.key_windowBackgroundWhite), navigationBarHeight);
                 }
-            }
-
-            @Override
-            public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null) {
-                    canvas.drawRect(rectTmp, blurScrimPaint);
-                    return;
-                }
-
-                canvas.save();
-                canvas.translate(0, -y);
-                iBlur3SourceGlassFrosted.draw(canvas, rectTmp.left, rectTmp.top + y, rectTmp.right, rectTmp.bottom + y);
-                canvas.restore();
-
-                final int oldScrimAlpha = blurScrimPaint.getAlpha();
-                blurScrimPaint.setAlpha(ChatActivity.ACTION_BAR_BLUR_ALPHA);
-                canvas.drawRect(rectTmp, blurScrimPaint);
-                blurScrimPaint.setAlpha(oldScrimAlpha);
             }
         };
 
@@ -808,9 +774,12 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                         for (int i = 0; i < list.size(); ++i) {
                             topic = topicsController.findTopic(chatId, list.get(i));
                             if (topic != null) {
-                                getMessagesController().markMentionsAsRead(-chatId, topic.id);
-                                getMessagesController().markDialogAsRead(-chatId, topic.top_message, 0, topic.topMessage != null ? topic.topMessage.date : 0, false, topic.id, 0, true, 0);
-                                getMessagesStorage().updateRepliesMaxReadId(chatId, topic.id, topic.top_message, 0, true);
+                                final TLRPC.TL_forumTopic targetTopic = topic;
+                                com.th3nekit.finegram.privacy.FGGhost.runExplicitRead(() -> {
+                                    getMessagesController().markMentionsAsRead(-chatId, targetTopic.id);
+                                    getMessagesController().markDialogAsRead(-chatId, targetTopic.top_message, 0, targetTopic.topMessage != null ? targetTopic.topMessage.date : 0, false, targetTopic.id, 0, true, 0);
+                                    getMessagesStorage().updateRepliesMaxReadId(chatId, targetTopic.id, targetTopic.top_message, 0, true);
+                                });
                             }
                         }
                         clearSelectedTopics();
@@ -915,6 +884,18 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
         iBlur3FactoryLiquidGlass.setSourceRootView(new ViewPositionWatcher(contentView), contentView);
         iBlur3Capture = new ViewGroupPartRenderer(recyclerListView, parentDialogsActivity != null ? (ViewGroup) parentDialogsActivity.getFragmentView() : contentView, recyclerListView::drawChild);
+        recyclerListView.addItemDecoration(new com.th3nekit.finegram.chats.FGChatListCardDecoration(currentAccount, getResourceProvider(), true, pos -> {
+            ArrayList<TopicsFragment.Item> arr = adapter.getArray();
+            if (pos < 0 || pos >= arr.size()) {
+                return -1;
+            }
+            TopicsFragment.Item it = arr.get(pos);
+            if (it == null || it.topic == null) {
+                return -1;
+            }
+            TLRPC.TL_forumTopic t = it.topic;
+            return com.th3nekit.finegram.chats.FGChatListCardDecoration.groupForFlags(t.pinned, t.unread_count > 0 || t.unread_mentions_count > 0);
+        }));
         recyclerListView.addEdgeEffectListener(() -> recyclerListView.postOnAnimation(this::blur3_InvalidateBlur));
 
         SpannableString generalIcon = new SpannableString("#");
@@ -1067,9 +1048,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                 }
             }
             toggleSelection(view);
-            try {
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            } catch (Exception ignored) {}
+            AndroidUtilities.performHapticFeedback(view, HapticFeedbackConstants.LONG_PRESS);
             return true;
         });
         recyclerListView.setOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -1200,9 +1179,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                         if (canShowHiddenArchive != canShowInternal) {
                             canShowHiddenArchive = canShowInternal;
                             if (pullViewState == ARCHIVE_ITEM_STATE_HIDDEN) {
-                                try {
-                                    recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                                } catch (Exception ignored) {}
+                                AndroidUtilities.performHapticFeedback(recyclerListView, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                                 if (pullForegroundDrawable != null) {
                                     pullForegroundDrawable.colorize(canShowInternal);
                                 }
@@ -1415,7 +1392,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
         ThemeBind.backgroundColor(searchContainer, Theme.key_windowBackgroundWhite, getResourceProvider());
 
-        actionBar.setDrawBlurBackground(contentView);
+        actionBar.setDrawBlurBackground(this::drawActionBarBlur);
 
         getMessagesStorage().loadChatInfo(chatId, true, null, true, false, 0);
 
@@ -1853,9 +1830,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                                 }
                                 if (!canShowHiddenArchive) {
                                     canShowHiddenArchive = true;
-                                    try {
-                                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                                    } catch (Exception ignored) {}
+                                    AndroidUtilities.performHapticFeedback(this, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                                     if (pullForegroundDrawable != null) {
                                         pullForegroundDrawable.colorize(true);
                                     }
@@ -1947,9 +1922,7 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     }
 
     private boolean showChatPreview(DialogCell cell) {
-        try {
-            cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        } catch (Exception ignored) {}
+        AndroidUtilities.performHapticFeedback(cell, HapticFeedbackConstants.LONG_PRESS);
         final ActionBarPopupWindow.ActionBarPopupWindowLayout[] previewMenu = new ActionBarPopupWindow.ActionBarPopupWindowLayout[1];
         int flags = ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
         previewMenu[0] = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity(), R.drawable.popup_fixed_alert, getResourceProvider(), flags);
@@ -3031,10 +3004,14 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
                         dialogCell.setDialog(DialogObject.getPeerDialogId(topic.from_id), messageObject, tlMessage.date, false, false);
                         dialogCell.isSavedDialogCell = true;
-                        dialogCell.useSeparator = position + 1 < getItemCount();
+                        boolean cardSections = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSections()
+                                && com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSectionsInTopics();
+                        dialogCell.useSeparator = !cardSections && position + 1 < getItemCount();
                     } else {
                         dialogCell.setForumTopic(topic, -chatId, messageObject, isInPreviewMode(), animated);
-                        dialogCell.drawDivider = position != forumTopics.size() - 1 || recyclerListView.emptyViewIsVisible();
+                        boolean cardSections = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSections()
+                                && com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSectionsInTopics();
+                        dialogCell.drawDivider = !cardSections && (position != forumTopics.size() - 1 || recyclerListView.emptyViewIsVisible());
                         dialogCell.fullSeparator = topic.pinned && (nextTopic == null || !nextTopic.pinned);
                         dialogCell.setPinForced(topic.pinned && !topic.hidden);
                         dialogCell.position = position;
@@ -3051,7 +3028,9 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
             } else if (holder.getItemViewType() == VIEW_TYPE_TOPIC_CREATE) {
                 TopicDialogCell dialogCell = (TopicDialogCell) holder.itemView;
                 dialogCell.setCurrentDialogId(-chatId);
-                dialogCell.drawDivider = position != forumTopics.size() - 1 || recyclerListView.emptyViewIsVisible();
+                boolean cardSections = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSections()
+                        && com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSectionsInTopics();
+                dialogCell.drawDivider = !cardSections && (position != forumTopics.size() - 1 || recyclerListView.emptyViewIsVisible());
                 dialogCell.position = position;
             }
         }
@@ -3535,24 +3514,12 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
                     return searchContainer;
                 } else if (viewType == 2) {
                     SearchDownloadsContainer downloadsContainer = new SearchDownloadsContainer(TopicsFragment.this, currentAccount);
-                    downloadsContainer.recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-                        @Override
-                        public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                            super.onScrolled(recyclerView, dx, dy);
-                        }
-                    });
                     downloadsContainer.setUiCallback(MessagesSearchContainer.this);
                     return downloadsContainer;
                 } else {
                     FilteredSearchView filteredSearchView = new FilteredSearchView(TopicsFragment.this);
                     filteredSearchView.setChatPreviewDelegate(chatPreviewDelegate);
                     filteredSearchView.setUiCallback(MessagesSearchContainer.this);
-                    filteredSearchView.recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-                        @Override
-                        public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                            super.onScrolled(recyclerView, dx, dy);
-                        }
-                    });
                     return filteredSearchView;
                 }
             }
@@ -4168,8 +4135,6 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     }
 
 
-
-
     private final @Nullable DownscaleScrollableNoiseSuppressor scrollableViewNoiseSuppressor;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlassFrosted;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlass;
@@ -4184,6 +4149,23 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
     private final RectF iBlur3PositionMainTabs = new RectF(); {
         iBlur3Positions.add(iBlur3PositionActionBar);
         iBlur3Positions.add(iBlur3PositionMainTabs);
+    }
+
+    private void drawActionBarBlur(Canvas canvas, float y, Rect rect, Paint scrimPaint) {
+        if (!SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null) {
+            canvas.drawRect(rect, scrimPaint);
+            return;
+        }
+
+        canvas.save();
+        canvas.translate(0, -y);
+        iBlur3SourceGlassFrosted.draw(canvas, rect.left, rect.top + y, rect.right, rect.bottom + y);
+        canvas.restore();
+
+        final int oldScrimAlpha = scrimPaint.getAlpha();
+        scrimPaint.setAlpha(ChatActivity.ACTION_BAR_BLUR_ALPHA);
+        canvas.drawRect(rect, scrimPaint);
+        scrimPaint.setAlpha(oldScrimAlpha);
     }
 
     private void blur3_InvalidateBlur() {

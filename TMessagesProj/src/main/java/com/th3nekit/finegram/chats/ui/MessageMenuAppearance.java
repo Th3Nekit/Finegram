@@ -180,6 +180,10 @@ public final class MessageMenuAppearance {
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if (popup.getSwipeBack() != null) {
+                super.dispatchDraw(canvas);
+                return;
+            }
             Drawable background = popup.getBackgroundDrawable();
             if (!(background instanceof BlurredBackgroundDrawable)) {
                 super.dispatchDraw(canvas);

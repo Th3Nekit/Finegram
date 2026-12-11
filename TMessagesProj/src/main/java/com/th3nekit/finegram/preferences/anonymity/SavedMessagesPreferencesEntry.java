@@ -44,7 +44,7 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
     private final int exceptionsRow = 7;
     private final int customMarkRow = 8, markTextRow = 9, markColorRow = 10;
     private final int selfDestructRow = 11;
-    private final int keepDaysRow = 12, doubleTapRow = 13, doubleTapConfirmRow = 14;
+    private final int keepDaysRow = 12, doubleTapRow = 13, doubleTapConfirmRow = 14, clearAllRow = 15;
     private static final int[] MARK_COLORS = {0, 0xffe85b55, 0xffe68a2e, 0xff40a868, 0xff448fe5, 0xffa16ce0};
 
     @Override
@@ -82,8 +82,13 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asShadow(null));
 
         if (on) {
+            int savedCount = FGDeletedStore.count(currentAccount);
             items.add(UItem.asButton(logRow, R.drawable.msg_viewchats,
-                    getString(R.string.FG_Saved_Log), String.valueOf(FGDeletedStore.count(currentAccount))));
+                    getString(R.string.FG_Saved_Log), String.valueOf(savedCount)));
+            if (savedCount > 0) {
+                items.add(UItem.asButton(clearAllRow, R.drawable.msg_delete,
+                        getString(R.string.FG_Saved_ClearAll)).red());
+            }
             items.add(UItem.asButton(keepDaysRow, R.drawable.msg_autodelete,
                     getString(R.string.FG_Saved_KeepFor), keepTitle(FinegramPrivacyConfig.INSTANCE.getSavedDeletedDays()))
                     .slug("keepDeletedFor"));
@@ -159,6 +164,27 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == editsRow) {
             FinegramPrivacyConfig.INSTANCE.setKeepEdits(!FinegramPrivacyConfig.INSTANCE.getKeepEdits());
             SettingsHelper.updateCheckState(view, FinegramPrivacyConfig.INSTANCE.getKeepEdits());
+        } else if (item.id == clearAllRow) {
+            if (getParentActivity() == null) return;
+            new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle(getString(R.string.FG_Saved_ClearAll))
+                    .setMessage(getString(R.string.FG_Saved_ClearAll_Confirm))
+                    .setPositiveButton(getString(R.string.Delete), (d, w) -> {
+                        final int acc = currentAccount;
+                        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                            FGDeletedStore.forgetAll(acc);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                updateRows(true);
+                                if (getParentActivity() != null && getFragmentView() != null) {
+                                    org.telegram.ui.Components.BulletinFactory.of(SavedMessagesPreferencesEntry.this)
+                                            .createSimpleBulletin(R.raw.ic_delete, getString(R.string.FG_Saved_ClearAll_Done))
+                                            .show();
+                                }
+                            });
+                        });
+                    })
+                    .setNegativeButton(getString(R.string.Cancel), null)
+                    .show();
         } else if (item.id == logRow) {
             final com.th3nekit.finegram.privacy.ui.FGDeletedLogFragment fragment =
                     new com.th3nekit.finegram.privacy.ui.FGDeletedLogFragment();

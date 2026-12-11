@@ -298,9 +298,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     boolean b1 = oldProgress > 1f;
                     boolean b2 = newProgress > 1f;
                     if (b1 != b2) {
-                        try {
-                            recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        } catch (Exception ignore) {}
+                        AndroidUtilities.performHapticFeedback(recyclerListView, HapticFeedbackConstants.KEYBOARD_TAP);
                     }
                     if (pullingLeftOffset < 0) {
                         dx = (int) pullingLeftOffset;
@@ -331,9 +329,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     boolean b1 = oldProgress > 1f;
                     boolean b2 = newProgress > 1f;
                     if (b1 != b2) {
-                        try {
-                            recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        } catch (Exception ignore) {}
+                        AndroidUtilities.performHapticFeedback(recyclerListView, HapticFeedbackConstants.KEYBOARD_TAP);
                     }
                     if (customReactionsContainer != null) {
                         customReactionsContainer.invalidate();
@@ -1574,9 +1570,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             delegate.onReactionClicked(emojiView, visibleReaction, longpress, true);
         }
         if (type == TYPE_MESSAGE_EFFECTS) {
-            try {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-            } catch (Exception ignore) {}
+            AndroidUtilities.performHapticFeedback(this, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         }
     }
 
@@ -2269,9 +2263,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         Runnable longPressRunnable = new Runnable() {
             @Override
             public void run() {
-                try {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                } catch (Exception ignored) {}
+                AndroidUtilities.performHapticFeedback(ReactionHolderView.this, HapticFeedbackConstants.LONG_PRESS);
                 pressedReactionPosition = visibleReactionsList.indexOf(currentReaction);
                 pressedReaction = currentReaction;
                 ReactionsContainerLayout.this.invalidate();

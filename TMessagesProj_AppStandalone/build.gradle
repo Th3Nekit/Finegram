@@ -208,14 +208,17 @@ tasks.matching { it.name == 'assembleAfatStandalone' || it.name == 'packageAfatS
     doLast {
         def apkDir = layout.buildDirectory.dir('outputs/apk/afat/standalone').get().asFile
         if (apkDir.exists()) {
-            def target = new File(rootDir, 'dist')
-            target.mkdirs()
-            apkDir.listFiles()?.findAll { it.name.endsWith('.apk') }?.each { apk ->
-                copy {
-                    from apk
-                    into target
+            try {
+                def target = new File(rootDir, 'dist')
+                target.mkdirs()
+                apkDir.listFiles()?.findAll { it.name.endsWith('.apk') }?.each { apk ->
+                    copy {
+                        from apk
+                        into target
+                    }
+                    println "APK -> dist/${apk.name}"
                 }
-                println "APK -> dist/${apk.name}"
+            } catch (Throwable ignored) {
             }
         }
     }

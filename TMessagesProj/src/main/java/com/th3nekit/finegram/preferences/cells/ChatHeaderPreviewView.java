@@ -42,7 +42,7 @@ import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
 import org.telegram.ui.Components.ChatAvatarContainer;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.utils.glass.source.GlassSourceColor;
@@ -128,7 +128,13 @@ public class ChatHeaderPreviewView extends FrameLayout {
         avatarContainer.setClipChildren(false);
 
         avatarContainer.setTitle(getChatTitle(getUser()));
-        avatarContainer.setSubtitle(getString(R.string.Online));
+        if (FinegramChatsConfig.INSTANCE.getHideActionBarStatus()) {
+            avatarContainer.setSubtitle(null);
+            avatarContainer.getSubtitleTextView().setVisibility(GONE);
+        } else {
+            avatarContainer.setSubtitle(getString(R.string.Online));
+            avatarContainer.getSubtitleTextView().setVisibility(VISIBLE);
+        }
 
         if (isTitleCentered) {
             avatarContainer.setMoveText(true);

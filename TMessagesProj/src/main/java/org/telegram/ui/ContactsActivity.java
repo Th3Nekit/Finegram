@@ -173,7 +173,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     private final static int export = 1000;
 
 
-
     public interface ContactsActivityDelegate {
         void didSelectContact(TLRPC.User user, String param, ContactsActivity activity);
     }
@@ -402,7 +401,8 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 measureChildWithMargins(simpleActionBar, widthMeasureSpec, 0, heightMeasureSpec, 0);
-                ((MarginLayoutParams) emptyView.getLayoutParams()).topMargin = simpleActionBar.getMeasuredHeight();
+
+                ((MarginLayoutParams) emptyView.getLayoutParams()).topMargin = ((MarginLayoutParams) listView.getLayoutParams()).topMargin + listView.getPaddingTop();
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
 
@@ -1220,8 +1220,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 
 
-
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollActive));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollInactive));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollText));
@@ -1255,7 +1253,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         }
         return true;
     }
-
 
 
     @Override
@@ -1349,7 +1346,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     }
 
 
-
     @Override
     protected RecyclerListView getListViewForSimpleGlass() {
         return listView;
@@ -1387,7 +1383,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             super.onThemeColorsChanged();
             cellDelegateThemeColors();
             applyThemeColorsHook();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }

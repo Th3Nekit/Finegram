@@ -269,8 +269,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private int getEstBackgroundColor() {
-        return getThemedColor(Theme.key_windowBackgroundWhite);
-
+        int chatsPos = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.CHATS);
+        return ColorUtils.blendARGB(
+                getThemedColor(Theme.key_windowBackgroundGray),
+                getThemedColor(Theme.key_windowBackgroundWhite),
+                viewPager != null && chatsPos >= 0 ? viewPager.getPositionVisibility(chatsPos) : 1);
     }
 
 
@@ -474,6 +477,21 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         bg.getPaint().setShadowLayer(dp(6), 0, dp(1), Theme.multAlpha(0xFF000000, 0.15f));
         o.setScrimViewBackground(bg);
         o.show();
+        return true;
+    }
+
+
+    private boolean openNewsSettings(View anchor) {
+        if (getContext() == null || getParentActivity() == null || !MainTabsManager.INSTANCE.hasTab(MainTabsManager.TabType.NEWS)) return false;
+        anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+            final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
+            if (fragment instanceof NewsActivity) {
+                ((NewsActivity) fragment).openNewsSettings();
+                return true;
+            }
+        }
+        presentFragment(new NewsSettingsActivity(null));
         return true;
     }
 
@@ -810,7 +828,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 pendingFolderId = null;
             }
         }
-
     }
 
     @Override
@@ -838,7 +855,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected int getStartPosition() {
-
         int start = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.CHATS);
         return start != -1 ? start : 0;
     }
@@ -868,13 +884,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         bundle.putBoolean("hasMainTabs", true);
         dialogsActivity = new DialogsActivity(bundle);
         dialogsActivity.setMainTabsActivityController(new MainTabsActivityControllerImpl());
-
         int chatsPos = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.CHATS);
         if (chatsPos != -1 && tabsView != null && tabs.length > chatsPos && tabs[chatsPos] != null) {
             putFragmentAtPosition(chatsPos, dialogsActivity);
         }
 
         return dialogsActivity;
+    }
+
+
+    public void setTabsVisibleByTab(boolean visible) {
+        animatorTabsVisible.setValue(visible, true);
     }
 
     public DialogsActivity getDialogsActivity() {
@@ -1084,8 +1104,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return super.onFragmentCreate();
     }
 
+    private boolean destroyed;
+
     @Override
     public void onFragmentDestroy() {
+        destroyed = true;
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
@@ -1447,6 +1470,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     break;
                 case CALLS:
                     tabsView.setTabLongClickListener(view, this::openCallsSelector);
+                    break;
+                case NEWS:
+                    tabsView.setTabLongClickListener(view, this::openNewsSettings);
                     break;
             }
 

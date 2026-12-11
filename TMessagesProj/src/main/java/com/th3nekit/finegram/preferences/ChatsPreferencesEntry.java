@@ -21,6 +21,7 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
@@ -82,6 +83,9 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int weekdayNearDateRow = 28, hideActionBarStatusRow = 29, hideMuteButtonRow = 30, disableSendHintsRow = 31;
     private final int hideSponsoredRow = 32;
     private final int hideVideoAdsRow = 50;
+    private final int owedReplyRow = 51;
+    private final int glassLightOutlineRow = 52, glassOpacityRow = 53;
+    private final int chatListSectionsRow = 54, chatListSectionPinnedRow = 55, chatListSectionUnreadRow = 56, chatListSectionRadiusRow = 57, chatListSectionMarginsRow = 58, chatListSectionsInTopicsRow = 59;
 
     private boolean expandedHeaderSettingsSection = false;
     private boolean expandedBottomBarSettingsSection = false;
@@ -144,6 +148,28 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                 .setChecked(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance() && isGlassBlurOn())
                 .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
         );
+        if (!FinegramAppearanceConfig.INSTANCE.getClassicAppearance() && isGlassBlurOn()) {
+            items.add(SettingsHelper.asSwitchCG(glassLightOutlineRow,
+                            getString(R.string.FG_GlassLightOutline),
+                            getString(R.string.FG_GlassLightOutline_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getGlassLightOutline())
+                    .slug("glassLightOutline"));
+            items.add(UItem.asHeader(getString(R.string.FG_GlassOpacity)));
+            items.add(
+                    UItem.asIntSlideView(
+                            glassOpacityRow,
+                            40,
+                            FinegramChatsConfig.INSTANCE.getGlassOpacity(),
+                            100,
+                            val -> val + "%",
+                            val -> {
+                                FinegramChatsConfig.INSTANCE.setGlassOpacity(val);
+                                org.telegram.ui.ActionBar.ThemeBind.updateAll();
+                                if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+                            }
+                    ).setId(glassOpacityRow)
+            );
+        }
         items.add(
                 SettingsHelper.asExpandableSwitch(
                         headerSettingsRow,
@@ -187,6 +213,11 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                             getString(R.string.FG_HeaderAutoHide_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getChatHeaderAutoHide())
             .slug("headerAutoHide"));
+            items.add(SettingsHelper.asSwitchCG(hideActionBarStatusRow,
+                            getString(R.string.FG_HideActionBarStatus),
+                            getString(R.string.FG_HideActionBarStatus_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getHideActionBarStatus())
+            .slug("hideActionBarStatus"));
             items.add(UItem.asShadow(null));
             items.add(UItem.asHeader(getString(R.string.FG_ChatHeaderRadius)));
             items.add(
@@ -275,11 +306,45 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         }
         items.add(UItem.asShadow(null));
 
+        items.add(SettingsHelper.asSwitchCG(owedReplyRow,
+                        applyNewSpan(getString(R.string.FG_OwedReply)),
+                        getString(R.string.FG_OwedReply_Desc))
+                .setChecked(FinegramChatsConfig.INSTANCE.getShowOwedReplyIndicator())
+        .slug("owedReply"));
+        items.add(SettingsHelper.asSwitchCG(chatListSectionsRow,
+                        applyNewSpan(getString(R.string.FG_ChatListSections)),
+                        getString(R.string.FG_ChatListSections_Desc))
+                .setChecked(FinegramChatsConfig.INSTANCE.getChatListSections())
+        .slug("chatListSections"));
+        if (FinegramChatsConfig.INSTANCE.getChatListSections()) {
+            items.add(SettingsHelper.asSwitchCG(chatListSectionPinnedRow,
+                            getString(R.string.FG_ChatListSections_Pinned))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getChatListSectionPinned()));
+            items.add(SettingsHelper.asSwitchCG(chatListSectionUnreadRow,
+                            getString(R.string.FG_ChatListSections_Unread))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getChatListSectionUnread()));
+            items.add(UItem.asButton(chatListSectionMarginsRow, getString(R.string.FG_ChatListSections_Margins), getChatListSectionMarginsValue()).slug("chatListSectionMargins"));
+            items.add(SettingsHelper.asSwitchCG(chatListSectionsInTopicsRow,
+                            getString(R.string.FG_ChatListSections_Topics))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getChatListSectionsInTopics())
+                    .slug("chatListSectionsInTopics"));
+            items.add(UItem.asHeader(getString(R.string.FG_ChatListSections_Radius)));
+            items.add(
+                    UItem.asIntSlideView(
+                            chatListSectionRadiusRow,
+                            8,
+                            FinegramChatsConfig.INSTANCE.getChatListSectionRadius(),
+                            28,
+                            val -> val + " dp",
+                            val -> {
+                                FinegramChatsConfig.INSTANCE.setChatListSectionRadius(val);
+                                if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+                            }
+                    ).setId(chatListSectionRadiusRow)
+            );
+        }
         items.add(SettingsHelper.asSwitchCG(weekdayNearDateRow, getString(R.string.FG_WeekdayNearDate), getString(R.string.FG_WeekdayNearDate_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getWeekdayNearDate())
-        );
-        items.add(SettingsHelper.asSwitchCG(hideActionBarStatusRow, getString(R.string.FG_HideActionBarStatus), getString(R.string.FG_HideActionBarStatus_Desc))
-                .setChecked(FinegramChatsConfig.INSTANCE.getHideActionBarStatus())
         );
         items.add(SettingsHelper.asSwitchCG(hideMuteButtonRow, getString(R.string.FG_HideMuteButton), getString(R.string.FG_HideMuteButton_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getHideMuteButton())
@@ -430,6 +495,34 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                 org.telegram.messenger.LiteMode.toggleFlag(org.telegram.messenger.LiteMode.FLAG_CHAT_BLUR, true);
             }
             SettingsHelper.updateCheckState(view, next);
+            updateRows(true);
+        } else if (item.id == glassLightOutlineRow) {
+            FinegramChatsConfig.INSTANCE.setGlassLightOutline(!FinegramChatsConfig.INSTANCE.getGlassLightOutline());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getGlassLightOutline());
+            org.telegram.ui.ActionBar.ThemeBind.updateAll();
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+        } else if (item.id == chatListSectionsRow) {
+            FinegramChatsConfig.INSTANCE.setChatListSections(!FinegramChatsConfig.INSTANCE.getChatListSections());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getChatListSections());
+            updateRows(true);
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+        } else if (item.id == chatListSectionPinnedRow) {
+            FinegramChatsConfig.INSTANCE.setChatListSectionPinned(!FinegramChatsConfig.INSTANCE.getChatListSectionPinned());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getChatListSectionPinned());
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+        } else if (item.id == chatListSectionUnreadRow) {
+            FinegramChatsConfig.INSTANCE.setChatListSectionUnread(!FinegramChatsConfig.INSTANCE.getChatListSectionUnread());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getChatListSectionUnread());
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+        } else if (item.id == chatListSectionMarginsRow) {
+            showChatListSectionMarginsSelector(() -> {
+                SettingsHelper.updateButtonValue(view, getChatListSectionMarginsValue());
+                if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+            });
+        } else if (item.id == chatListSectionsInTopicsRow) {
+            FinegramChatsConfig.INSTANCE.setChatListSectionsInTopics(!FinegramChatsConfig.INSTANCE.getChatListSectionsInTopics());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getChatListSectionsInTopics());
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
         } else if (item.id == livingGlassRow) {
             if (FinegramChatsConfig.INSTANCE.getGlassSolidStroke()) {
                 org.telegram.ui.Components.BulletinFactory.of(this)
@@ -569,6 +662,12 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == hideActionBarStatusRow) {
             FinegramChatsConfig.INSTANCE.setHideActionBarStatus(!FinegramChatsConfig.INSTANCE.getHideActionBarStatus());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getHideActionBarStatus());
+            updateRows(false);
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+        } else if (item.id == owedReplyRow) {
+            FinegramChatsConfig.INSTANCE.setShowOwedReplyIndicator(!FinegramChatsConfig.INSTANCE.getShowOwedReplyIndicator());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getShowOwedReplyIndicator());
+            getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
         } else if (item.id == disableSendHintsRow) {
             FinegramChatsConfig.INSTANCE.setDisableSendHints(!FinegramChatsConfig.INSTANCE.getDisableSendHints());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getDisableSendHints());
@@ -828,6 +927,33 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         );
 
         handleMenuAlert(getString(R.string.CP_AdminActions), menuItems, fragment);
+    }
+
+    private String getChatListSectionMarginsValue() {
+        return switch (FinegramChatsConfig.INSTANCE.getChatListSectionMargins()) {
+            case 0 -> getString(R.string.FG_ChatListSections_Margins_None);
+            case 2 -> getString(R.string.FG_ChatListSections_Margins_Wide);
+            default -> getString(R.string.FG_ChatListSections_Margins_Small);
+        };
+    }
+
+    private void showChatListSectionMarginsSelector(Runnable runnable) {
+        ArrayList<String> configStringKeys = new ArrayList<>();
+        ArrayList<Integer> configValues = new ArrayList<>();
+
+        configStringKeys.add(getString(R.string.FG_ChatListSections_Margins_None));
+        configValues.add(0);
+
+        configStringKeys.add(getString(R.string.FG_ChatListSections_Margins_Small));
+        configValues.add(1);
+
+        configStringKeys.add(getString(R.string.FG_ChatListSections_Margins_Wide));
+        configValues.add(2);
+
+        PopupHelper.show(configStringKeys, getString(R.string.FG_ChatListSections_Margins), configValues.indexOf(FinegramChatsConfig.INSTANCE.getChatListSectionMargins()), getContext(), i -> {
+            FinegramChatsConfig.INSTANCE.setChatListSectionMargins(configValues.get(i));
+            if (runnable != null) runnable.run();
+        });
     }
 
     private String getNotificationSoundValue() {

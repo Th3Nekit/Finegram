@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 public class WidgetEngineService extends Service {
 
+
     public static final class Forked extends WidgetEngineService {}
 
 
@@ -64,9 +65,6 @@ public class WidgetEngineService extends Service {
     public static final String EXTRA_SHARED = "shared";
 
 
-    private static final int THREADS_PER_SESSION = 5, THREADS_AHEAD = 1;
-
-
     public static boolean isEngineProcess() {
         if (Build.VERSION.SDK_INT >= 28 && android.os.Process.isIsolated()) return true;
         String name = processName;
@@ -90,6 +88,7 @@ public class WidgetEngineService extends Service {
         public long create(byte[] html, byte[] theme, float width, float density, int cpuMultiplier, byte[] locale,
                 byte[] storage, byte[] sdk, byte[] stoppedLabel, boolean visible, IWidgetEngineCallback callback) {
 
+            if (!WidgetSandboxNative.available()) throw new IllegalStateException(noLibrary());
             if (unfiltered) throw new IllegalStateException(NO_FILTER);
             long start = SystemClock.uptimeMillis();
             String key = resources(assets(getAssets()));
@@ -162,7 +161,7 @@ public class WidgetEngineService extends Service {
 
         @Override
         public void warmup() {
-            if (unfiltered) return;
+            if (unfiltered || !WidgetSandboxNative.available()) return;
             long start = SystemClock.uptimeMillis();
             try {
                 String key = resources(assets(getAssets()));
@@ -182,6 +181,8 @@ public class WidgetEngineService extends Service {
 
         @Override
         public void files(IBinder gate) {
+
+            if (!WidgetSandboxNative.available()) throw new IllegalStateException(noLibrary());
             if (unfiltered || Build.VERSION.SDK_INT < 29) return;
             fileGate(gate);
 
@@ -190,7 +191,7 @@ public class WidgetEngineService extends Service {
 
         @Override
         public void debug(boolean conformance, boolean attackScan, byte[] limits) {
-            if (!org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION) return;
+            if (!org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION || !WidgetSandboxNative.available()) return;
             WidgetSandboxNative.conformance(conformance);
             WidgetSandboxNative.attackScan(attackScan);
             WidgetSandboxNative.limits(limits);
@@ -202,6 +203,13 @@ public class WidgetEngineService extends Service {
 
 
     private static final boolean SECCOMP_AUDIT_PRIVATE = false;
+
+
+    static final String NO_LIBRARY = "Widget engine: libtwidget did not load";
+
+    private static String noLibrary() {
+        return NO_LIBRARY + ": " + WidgetSandboxNative.loadError();
+    }
 
 
     static final String NO_FILTER = "Widget engine: no seccomp filter on this device";
@@ -284,7 +292,9 @@ public class WidgetEngineService extends Service {
     public void onCreate() {
         super.onCreate();
         createdAt = SystemClock.uptimeMillis();
-        if (!WidgetSandboxNative.available()) throw new IllegalStateException("libtwidget is missing");
+
+
+        if (!WidgetSandboxNative.available()) Log.e(TAG, noLibrary());
         libraryMs = SystemClock.uptimeMillis() - createdAt;
     }
 
@@ -293,6 +303,8 @@ public class WidgetEngineService extends Service {
 
 
         if (org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION && intent.getBooleanExtra("noFilter", false)) unfiltered = true;
+
+        if (!WidgetSandboxNative.available()) return engine;
 
         String[] probes = null;
         if (org.telegram.messenger.BuildConfig.DEBUG_PRIVATE_VERSION) {
@@ -333,9 +345,10 @@ public class WidgetEngineService extends Service {
 
         android.os.Debug.getNativeHeapAllocatedSize();
         long bundles = SystemClock.uptimeMillis() - start;
-        int reserved = shared ? 0 : WidgetSandboxNative.reserveThreads(SESSIONS_PER_PROCESS * THREADS_PER_SESSION + THREADS_AHEAD);
-        long threads = SystemClock.uptimeMillis() - start - bundles;
-        int seccomp = installSeccomp(SECCOMP_ENFORCE && !(SECCOMP_AUDIT_PRIVATE && verbose), verbose, shared, Build.VERSION.SDK_INT);
+        long threads = 0;
+
+
+        int seccomp = installSeccomp(SECCOMP_ENFORCE && !(SECCOMP_AUDIT_PRIVATE && verbose), verbose, true, Build.VERSION.SDK_INT);
         if (seccomp == 0) {
             selfTestProbes = probes;
 
@@ -353,8 +366,8 @@ public class WidgetEngineService extends Service {
             return;
         }
         if (verbose) Log.i(TAG, "engine up: " + (Build.VERSION.SDK_INT >= 24 ? createdAt - android.os.Process.getStartUptimeMillis() : -1)
-                + " ms from fork to onCreate, library " + libraryMs + " ms, bundles " + bundles + " ms, " + (shared ? "shared, threads as needed"
-                : reserved + " session threads in " + threads + " ms") + ", seccomp " + (SystemClock.uptimeMillis() - start - bundles - threads)
+                + " ms from fork to onCreate, library " + libraryMs + " ms, bundles " + bundles + " ms, " + (shared ? "shared" : "one widget's")
+                + ", threads as needed, seccomp " + (SystemClock.uptimeMillis() - start - bundles - threads)
                 + " ms" + (resources != null ? ", bundles from the app zygote" : ""));
     }
 

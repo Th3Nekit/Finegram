@@ -639,8 +639,8 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_stackBlurBitmap(JNIEnv *env
     if (!pixels) {
         return;
     }
-    // Constants
-    //const int radius = (int)inradius; // Transform unsigned into signed for further operations
+
+
     const int wm = w - 1;
     const int hm = h - 1;
     const int wh = w * h;
@@ -648,14 +648,14 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_stackBlurBitmap(JNIEnv *env
     const int r1 = radius + 1;
     const int divsum = SQUARE((div + 1) >> 1);
 
-    // Small buffers
+
     int stack[div * 4];
     zeroClearInt(stack, div * 4);
 
     int vmin[MAX(w, h)];
     zeroClearInt(vmin, MAX(w, h));
 
-    // Large buffers
+
     int *r = new int[wh];
     int *g = new int[wh];
     int *b = new int[wh];
@@ -672,7 +672,7 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_stackBlurBitmap(JNIEnv *env
         dv[i] = (i / divsum);
     }
 
-    // Variables
+
     int x, y;
     int *sir;
     int routsum, goutsum, boutsum, aoutsum;
@@ -889,12 +889,12 @@ JNIEXPORT jboolean JNICALL Java_org_telegram_messenger_Utilities_drawDitheredGra
 
     uint8_t i, j, n;
 
-    // gradient colors extracting
+
     jint *colorsBuffer = env->GetIntArrayElements(colors, 0);
     uint8_t *colorsComponents = (uint8_t *) colorsBuffer;
     float colorsF[4][2];
     for (i = 0; i < 4; i++) {
-        // swap red and green channels
+
         n = (uint8_t) (i == 0 ? 2 : (i == 2 ? 0 : i));
         for (j = 0; j < 2; j++) {
             colorsF[n][j] = colorsComponents[j * 4 + i] / 255.F;
@@ -902,7 +902,7 @@ JNIEXPORT jboolean JNICALL Java_org_telegram_messenger_Utilities_drawDitheredGra
     }
     env->ReleaseIntArrayElements(colors, colorsBuffer, JNI_ABORT);
 
-    // gradient vector
+
     const int32_t vx = endX - startX;
     const int32_t vy = endY - startY;
     const float vSquaredMag = vx * vx + vy * vy;
@@ -919,32 +919,32 @@ JNIEXPORT jboolean JNICALL Java_org_telegram_messenger_Utilities_drawDitheredGra
     for (y = 0; y < info.height; y++) {
         offset = y * info.stride;
         for (x = 0; x < info.width; x++) {
-            // triangular probability density function dither noise
+
             noise = (rand() - rand()) / 255.F / RAND_MAX;
 
-            // alpha channel
+
             bitmapPixelsComponents[offset + x * 4 + 3] = 255;
 
             for (i = 0; i < 3; i++) {
                 position = offset + x * 4 + i;
                 fraction = (vx * (x - startX) + vy * (y - startY)) / vSquaredMag;
 
-                // gradient interpolation and noise
+
                 pixelsComponentsF[position] += colorsF[i][0] + fraction * (colorsF[i][1] - colorsF[i][0]) + noise;
 
-                // clamp
+
                 if (pixelsComponentsF[position] > 1.F) {
                     pixelsComponentsF[position] = 1.F;
                 } else if (pixelsComponentsF[position] < 0.F) {
                     pixelsComponentsF[position] = 0.F;
                 }
 
-                // draw
+
                 componentF = roundf(pixelsComponentsF[position] * 255.F);
                 bitmapPixelsComponents[position] = (uint8_t)
                 componentF;
 
-                // floyd-steinberg dithering
+
                 error = pixelsComponentsF[position] - componentF / 255.F;
                 if (x + 1 < info.width) {
                     pixelsComponentsF[position + 4] += error * 7.F / 16.F;
@@ -968,109 +968,6 @@ JNIEXPORT jboolean JNICALL Java_org_telegram_messenger_Utilities_drawDitheredGra
     return JNI_TRUE;
 }
 
-//JNIEXPORT jint Java_org_telegram_messenger_Utilities_saveProgressiveJpeg(JNIEnv *env, jclass clazz, jobject bitmap, jint width, jint height, jint stride, jint quality, jstring path) {
-//    if (!bitmap || !path || !width || !height || !stride || stride != width * 4) {
-//        return 0;
-//    }
-//    void *pixels = 0;
-//    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) < 0) {
-//        return 0;
-//    }
-//    if (pixels == NULL) {
-//        return 0;
-//    }
-//    tjhandle handle = 0;
-//    if ((handle = tjInitCompress()) == NULL) {
-//        return 0;
-//    }
-//    const char *pathStr = env->GetStringUTFChars(path, 0);
-//    std::string filePath = std::string(pathStr);
-//    if (pathStr != 0) {
-//        env->ReleaseStringUTFChars(path, pathStr);
-//    }
-//
-//    const char *enabledValue = "1";
-//    const char *disabledValue = "0";
-//    setenv("TJ_OPTIMIZE", enabledValue, 1);
-//    setenv("TJ_ARITHMETIC", disabledValue, 1);
-//    setenv("TJ_PROGRESSIVE", enabledValue, 1);
-//    setenv("TJ_REVERT", enabledValue, 1);
-//
-//    TJSAMP jpegSubsamp = TJSAMP::TJSAMP_420;
-//    jint buffSize = (jint) tjBufSize(width, height, jpegSubsamp);
-//    unsigned char *jpegBuf = new unsigned char[buffSize];
-//    unsigned char *srcBuf = (unsigned char *) pixels;
-//
-//    int pf = org_libjpegturbo_turbojpeg_TJ_PF_RGBA;
-//
-//    jsize actualPitch = width * tjPixelSize[pf];
-//    jsize arraySize = (height - 1) * actualPitch + (width) * tjPixelSize[pf];
-//    unsigned long jpegSize = tjBufSize(width, height, jpegSubsamp);
-//
-//    if (tjCompress2(handle, srcBuf, width, stride, height, pf, &jpegBuf, &jpegSize, jpegSubsamp, quality, TJFLAG_ACCURATEDCT | TJFLAG_PROGRESSIVE | TJFLAG_NOREALLOC) == 0) {
-//        FILE *f = fopen(filePath.c_str(), "wb");
-//        if (f && fwrite(jpegBuf, sizeof(unsigned char), jpegSize, f) == jpegSize) {
-//            fflush(f);
-//            fsync(fileno(f));
-//        } else {
-//            jpegSize = -1;
-//        }
-//        fclose(f);
-//    } else {
-//        jpegSize = -1;
-//    }
-//    delete[] jpegBuf;
-//    tjDestroy(handle);
-//    AndroidBitmap_unlockPixels(env, bitmap);
-//    return jpegSize;
-//
-//    /*struct jpeg_compress_struct cinfo;
-//    struct jpeg_error_mgr jerr;
-//    cinfo.err = jpeg_std_error(&jerr);
-//    jpeg_create_compress(&cinfo);
-//
-//    const char *pathStr = env->GetStringUTFChars(path, 0);
-//    std::string filePath = std::string(pathStr);
-//    if (pathStr != 0) {
-//        env->ReleaseStringUTFChars(path, pathStr);
-//    }
-//
-//    uint8_t *outBuffer = NULL;
-//    unsigned long outSize = 0;
-//    jpeg_mem_dest(&cinfo, &outBuffer, &outSize);
-//    unsigned char *srcBuf = (unsigned char *) pixels;
-//
-//    cinfo.image_width = (uint32_t) width;
-//    cinfo.image_height = (uint32_t) height;
-//    cinfo.input_components = 4;
-//    cinfo.in_color_space = JCS_EXT_RGBA;
-//    jpeg_c_set_int_param(&cinfo, JINT_COMPRESS_PROFILE, JCP_FASTEST);
-//    jpeg_set_defaults(&cinfo);
-//    cinfo.arith_code = FALSE;
-//    cinfo.dct_method = JDCT_ISLOW;
-//    cinfo.optimize_coding = TRUE;
-//    jpeg_set_quality(&cinfo, 78, 1);
-//    jpeg_simple_progression(&cinfo);
-//    jpeg_start_compress(&cinfo, 1);
-//
-//    JSAMPROW rowPointer[1];
-//    while (cinfo.next_scanline < cinfo.image_height) {
-//        rowPointer[0] = (JSAMPROW) (srcBuf + cinfo.next_scanline * stride);
-//        jpeg_write_scanlines(&cinfo, rowPointer, 1);
-//    }
-//
-//    jpeg_finish_compress(&cinfo);
-//
-//    FILE *f = fopen(filePath.c_str(), "wb");
-//    if (f && fwrite(outBuffer, sizeof(uint8_t), outSize, f) == outSize) {
-//        fflush(f);
-//        fsync(fileno(f));
-//    }
-//    fclose(f);
-//
-//    jpeg_destroy_compress(&cinfo);
-//    return outSize;*/
-//}
 
 std::vector<std::pair<float, float>> gatherPositions(std::vector<std::pair<float, float>> list, int phase) {
     std::vector<std::pair<float, float>> result(4);
@@ -1211,18 +1108,15 @@ JNIEXPORT void Java_org_telegram_messenger_Utilities_generateGradient(JNIEnv *en
     AndroidBitmap_unlockPixels(env, bitmap);
 }
 
-// ---- QR share backdrop: a low-res picture of a 3-stop gradient (linear or radial), upscaled by the GPU as a plain
-// bitmap (no gradient shader to compile or run per pixel). During a recolour wave the new scene grows in a circle over
-// the old one; the wave's glowing ring goes to a second (transparent) bitmap drawn over the pattern.
 
 namespace {
 
 struct QrScene {
-    int type;              // 0 linear, 1 radial
-    float px, py, dx, dy;  // linear: origin + unit direction; radial: centre
-    float scale;           // 1 / length (linear) or 1 / radius (radial)
-    float mid;             // the middle stop
-    float c[3][3];         // the stops' colours, 0..255 (r, g, b)
+    int type;
+    float px, py, dx, dy;
+    float scale;
+    float mid;
+    float c[3][3];
 };
 
 inline void qrSceneColor(const QrScene &s, float x, float y, float *out) {
@@ -1257,7 +1151,7 @@ inline void qrReadScene(QrScene &s, const float *g, const jint *colors) {
     }
 }
 
-// the ring's alpha at distance d: piecewise linear through 6 (position, alpha) stops, 0 outside
+
 inline float qrRingAlpha(const float *pos, const float *alpha, float d) {
     if (d <= pos[0] || d >= pos[5]) return 0.0f;
     for (int i = 1; i < 6; i++) {
@@ -1277,12 +1171,7 @@ inline uint8_t qrByte(float v) {
 
 }
 
-/**
- * bitmap: the backdrop, opaque; texel (i, j) is the view point (i * cell, j * cell).
- * geom: 7 floats per scene (type, px, py, dx, dy, scale, mid); colors: 3 per scene, then the ring's colour.
- * count 2 = a wave: scene 1 inside the circle wave[0..2] (x, y, r) over scene 0, its ring into ringBitmap
- * (premultiplied) from wave[3..8] (positions) and wave[9..14] (alphas, 0..1).
- */
+
 extern "C" JNIEXPORT void Java_org_telegram_messenger_Utilities_generateQrBackdrop(JNIEnv *env, jclass clazz, jobject bitmap, jobject ringBitmap, jfloat cell, jint count, jfloatArray geom, jintArray colors, jfloatArray wave) {
     if (!bitmap || count < 1) {
         return;
@@ -1292,7 +1181,7 @@ extern "C" JNIEXPORT void Java_org_telegram_messenger_Utilities_generateQrBackdr
         return;
     }
     const bool waving = count > 1 && wave != nullptr;
-    // the arrays hold what count asks for: 7 floats per scene, 3 colours per scene (+ the ring's), 15 wave floats
+
     if (geom == nullptr || colors == nullptr || env->GetArrayLength(geom) < (count > 1 ? 14 : 7)
         || env->GetArrayLength(colors) < (waving ? 7 : 3) || (waving && env->GetArrayLength(wave) < 15)) {
         return;
@@ -1327,7 +1216,7 @@ extern "C" JNIEXPORT void Java_org_telegram_messenger_Utilities_generateQrBackdr
                 if (waving) {
                     const float ox = x - wv[0], oy = y - wv[1];
                     const float d = sqrtf(ox * ox + oy * oy);
-                    // the circle's edge covers one texel (a pixel-exact edge would alias at this resolution)
+
                     float k = (wv[2] - d) / cell + 0.5f;
                     k = k < 0.0f ? 0.0f : (k > 1.0f ? 1.0f : k);
                     if (k > 0.0f) {
@@ -1337,7 +1226,7 @@ extern "C" JNIEXPORT void Java_org_telegram_messenger_Utilities_generateQrBackdr
                         c0[2] += (c1[2] - c0[2]) * k;
                     }
                     if (ringRow) {
-                        // the ring's thin rim is narrower than a texel: averaged over the texel across the radius
+
                         ra = 0.25f * (qrRingAlpha(wv + 3, wv + 9, d - 1.5f * h4) + qrRingAlpha(wv + 3, wv + 9, d - 0.5f * h4)
                             + qrRingAlpha(wv + 3, wv + 9, d + 0.5f * h4) + qrRingAlpha(wv + 3, wv + 9, d + 1.5f * h4));
                     }
@@ -1371,7 +1260,7 @@ static inline uint32_t bitmapBytesPerPixel(int32_t format) {
             return 1;
 
         case ANDROID_BITMAP_FORMAT_RGB_565:
-        case ANDROID_BITMAP_FORMAT_RGBA_4444: // deprecated since API 13
+        case ANDROID_BITMAP_FORMAT_RGBA_4444:
             return 2;
 
         case ANDROID_BITMAP_FORMAT_RGBA_8888:
@@ -1388,21 +1277,11 @@ static inline uint32_t bitmapBytesPerPixel(int32_t format) {
     }
 }
 
-/**
- * Copies pixel data from src to dst.
- *
- * Both bitmaps must have identical dimensions and pixel format.
- * Hardware-backed bitmaps are not supported.
- * Copying a bitmap to itself is a no-op and returns JNI_TRUE.
- *
- * @param src  Source bitmap.
- * @param dst  Destination bitmap.
- * @return JNI_TRUE on success, JNI_FALSE if bitmaps are incompatible or an error occurred.
- */
+
 JNIEXPORT jboolean JNICALL
 Java_org_telegram_messenger_Utilities_copyBitmaps(
         JNIEnv *env,
-        jclass /*clazz*/,
+        jclass  ,
         jobject src,
         jobject dst) {
 
@@ -1446,7 +1325,7 @@ Java_org_telegram_messenger_Utilities_copyBitmaps(
         return JNI_FALSE;
     }
 
-    // size_t cast prevents width * bytesPerPixel overflow on 32-bit platforms
+
     const size_t rowBytes = static_cast<size_t>(srcInfo.width) * bytesPerPixel;
 
     if (__builtin_expect(
@@ -1477,7 +1356,7 @@ Java_org_telegram_messenger_Utilities_copyBitmaps(
             static_cast<size_t>(dstInfo.stride) == rowBytes;
 
     if (contiguous) {
-        // size_t cast prevents rowBytes * height overflow on 32-bit platforms
+
         std::memcpy(dstPixels, srcPixels, rowBytes * static_cast<size_t>(srcInfo.height));
     } else {
         auto *srcRow = static_cast<const uint8_t *>(srcPixels);
@@ -1495,63 +1374,24 @@ Java_org_telegram_messenger_Utilities_copyBitmaps(
     return JNI_TRUE;
 }
 
-// ---------------------------------------------------------------------------
-// Soft-Light blend — exact Android/Skia formula, simplified for α_dst = 1.
-//
-// General form (C values are pre-multiplied):
-//   m   = C_dst / α_dst
-//   g   = (16m² + 4m)*(m-1) + 7m    if 4*C_dst <= α_dst  (m <= 0.25)
-//       = sqrt(m) - m                otherwise
-//   f   = C_dst*(α_src + (2*C_src - α_src)*(1-m))    if 2*C_src <= α_src
-//       = C_dst*α_src + α_dst*(2*C_src - α_src)*g     otherwise
-//   α_out = α_src + α_dst - α_src*α_dst
-//   C_out = C_src/α_dst + C_dst/α_src + f
-//
-// Simplified for α_dst = 1 (guaranteed by caller).
-// Let cb = straight backdrop channel, cs = straight source channel,
-//     a  = α_src (color alpha, in [0,1]):
-//
-//   m = cb
-//   g = (16cb² + 4cb)*(cb-1) + 7cb    if cb <= 0.25
-//     = sqrt(cb) - cb                  otherwise
-//   f = cb*(a + (2*a*cs - a)*(1-cb))  if 2*a*cs <= a  →  cs <= 0.5
-//     = cb*a + (2*a*cs - a)*g         otherwise
-//
-// result_straight = f/a  (recover straight channel from pre-multiplied f)
-//
-// Both LUTs are built on the first call and reused across all subsequent calls.
-// ---------------------------------------------------------------------------
 
-// g_sl_lut[cs_u8][cb_u8] -> soft-light result as uint8, for fully opaque color (a=1).
-// 256 * 256 = 64 KB — fits in L2 cache on modern ARM cores.
 static uint8_t g_sl_lut[256][256];
 
-// g_lerp_lut[alpha_u8][value_u8] -> floor(alpha * value / 255)
-// Used for branch-free integer lerp in the hot loop:
-//   out = g_lerp_lut[alpha][blend] + g_lerp_lut[255 - alpha][cb]
-// 256 * 256 = 64 KB.
+
 static uint8_t g_lerp_lut[256][256];
 
 static std::once_flag g_lut_flag;
 
 static void build_luts() {
-    // lerp LUT: floor(a * v / 255) — intentional floor, not round.
-    // This guarantees lerpA[x] + lerpInvA[x] <= 255 for any x and any alpha,
-    // preventing uint8_t overflow when the two terms are summed in process_alpha.
-    //
-    // Proof: floor(a*x/255) + floor((255-a)*x/255)
-    //      <= a*x/255 + (255-a)*x/255 = x <= 255.
+
+
     for (int a = 0; a < 256; ++a) {
         for (int v = 0; v < 256; ++v) {
             g_lerp_lut[a][v] = static_cast<uint8_t>((a * v) / 255);
         }
     }
 
-    // Soft-light LUT for fully opaque color (α_src = 1, i.e. a = 1).
-    // With a = 1: C_src = cs, so 2*C_src <= α_src becomes cs <= 0.5.
-    // f = cb*(1 + (2*cs - 1)*(1-cb))    if cs <= 0.5
-    //   = cb + (2*cs - 1)*g             otherwise
-    // result = f  (already straight since a = 1)
+
     for (int cs_i = 0; cs_i < 256; ++cs_i) {
         const float cs = cs_i / 255.0f;
 
@@ -1560,23 +1400,23 @@ static void build_luts() {
             float result;
 
             if (cs <= 0.5f) {
-                // f = cb * (α_src + (2*C_src - α_src)*(1 - m))
-                //   = cb * (1 + (2*cs - 1)*(1 - cb))
+
+
                 result = cb * (1.0f + (2.0f * cs - 1.0f) * (1.0f - cb));
             } else {
-                // g = (16m² + 4m)*(m-1) + 7m,  m = cb
+
                 float g;
                 if (cb <= 0.25f) {
                     g = (16.0f * cb * cb + 4.0f * cb) * (cb - 1.0f) + 7.0f * cb;
                 } else {
                     g = sqrtf(cb) - cb;
                 }
-                // f = cb*α_src + α_dst*(2*C_src - α_src)*g
-                //   = cb + (2*cs - 1)*g          (α_src = α_dst = 1)
+
+
                 result = cb + (2.0f * cs - 1.0f) * g;
             }
 
-            // Clamp for float rounding safety.
+
             if (result < 0.0f) result = 0.0f;
             if (result > 1.0f) result = 1.0f;
 
@@ -1585,12 +1425,7 @@ static void build_luts() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Three specialised hot loops, selected by colorA before entering the loop.
-// Alpha branching is lifted OUT of the loop — no branches inside iterations.
-// ---------------------------------------------------------------------------
 
-// colorA == 0xFF: out[ch] = sl_lut[cs][cb]
 static void process_opaque(
         const uint8_t * __restrict__ inPx,
         uint8_t * __restrict__ outPx,
@@ -1598,7 +1433,7 @@ static void process_opaque(
         uint32_t inStride, uint32_t outStride,
         uint8_t csR, uint8_t csG, uint8_t csB)
 {
-    // LUT row pointers are fixed for a given color — load them once outside the loop.
+
     const uint8_t * __restrict__ slR = g_sl_lut[csR];
     const uint8_t * __restrict__ slG = g_sl_lut[csG];
     const uint8_t * __restrict__ slB = g_sl_lut[csB];
@@ -1619,8 +1454,7 @@ static void process_opaque(
     }
 }
 
-// colorA == 0x00: output is a copy of input with alpha forced to 0xFF.
-// (Input bitmap is guaranteed opaque, so the copy is a straight pixel copy.)
+
 static void process_transparent(
         const uint8_t * __restrict__ inPx,
         uint8_t * __restrict__ outPx,
@@ -1636,9 +1470,7 @@ static void process_transparent(
     }
 }
 
-// 0 < colorA < 0xFF:
-//   out[ch] = lerp_lut[colorA][sl[cs][cb]] + lerp_lut[255 - colorA][cb]
-// No floats, no branches inside the loop.
+
 static void process_alpha(
         const uint8_t * __restrict__ inPx,
         uint8_t * __restrict__ outPx,
@@ -1673,18 +1505,11 @@ static void process_alpha(
     }
 }
 
-// ---------------------------------------------------------------------------
-// JNI entry point
-//
-// Kotlin: external fun applySoftLight(input: Bitmap, output: Bitmap, color: Int): Boolean  [org.telegram.messenger.Utilities]
-//
-// color  — Android packed ARGB (0xAARRGGBB), straight (non-premultiplied) alpha.
-// Returns true on success, false on error (size mismatch or unsupported format).
-// ---------------------------------------------------------------------------
+
 JNIEXPORT jboolean JNICALL
 Java_org_telegram_messenger_Utilities_applySoftLight(
         JNIEnv *env,
-        jclass  /*clazz*/,
+        jclass   ,
         jobject inputBitmap,
         jobject outputBitmap,
         jint    color)
@@ -1733,7 +1558,7 @@ Java_org_telegram_messenger_Utilities_applySoftLight(
         return JNI_FALSE;
     }
 
-    // Unpack Java color (0xAARRGGBB) into separate channels.
+
     const auto u         = static_cast<uint32_t>(color);
     const uint8_t colorA = static_cast<uint8_t>(u >> 24);
     const uint8_t colorR = static_cast<uint8_t>(u >> 16);
@@ -1747,7 +1572,7 @@ Java_org_telegram_messenger_Utilities_applySoftLight(
     const uint32_t si = inInfo.stride;
     const uint32_t so = outInfo.stride;
 
-    // Dispatch before the loop so no alpha branching occurs inside it.
+
     if (colorA == 0xFF) {
         process_opaque(src, dst, w, h, si, so, colorR, colorG, colorB);
     } else if (colorA == 0x00) {
@@ -1762,40 +1587,9 @@ Java_org_telegram_messenger_Utilities_applySoftLight(
 }
 
 
-
-// ---------------------------------------------------------------------------
-// Alpha-invert effect.
-//
-// For every pixel:
-//   a = alpha channel of the input pixel
-//   v = 255 - (a * intensity / 255)      (clamped to [0, 255])
-//   output pixel = RGBA(0, 0, 0, v)
-//
-// Input  : RGBA_8888 (alpha is byte 3) or ALPHA_8 (single byte per pixel)
-// Output : RGBA_8888, same dimensions as input
-//
-// The output has RGB = 0, which satisfies RGB <= A for any v, so the result is
-// simultaneously valid as straight and as premultiplied RGBA — no conversion
-// is needed either way.
-//
-// The output pixel depends only on `a` and `intensity`, so a 256-entry LUT of
-// fully packed uint32 pixels is built once per call (256 iterations —
-// negligible next to millions of pixels). The hot loop then reduces to one
-// lookup plus one 32-bit store per pixel.
-// ---------------------------------------------------------------------------
-
-// Builds lut[a] = the fully packed output pixel RGBA(0, 0, 0, v),
-// where v = clamp(255 - (a * intensity / 255), 0, 255).
-//
-// Storing the packed 32-bit pixel (rather than just v) means the hot loop is a
-// single lookup followed by a single 32-bit store, with no per-pixel packing.
-//
-// RGBA_8888 memory order is R, G, B, A; on little-endian (every Android ABI)
-// the packed word is (A << 24) | (B << 16) | (G << 8) | R. With R = G = B = 0
-// this collapses to v << 24.
 static void build_intensity_lut(uint32_t lut[256], int32_t intensity) {
     for (int32_t a = 0; a < 256; ++a) {
-        // int64 keeps the product safe even for out-of-range intensity values.
+
         int64_t v = 255 - (static_cast<int64_t>(a) * intensity) / 255;
         if (v < 0)   v = 0;
         if (v > 255) v = 255;
@@ -1804,16 +1598,7 @@ static void build_intensity_lut(uint32_t lut[256], int32_t intensity) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Hot loops. One per input format, selected before entering the loop.
-//
-// Each iteration is a single LUT lookup followed by a single 32-bit store.
-// Output is RGBA_8888, whose base pointer is 4-byte aligned by
-// AndroidBitmap_lockPixels and whose stride is a multiple of 4 (validated by
-// the caller), so the uint32_t store is legal on every row.
-// ---------------------------------------------------------------------------
 
-// Input RGBA_8888: alpha lives in byte 3 of every 4-byte pixel.
 static void process_rgba8888(
         const uint8_t * __restrict__ inPx,
         uint8_t * __restrict__ outPx,
@@ -1827,13 +1612,13 @@ static void process_rgba8888(
                 reinterpret_cast<uint32_t *>(outPx + y * outStride);
 
         for (uint32_t x = 0; x < width; ++x) {
-            dst[x] = lut[src[3]];   // byte 3 = alpha
+            dst[x] = lut[src[3]];
             src += 4;
         }
     }
 }
 
-// Input ALPHA_8: one alpha byte per pixel, no other channels.
+
 static void process_alpha8(
         const uint8_t * __restrict__ inPx,
         uint8_t * __restrict__ outPx,
@@ -1852,25 +1637,46 @@ static void process_alpha8(
     }
 }
 
-// ---------------------------------------------------------------------------
-// JNI entry point
-//
-// Kotlin: external fun applyAlphaInvert(
-//             input: Bitmap, output: Bitmap, intensity: Int): Boolean
-//         [org.telegram.messenger.Utilities]
-//
-// input     — RGBA_8888 or ALPHA_8
-// output    — RGBA_8888, same dimensions as input
-// intensity — alpha scaling factor in [0, 255]; 255 means "use alpha as-is"
-//
-// Returns true on success, false on error (size mismatch, unsupported format,
-// aliasing between the two bitmaps, or a failed lock).
-// ---------------------------------------------------------------------------
+
+static void process_rgba8888_to_a8(
+        const uint8_t * __restrict__ inPx,
+        uint8_t * __restrict__ outPx,
+        uint32_t width, uint32_t height,
+        uint32_t inStride, uint32_t outStride,
+        const uint8_t * __restrict__ lut)
+{
+    for (uint32_t y = 0; y < height; ++y) {
+        const uint8_t * __restrict__ src = inPx  + y * inStride;
+        uint8_t       * __restrict__ dst = outPx + y * outStride;
+        for (uint32_t x = 0; x < width; ++x) {
+            dst[x] = lut[src[3]];
+            src += 4;
+        }
+    }
+}
+
+static void process_alpha8_to_a8(
+        const uint8_t * __restrict__ inPx,
+        uint8_t * __restrict__ outPx,
+        uint32_t width, uint32_t height,
+        uint32_t inStride, uint32_t outStride,
+        const uint8_t * __restrict__ lut)
+{
+    for (uint32_t y = 0; y < height; ++y) {
+        const uint8_t * __restrict__ src = inPx  + y * inStride;
+        uint8_t       * __restrict__ dst = outPx + y * outStride;
+        for (uint32_t x = 0; x < width; ++x) {
+            dst[x] = lut[src[x]];
+        }
+    }
+}
+
+
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_org_telegram_messenger_Utilities_applyAlphaInvert(
         JNIEnv *env,
-        jclass  /*clazz*/,
+        jclass   ,
         jobject inputBitmap,
         jobject outputBitmap,
         jint    intensity)
@@ -1889,20 +1695,25 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
         return JNI_FALSE;
     }
 
-    // Input may be RGBA_8888 (4 bytes/px) or ALPHA_8 (1 byte/px).
+
     const bool inIsRgba  = (inInfo.format == ANDROID_BITMAP_FORMAT_RGBA_8888);
     const bool inIsA8    = (inInfo.format == ANDROID_BITMAP_FORMAT_A_8);
     const uint32_t inBpp = inIsRgba ? 4u : 1u;
 
+
+    const bool outIsRgba  = (outInfo.format == ANDROID_BITMAP_FORMAT_RGBA_8888);
+    const bool outIsA8    = (outInfo.format == ANDROID_BITMAP_FORMAT_A_8);
+    const uint32_t outBpp = outIsRgba ? 4u : 1u;
+
     if (__builtin_expect(
             (!inIsRgba && !inIsA8)                            ||
-            outInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+            (!outIsRgba && !outIsA8)                          ||
             inInfo.width   != outInfo.width                   ||
             inInfo.height  != outInfo.height                  ||
             inInfo.width   == 0                               ||
             inInfo.height  == 0                               ||
             inInfo.stride  < inInfo.width * inBpp             ||
-            outInfo.stride < outInfo.width * 4u,
+            outInfo.stride < outInfo.width * outBpp,
             0)) {
         return JNI_FALSE;
     }
@@ -1922,7 +1733,7 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
         return JNI_FALSE;
     }
 
-    // 1 KB LUT of packed output pixels — built per call because it depends on `intensity`.
+
     uint32_t lut[256];
     build_intensity_lut(lut, intensity);
 
@@ -1933,8 +1744,18 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
     const uint32_t si = inInfo.stride;
     const uint32_t so = outInfo.stride;
 
-    // Dispatch before the loop so no format branching occurs inside it.
-    if (inIsRgba) {
+
+    if (outIsA8) {
+        uint8_t lut8[256];
+        for (int i = 0; i < 256; ++i) {
+            lut8[i] = static_cast<uint8_t>(lut[i] >> 24);
+        }
+        if (inIsRgba) {
+            process_rgba8888_to_a8(src, dst, w, h, si, so, lut8);
+        } else {
+            process_alpha8_to_a8(src, dst, w, h, si, so, lut8);
+        }
+    } else if (inIsRgba) {
         process_rgba8888(src, dst, w, h, si, so, lut);
     } else {
         process_alpha8(src, dst, w, h, si, so, lut);
@@ -1945,6 +1766,70 @@ Java_org_telegram_messenger_Utilities_applyAlphaInvert(
     return JNI_TRUE;
 }
 
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_org_telegram_messenger_Utilities_applyMultiply(
+        JNIEnv *env,
+        jclass   ,
+        jobject inputBitmap,
+        jobject outputBitmap,
+        jfloat  factor)
+{
+    if (__builtin_expect(env->IsSameObject(inputBitmap, outputBitmap), 0)) {
+        return JNI_FALSE;
+    }
+    AndroidBitmapInfo inInfo{};
+    AndroidBitmapInfo outInfo{};
+    if (AndroidBitmap_getInfo(env, inputBitmap,  &inInfo)  != ANDROID_BITMAP_RESULT_SUCCESS ||
+        AndroidBitmap_getInfo(env, outputBitmap, &outInfo) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        return JNI_FALSE;
+    }
+    if (inInfo.width   != outInfo.width                   ||
+        inInfo.height  != outInfo.height                  ||
+        inInfo.format  != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        outInfo.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        inInfo.width   == 0                               ||
+        inInfo.height  == 0                               ||
+        inInfo.stride  < inInfo.width  * 4u               ||
+        outInfo.stride < outInfo.width * 4u) {
+        return JNI_FALSE;
+    }
+    void *inPixels  = nullptr;
+    void *outPixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, inputBitmap, &inPixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        return JNI_FALSE;
+    }
+    if (AndroidBitmap_lockPixels(env, outputBitmap, &outPixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        AndroidBitmap_unlockPixels(env, inputBitmap);
+        return JNI_FALSE;
+    }
+
+    const float f = std::max(0.0f, std::min(1.0f, factor));
+    uint8_t lut[256];
+    for (int i = 0; i < 256; ++i) {
+        lut[i] = static_cast<uint8_t>(std::min(255.0f, i * f + 0.5f));
+    }
+
+    const auto *src = static_cast<const uint8_t *>(inPixels);
+    auto       *dst = static_cast<uint8_t *>(outPixels);
+    for (uint32_t y = 0; y < inInfo.height; ++y) {
+        const uint8_t * __restrict__ s = src + y * inInfo.stride;
+        uint8_t       * __restrict__ d = dst + y * outInfo.stride;
+        for (uint32_t x = 0; x < inInfo.width; ++x) {
+            d[0] = lut[s[0]];
+            d[1] = lut[s[1]];
+            d[2] = lut[s[2]];
+            d[3] = 0xFF;
+            s += 4;
+            d += 4;
+        }
+    }
+
+    AndroidBitmap_unlockPixels(env, outputBitmap);
+    AndroidBitmap_unlockPixels(env, inputBitmap);
+    return JNI_TRUE;
+}
 
 
 extern "C"
@@ -2148,25 +2033,6 @@ Java_org_telegram_messenger_Utilities_averageBitmapColor(
     );
 }
 
-// ---------------------------------------------------------------------------
-// ALPHA_8 -> RGBA_8888 expansion.
-//
-// For every pixel:
-//   a = the source alpha byte
-//   output pixel = RGBA(0, 0, 0, a)   — black, alpha taken from the source
-//
-// src : ALPHA_8    (1 byte per pixel)
-// dst : RGBA_8888  (4 bytes per pixel), same dimensions as src
-//
-// RGB = 0 satisfies RGB <= A for any a, so the result is simultaneously valid
-// as straight and as premultiplied RGBA — no conversion is needed either way.
-//
-// No LUT is needed here: on little-endian (every Android ABI) the RGBA_8888
-// memory order R, G, B, A packs into a word as (A << 24) | (B << 16) |
-// (G << 8) | R, which with R = G = B = 0 collapses to a << 24. A shift is
-// cheaper than a table lookup, so the hot loop is a byte load, a shift, and a
-// 32-bit store.
-// ---------------------------------------------------------------------------
 
 static void expand_alpha8_to_rgba8888(
         const uint8_t * __restrict__ srcPx,
@@ -2180,28 +2046,17 @@ static void expand_alpha8_to_rgba8888(
                 reinterpret_cast<uint32_t *>(dstPx + y * dstStride);
 
         for (uint32_t x = 0; x < width; ++x) {
-            dst[x] = static_cast<uint32_t>(src[x]) << 24;   // RGBA(0, 0, 0, a)
+            dst[x] = static_cast<uint32_t>(src[x]) << 24;
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// JNI entry point
-//
-// Kotlin: external fun expandAlphaToBlack(src: Bitmap, dst: Bitmap): Boolean
-//         [org.telegram.messenger.Utilities]
-//
-// src — ALPHA_8
-// dst — RGBA_8888, same dimensions as src
-//
-// Returns true on success, false on error (size mismatch, unsupported format,
-// aliasing between the two bitmaps, or a failed lock).
-// ---------------------------------------------------------------------------
+
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_org_telegram_messenger_Utilities_expandAlphaToBlack(
         JNIEnv *env,
-        jclass  /*clazz*/,
+        jclass   ,
         jobject srcBitmap,
         jobject dstBitmap)
 {
@@ -2258,22 +2113,7 @@ Java_org_telegram_messenger_Utilities_expandAlphaToBlack(
     return JNI_TRUE;
 }
 
-// ---------------------------------------------------------------------------
-// RGBA_8888 -> ALPHA_8: extract the alpha channel.
-//
-// For every pixel:
-//   dst = alpha byte of the source pixel
-//
-// src : RGBA_8888  (4 bytes per pixel; alpha is the high byte on little-endian)
-// dst : ALPHA_8    (1 byte per pixel), same dimensions as src
-//
-// The hot loop reads each pixel as one 32-bit word and stores its high byte.
-// Reading a whole word and shifting is friendlier to the load unit than a
-// strided byte read of src[3], and lets the compiler vectorise the pass.
-// ---------------------------------------------------------------------------
 
-// Contiguous fast path: both bitmaps have no row padding, so they are flat
-// buffers and the whole image is one pass over width*height pixels.
 static void extract_alpha_contiguous(
         const uint8_t * __restrict__ srcPx,
         uint8_t * __restrict__ dstPx,
@@ -2284,11 +2124,11 @@ static void extract_alpha_contiguous(
     const uint32_t count = width * height;
 
     for (uint32_t i = 0; i < count; ++i) {
-        dst[i] = static_cast<uint8_t>(src[i] >> 24);   // high byte = alpha
+        dst[i] = static_cast<uint8_t>(src[i] >> 24);
     }
 }
 
-// General path: row-by-row, honouring each bitmap's stride.
+
 static void extract_alpha_strided(
         const uint8_t * __restrict__ srcPx,
         uint8_t * __restrict__ dstPx,
@@ -2301,28 +2141,17 @@ static void extract_alpha_strided(
         uint8_t    * __restrict__ dst = dstPx + y * dstStride;
 
         for (uint32_t x = 0; x < width; ++x) {
-            dst[x] = static_cast<uint8_t>(src[x] >> 24);   // high byte = alpha
+            dst[x] = static_cast<uint8_t>(src[x] >> 24);
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// JNI entry point
-//
-// Kotlin: external fun extractAlpha(src: Bitmap, dst: Bitmap): Boolean
-//         [org.telegram.messenger.Utilities]
-//
-// src — RGBA_8888
-// dst — ALPHA_8, same dimensions as src
-//
-// Returns true on success, false on error (size mismatch, unsupported format,
-// aliasing between the two bitmaps, or a failed lock).
-// ---------------------------------------------------------------------------
+
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_org_telegram_messenger_Utilities_extractAlpha(
         JNIEnv *env,
-        jclass  /*clazz*/,
+        jclass   ,
         jobject srcBitmap,
         jobject dstBitmap)
 {
@@ -2368,8 +2197,7 @@ Java_org_telegram_messenger_Utilities_extractAlpha(
         return JNI_FALSE;
     }
 
-    // Contiguous when neither bitmap has row padding. The two formats have
-    // different bytes-per-pixel, so each has its own "no padding" test.
+
     if (srcInfo.stride == srcInfo.width * 4u && dstInfo.stride == dstInfo.width) {
         extract_alpha_contiguous(
                 static_cast<const uint8_t *>(srcPixels),
@@ -2391,55 +2219,22 @@ Java_org_telegram_messenger_Utilities_extractAlpha(
 }
 
 
-
-
-
-// ---------------------------------------------------------------------------
-// Fills an ARGB_8888 bitmap with the reply-line stripe pattern:
-//
-//   - color1 background
-//   - color2 diagonal bars (45°, sharp pixel edges)
-//   - optionally color3 diagonal bars placed right after color2's
-//
-// The bitmap height IS the vertical period; a BitmapShader with
-// TileMode.REPEAT tiles it on the Java side.
-//
-// All bar colors are pre-composited by the caller via
-// ColorUtils.compositeColors(barColor, backgroundColor), so this
-// function writes flat pixel values — no alpha blending.
-// ---------------------------------------------------------------------------
-
 #include <jni.h>
 #include <android/bitmap.h>
 #include <cstdint>
 #include <cstring>
 
-// Maximum supported tile period (pixels).  dp(19) ≈ 95 px at 5× density;
-// 256 is well above any realistic value and keeps the ref column on the stack.
+
 static constexpr uint32_t MAX_PERIOD = 256;
 
-// ---------------------------------------------------------------------------
-// Converts a Java ARGB color int to the native RGBA_8888 pixel value.
-//
-// Java color int  (0xAARRGGBB):  A31-24  R23-16  G15-8  B7-0
-// RGBA_8888 memory (little-endian byte order R, G, B, A) read as uint32_t:
-//   R7-0  G15-8  B23-16  A31-24  →  0xAABBGGRR
-//
-// A and G are already in the right positions; swap R and B.
-// ---------------------------------------------------------------------------
+
 static inline uint32_t argb_to_native(uint32_t argb) {
-    return (argb  & 0xFF00FF00u)       |   // A and G stay
-           ((argb >> 16) & 0xFFu)      |   // R → bits 7-0
-           ((argb & 0xFFu) << 16);         // B → bits 23-16
+    return (argb  & 0xFF00FF00u)       |
+           ((argb >> 16) & 0xFFu)      |
+           ((argb & 0xFFu) << 16);
 }
 
-// ---------------------------------------------------------------------------
-// Premultiplies a native RGBA pixel (R in low byte, A in high byte on LE).
-//
-// Android ARGB_8888 bitmaps are premultiplied by default; writing
-// straight-alpha pixels causes the renderer to mis-interpret RGB,
-// distorting colors whenever A < 255.
-// ---------------------------------------------------------------------------
+
 static inline uint32_t premultiply(uint32_t rgba) {
     const uint32_t a = rgba >> 24;
     if (a == 0xFF) return rgba;
@@ -2450,28 +2245,12 @@ static inline uint32_t premultiply(uint32_t rgba) {
     return r | (g << 8) | (b << 16) | (a << 24);
 }
 
-// ---------------------------------------------------------------------------
-// Per-byte average of two RGBA pixels (SWAR trick, no per-channel extract).
-// Computes floor((p + q) / 2) for each of the four bytes independently.
-// The 0x7F7F7F7F mask prevents carry leaking between adjacent bytes.
-// ---------------------------------------------------------------------------
+
 static inline uint32_t avg_color(uint32_t p, uint32_t q) {
     return (p & q) + (((p ^ q) >> 1) & 0x7F7F7F7Fu);
 }
 
-// ---------------------------------------------------------------------------
-// Core pixel loop.
-//
-// The pattern within one period (= height):
-//   [0, gapSize)                      → color1  (background)
-//   [gapSize, gapSize + barHeight)    → color2  (first bar)
-//   [gapSize + barHeight, period)     → color3  (second bar, if present)
-//
-// The 45° skew is applied per-column: column x reads from the reference
-// column at (y + x) % period.  Since width ≤ period (checked by the
-// caller), y + x < 2·period, so a single compare-and-subtract replaces
-// the modulo.
-// ---------------------------------------------------------------------------
+
 static void draw_reply_line_pattern(
         uint8_t * __restrict__ pixels,
         uint32_t width, uint32_t height, uint32_t stride,
@@ -2483,10 +2262,7 @@ static void draw_reply_line_pattern(
     const uint32_t gapSize   = period > barsTotal ? period - barsTotal : 0u;
     const uint32_t bar2End   = gapSize + barHeight;
 
-    // Build a reference column (color for each y at x = 0).
-    // At every boundary between two color regions the last pixel of the
-    // outgoing region is replaced with the average of the two colors,
-    // giving a 1-pixel anti-aliased transition on the 45° diagonal.
+
     uint32_t ref[MAX_PERIOD];
     for (uint32_t i = 0; i < period; ++i) {
         uint32_t ci, cn;
@@ -2503,9 +2279,7 @@ static void draw_reply_line_pattern(
         ref[i] = (ci != cn) ? avg_color(ci, cn) : ci;
     }
 
-    // Fill each pixel: the 45° skew means column x reads from
-    // ref[(y + x) % period].  Instead of a per-pixel branch we split
-    // each row into at most two contiguous memcpy runs.
+
     for (uint32_t y = 0; y < height; ++y) {
         auto * __restrict__ row =
                 reinterpret_cast<uint32_t *>(pixels + y * stride);
@@ -2519,29 +2293,12 @@ static void draw_reply_line_pattern(
     }
 }
 
-// ---------------------------------------------------------------------------
-// JNI entry point
-//
-// Java:  public static native boolean drawReplyLinePattern(
-//            Bitmap bitmap, int color1, int color2, int color3,
-//            int barHeight, boolean hasColor3);
-//        [org.telegram.messenger.Utilities]
-//
-// bitmap    — mutable ARGB_8888, width × period
-// color1    — background           (Java ARGB int, raw)
-// color2    — first bar color      (Java ARGB int, composited over color1)
-// color3    — second bar color     (Java ARGB int, composited over color1;
-//                                   ignored when hasColor3 == false)
-// barHeight — height of each bar in pixels (> 0)
-// hasColor3 — whether the second bar is drawn
-//
-// Returns true on success, false on any validation or locking error.
-// ---------------------------------------------------------------------------
+
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_org_telegram_messenger_Utilities_drawReplyLinePattern(
         JNIEnv  *env,
-        jclass   /*clazz*/,
+        jclass    ,
         jobject  bitmap,
         jint     color1,
         jint     color2,

@@ -193,6 +193,10 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         return boundProps.path;
     }
 
+    public float getCornerRadius() {
+        return boundProps.radii[0];
+    }
+
     @Override
     protected final void onBoundsChange(@NonNull Rect bounds) {
         super.onBoundsChange(bounds);

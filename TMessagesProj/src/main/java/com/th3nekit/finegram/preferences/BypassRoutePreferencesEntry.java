@@ -32,6 +32,7 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
     private static final int TGWS_ROW = 1;
     private static final int RELAY_ROW = 2;
     private static final int MIXED_ROW = 3;
+    private static final int WAYLINE_ROW = 4;
 
     private static final int MEASURE_DC = 2;
 
@@ -84,6 +85,9 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asRadio2(MIXED_ROW, getString(R.string.FG_Bypass_Vless_Mixed),
                         getString(R.string.FG_Bypass_Vless_Mixed_Short))
                 .setChecked(source == FGBypassConfig.SOURCE_MIXED));
+        items.add(UItem.asRadio2(WAYLINE_ROW, getString(R.string.FG_Bypass_Route_Wayline),
+                        getString(R.string.FG_Bypass_Route_Wayline_Short))
+                .setChecked(source == FGBypassConfig.SOURCE_WAYLINE));
         final CharSequence tgws = pingText(tgwsPing);
         items.add(UItem.asRadio2(TGWS_ROW, getString(R.string.FG_Bypass_Route_Tgws),
                         TextUtils.isEmpty(tgws) ? getString(R.string.FG_Bypass_Tgws_Short) : tgws)
@@ -92,6 +96,7 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
                         vlessText())
                 .setChecked(source == FGBypassConfig.SOURCE_RELAY));
         items.add(UItem.asShadow(getString(source == FGBypassConfig.SOURCE_MIXED ? R.string.FG_Bypass_Vless_Mixed_Desc
+                : source == FGBypassConfig.SOURCE_WAYLINE ? R.string.FG_Bypass_Route_Wayline_Desc
                 : source == FGBypassConfig.SOURCE_TGWS ? R.string.FG_Bypass_Vless_Tgws_Desc : R.string.FG_Bypass_Vless_Own_Desc)));
     }
 
@@ -139,6 +144,8 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
             apply(FGBypassConfig.SOURCE_RELAY);
         } else if (item.id == MIXED_ROW) {
             apply(FGBypassConfig.SOURCE_MIXED);
+        } else if (item.id == WAYLINE_ROW) {
+            apply(FGBypassConfig.SOURCE_WAYLINE);
         }
     }
 

@@ -17,6 +17,7 @@ import org.telegram.tgnet.TLRPC;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -43,6 +44,8 @@ public class PkPassLoader {
         }
     };
     private static final HashMap<Long, ArrayList<Runnable>> pending = new HashMap<>();
+
+    private static final HashSet<Long> recheck = new HashSet<>();
 
     private static int bytes(Bitmap bitmap) {
         return bitmap == null ? 0 : bitmap.getAllocationByteCount();
@@ -99,6 +102,7 @@ public class PkPassLoader {
             if (onDone != null) {
                 callbacks.add(onDone);
             }
+            recheck.add(id);
             return;
         }
         callbacks = new ArrayList<>();
@@ -128,7 +132,19 @@ public class PkPassLoader {
                 }
             }
             if (file == null) {
-                AndroidUtilities.runOnUIThread(() -> pending.remove(id));
+                AndroidUtilities.runOnUIThread(() -> {
+                    ArrayList<Runnable> list = pending.remove(id);
+                    if (recheck.remove(id)) {
+
+                        if (list == null || list.isEmpty()) {
+                            load(account, messageObject, null);
+                        } else {
+                            for (Runnable r : list) {
+                                load(account, messageObject, r);
+                            }
+                        }
+                    }
+                });
                 return;
             }
             PkPass result;
@@ -160,6 +176,7 @@ public class PkPassLoader {
 
                     failed.put(id, Boolean.TRUE);
                 }
+                recheck.remove(id);
                 ArrayList<Runnable> list = pending.remove(id);
                 if (list != null) {
                     for (Runnable r : list) {

@@ -92,7 +92,6 @@ import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.WalletActivity;
-import org.telegram.utils.settings.SharedSettings;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
@@ -616,7 +615,7 @@ return true;
     public void onResume() {
         super.onResume();
         if (listView != null && listView.adapter != null) {
-            listView.adapter.notifyDataSetChanged();
+            listView.adapter.update(false);
         }
         if (contentView != null) {
             com.th3nekit.finegram.preferences.FGSettingsTheme.refresh(listView, getResourceProvider());
@@ -821,6 +820,7 @@ return true;
                 getString(R.string.GraceSuggestionButton), v -> {
                     Browser.openUrl(getContext(), getMessagesController().config.premiumManageSubscriptionUrl.get());
                     getMessagesController().removeSuggestion(0, "PREMIUM_GRACE");
+                    if (listView != null && listView.adapter != null) listView.adapter.update(true);
                 }
             ));
             items.add(UItem.asShadow(null));
@@ -834,6 +834,7 @@ return true;
                 "", null,
                 getString(R.string.Understood), v -> {
                     getMessagesController().removeSuggestion(0, "VALIDATE_PHONE_NUMBER");
+                    if (listView != null && listView.adapter != null) listView.adapter.update(true);
                 }
             ));
             items.add(UItem.asShadow(null));
@@ -846,6 +847,7 @@ return true;
                 },
                 getString(R.string.YourPasswordRememberYes), v -> {
                     getMessagesController().removeSuggestion(0, "VALIDATE_PASSWORD");
+                    if (listView != null && listView.adapter != null) listView.adapter.update(true);
                 }
             ));
             items.add(UItem.asShadow(null));
@@ -906,14 +908,6 @@ return true;
         items.add(SettingCell.Factory.of(18, IconBackgroundColors.BLUE_LIGHT.top, IconBackgroundColors.BLUE_LIGHT.bottom, R.drawable.settings_faq, getString(R.string.TelegramFAQ)));
         items.add(SettingCell.Factory.of(23, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.settings_features, getString(R.string.TelegramFeatures)));
         items.add(SettingCell.Factory.of(19, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_policy, getString(R.string.PrivacyPolicy)));
-
-        if (SharedSettings.experimentalSettingsAllowed.get()) {
-            items.add(UItem.asShadow(null));
-            items.add(UItem.asHeader(getString(R.string.SettingsExperimental)));
-            items.add(SettingCell.Factory.of(24, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.RoundVideoSettings)));
-            items.add(SettingCell.Factory.of(26, 0xFF55CA47, 0xFF27B434, 0, getString(R.string.AudioRecorderSettings)));
-            items.add(SettingCell.Factory.of(27, 0xFF3D8BEB, 0xFF2A6FD9, 0, getString(R.string.HeaderSettings)));
-        }
 
         if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asShadow(null));
@@ -1065,18 +1059,6 @@ return true;
                 } else {
                     Browser.openUrl(getContext(), LocaleController.getString(R.string.TelegramFeaturesUrl));
                 }
-                break;
-            }
-            case 24: {
-                presentFragment(new RoundVideoSettingsActivity());
-                break;
-            }
-            case 26: {
-                presentFragment(new AudioRecorderSettingsActivity());
-                break;
-            }
-            case 27: {
-                presentFragment(new HeaderSettingsActivity());
                 break;
             }
         }
@@ -1950,18 +1932,18 @@ return true;
                 null,
                 BuildVars.DEBUG_VERSION ? "Clear Mini Apps Permissions and Files" : null,
                 BuildVars.DEBUG_PRIVATE_VERSION ? "Clear all login tokens" : null,
-                SharedConfig.canBlurChat() && Build.VERSION.SDK_INT >= 31 ? SharedConfig.useNewBlur ? "back to cpu blur" : "use new gpu blur" : null,
+                null,
                 SharedConfig.adaptableColorInBrowser ? "Disabled adaptive browser colors" : "Enable adaptive browser colors",
                 SharedConfig.debugVideoQualities ? "Disable video qualities debug" : "Enable video qualities debug",
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? getString(SharedConfig.useSystemBoldFont ? R.string.DebugMenuDontUseSystemBoldFont : R.string.DebugMenuUseSystemBoldFont) : null,
                 "Reload app config",
                 !SharedConfig.forceForumTabs ? "Force Forum Tabs" : "Do Not Force Forum Tabs",
                 "Make Memory Dump",
-                BuildVars.DEBUG_PRIVATE_VERSION ? (SharedConfig.fastWallpaperDisabled ? "enable wallpaper shader" : "disable wallpaper shader") : null,
+                null,
                 (SharedConfig.frameMetricsEnabled ? "hide frame metrics" : "show frame metrics"),
                 BuildVars.DEBUG_PRIVATE_VERSION ? (SharedConfig.shadowsInSections ? "disable shadows in settings" : "enable shadows in settings") : null,
                 BuildVars.DEBUG_PRIVATE_VERSION ? (SharedConfig.debugViewMetrics ? "disable debug view metrics" : "enable debug view metrics") : null,
-                (SharedSettings.experimentalSettingsAllowed.get() ? "hide experimental settings" : "show experimental settings")
+                null
         };
 
         builder.setItems(items, (dialog, which) -> {
@@ -2243,7 +2225,6 @@ return true;
             } else if (which == 30) {
                 AuthTokensHelper.clearLogInTokens();
             } else if (which == 31) {
-                SharedConfig.toggleUseNewBlur();
             } else if (which == 32) {
                 SharedConfig.toggleBrowserAdaptableColors();
             } else if (which == 33) {
@@ -2257,7 +2238,6 @@ return true;
             } else if (which == 37) {
                 FileLog.getInstance().dumpMemory(true);
             } else if (which == 38) {
-                SharedConfig.toggleFastWallpaperDisabled();
             } else if (which == 39) {
                 SharedConfig.toggleFrameMetricsEnabled();
                 if (LaunchActivity.instance != null) {
@@ -2270,8 +2250,6 @@ return true;
                 final SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
                 prefs.edit().putBoolean("debugViewMetrics", SharedConfig.debugViewMetrics = !SharedConfig.debugViewMetrics).apply();
             } else if (which == 42) {
-                SharedSettings.experimentalSettingsAllowed.toggle();
-                listView.adapter.update(true);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);

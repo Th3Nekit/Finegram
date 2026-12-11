@@ -158,6 +158,9 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
     }
 
     private CharSequence routeText() {
+        if (FGBypassConfig.waylineOnly()) {
+            return getString(R.string.FG_Bypass_Route_Wayline);
+        }
         return getString(FGBypassConfig.mixedRouting() ? R.string.FG_Bypass_Route_Mixed : FGBypassConfig.tgwsFirst()
                 ? R.string.FG_Bypass_Route_Tgws : R.string.FG_Bypass_Route_Relay);
     }

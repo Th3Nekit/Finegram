@@ -6,13 +6,13 @@ import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Base64;
-import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
@@ -35,9 +35,9 @@ import java.util.zip.GZIPInputStream;
 
 final class DictationModels {
 
-    private static final String TAG = "Dictation";
     static final String LID = "tinylid";
     static final String VAD = "silero-vad";
+    static final String PAR = "tinypar";
     private static final long CHECK_PERIOD = 24 * 60 * 60 * 1000L;
     private static final long EMPTY_CHECK_PERIOD = 60 * 60 * 1000L;
     private static final long MIN_FETCH_PERIOD = 60 * 1000L;
@@ -79,7 +79,7 @@ final class DictationModels {
                 data.cleanup();
                 list = l;
             } catch (Throwable e) {
-                Log.d(TAG, "speech models: cached list unreadable: " + e);
+                FileLog.e("Dictation: speech models: cached list unreadable", e);
                 prefs().edit().remove(PREFS_LIST).apply();
             }
         }
@@ -110,9 +110,14 @@ final class DictationModels {
         final ArrayList<TLRPC.TL_transcriptionModel> l = cached();
         if (l == null) return false;
         for (TLRPC.TL_transcriptionModel m : l) {
-            if (!m.languages.isEmpty() && !m.languages.contains(LID) && !m.languages.contains(VAD)) return true;
+            if (isModel(m)) return true;
         }
         return false;
+    }
+
+
+    static boolean isModel(TLRPC.TL_transcriptionModel m) {
+        return !m.languages.isEmpty() && !m.languages.contains(LID) && !m.languages.contains(VAD) && !m.languages.contains(PAR);
     }
 
 
@@ -181,11 +186,11 @@ final class DictationModels {
                     list = l;
                     store(l);
                 }
-                Log.d(TAG, "speech models: " + l.size() + " from the server");
+                FileLog.d("Dictation: speech models: " + l.size() + " from the server");
                 DictationAsr.rebuildModels();
                 DictationAsr.notifyChanged();
             } else {
-                Log.d(TAG, "speech models: list failed: " + (err != null ? err.text : null));
+                FileLog.d("Dictation: speech models: list failed: " + (err != null ? err.text : null));
             }
             synchronized (DictationModels.class) {
                 fetching = null;
@@ -259,7 +264,7 @@ final class DictationModels {
         if (f.exists()) {
             if (prefs().getLong(key, 0) == doc.id) return 0;
             if (!update && !canUpdate()) {
-                Log.d(TAG, "speech models: " + f.getName() + " has an update, not on Wi-Fi / auto-download");
+                FileLog.d("Dictation: speech models: " + f.getName() + " has an update, not on Wi-Fi / auto-download");
                 return 0;
             }
         }
@@ -279,15 +284,15 @@ final class DictationModels {
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             }
             if (!tmp.renameTo(f)) {
-                Log.d(TAG, "speech models: couldn't store " + f.getName());
+                FileLog.d("Dictation: speech models: couldn't store " + f.getName());
                 return -1;
             }
             prefs().edit().putLong(key, doc.id).apply();
-            Log.d(TAG, "speech models: " + f.getName() + " (" + TextUtils.join(",", m.languages) + " v" + m.version + "), "
+            FileLog.d("Dictation: speech models: " + f.getName() + " (" + TextUtils.join(",", m.languages) + " v" + m.version + "), "
                 + gz.length() + " → " + f.length() + " bytes in " + (SystemClock.elapsedRealtime() - t0) + " ms");
             return 1;
         } catch (Throwable e) {
-            Log.d(TAG, "speech models: " + f.getName() + " unzip failed: " + e);
+            FileLog.e("Dictation: speech models: " + f.getName() + " unzip failed", e);
             return -1;
         } finally {
             tmp.delete();
@@ -317,7 +322,7 @@ final class DictationModels {
                 if (id == NotificationCenter.fileLoaded) {
                     result[0] = args.length > 1 && args[1] instanceof File ? (File) args[1] : path;
                 } else if (id == NotificationCenter.fileLoadFailed) {
-                    Log.d(TAG, "speech models: " + name + " download failed (" + (args.length > 1 ? args[1] : "") + ")");
+                    FileLog.d("Dictation: speech models: " + name + " download failed (" + (args.length > 1 ? args[1] : "") + ")");
 
                     prefs().edit().remove(PREFS_CHECKED).apply();
                 } else {
@@ -336,7 +341,7 @@ final class DictationModels {
 
             while (!done.await(10, TimeUnit.SECONDS)) {
                 if (SystemClock.elapsedRealtime() - lastEvent[0] > STALL_MS) {
-                    Log.d(TAG, "speech models: " + name + " download stalled");
+                    FileLog.d("Dictation: speech models: " + name + " download stalled");
                     break;
                 }
             }

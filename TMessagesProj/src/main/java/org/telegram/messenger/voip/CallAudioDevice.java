@@ -16,19 +16,15 @@ import org.telegram.messenger.SharedConfig;
 import org.webrtc.ContextUtils;
 import org.webrtc.JniCommon;
 import org.webrtc.audio.JavaAudioDeviceModule;
-import org.webrtc.voiceengine.WebRtcAudioRecord;
-import org.webrtc.voiceengine.WebRtcAudioTrack;
 
 
 public final class CallAudioDevice {
 
 
-    public static final int MODE_LEGACY = 0;
     public static final int MODE_JAVA = 1;
     public static final int MODE_OPENSLES = 2;
 
 
-    public static final String NAME_LEGACY = "legacy";
     public static final String NAME_JAVA = "java";
     public static final String NAME_OPENSLES = "opensles";
     public static final String NAME_AUTO = "auto";
@@ -52,22 +48,27 @@ public final class CallAudioDevice {
     public static int getMode(int account) {
         final String name = getModeName(account);
         final int mode;
-        if (NAME_JAVA.equals(name)) {
-            mode = MODE_JAVA;
-        } else if (NAME_OPENSLES.equals(name)) {
+        if (NAME_OPENSLES.equals(name)) {
             mode = MODE_OPENSLES;
         } else if (NAME_AUTO.equals(name)) {
             mode = hasLowLatencyAudio() ? MODE_OPENSLES : MODE_JAVA;
         } else {
-            mode = MODE_LEGACY;
-        }
-        if (mode != MODE_LEGACY) {
-
-            ContextUtils.initialize(ApplicationLoader.applicationContext);
+            mode = MODE_JAVA;
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("CallAudioDevice: " + name + " -> " + modeToString(mode));
         }
+        return prepare(mode);
+    }
+
+
+    public static int getMediaMode() {
+        return prepare(MODE_JAVA);
+    }
+
+    private static int prepare(int mode) {
+
+        ContextUtils.initialize(ApplicationLoader.applicationContext);
         return mode;
     }
 
@@ -97,9 +98,8 @@ public final class CallAudioDevice {
 
     public static String modeToString(int mode) {
         switch (mode) {
-            case MODE_JAVA: return NAME_JAVA;
             case MODE_OPENSLES: return NAME_OPENSLES;
-            default: return NAME_LEGACY;
+            default: return NAME_JAVA;
         }
     }
 
@@ -112,7 +112,6 @@ public final class CallAudioDevice {
 
     public static void setSpeakerMute(boolean mute) {
         speakerMuted = mute;
-        WebRtcAudioTrack.setSpeakerMute(mute);
         final JavaAudioDeviceModule module = javaModule;
         if (module != null) {
             module.setSpeakerMute(mute);
@@ -126,18 +125,11 @@ public final class CallAudioDevice {
 
     public static void setPlayoutUsage(int usage) {
         playoutUsage = usage;
-        WebRtcAudioTrack.setAudioTrackUsageAttribute(usage);
-    }
-
-
-    public static void setPlayoutStreamType(int streamType) {
-        WebRtcAudioTrack.setAudioStreamType(streamType);
     }
 
 
     public static void setOnRecordedSamples(SamplesCallback callback) {
         samplesCallback = callback;
-        WebRtcAudioRecord.setOnAudioSamplesReady(callback == null ? null : samples -> callback.onSamples(samples.getData(), samples.getSampleRate(), samples.getChannelCount()));
     }
 
 

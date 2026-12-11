@@ -11,6 +11,8 @@ import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
 
+import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Components.ReactionsContainerLayout;
 
@@ -216,7 +218,9 @@ public final class MessageMenuPreviewLayout extends FrameLayout {
             highlighted = target;
             if (target != null) {
                 target.setPressed(true);
-                target.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
+                    target.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                }
             }
         }
         if (action == MotionEvent.ACTION_UP) {

@@ -1953,6 +1953,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
             finishFragment();
         } else {
             final TLRPC.User me = getUserConfig().getCurrentUser();
+            final ArrayList<TL_account.updateColor> colorRequests = new ArrayList<>();
             if (!getUserConfig().isPremiumReal()) {
                 applyingName = namePage.selectedColor != UserObject.getColorId(me)
                         || namePage.selectedEmoji != UserObject.getEmojiId(me)
@@ -2016,7 +2017,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                             me.color.background_emoji_id = 0;
                         }
                     }
-                    getConnectionsManager().sendRequest(req, null);
+                    colorRequests.add(req);
                 }
                 if (
                         profilePage.selectedColor != UserObject.getProfileColorId(me) ||
@@ -2055,7 +2056,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         me.profile_color.flags &=~ 2;
                         me.profile_color.background_emoji_id = 0;
                     }
-                    getConnectionsManager().sendRequest(req, null);
+                    colorRequests.add(req);
                 }
             }
             if (!eq(me.emoji_status, profilePage.selectedEmojiCollectible) && (profilePage.selectedEmojiCollectible != null || DialogObject.isEmojiStatusCollectible(me.emoji_status))) {
@@ -2076,7 +2077,17 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     status.collectible_id = gift.id;
                     new_emoji_status = status;
                 }
-                getMessagesController().updateEmojiStatus(0, new_emoji_status, gift);
+
+                final ArrayList<TL_account.updateColor> afterStatus = new ArrayList<>(colorRequests);
+                colorRequests.clear();
+                getMessagesController().updateEmojiStatus(0, new_emoji_status, gift, afterStatus.isEmpty() ? null : () -> {
+                    for (TL_account.updateColor req : afterStatus) {
+                        sendColorRequest(req);
+                    }
+                });
+            }
+            for (TL_account.updateColor req : colorRequests) {
+                sendColorRequest(req);
             }
             getMessagesController().putUser(me, false);
             getUserConfig().saveConfig(true);
@@ -2085,6 +2096,13 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         }
         applying = true;
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
+    }
+
+
+    private void sendColorRequest(TL_account.updateColor req) {
+        final MessagesController controller = getMessagesController();
+        controller.beginSelfEdit();
+        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(controller::endSelfEdit));
     }
 
     private void showBulletin() {

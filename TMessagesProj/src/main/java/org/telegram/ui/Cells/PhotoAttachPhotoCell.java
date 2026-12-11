@@ -171,6 +171,15 @@ public class PhotoAttachPhotoCell extends FrameLayout {
                     imageReceiver.setImageCoords(0, 0, getWidth(), getHeight());
                     blurImageReceiver.setImageCoords(0, 0, getWidth(), getHeight());
                 }
+
+
+                if (!squareFilledByGrid) {
+                    final int color = squareColor();
+                    if (color != 0) {
+                        backgroundPaint.setColor(color);
+                        canvas.drawRect(0, 0, getWidth(), getHeight(), backgroundPaint);
+                    }
+                }
                 imageReceiver.draw(canvas);
 
                 if (hasSpoiler && spoilerRevealProgress != 1f && (photoEntry == null || !photoEntry.isAttachSpoilerRevealed)) {
@@ -297,6 +306,12 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     private boolean isParentDoFastScroll() {
         return fastScrollDelegate != null && fastScrollDelegate.isInFastScroll();
+    }
+
+    public void onParentFastScrollFinished() {
+        if (allowLivePhotos && photoEntry != null) {
+            photoEntry.loadLivePhoto(onLivePhotoLoaded);
+        }
     }
 
     public boolean canRevealSpoiler() {
@@ -508,10 +523,13 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     public void setPhotoEntry(MediaController.PhotoEntry entry, boolean selectedMultiple, boolean needCheckShow, boolean last, boolean allowLivePhotos) {
         pressed = false;
+        if (photoEntry != null && photoEntry != entry) {
+            photoEntry.cancelLoadLivePhoto(onLivePhotoLoaded);
+        }
         photoEntry = entry;
         isLast = last;
         this.allowLivePhotos = allowLivePhotos && FinegramMessagesConfig.INSTANCE.getMotionPhotosEnabled();
-        if (this.allowLivePhotos) {
+        if (this.allowLivePhotos && !isParentDoFastScroll()) {
             photoEntry.loadLivePhoto(onLivePhotoLoaded);
         }
         if (photoEntry.isVideo && !photoEntry.isLivePhoto()) {
@@ -589,8 +607,68 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         setStarsPrice(0, false);
     }
 
+    private int underColor = 0xffffffff;
+
+
+    public void setUnderColor(int color) {
+        if (underColor != color) {
+            underColor = color;
+            imageView.invalidate();
+        }
+    }
+
     public boolean isChecked() {
         return checkBox.isChecked();
+    }
+
+
+    public boolean coversOpaquely() {
+        return itemSizeChanged && getVisibility() == VISIBLE && getAlpha() == 1f && getScaleX() == 1f && getScaleY() == 1f
+            && container.getVisibility() == VISIBLE && container.getAlpha() == 1f && container.getScaleX() == 1f && container.getScaleY() == 1f
+            && container.getTranslationX() == 0 && container.getTranslationY() == 0
+            && imageView.getVisibility() == VISIBLE && imageView.getAlpha() == 1f && imageView.getLeft() == 0 && imageView.getTop() == 0
+            && imageView.getWidth() >= getWidth() && imageView.getHeight() >= getWidth();
+    }
+
+
+    private int opaqueBackground() {
+        return ColorUtils.compositeColors(getThemedColor(Theme.key_chat_attachPhotoBackground), underColor);
+    }
+
+
+    private int squareColor() {
+        final ImageReceiver receiver = imageView.getImageReceiver();
+        if (!receiver.hasNotThumb() || receiver.getCurrentAlpha() != 1.0f || !receiver.getVisible()) {
+            return opaqueBackground();
+        }
+        final Bitmap bitmap = receiver.getBitmap();
+        return bitmap == null || bitmap.hasAlpha() ? underColor : 0;
+    }
+
+
+    private boolean squareFilledByGrid;
+
+
+    public int getGridSquareColor() {
+        if (!itemSizeChanged || getVisibility() != VISIBLE || getAlpha() != 1f || getScaleX() != 1f || getScaleY() != 1f || getClipToOutline()) {
+            return 0;
+        }
+        return container.getScaleX() != 1f || container.getScaleY() != 1f ? opaqueBackground() : 0;
+    }
+
+
+    public void setSquareFilledByGrid(boolean filled) {
+        if (squareFilledByGrid != filled) {
+            squareFilledByGrid = filled;
+            invalidate();
+            imageView.invalidate();
+        }
+    }
+
+    private void invalidateGrid() {
+        if (getParent() instanceof View) {
+            ((View) getParent()).invalidate();
+        }
     }
 
     public void setChecked(int num, boolean checked, boolean animated) {
@@ -602,8 +680,11 @@ public class PhotoAttachPhotoCell extends FrameLayout {
             }
             if (animated) {
                 animator = new AnimatorSet();
+                final ObjectAnimator scaleX = ObjectAnimator.ofFloat(container, View.SCALE_X, checked ? 0.787f : 1.0f);
+
+                scaleX.addUpdateListener(a -> invalidateGrid());
                 animator.playTogether(
-                        ObjectAnimator.ofFloat(container, View.SCALE_X, checked ? 0.787f : 1.0f),
+                        scaleX,
                         ObjectAnimator.ofFloat(container, View.SCALE_Y, checked ? 0.787f : 1.0f));
                 animator.setDuration(200);
                 animator.addListener(new AnimatorListenerAdapter() {
@@ -628,6 +709,7 @@ public class PhotoAttachPhotoCell extends FrameLayout {
             } else {
                 container.setScaleX(checked ? 0.787f : 1.0f);
                 container.setScaleY(checked ? 0.787f : 1.0f);
+                invalidateGrid();
             }
         }
         setHighQuality(photoEntry != null && photoEntry.isHighQuality() && isChecked());
@@ -687,6 +769,7 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
             container.setScaleX(checkBox.isChecked() ? 0.787f : 1.0f);
             container.setScaleY(checkBox.isChecked() ? 0.787f : 1.0f);
+            invalidateGrid();
         }
     }
 
@@ -728,7 +811,9 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (checkBox.isChecked() || container.getScaleX() != 1.0f || !imageView.getImageReceiver().hasNotThumb() || imageView.getImageReceiver().getCurrentAlpha() != 1.0f || photoEntry != null && PhotoViewer.isShowingImage(photoEntry.path) || searchEntry != null && PhotoViewer.isShowingImage(searchEntry.getPathToAttach())) {
+
+
+        if (!squareFilledByGrid && (checkBox.isChecked() || container.getScaleX() != 1.0f || photoEntry != null && PhotoViewer.isShowingImage(photoEntry.path) || searchEntry != null && PhotoViewer.isShowingImage(searchEntry.getPathToAttach()))) {
             backgroundPaint.setColor(getThemedColor(Theme.key_chat_attachPhotoBackground));
             canvas.drawRect(0, 0, imageView.getMeasuredWidth(), imageView.getMeasuredHeight(), backgroundPaint);
         }

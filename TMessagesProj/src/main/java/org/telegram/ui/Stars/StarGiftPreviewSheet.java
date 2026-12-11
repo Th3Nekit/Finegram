@@ -76,7 +76,6 @@ import org.telegram.ui.Gifts.GiftSheet;
 import org.telegram.ui.bots.AffiliateProgramFragment;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -171,6 +170,7 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         this.rModels = new BagRandomizer<>(models);
         this.rModels.setReshuffleIfEnd(false);
 
+
         ViewParent parent = actionBar.getParent();
         if (parent instanceof ViewGroup) {
             ((ViewGroup) parent).removeView(actionBar);
@@ -182,6 +182,7 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
 
         setBackgroundColor(themedBackgroundColor = getBackgroundColor());
         fixNavigationBar();
+
 
         GlassSourceColor glassSourceFallback = glassEngine.createThemedColorSource(this::getBackgroundColor);
 
@@ -333,6 +334,7 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         headerPlay.setScaleType(ImageView.ScaleType.CENTER);
         headerPlay.setOnClickListener(v -> {
 
+
             if (mode == Mode.SELECTED) {
                 topView.setPreviewingAttributes(attributes);
                 setMode(Mode.RANDOM);
@@ -428,7 +430,6 @@ public class StarGiftPreviewSheet extends BottomSheetWithRecyclerListView {
         iBlur3Capture = new ViewGroupPartRenderer(recyclerListView, containerView, recyclerListView::drawChild);
         glassEngine.setRoot(containerView);
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
     }
 
     @Override

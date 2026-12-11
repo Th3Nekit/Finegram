@@ -101,4 +101,19 @@ public interface MenuOverlayHost {
     default boolean isMenuContentFadeByShape() {
         return false;
     }
+
+
+    default boolean keepsButtonGlassUnderMenu() {
+        return false;
+    }
+
+
+    default boolean isMenuCentered(@Nullable ActionBarMenuItem item) {
+        return false;
+    }
+
+
+    default boolean hasGlassUnderMenu(@Nullable ActionBarMenuItem item) {
+        return true;
+    }
 }

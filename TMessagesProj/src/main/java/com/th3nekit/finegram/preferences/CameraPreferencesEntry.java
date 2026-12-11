@@ -288,7 +288,7 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
             final CameraManager manager = (CameraManager) org.telegram.messenger.ApplicationLoader
                     .applicationContext.getSystemService(Context.CAMERA_SERVICE);
             if (manager == null) return new ArrayList<>();
-            for (String id : manager.getCameraIdList()) {
+            for (String id : com.th3nekit.finegram.camera.CameraIds.allCameraIds(manager)) {
                 try {
                     CameraCharacteristics characteristics = manager.getCameraCharacteristics(id);
                     Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);

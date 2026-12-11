@@ -279,8 +279,14 @@ object FGPluginPanel {
         }
 
         return try {
+            val stamp = stampOf(dex)
+            val existing = try {
+                FGPluginsController.runtimeOrNull()?.callAttr("get_dex_loader", stamp)?.toJava(ClassLoader::class.java)
+            } catch (e: Throwable) {
+                null
+            }
             val parent = ApplicationLoader.applicationContext.classLoader
-            val created = InMemoryDexClassLoader(ByteBuffer.wrap(dex), parent)
+            val created = existing ?: InMemoryDexClassLoader(ByteBuffer.wrap(dex), parent)
             val panel = findPanel(created, dex)
             if (panel == null) {
                 lastError = "в окне плагина нет точки входа"
@@ -289,7 +295,7 @@ object FGPluginPanel {
             loader = created
             loadedFrom = path
             loadedClass = panel.name
-            loadedStamp = stampOf(dex)
+            loadedStamp = stamp
             shareWithPlugin(loadedStamp, created)
             primePlugin(plugin, panel)
             FinegramLogger.d("FGPlugins") { "окно плагина ${plugin.id} загружено: ${panel.name}, ${dex.size} байт" }
@@ -340,6 +346,7 @@ object FGPluginPanel {
         val module = FGPluginsController.runtimeOrNull() ?: return
         val methods = HashMap<String, Any?>()
         methods["cls"] = panelClass
+        loader?.let { methods["loader"] = it }
         fun put(key: String, name: String, vararg types: Class<*>) {
             try {
                 methods[key] = panelClass.getMethod(name, *types)

@@ -131,6 +131,7 @@ public class ChatActivityHelper extends BaseController {
     public final static int OPTION_EDIT_HISTORY = 2071;
     public final static int OPTION_SAVE_SELF_DESTRUCT = 2072;
     public final static int OPTION_CLEAR_DELETED = 2073;
+    public final static int OPTION_TRANSLATE_CHAT = 2074;
     public final static int OPTION_COPY_PHOTO_AS_STICKER = 2013;
     public final static int OPTION_CLEAR_FROM_CACHE = 2014;
     public final static int OPTION_VIEW_HISTORY = 2015;
@@ -308,6 +309,12 @@ public class ChatActivityHelper extends BaseController {
             });
         } else if (id == OPTION_OPEN_TELEGRAM_BROWSER) {
             Browser.openInTelegramBrowser(chatActivity.getContext(), SearchEngine.getCurrent().getSearchURL(""), null);
+        } else if (id == OPTION_TRANSLATE_CHAT) {
+            org.telegram.messenger.TranslateController tc = getMessagesController().getTranslateController();
+            if (!tc.isChatTranslateEnabled()) {
+                tc.setChatTranslateEnabled(true);
+            }
+            tc.toggleTranslatingDialog(chatActivity.getDialogId());
         } else if (id == OPTION_OPEN_COMMUNITY) {
             if (currentUser != null && currentUser.linked_community_id != 0) {
                 chatActivity.showDialog(new CommunitySheet(chatActivity, currentUser.linked_community_id));

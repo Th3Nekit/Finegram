@@ -390,6 +390,11 @@ public class FilterCreateActivity extends BaseFragment {
             ));
         }
 
+        if (!filter.isChatlist()) {
+            items.add(ItemInner.asButton(R.drawable.msg_archive, LocaleController.getString(R.string.FG_ArchiveFolderChats), false).whenClicked(this::archiveFolderChats));
+            items.add(ItemInner.asShadow(null));
+        }
+
         if (!creatingNew) {
             items.add(ItemInner.asButton(0, LocaleController.getString(R.string.FilterDelete), true).whenClicked(this::deleteFolder));
             items.add(ItemInner.asShadow(null));
@@ -804,6 +809,33 @@ public class FilterCreateActivity extends BaseFragment {
             invites.set(index, editedInvite);
         }
         updateRows();
+    }
+
+    private void archiveFolderChats(View view) {
+        MessagesController mc = getMessagesController();
+        MessagesController.DialogFilter temp = new MessagesController.DialogFilter();
+        temp.flags = newFilterFlags;
+        temp.alwaysShow.addAll(newAlwaysShow);
+        temp.neverShow.addAll(newNeverShow);
+
+        long selfId = getUserConfig().getClientUserId();
+        ArrayList<TLRPC.Dialog> mainDialogs = new ArrayList<>(mc.getDialogs(0));
+        ArrayList<Long> idsToArchive = new ArrayList<>();
+        for (int i = 0; i < mainDialogs.size(); i++) {
+            TLRPC.Dialog d = mainDialogs.get(i);
+            if (d == null || d.folder_id != 0 || d.pinned) continue;
+            if (!DialogObject.isChatDialog(d.id) && !DialogObject.isUserDialog(d.id) && !DialogObject.isEncryptedDialog(d.id)) continue;
+            if (d.id == selfId || d.id == 777000L || mc.isPromoDialog(d.id, false)) continue;
+            if (temp.includesDialog(getAccountInstance(), d.id, d)) {
+                idsToArchive.add(d.id);
+            }
+        }
+        if (idsToArchive.isEmpty()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.FG_ArchiveFolderChatsNone)).show();
+            return;
+        }
+        mc.addDialogToFolder(idsToArchive, 1, 0, null, 0);
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.chats_archived, LocaleController.formatString(R.string.FG_ArchiveFolderChatsDone, idsToArchive.size())).show();
     }
 
     private void deleteFolder(View view) {

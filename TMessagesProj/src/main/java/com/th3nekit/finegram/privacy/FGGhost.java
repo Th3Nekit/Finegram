@@ -24,6 +24,36 @@ public final class FGGhost {
 
     private static final Set<TLObject> attentionReads = Collections.synchronizedSet(
             Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<TLObject> explicitReads = Collections.synchronizedSet(
+            Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final ThreadLocal<Integer> explicitReadDepth = new ThreadLocal<>();
+
+    public static void runExplicitRead(Runnable action) {
+        if (action == null) return;
+        Integer prev = explicitReadDepth.get();
+        int next = (prev == null ? 0 : prev) + 1;
+        explicitReadDepth.set(next);
+        try {
+            action.run();
+        } finally {
+            if (next <= 1) {
+                explicitReadDepth.remove();
+            } else {
+                explicitReadDepth.set(next - 1);
+            }
+        }
+    }
+
+    public static boolean isExplicitReadActive() {
+        Integer depth = explicitReadDepth.get();
+        return depth != null && depth > 0;
+    }
+
+    public static void allowExplicitRead(TLObject request) {
+        if (request != null) {
+            explicitReads.add(request);
+        }
+    }
 
     private FGGhost() {
     }
@@ -69,6 +99,7 @@ public final class FGGhost {
 
     public static int decide(TLObject request) {
         if (attentionReads.remove(request)) return PASS;
+        if (explicitReads.remove(request)) return PASS;
         if (request == null || !on()) return PASS;
 
         if (!FGGhostExceptions.empty() && FGGhostExceptions.excluded(peerOf(request))) {

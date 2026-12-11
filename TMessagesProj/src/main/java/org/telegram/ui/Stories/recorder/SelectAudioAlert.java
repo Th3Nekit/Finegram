@@ -62,7 +62,6 @@ import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
-import org.telegram.utils.glass.positions.GlassPositionsMerger;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -175,8 +174,10 @@ public class SelectAudioAlert extends BottomSheetWithRecyclerListView implements
                         willLoadGlobalAudio = query != null && query.length() > 3 && !TextUtils.isEmpty(MessagesController.getInstance(currentAccount).config.musicSearchUsername.get());
                     }
 
+
                         loadSharedAudioDelayed();
                         loadGlobalAudioDelayed();
+
                 }
                 adapter.update(true);
             }
@@ -266,7 +267,6 @@ public class SelectAudioAlert extends BottomSheetWithRecyclerListView implements
 
         glassEngine.setRoot(containerView);
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
-        glassEngine.setPositionsMerger(new GlassPositionsMerger(Float.POSITIVE_INFINITY, dp(48)));
     }
 
     @Override
@@ -385,9 +385,11 @@ public class SelectAudioAlert extends BottomSheetWithRecyclerListView implements
                 items.add(ChatAttachAlertAudioLayout.EmptyView.Factory.as(getString(R.string.NoAudioFound), AndroidUtilities.replaceTags(formatString(query.length() >= 3 ? R.string.NoAudioFoundInfo2 : R.string.NoAudioFoundInfo, query))));
             }
         }
+
             items.add(UItem.asShadow(null));
             height += dp(12);
             items.add(UItem.asSpace(Math.max(0, AndroidUtilities.displaySize.y - height - AndroidUtilities.statusBarHeight - ActionBar.getCurrentActionBarHeight() + dp(24))));
+
     }
 
     private int addSection(boolean filter, ArrayList<UItem> items, String name, ArrayList<MessageObject> messageObjects, boolean loading, boolean showMore, int showMoreId) {

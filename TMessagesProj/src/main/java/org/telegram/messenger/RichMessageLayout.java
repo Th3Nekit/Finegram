@@ -390,14 +390,54 @@ public class RichMessageLayout {
         isPart = richMessage.part;
 
         this.prev = prev;
+
+        final ArrayList<TL_iv.PageBlock> pageBlocks = new ArrayList<>(richMessage.blocks.size());
+        final ArrayList<TL_iv.pageBlockGroup> pageBlockGroups = new ArrayList<>(richMessage.blocks.size());
         for (int i = 0; i < richMessage.blocks.size(); ++i) {
             final TL_iv.PageBlock pageBlock = richMessage.blocks.get(i);
-            final RichBlock block = emitBlock(pageBlock, 0, new Rect(), 0, previousBlockIsParagraph(richMessage.blocks, i));
+            if (pageBlock instanceof TL_iv.pageBlockGroup) {
+                final TL_iv.pageBlockGroup group = (TL_iv.pageBlockGroup) pageBlock;
+                final ArrayList<TL_iv.PageBlock> children = TL_iv.pageBlockGroup.unwrap(group.blocks);
+                if (children == null) continue;
+                for (int j = 0; j < children.size(); ++j) {
+                    pageBlocks.add(children.get(j));
+                    pageBlockGroups.add(group);
+                }
+            } else {
+                pageBlocks.add(pageBlock);
+                pageBlockGroups.add(null);
+            }
+        }
+
+        final HashMap<String, Integer> segmentCounts = new HashMap<>();
+        String segment = null, afterSegment = "after:";
+        TL_iv.pageBlockGroup lastGroup = null;
+        for (int i = 0; i < pageBlocks.size(); ++i) {
+            final TL_iv.PageBlock pageBlock = pageBlocks.get(i);
+            final TL_iv.pageBlockGroup group = pageBlockGroups.get(i);
+            if (group != lastGroup || i == 0) {
+                if (group != null && group.id != null) {
+                    final String key = "group:" + group.id;
+                    final int count = segmentCounts.containsKey(key) ? segmentCounts.get(key) : 0;
+                    segmentCounts.put(key, count + 1);
+                    segment = count == 0 ? key : key + "#" + count;
+                    afterSegment = "after:" + segment;
+                } else {
+                    segment = afterSegment;
+                }
+                lastGroup = group;
+            }
+            final int firstBlock = blocks.size();
+            final RichBlock block = emitBlock(pageBlock, 0, new Rect(), 0, previousBlockIsParagraph(pageBlocks, i));
+            for (int j = firstBlock; j < blocks.size(); ++j) {
+                blocks.get(j).typingSegment = segment;
+                blocks.get(j).typingDisabled = group != null && group.no_animate;
+            }
             if (block instanceof RichTextBlock && (pageBlock instanceof TL_iv.pageBlockParagraph || ArticleViewer.isHeadingBlock(pageBlock))) {
                 final RichTextBlock textBlock = (RichTextBlock) block;
                 textBlock.setContentPadding(
                     i == 0 && pageBlock instanceof TL_iv.pageBlockParagraph ? 0 : textBlock.contentPaddingTop,
-                    i == richMessage.blocks.size() - 1 ? 0 : textBlock.contentPaddingBottom
+                    i == pageBlocks.size() - 1 ? 0 : textBlock.contentPaddingBottom
                 );
             }
         }
@@ -862,7 +902,18 @@ public class RichMessageLayout {
 
     private RichBlock emitBlock(TL_iv.PageBlock pageBlock, int level, Rect padding, int textFlags, boolean previousSiblingParagraph) {
         if (padding.left + padding.right >= maxWidth) return null;
-        if (pageBlock instanceof TL_iv.pageBlockThinking) {
+        if (pageBlock instanceof TL_iv.pageBlockGroup) {
+
+            final ArrayList<TL_iv.PageBlock> children = TL_iv.pageBlockGroup.unwrap(((TL_iv.pageBlockGroup) pageBlock).blocks);
+            RichBlock last = null;
+            if (children != null) {
+                for (int i = 0; i < children.size(); ++i) {
+                    final RichBlock block = emitBlock(children.get(i), level, padding, textFlags, i == 0 ? previousSiblingParagraph : previousBlockIsParagraph(children, i));
+                    if (block != null) last = block;
+                }
+            }
+            return last;
+        } else if (pageBlock instanceof TL_iv.pageBlockThinking) {
             final RichThinkingBlock block = new RichThinkingBlock(this, new Rect(), maxWidth, formatText(pageBlock.text));
             blocks.add(block);
             return block;
@@ -1923,7 +1974,7 @@ public class RichMessageLayout {
                     final boolean hit = act == MotionEvent.ACTION_UP && showMoreRect.contains(x, y);
                     showMorePressed = false;
                     if (hit && delegate != null && cell != null) {
-                        if (view != null) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (view != null) AndroidUtilities.performHapticFeedback(view, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         delegate.didPressShowMore(cell);
                     }
                     return true;
@@ -3123,9 +3174,7 @@ public class RichMessageLayout {
                 if (pressedButtonSpan != null) {
                     longPressFired = true;
                     if (view != null) {
-                        try {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                        } catch (Exception ignore) {}
+                        AndroidUtilities.performHapticFeedback(view, HapticFeedbackConstants.LONG_PRESS);
                     }
                     pressedButtonSpan.didPress(root.getCell(), root.getDelegate(), true);
                     return;
@@ -3133,9 +3182,7 @@ public class RichMessageLayout {
                 if (pressedLink == null) return;
                 longPressFired = true;
                 if (view != null) {
-                    try {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    } catch (Exception ignore) {}
+                    AndroidUtilities.performHapticFeedback(view, HapticFeedbackConstants.LONG_PRESS);
                 }
                 dispatchLinkClick(pressedLink, true);
                 if (linkCollector != null) {
@@ -4234,12 +4281,15 @@ public class RichMessageLayout {
         private final ArrayList<CellBlock> cellBlocks = new ArrayList<>();
 
         private static final class CellBlock implements MultiLayoutTypingAnimator.Block {
+            final RichTableBlock table;
             final TableLayout.Child child;
-            CellBlock(TableLayout.Child c) { child = c; }
+            CellBlock(RichTableBlock table, TableLayout.Child c) { this.table = table; child = c; }
             @Override public Layout getLayout() {
                 return child.textLayout == null ? null : child.textLayout.getLayout();
             }
             @Override public View getParentView() { return null; }
+            @Override public String getTypingSegment() { return table.typingSegment; }
+            @Override public boolean isTypingDisabled() { return table.typingDisabled; }
         }
 
         private final int viewportWidth;
@@ -4353,7 +4403,7 @@ public class RichMessageLayout {
                 final TableLayout.Child child = tableLayout.getChildAt(i);
                 if (child.textLayout instanceof Text) {
                     cellTexts.add((Text) child.textLayout);
-                    cellBlocks.add(new CellBlock(child));
+                    cellBlocks.add(new CellBlock(this, child));
                 }
             }
             final ArrayList<TextSelectionHelper.TextLayoutBlock> selectable = new ArrayList<>();
@@ -7234,6 +7284,8 @@ public class RichMessageLayout {
         protected void applyImage(boolean allowMedia) {
             if (photo == null || sizeFull == null) return;
             final ImageLocation thumbLoc = strippedSize != null ? ImageLocation.getForPhoto(strippedSize, photo) : null;
+
+            imageReceiver.setStrippedLocation(ImageLocation.getForPhoto(sizeFull, photo));
             if (allowMedia) {
                 imageReceiver.setImage(
                     null, null,
@@ -7359,6 +7411,7 @@ public class RichMessageLayout {
             if (document == null) return;
             final ImageLocation thumbLoc = strippedThumb != null ? ImageLocation.getForDocument(strippedThumb, document) : null;
             final ImageLocation imageLoc = previewThumb != null ? ImageLocation.getForDocument(previewThumb, document) : null;
+            imageReceiver.setStrippedLocation(ImageLocation.getForDocument(document));
             if (allowMedia && isVideo && (allowAutoplay() || mediaForced)) {
                 imageReceiver.setAllowStartAnimation(true);
                 imageReceiver.setAutoRepeat(1);
@@ -9453,6 +9506,13 @@ public class RichMessageLayout {
 
         public MultiLayoutTypingAnimator typingAnimator;
 
+        public String typingSegment;
+
+        public boolean typingDisabled;
+
+        @Override public String getTypingSegment() { return typingSegment; }
+        @Override public boolean isTypingDisabled() { return typingDisabled; }
+
         public RichDetailsBlock parentDetails;
 
         public float currY;
@@ -9826,7 +9886,7 @@ public class RichMessageLayout {
             checkbox.setChecked(newChecked, true);
             invalidateCell();
             if (root.view != null) {
-                root.view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                AndroidUtilities.performHapticFeedback(root.view, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             }
             final Runnable revertOnError = () -> {
                 setCheckboxChecked(!newChecked);

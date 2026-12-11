@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.NotificationsController.TYPE_CHANNEL;
@@ -100,7 +101,7 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ImageUpdater;
 import org.telegram.ui.Components.JoinCallAlert;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.SwipeGestureSettingsView;
@@ -189,6 +190,8 @@ public class MessagesController extends BaseController implements NotificationCe
     public ArrayList<TLRPC.Dialog> dialogsGroupsOnly = new ArrayList<>();
     public DialogFilter[] selectedDialogFilter = new DialogFilter[2];
     private int dialogsLoadedTillDate = Integer.MAX_VALUE;
+    private boolean filterCachePreloaded;
+    private final SparseArray<Long> lastFilterCacheSavedHash = new SparseArray<>();
     public int unreadUnmutedDialogs;
     public ConcurrentHashMap<Long, Integer> dialogs_read_inbox_max = new ConcurrentHashMap<>(100, 1.0f, 2);
     public ConcurrentHashMap<Long, Integer> dialogs_read_outbox_max = new ConcurrentHashMap<>(100, 1.0f, 2);
@@ -592,6 +595,9 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean blockedCountry;
     public boolean preloadFeaturedStickers;
     public boolean showFiltersTooltip;
+
+
+    public volatile boolean databaseMigrationEnabled = true;
     public String gifSearchBot;
     public String imageSearchBot;
     public String dcDomainName;
@@ -1214,6 +1220,7 @@ public class MessagesController extends BaseController implements NotificationCe
         public int maxId;
         public int maxDate;
         public long sendRequestTime;
+        public boolean explicitRead;
     }
 
     public static class PrintingUser {
@@ -1776,6 +1783,7 @@ public class MessagesController extends BaseController implements NotificationCe
         blockedCountry = mainPreferences.getBoolean("blockedCountry", false);
         suggestedLangCode = mainPreferences.getString("suggestedLangCode", "en");
         showFiltersTooltip = mainPreferences.getBoolean("showFiltersTooltip", false);
+        databaseMigrationEnabled = mainPreferences.getBoolean("databaseMigrationEnabled", true);
         pendingSuggestions = mainPreferences.getStringSet("pendingSuggestions", null);
         dismissedSuggestions = mainPreferences.getStringSet("dismissedSuggestions", null);
         transcribeButtonPressed = mainPreferences.getInt("transcribeButtonPressed", 0);
@@ -2538,7 +2546,15 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void updateEmojiStatus(long dialogId, TLRPC.EmojiStatus newStatus, TL_stars.StarGift gift) {
+        updateEmojiStatus(dialogId, newStatus, gift, null);
+    }
+
+
+    public void updateEmojiStatus(long dialogId, TLRPC.EmojiStatus newStatus, TL_stars.StarGift gift, Runnable onDone) {
         final boolean myself = dialogId == 0 || dialogId == getUserConfig().getClientUserId();
+        if (myself) {
+            beginSelfEdit();
+        }
         TLRPC.EmojiStatus new_emoji_status = newStatus;
         if (new_emoji_status instanceof TLRPC.TL_inputEmojiStatusCollectible && gift instanceof TL_stars.TL_starGiftUnique) {
             new_emoji_status = emojiStatusCollectibleFromGift((TL_stars.TL_starGiftUnique) gift);
@@ -2588,7 +2604,52 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         getMessagesController().updateEmojiStatusUntilUpdate(myself ? getUserConfig().getClientUserId() : dialogId, new_emoji_status);
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
-        getConnectionsManager().sendRequest(r, null);
+        getConnectionsManager().sendRequest(r, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            if (myself) {
+                endSelfEdit();
+            }
+            if (onDone != null) {
+                onDone.run();
+            }
+        }));
+    }
+
+    private int selfEditsPending, selfEditsVersion;
+
+
+    public void beginSelfEdit() {
+        selfEditsPending++;
+        selfEditsVersion++;
+    }
+
+    public void endSelfEdit() {
+        selfEditsPending = Math.max(0, selfEditsPending - 1);
+        selfEditsVersion++;
+    }
+
+
+    public int getSelfStateVersion() {
+        return selfEditsPending > 0 ? -1 : selfEditsVersion;
+    }
+
+
+    public void putUsers(ArrayList<TLRPC.User> users, boolean fromCache, int selfStateVersion) {
+        if (users != null && (selfStateVersion == -1 || selfStateVersion != selfEditsVersion)) {
+            final long selfId = getUserConfig().getClientUserId();
+            ArrayList<TLRPC.User> others = null;
+            for (int i = 0; i < users.size(); ++i) {
+                final TLRPC.User user = users.get(i);
+                if (user != null && user.id == selfId) {
+                    others = new ArrayList<>(users);
+                    others.remove(i);
+                    break;
+                }
+            }
+            if (others != null) {
+                users = others;
+            }
+        }
+        putUsers(users, fromCache);
     }
 
     public void removeFilter(DialogFilter filter) {
@@ -2617,6 +2678,7 @@ public class MessagesController extends BaseController implements NotificationCe
         appConfigFetcher.fetch(currentAccount, 0, config -> AndroidUtilities.runOnUIThread(() -> {
             if (config != null && config.config instanceof TLRPC.TL_jsonObject) {
                 applyAppConfig((TLRPC.TL_jsonObject) config.config);
+                SimBindController.getInstance(currentAccount).onAppConfig();
             }
             AndroidUtilities.cancelRunOnUIThread(loadAppConfigRunnable);
             AndroidUtilities.runOnUIThread(loadAppConfigRunnable, 4 * 60 * 1000 + 10);
@@ -2686,6 +2748,20 @@ public class MessagesController extends BaseController implements NotificationCe
                             editor.putBoolean("showFiltersTooltip", showFiltersTooltip);
                             changed = true;
                             getNotificationCenter().postNotificationName(NotificationCenter.filterSettingsUpdated);
+                        }
+                    }
+                    break;
+                }
+                case "android_database_migration": {
+                    if (value.value instanceof TLRPC.TL_jsonBool) {
+                        TLRPC.TL_jsonBool bool = (TLRPC.TL_jsonBool) value.value;
+                        if (bool.value != databaseMigrationEnabled) {
+                            databaseMigrationEnabled = bool.value;
+                            editor.putBoolean("databaseMigrationEnabled", databaseMigrationEnabled);
+                            changed = true;
+                            if (databaseMigrationEnabled) {
+                                getMessagesStorage().onDatabaseMigrationEnabled();
+                            }
                         }
                     }
                     break;
@@ -4438,12 +4514,14 @@ public class MessagesController extends BaseController implements NotificationCe
         getTranslateController().cleanup();
         getSavedMessagesController().cleanup();
         GramWallet.cleanup(currentAccount);
+        org.telegram.ui.Wallet.GramWalletStaking.cleanup(currentAccount);
         if (storiesController != null) {
             storiesController.cleanup();
         }
         if (unconfirmedAuthController != null) {
             unconfirmedAuthController.cleanup();
         }
+        SimBindController.getInstance(currentAccount).cleanup();
 
         showFiltersTooltip = false;
 
@@ -4543,6 +4621,8 @@ public class MessagesController extends BaseController implements NotificationCe
         keptReadDialogs.clear();
         allDialogs.clear();
         dialogsLoadedTillDate = Integer.MAX_VALUE;
+        filterCachePreloaded = false;
+        lastFilterCacheSavedHash.clear();
         dialogsCanAddUsers.clear();
         dialogsMyChannels.clear();
         dialogsMyGroups.clear();
@@ -8838,6 +8918,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         checkDeletingTask(false);
         checkReadTasks();
+        SimBindController.getInstance(currentAccount).onTimerTick();
 
         if (getUserConfig().isClientActivated()) {
             if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
@@ -11669,6 +11750,7 @@ public class MessagesController extends BaseController implements NotificationCe
     private int DIALOGS_LOAD_TYPE_CACHE = 1;
     private int DIALOGS_LOAD_TYPE_CHANNEL = 2;
     private int DIALOGS_LOAD_TYPE_UNKNOWN = 3;
+    public static final int DIALOGS_LOAD_TYPE_FILTER_CACHE = 4;
 
     public void processLoadedDialogs(final TLRPC.messages_Dialogs dialogsRes, ArrayList<TLRPC.EncryptedChat> encChats, ArrayList<TLRPC.UserFull> fullUsers, int folderId, int offset, int count, int loadType, boolean resetEnd, boolean migrate, boolean fromCache) {
         if (!fromCache) {
@@ -11684,8 +11766,13 @@ public class MessagesController extends BaseController implements NotificationCe
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("loaded folderId " + folderId + " loadType " + loadType + " count " + dialogsRes.dialogs.size());
             }
-            if (loadType != DIALOGS_LOAD_TYPE_CACHE && !fromCache) {
+            final boolean isCacheLoad = loadType == DIALOGS_LOAD_TYPE_CACHE || loadType == DIALOGS_LOAD_TYPE_FILTER_CACHE;
+            if (!isCacheLoad && !fromCache) {
                 applyDialogsSpam(dialogsRes.dialogs);
+            }
+            if (loadType == DIALOGS_LOAD_TYPE_FILTER_CACHE && dialogsRes.dialogs.isEmpty()) {
+                AndroidUtilities.runOnUIThread(() -> filterCachePreloaded = true);
+                return;
             }
             long[] dialogsLoadOffset = getUserConfig().getDialogLoadOffsets(folderId);
             if (loadType == DIALOGS_LOAD_TYPE_CACHE && dialogsRes.dialogs.size() == 0) {
@@ -11903,7 +11990,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 dialogs_read_outbox_max.put(d.id, Math.max(value, d.read_outbox_max_id));
             }
 
-            if (loadType != DIALOGS_LOAD_TYPE_CACHE) {
+            if (!isCacheLoad) {
                 ImageLoader.saveMessagesThumbs(dialogsRes.messages);
 
                 for (int a = 0; a < dialogsRes.messages.size(); a++) {
@@ -11939,17 +12026,19 @@ public class MessagesController extends BaseController implements NotificationCe
 
             TLRPC.Message lastMessageFinal = lastMessage;
             AndroidUtilities.runOnUIThread(() -> {
-                if (lastMessageFinal != null) {
+                if (loadType == DIALOGS_LOAD_TYPE_FILTER_CACHE) {
+                    filterCachePreloaded = true;
+                } else if (lastMessageFinal != null) {
                     dialogsLoadedTillDate = Math.min(dialogsLoadedTillDate, lastMessageFinal.date);
                 } else {
                     dialogsLoadedTillDate = Integer.MIN_VALUE;
                 }
-                if (loadType != DIALOGS_LOAD_TYPE_CACHE) {
+                if (!isCacheLoad) {
                     applyDialogsNotificationsSettings(dialogsRes.dialogs);
                     getMediaDataController().loadDraftsIfNeed();
                 }
-                putUsers(dialogsRes.users, loadType == DIALOGS_LOAD_TYPE_CACHE);
-                putChats(dialogsRes.chats, loadType == DIALOGS_LOAD_TYPE_CACHE);
+                putUsers(dialogsRes.users, isCacheLoad);
+                putChats(dialogsRes.chats, isCacheLoad);
                 if (fullUsers != null) {
                     for (int i = 0; i < fullUsers.size(); i++) {
                         long did = fullUsers.get(i).id;
@@ -11967,7 +12056,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         putEncryptedChat(encryptedChat, true);
                     }
                 }
-                if (!migrate && loadType != DIALOGS_LOAD_TYPE_UNKNOWN && loadType != DIALOGS_LOAD_TYPE_CHANNEL) {
+                if (!migrate && loadType != DIALOGS_LOAD_TYPE_UNKNOWN && loadType != DIALOGS_LOAD_TYPE_CHANNEL && loadType != DIALOGS_LOAD_TYPE_FILTER_CACHE) {
                     loadingDialogs.put(folderId, false);
                 }
                 boolean added = false;
@@ -11985,10 +12074,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (migrate && lastDialogDate != 0 && value.last_message_date < lastDialogDate) {
                         continue;
                     }
-                    if (loadType != DIALOGS_LOAD_TYPE_CACHE) {
+                    if (!isCacheLoad) {
                         getMediaDataController().processServerAiChatStyle(value.id, 0, value.draft);
                     }
-                    if (loadType != DIALOGS_LOAD_TYPE_CACHE && value.draft instanceof TLRPC.TL_draftMessage) {
+                    if (!isCacheLoad && value.draft instanceof TLRPC.TL_draftMessage) {
                         getMediaDataController().saveDraft(value.id, 0, value.draft, null, false);
                     }
                     if (value.folder_id != folderId) {
@@ -12014,7 +12103,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             getTranslateController().checkDialogMessageSure(key);
                         }
                     } else {
-                        if (loadType != DIALOGS_LOAD_TYPE_CACHE) {
+                        if (!isCacheLoad) {
                             currentDialog.notify_settings = value.notify_settings;
                         }
                         currentDialog.pinned = value.pinned;
@@ -12123,7 +12212,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
                 putAllNeededDraftDialogs();
 
-                if (loadType != DIALOGS_LOAD_TYPE_CHANNEL && loadType != DIALOGS_LOAD_TYPE_UNKNOWN) {
+                if (loadType != DIALOGS_LOAD_TYPE_CHANNEL && loadType != DIALOGS_LOAD_TYPE_UNKNOWN && loadType != DIALOGS_LOAD_TYPE_FILTER_CACHE) {
                     if (!migrate) {
                         dialogsEndReached.put(folderId, (dialogsRes.dialogs.size() == 0 || dialogsRes.dialogs.size() != count) && loadType == 0);
                         if (archivedDialogsCount > 0 && archivedDialogsCount < 20 && folderId == 0) {
@@ -12976,6 +13065,9 @@ public class MessagesController extends BaseController implements NotificationCe
             req.msg_id = (int) task.replyId;
             req.peer = getInputPeer(task.dialogId);
             req.read_max_id = task.maxId;
+            if (task.explicitRead) {
+                com.th3nekit.finegram.privacy.FGGhost.allowExplicitRead(req);
+            }
             getConnectionsManager().sendRequest(req, (response, error) -> {
 
             });
@@ -12999,6 +13091,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 request.peer = inputPeer;
                 request.max_id = task.maxId;
                 req = request;
+            }
+            if (task.explicitRead) {
+                com.th3nekit.finegram.privacy.FGGhost.allowExplicitRead(req);
             }
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
@@ -13212,6 +13307,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         if (createReadTask) {
+            final boolean explicitRead = com.th3nekit.finegram.privacy.FGGhost.isExplicitReadActive();
             Utilities.stageQueue.postRunnable(() -> {
                 ReadTask currentReadTask;
                 if (threadId != 0) {
@@ -13234,6 +13330,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             readTasks.add(currentReadTask);
                         }
                     }
+                }
+                if (explicitRead) {
+                    currentReadTask.explicitRead = true;
                 }
                 currentReadTask.maxDate = maxDate;
                 currentReadTask.maxId = maxPositiveId;
@@ -14573,8 +14672,10 @@ public class MessagesController extends BaseController implements NotificationCe
             GramWalletStorage.wipeForUser(ApplicationLoader.applicationContext, currentAccount, getUserConfig().getClientUserId());
             unregistedPush();
             TLRPC.TL_auth_logOut req = new TLRPC.TL_auth_logOut();
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-                getConnectionsManager().cleanup(false);
+            final ConnectionsManager connectionsManager = getConnectionsManager();
+
+            SimBindController.getInstance(currentAccount).beforeLogout(() -> connectionsManager.sendRequest(req, (response, error) -> {
+                connectionsManager.cleanup(false);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (response instanceof TLRPC.TL_auth_loggedOut) {
                         if (((TLRPC.TL_auth_loggedOut) response).future_auth_token != null) {
@@ -14582,7 +14683,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 });
-            });
+            }));
         } else {
             getConnectionsManager().cleanup(type == 2);
         }
@@ -18702,6 +18803,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                             getMessagesStorage().updateMutedDialogsFiltersCounters();
                         }
+                    } else if (baseUpdate instanceof TL_account.updateSimBindState) {
+                        SimBindController.getInstance(currentAccount).processUpdate((TL_account.updateSimBindState) baseUpdate);
                     } else if (baseUpdate instanceof TL_update.TL_updateNewAuthorization) {
                         getUnconfirmedAuthController().processUpdate((TL_update.TL_updateNewAuthorization) baseUpdate);
                     } else if (baseUpdate instanceof TL_update.TL_updateNewBotConnection) {
@@ -19232,6 +19335,11 @@ public class MessagesController extends BaseController implements NotificationCe
                             .putLong("paidReactionsDialogId", paidReactionsPrivacy = upd.privacy.getDialogId())
                             .apply();
                         loadingArePaidReactionsAnonymous = false;
+                    } else if (baseUpdate instanceof TL_update.TL_updateReadFeed) {
+
+                        getNotificationCenter().postNotificationName(NotificationCenter.newsFeedRead, baseUpdate);
+                    } else if (baseUpdate instanceof TL_update.TL_updateForYouSettings) {
+                        org.telegram.ui.NewsSettings.apply(currentAccount, ((TL_update.TL_updateForYouSettings) baseUpdate).settings);
                     } else if (baseUpdate instanceof TL_update.TL_updateGroupCallChainBlocks) {
                         final VoIPService service = VoIPService.getSharedInstance();
                         if (service != null && service.conference != null) {
@@ -20690,9 +20798,31 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
         }
+        maybeSaveFilterCache(filter, dialogs);
         try {
             Collections.sort(allDialogs, dialogComparator);
         } catch (Exception e) {}
+    }
+
+    private void maybeSaveFilterCache(DialogFilter filter, ArrayList<TLRPC.Dialog> dialogs) {
+        if (!filterCachePreloaded || filter == null || filter.isDefault() || dialogs == null || dialogs.isEmpty()) {
+            return;
+        }
+        int limit = Math.min(50, dialogs.size());
+        long hash = 1;
+        for (int a = 0; a < limit; a++) {
+            hash = hash * 31 + dialogs.get(a).id;
+        }
+        Long prevHash = lastFilterCacheSavedHash.get(filter.id);
+        if (prevHash == null || prevHash != hash) {
+            lastFilterCacheSavedHash.put(filter.id, hash);
+            ArrayList<Pair<Long, Integer>> dialogDates = new ArrayList<>(limit);
+            for (int a = 0; a < limit; a++) {
+                TLRPC.Dialog d = dialogs.get(a);
+                dialogDates.add(new Pair<>(d.id, d.last_message_date));
+            }
+            getMessagesStorage().saveDialogFilterCache(filter.id, dialogDates);
+        }
     }
 
     public boolean canAddToForward(TLRPC.Dialog d) {
@@ -20910,6 +21040,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
+                maybeSaveFilterCache(sortingDialogFilter, dialogs);
             }
         }
 
@@ -21295,6 +21426,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public static void showCantOpenAlert(BaseFragment fragment, String reason) {
+        showCantOpenAlert(fragment, reason, 0L);
+    }
+
+    public static void showCantOpenAlert(BaseFragment fragment, String reason, long dialogId) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
@@ -21306,6 +21441,18 @@ public class MessagesController extends BaseController implements NotificationCe
         builder.setTopAnimation(R.raw.not_available, AlertsCreator.NEW_DENY_DIALOG_TOP_ICON_SIZE, false, fragment.getThemedColor(Theme.key_dialogTopBackground), colorsReplacement);
         builder.setTopAnimationIsNew(true);
         builder.setPositiveButton(LocaleController.getString(R.string.Close), null);
+        if (dialogId != 0 && com.th3nekit.finegram.privacy.FGDeletedStore.hasLocalChatData(fragment.getCurrentAccount(), dialogId)) {
+            builder.setNeutralButton(LocaleController.getString(R.string.FG_OpenSavedLocal), (d, w) -> {
+                Bundle args = new Bundle();
+                if (dialogId > 0) {
+                    args.putLong("user_id", dialogId);
+                } else {
+                    args.putLong("chat_id", -dialogId);
+                }
+                args.putBoolean("fg_open_local_saved", true);
+                fragment.presentFragment(new org.telegram.ui.ChatActivity(args));
+            });
+        }
         builder.setMessage(reason);
         fragment.showDialog(builder.create());
     }
@@ -21322,6 +21469,9 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public boolean checkCanOpenChat(Bundle bundle, BaseFragment fragment, MessageObject originalMessage, Browser.Progress progress) {
         if (bundle == null || fragment == null) {
+            return true;
+        }
+        if (bundle.getBoolean("fg_open_local_saved", false)) {
             return true;
         }
         TLRPC.User user = null;
@@ -21347,7 +21497,7 @@ public class MessagesController extends BaseController implements NotificationCe
             reason = getRestrictionReason(user.restriction_reason);
         }
         if (reason != null) {
-            showCantOpenAlert(fragment, reason);
+            showCantOpenAlert(fragment, reason, dialogId);
             return false;
         }
         if (messageId != 0 && originalMessage != null && chat != null && chat.access_hash == 0) {

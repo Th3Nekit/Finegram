@@ -2,8 +2,8 @@
 <resources>
     <string name="FG_ProxyNoNetwork">No internet connection. Check your phone’s network.</string>
     <string name="FG_ProxyTelegram">Telegram</string>
-    <string name="FG_FolderCovers">Folder covers</string>
-    <string name="FG_FolderCoversCustomize">Customize covers</string>
+    <string name="FG_FolderCovers">Header cover per folder</string>
+    <string name="FG_FolderCoversCustomize">Customize header covers</string>
     <string name="FG_CoverFolder">Folder</string>
     <string name="FG_CoverArtwork">Illustration</string>
     <string name="FG_CoverImage">Choose an image</string>

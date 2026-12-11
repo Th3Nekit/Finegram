@@ -17,17 +17,23 @@ typedef struct tinyasr_models tinyasr_models;
 typedef struct tinyasr_session tinyasr_session;
 typedef struct tinyasr_file tinyasr_file;
 
-/* Version of the library (its API and the model files it reads): 6. Reads TZF6 model files (whose languages carry their
- * writing rules: timed units per character for Chinese, its own sentence ends 。？！), TZF5 files (which may give the first
- * token block to the first language alone, for a model without English such as fr-de), TZF4 files (TZF3 plus a
- * per-language decoder vector, so a dialect code shapes the output), TZF3 files, which name their languages, and the
- * TZF1 / TZF2 files of version 2. Language codes are matched case-insensitively. */
+/* Version of the library (its API and the model files it reads): 8. Adds optional paragraph / line-break formatting
+ * via tinyasr_set_para (TPAR4 int4 model files). Reads Silero VAD v5 or v6 and TZF7 model files (which may set
+ * per-model VAD thresholds "vad_on" / "vad_off"), TZF6 files (whose languages carry their writing rules: timed units
+ * per character for Chinese, its own sentence ends 。？！), TZF5 files (which may give the first token block to the
+ * first language alone, for a model without English such as fr-de), TZF4 files (TZF3 plus a per-language decoder
+ * vector, so a dialect code shapes the output), TZF3 files, which name their languages, and the TZF1 / TZF2 files of
+ * version 2. Language codes are matched case-insensitively. */
 uint32_t tinyasr_version(void);
 
 /* Model files from memory (copied): the recognizer (.tzf, int4, uncompressed; with its end-of-turn head, else a
- * sentence ends after 1.6 s of silence) and silero_vad.onnx. NULL on failure, with the reason in err. */
+ * sentence ends after 1.6 s of silence) and silero_vad.onnx (v5 or v6). NULL on failure, with the reason in err. */
 tinyasr_models *tinyasr_load(const uint8_t *asr, size_t asr_len, const uint8_t *vad, size_t vad_len, char *err,
                              size_t err_len);
+/* Optional paragraph / line-break model (.tpar, uncompressed, copied). Call after tinyasr_load while no session or
+ * file is running; NULL disables paragraphing. When loaded, both live sessions and file transcriptions insert "\n" or
+ * "\n\n" words (with join=true) at line and paragraph boundaries. Returns 1 on success, 0 on failure (reason in err). */
+int tinyasr_set_para(tinyasr_models *m, const uint8_t *para, size_t para_len, char *err, size_t err_len);
 void tinyasr_free(tinyasr_models *m);
 uint32_t tinyasr_chunk_ms(const tinyasr_models *m); /* 0 for NULL */
 /* The model's languages: codes its file names ("en", "uz_cyrillic", ...), in its order; the library knows none of its
@@ -109,6 +115,7 @@ void tinyasr_set_parallel_for(tinyasr_models *m, tinyasr_parallel_for parallel_f
  * clock: monotonic seconds, or NULL. beam: beam width of the full-context passes (0: the default, 4; 1: greedy,
  * fastest; streaming text is always greedy). push / finish return a JSON array of events:
  *   {"type":"commit","words":[{"text":"Hello,","start":0.52,"end":0.9}, ...]}   final words, appended
+ *   {"type":"replace","words":[...]}   at finish when tinypar is set: replaces all committed words of the session with full-context paragraphs
  *   {"type":"partial","open":[...],"tail":[...]}   words not final yet (replace the previous partial); in a pause the
  *                                                  end-of-turn head says the speaker goes on after, the last ends "..."
  *   {"type":"language","lang":"uk"}      several languages: the recognizer switched to this one
@@ -117,7 +124,7 @@ void tinyasr_set_parallel_for(tinyasr_models *m, tinyasr_parallel_for parallel_f
  */
 /* NULL if m is NULL. */
 tinyasr_session *tinyasr_session_new(const tinyasr_models *m, const char *langs, const char *start_lang,
-                                     double (*clock)(void), uint32_t beam);
+                                     double (*clock)(void), uint32_t beam, int low_cpu);
 const char *tinyasr_session_push(tinyasr_session *s, const float *pcm, size_t n);
 const char *tinyasr_session_finish(tinyasr_session *s);
 const char *tinyasr_session_lang(const tinyasr_session *s); /* the current language's code (valid while the models are loaded) */

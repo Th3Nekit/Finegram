@@ -7,18 +7,13 @@
 #include "api/make_ref_counted.h"
 #include "api/environment/environment.h"
 #include "api/environment/environment_factory.h"
-#include "legacy_adm/legacy_audio_device_module.h"
 
-// The sdk modules come through public WebRTC sdk APIs only (audio_device_android.h, JavaAudioDeviceModule.getNative),
-// the legacy one from voip/legacy_adm, so nothing here patches the WebRTC tree.
 
 namespace tgvoip {
 
 namespace {
 
-// Forwards to an sdk ADM, but answers the calls the sdk ADM treats as unreachable (RTC_CHECK_NOTREACHED, a crash)
-// the way the legacy Android ADM did: tgcalls makes some of them, e.g. SetRecordingDevice(kDefaultCommunicationDevice)
-// on every call start (AudioDeviceHelper).
+
 class CallAudioDeviceModuleProxy : public webrtc::AudioDeviceModule {
 public:
     explicit CallAudioDeviceModuleProxy(webrtc::scoped_refptr<webrtc::AudioDeviceModule> impl) : _impl(std::move(impl)) {
@@ -30,7 +25,7 @@ public:
     int32_t Terminate() override { return _impl->Terminate(); }
     bool Initialized() const override { return _impl->Initialized(); }
 
-    // device selection goes through Android APIs: names are empty, the Windows defaults are accepted and ignored
+
     int16_t PlayoutDevices() override { return _impl->PlayoutDevices(); }
     int16_t RecordingDevices() override { return _impl->RecordingDevices(); }
     int32_t PlayoutDeviceName(uint16_t index, char name[webrtc::kAdmMaxDeviceNameSize], char guid[webrtc::kAdmMaxGuidSize]) override {
@@ -68,7 +63,7 @@ public:
     int32_t MaxSpeakerVolume(uint32_t *maxVolume) const override { return _impl->MaxSpeakerVolume(maxVolume); }
     int32_t MinSpeakerVolume(uint32_t *minVolume) const override { return _impl->MinSpeakerVolume(minVolume); }
 
-    // no microphone volume, no ADM-level mute (mute goes through the engine and CallAudioDevice)
+
     int32_t MicrophoneVolumeIsAvailable(bool *available) override { return _impl->MicrophoneVolumeIsAvailable(available); }
     int32_t SetMicrophoneVolume(uint32_t volume) override { return -1; }
     int32_t MicrophoneVolume(uint32_t *volume) const override { return -1; }
@@ -135,7 +130,7 @@ webrtc::scoped_refptr<webrtc::AudioDeviceModule> CreateJavaModule(const webrtc::
         return nullptr;
     }
     JNIEnv *jni = webrtc::AttachCurrentThreadIfNeeded();
-    // JavaAudioDeviceModule.getNative(webrtcEnvRef) reads the environment during the call only
+
     const jlong pointer = jni->CallStaticLongMethod(callAudioDeviceClass, createJavaModuleMethod, (jlong) &env);
     if (jni->ExceptionCheck()) {
         jni->ExceptionDescribe();
@@ -155,11 +150,7 @@ webrtc::scoped_refptr<webrtc::AudioDeviceModule> CreateOpenSLESModule(const webr
     return webrtc::CreateAndroidAudioDeviceModule(env, webrtc::AudioDeviceModule::kAndroidOpenSLESAudio);
 }
 
-webrtc::scoped_refptr<webrtc::AudioDeviceModule> CreateLegacyModule(const webrtc::Environment &env) {
-    return webrtc::legacy_adm::CreateLegacyAudioDeviceModule(env, webrtc::legacy_adm::LegacyAudioLayer::PlatformDefault);
 }
-
-} // namespace
 
 void InitCallAudioDevice(JNIEnv *env) {
     if (callAudioDeviceClass) {
@@ -183,30 +174,21 @@ void InitCallAudioDevice(JNIEnv *env) {
 }
 
 AudioDeviceModuleFactory CreateCallAudioDeviceModuleFactory(int mode) {
-    // tgcalls creates no ADM of its own on Android since WebRTC M159: every mode, the legacy one too, comes from here
+
     return [mode](webrtc::TaskQueueFactory *taskQueueFactory) -> webrtc::scoped_refptr<webrtc::AudioDeviceModule> {
-        // the modules take what they need from the environment; the task queue factory belongs to the call
+
         const webrtc::Environment env = webrtc::CreateEnvironment(taskQueueFactory);
-        webrtc::scoped_refptr<webrtc::AudioDeviceModule> result;
-        switch (static_cast<CallAudioDeviceMode>(mode)) {
-            case CallAudioDeviceMode::Java:
-                result = WrapSdkModule(CreateJavaModule(env));
-                DEBUG_D("CallAudioDevice: java ADM %s", result ? "created" : "failed");
-                break;
-            case CallAudioDeviceMode::OpenSLES:
-                result = WrapSdkModule(CreateOpenSLESModule(env));
-                DEBUG_D("CallAudioDevice: opensles ADM %s", result ? "created" : "failed");
-                break;
-            case CallAudioDeviceMode::Legacy:
-            default:
-                break;
+        const bool openSLESFirst = static_cast<CallAudioDeviceMode>(mode) == CallAudioDeviceMode::OpenSLES;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            const bool openSLES = openSLESFirst == (attempt == 0);
+            webrtc::scoped_refptr<webrtc::AudioDeviceModule> result = WrapSdkModule(openSLES ? CreateOpenSLESModule(env) : CreateJavaModule(env));
+            DEBUG_D("CallAudioDevice: %s ADM %s", openSLES ? "opensles" : "java", result ? "created" : "failed");
+            if (result) {
+                return result;
+            }
         }
-        if (!result) {
-            result = CreateLegacyModule(env);
-            DEBUG_D("CallAudioDevice: legacy ADM %s", result ? "created" : "failed");
-        }
-        return result;
+        return nullptr;
     };
 }
 
-} // namespace tgvoip
+}

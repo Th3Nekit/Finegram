@@ -28,7 +28,7 @@ import java.util.List;
 import com.th3nekit.finegram.net.bypass.FGBypassConfig;
 import com.th3nekit.finegram.net.bypass.FGBypassController;
 import com.th3nekit.finegram.net.bypass.FGBypassLocations;
-import com.th3nekit.finegram.net.bypass.WsRelayAuth;
+import com.th3nekit.finegram.net.bypass.WaylineAuth;
 
 public class BypassLocationPreferencesEntry extends BaseCGPreferencesEntry {
 
@@ -113,7 +113,7 @@ public class BypassLocationPreferencesEntry extends BaseCGPreferencesEntry {
             FGBypassController controller = FGBypassController.getInstance();
             controller.stop();
             controller.ensureStarted();
-            WsRelayAuth.prefetchAsync(UserConfig.selectedAccount);
+            WaylineAuth.prefetchAsync();
         }
         updateRows(true);
     }

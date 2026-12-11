@@ -331,6 +331,12 @@ public class FGQuoteSheet extends BottomSheet {
             FinegramMessagesConfig.INSTANCE.setQuoteReplies(value);
             applyStyle();
         });
+        if (maker.hasAnyReactions()) {
+            addChip(chipRow, getString(R.string.FG_Quote_Reactions), FinegramMessagesConfig.INSTANCE.getQuoteReactions(), value -> {
+                FinegramMessagesConfig.INSTANCE.setQuoteReactions(value);
+                applyStyle();
+            });
+        }
         addChip(chipRow, getString(R.string.FG_Quote_Corners), FinegramMessagesConfig.INSTANCE.getQuoteRounded(), value -> {
             FinegramMessagesConfig.INSTANCE.setQuoteRounded(value);
             applyStyle();
@@ -431,7 +437,8 @@ public class FGQuoteSheet extends BottomSheet {
                 FinegramMessagesConfig.INSTANCE.getQuoteTime(),
                 FinegramMessagesConfig.INSTANCE.getQuoteReplies(),
                 FinegramMessagesConfig.INSTANCE.getQuoteRounded(),
-                FinegramMessagesConfig.INSTANCE.getQuoteHeader()
+                FinegramMessagesConfig.INSTANCE.getQuoteHeader(),
+                FinegramMessagesConfig.INSTANCE.getQuoteReactions()
         );
     }
 

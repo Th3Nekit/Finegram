@@ -72,7 +72,7 @@ public final class Camera2LensCatalog {
         if (!front && manager != null && Float.isFinite(reference) && reference > 0f) {
             try {
                 Map<String, Route> found = new LinkedHashMap<>();
-                String[] ids = manager.getCameraIdList();
+                String[] ids = CameraIds.allCameraIds(manager);
                 for (String id : ids) {
                     try {
                         CameraCharacteristics cc = manager.getCameraCharacteristics(id);
@@ -96,7 +96,7 @@ public final class Camera2LensCatalog {
                     if (lens.scale < .95f || lens.scale > 1.05f) {
                         lenses.add(lens);
                         low = Math.min(low, lens.scale);
-                        high = Math.max(high, lens.scale);
+                        high = Math.max(high, Math.min(15f, lens.scale * Math.max(1f, lens.maximum)));
                     }
                 }
             } catch (Exception error) {

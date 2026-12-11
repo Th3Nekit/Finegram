@@ -62,6 +62,30 @@ def get_field(obj, field_name):
     return get_private_field(obj, field_name)
 
 
+def get_method(target, method_name, *parameter_types):
+    if isinstance(target, str):
+        target = runtime.find_class(target)
+    if target is None:
+        return None
+    if len(parameter_types) == 1 and isinstance(parameter_types[0], (list, tuple)):
+        parameter_types = parameter_types[0]
+    types = [runtime.find_class(t) if isinstance(t, str) else getattr(t, "class_", t) for t in parameter_types]
+    cls = getattr(target, "class_", target)
+    if not hasattr(cls, "getDeclaredMethod"):
+        cls = cls.getClass()
+    from java import jarray, jclass
+    signature = jarray(jclass("java.lang.Class"))(types)
+    missing = jclass("java.lang.NoSuchMethodException")
+    while cls is not None:
+        try:
+            method = cls.getDeclaredMethod(method_name, signature)
+            method.setAccessible(True)
+            return method
+        except missing:
+            cls = cls.getSuperclass()
+    return None
+
+
 def set_field(obj, field_name, value):
     set_private_field(obj, field_name, value)
 

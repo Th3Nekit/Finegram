@@ -282,6 +282,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 0,
                 0
         ));
+        updateButtonsLayoutGravity();
 
         switchCameraButton = new FlashViews.ImageViewInvertable(context);
         switchCameraButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -470,6 +471,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
                 .setFrameRate(SharedSettings.roundVideoFrameRate.get())
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
+                .setAppendOnlyOutput(secretChat)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
@@ -743,14 +745,39 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             cameraContainer.getLayoutParams().height = newSize + dp(28);
             ((LayoutParams) muteImageView.getLayoutParams()).topMargin = newSize / 2 - dp(24);
         }
-        roundZoomControlSpace = (MeasureSpec.getSize(heightMeasureSpec) - getPaddingBottom()
-                - newSize - dp(28)) * .5f > dp(132);
+        float bottomSpace = (MeasureSpec.getSize(heightMeasureSpec) - getPaddingBottom()
+                - newSize - dp(28)) * .5f;
+        roundZoomControlSpace = bottomSpace >= dp(92);
+        if (roundZoomControl != null && roundZoomControl.getLayoutParams() instanceof LayoutParams) {
+            LayoutParams zlp = (LayoutParams) roundZoomControl.getLayoutParams();
+            int targetMargin = Math.round(Utilities.clamp(bottomSpace - dp(40), dp(64), dp(48)));
+            if (zlp.bottomMargin != targetMargin) {
+                zlp.bottomMargin = targetMargin;
+                roundZoomControl.setLayoutParams(zlp);
+            }
+        }
+        updateButtonsLayoutGravity();
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         updateZoomControl();
         int width = MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY);
         int height = MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY);
         flashViews.backgroundView.measure(width, height);
         flashViews.foregroundView.measure(width, height);
+    }
+
+    private void updateButtonsLayoutGravity() {
+        if (buttonsLayout == null || !(buttonsLayout.getLayoutParams() instanceof LayoutParams)) {
+            return;
+        }
+        boolean centered = com.th3nekit.finegram.core.configs.FinegramCameraConfig.INSTANCE.getCenterCameraControlButtons();
+        int targetGravity = (centered ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT) | Gravity.BOTTOM;
+        int targetLeftMargin = centered ? 0 : dp(1);
+        LayoutParams lp = (LayoutParams) buttonsLayout.getLayoutParams();
+        if (lp.gravity != targetGravity || lp.leftMargin != targetLeftMargin) {
+            lp.gravity = targetGravity;
+            lp.leftMargin = targetLeftMargin;
+            buttonsLayout.setLayoutParams(lp);
+        }
     }
 
     private boolean isRecordingState() {

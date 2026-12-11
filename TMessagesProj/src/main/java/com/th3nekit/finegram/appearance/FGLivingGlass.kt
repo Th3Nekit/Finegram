@@ -10,11 +10,14 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig
+import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LiteMode
 import java.util.Collections
@@ -39,14 +42,40 @@ object FGLivingGlass : SensorEventListener {
     private var running = false
     private var unavailable = false
     private var smoothed = 0f
+    @Volatile
     private var tilt = 0f
     private var lastCheck = 0L
     private var lastPublish = 0L
+    @Volatile
     private var rotation = Surface.ROTATION_0
+    private var sensorThread: HandlerThread? = null
+    private var sensorHandler: Handler? = null
 
     @JvmStatic
+    @Volatile
     var stamp = 0
         private set
+
+    private val invalidateHostsRunnable = Runnable {
+        var anyVisible = false
+        val iterator = hosts.iterator()
+        while (iterator.hasNext()) {
+            val view = iterator.next()
+            if (view.isAttachedToWindow && view.windowVisibility == View.VISIBLE) {
+                view.invalidate()
+                anyVisible = true
+            }
+        }
+        if (!enabled() || !anyVisible) {
+            stop()
+        }
+    }
+
+    private val pruneHostsRunnable = Runnable {
+        if (!enabled() || !anyHostVisible()) {
+            stop()
+        }
+    }
 
     @JvmStatic
     fun track(view: View?) {
@@ -118,8 +147,30 @@ object FGLivingGlass : SensorEventListener {
         }
         updateRotation()
         lastCheck = SystemClock.uptimeMillis()
-        running = manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        val handler = ensureSensorHandler()
+        running = if (handler != null) {
+            manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI, handler)
+        } else {
+            manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        }
         unavailable = !running
+    }
+
+    private fun ensureSensorHandler(): Handler? {
+        val ready = sensorHandler
+        if (ready != null) {
+            return ready
+        }
+        return try {
+            val thread = HandlerThread("fg-living-glass")
+            thread.start()
+            val h = Handler(thread.looper)
+            sensorThread = thread
+            sensorHandler = h
+            h
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun stop() {
@@ -148,24 +199,23 @@ object FGLivingGlass : SensorEventListener {
         smoothed += (axis - smoothed) * SMOOTHING
         val next = (smoothed / FULL_TILT).coerceIn(-1f, 1f)
         val now = SystemClock.uptimeMillis()
+        var tiltChanged = false
+        var checkHosts = false
         if (abs(next - tilt) >= STEP && now - lastPublish >= MIN_FRAME_MS) {
             lastPublish = now
             tilt = next
             stamp++
-            val iterator = hosts.iterator()
-            while (iterator.hasNext()) {
-                val view = iterator.next()
-                if (view.isAttachedToWindow && view.windowVisibility == View.VISIBLE) {
-                    view.invalidate()
-                }
-            }
+            tiltChanged = true
         }
         if (now - lastCheck >= CHECK_INTERVAL_MS) {
             lastCheck = now
             updateRotation()
-            if (!enabled() || !anyHostVisible()) {
-                stop()
-            }
+            checkHosts = true
+        }
+        if (tiltChanged) {
+            AndroidUtilities.runOnUIThread(invalidateHostsRunnable)
+        } else if (checkHosts) {
+            AndroidUtilities.runOnUIThread(pruneHostsRunnable)
         }
     }
 

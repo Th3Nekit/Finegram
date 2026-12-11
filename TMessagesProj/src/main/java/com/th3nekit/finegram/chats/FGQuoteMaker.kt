@@ -74,7 +74,8 @@ class FGQuoteMaker(
         @JvmField val time: Boolean,
         @JvmField val replies: Boolean,
         @JvmField val rounded: Boolean,
-        @JvmField val header: Boolean
+        @JvmField val header: Boolean,
+        @JvmField val reactions: Boolean = true
     )
 
     private class Palette(
@@ -106,6 +107,8 @@ class FGQuoteMaker(
 
     private class Media(val receiver: ImageReceiver, val aspect: Float, val kind: Int)
 
+    private class ReactionPill(val text: CharSequence, val width: Float)
+
     private class Part(
         val author: Author,
         val authorKey: String,
@@ -121,7 +124,8 @@ class FGQuoteMaker(
         val label: StaticLayout?,
         val wave: Boolean,
         val time: String,
-        val timeWidth: Float
+        val timeWidth: Float,
+        val reactions: List<ReactionPill>
     ) {
         val bare: Boolean
             get() = media != null && media.kind != KIND_PHOTO && text == null
@@ -146,6 +150,8 @@ class FGQuoteMaker(
         var mediaHeight = 0f
         var textTop = 0f
         var labelTop = 0f
+        var reactionsTop = 0f
+        var showReactions = false
         var timeBaseline = 0f
         var showTime = false
         var timeOnMedia = false
@@ -164,6 +170,7 @@ class FGQuoteMaker(
     private val labelPaint = newPaint(15f, true)
     private val timePaint = newPaint(11.5f, false)
     private val headerPaint = newPaint(13.5f, true)
+    private val reactionPaint = newPaint(12f, true)
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -231,6 +238,8 @@ class FGQuoteMaker(
 
     val isEmpty: Boolean
         get() = parts.isEmpty()
+
+    fun hasAnyReactions(): Boolean = parts.any { it.reactions.isNotEmpty() }
 
     fun build(style: Style): Scene = Scene(style)
 
@@ -505,7 +514,32 @@ class FGQuoteMaker(
             b.timeBaseline = top - px(1f)
         }
 
-        val mediaOnly = media != null && text == null && label == null
+        val showReactions = style.reactions && part.reactions.isNotEmpty() && !part.bare
+        b.showReactions = showReactions
+        if (showReactions) {
+            b.reactionsTop = top + px(4f)
+            val pillH = px(22f)
+            val gapX = px(5f)
+            val gapY = px(4f)
+            var rowW = 0f
+            var rows = 1
+            var maxRowW = 0f
+            for (pill in part.reactions) {
+                val add = if (rowW == 0f) pill.width else gapX + pill.width
+                if (rowW > 0f && rowW + add > maxText) {
+                    maxRowW = max(maxRowW, rowW)
+                    rows++
+                    rowW = pill.width
+                } else {
+                    rowW += add
+                }
+            }
+            maxRowW = max(maxRowW, rowW)
+            inner = max(inner, maxRowW)
+            top = b.reactionsTop + rows * pillH + (rows - 1) * gapY
+        }
+
+        val mediaOnly = media != null && text == null && label == null && !showReactions
         b.showTime = style.time
         b.timeOnMedia = style.time && mediaOnly
         b.w = inner + padH * 2
@@ -592,8 +626,36 @@ class FGQuoteMaker(
             canvas.restore()
         }
 
+        if (b.showReactions) {
+            drawReactions(canvas, b, left, inner, palette)
+        }
+
         if (b.showTime) {
             drawTime(canvas, b, palette)
+        }
+    }
+
+    private fun drawReactions(canvas: Canvas, b: Bubble, left: Float, inner: Float, palette: Palette) {
+        val pillH = px(22f)
+        val gapX = px(5f)
+        val gapY = px(4f)
+        val padX = px(7f)
+        var x = left
+        var y = b.y + b.reactionsTop
+        val bg = Theme.multAlpha(palette.link, 0.14f)
+        reactionPaint.color = palette.text
+        val fm = reactionPaint.fontMetrics
+        val textOffsetY = (pillH - (fm.descent - fm.ascent)) / 2f - fm.ascent
+        for (pill in b.part.reactions) {
+            if (x > left && x + pill.width > left + inner + 1f) {
+                x = left
+                y += pillH + gapY
+            }
+            rect.set(x, y, x + pill.width, y + pillH)
+            fill.color = bg
+            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, fill)
+            canvas.drawText(pill.text, 0, pill.text.length, x + padX, y + textOffsetY, reactionPaint)
+            x += pill.width + gapX
         }
     }
 
@@ -809,8 +871,29 @@ class FGQuoteMaker(
             label = label,
             wave = message.isVoice() || message.isMusic(),
             time = time,
-            timeWidth = timePaint.measureText(time)
+            timeWidth = timePaint.measureText(time),
+            reactions = reactionsOf(message)
         )
+    }
+
+    private fun reactionsOf(message: MessageObject): List<ReactionPill> {
+        val results = message.messageOwner?.reactions?.results ?: return emptyList()
+        if (results.isEmpty()) return emptyList()
+        val out = ArrayList<ReactionPill>()
+        val padX = px(7f)
+        for (rc in results) {
+            if (rc == null || rc.count <= 0) continue
+            val emoticon = when (val r = rc.reaction) {
+                is TLRPC.TL_reactionEmoji -> r.emoticon
+                is TLRPC.TL_reactionPaid -> "⭐"
+                else -> null
+            } ?: continue
+            val label = "$emoticon ${LocaleController.formatShortNumber(rc.count, null)}"
+            val w = reactionPaint.measureText(label) + padX * 2f
+            out.add(ReactionPill(label, w))
+            if (out.size >= 8) break
+        }
+        return out
     }
 
     private fun keyOf(author: Author): String = if (author.id != 0L) "p${author.id}" else "n${author.name}"

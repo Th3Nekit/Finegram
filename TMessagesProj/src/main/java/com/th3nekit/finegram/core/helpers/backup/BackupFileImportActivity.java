@@ -451,7 +451,9 @@ public class BackupFileImportActivity extends BaseFragment {
                     HashMap<Object, Object> selectedPhotos = new HashMap<>();
                     ArrayList<Object> selectedPhotosOrder = new ArrayList<>();
 
-                    PhotoPickerActivity fragment = new PhotoPickerActivity(0, MediaController.allMediaAlbumEntry, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
+                    final org.telegram.messenger.GalleryAlbums albums = new org.telegram.messenger.GalleryAlbums();
+                    albums.update(org.telegram.utils.gallery.GalleryStore.peek() != null ? org.telegram.utils.gallery.GalleryStore.peek().snapshot() : null, entry -> false);
+                    PhotoPickerActivity fragment = new PhotoPickerActivity(0, albums.allMedia, selectedPhotos, selectedPhotosOrder, 0, chatActivity != null, chatActivity, false);
                     fragment.setDocumentsPicker(true);
                     fragment.setDelegate(new PhotoPickerActivity.PhotoPickerActivityDelegate() {
                         @Override

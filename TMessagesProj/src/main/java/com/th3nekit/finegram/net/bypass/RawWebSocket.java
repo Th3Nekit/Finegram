@@ -1,6 +1,9 @@
 /**
  * This is the source code of Finegram for Android.
  * It is licensed under GNU GPL v. 2 or later.
+ *
+ * Обход блокировок: MTProto поверх WebSocket. Своя реализация на
+ * наши серверы.
  */
 
 package com.th3nekit.finegram.net.bypass;
@@ -24,8 +27,6 @@ import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,30 +53,22 @@ public final class RawWebSocket {
     private long rxFrames = 0, rxBytes = 0, rxFragments = 0;
     private long maxFrame = 0;
 
-    private static final int DEFAULT_RCVBUF = 1024 * 1024;
-    private static final int DEFAULT_SNDBUF = 1024 * 1024;
-    private static final int MAX_DATA_FRAME = 64 * 1024;
+    private static final int DEFAULT_RCVBUF = 256 * 1024;
+    private static final int DEFAULT_SNDBUF = 512 * 1024;
     private static final int MAX_HTTP_HEADER_LINE_BYTES = 8 * 1024;
     private static final int MAX_HTTP_HEADER_BYTES = 64 * 1024;
     private static final long MAX_WS_FRAME_BYTES = 16L * 1024L * 1024L;
     private static final long MAX_WS_MESSAGE_BYTES = 16L * 1024L * 1024L;
     private static final String WS_ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     
+    /**
+     * Пять минут здесь стояли не зря — данные могут не идти долго, — но ровно столько же
+     * висело и оборванное соединение. Теперь живость проверяет keep-alive, а этот срок
+     * нужен только как последняя защита от вечного ожидания.
+     */
     private static final int IDLE_READ_TIMEOUT_MS = 70 * 1000;
 
     private static final SecureRandom RNG = new SecureRandom();
-    private static final int WRITE_TIMEOUT_MS = 40_000;
-    private static final ScheduledThreadPoolExecutor WRITE_DEADLINES = createWriteDeadlines();
-
-    private static ScheduledThreadPoolExecutor createWriteDeadlines() {
-        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, r -> {
-            Thread thread = new Thread(r, "wsbypass-write-deadline");
-            thread.setDaemon(true);
-            return thread;
-        });
-        executor.setRemoveOnCancelPolicy(true);
-        return executor;
-    }
     
     private static final ExecutorService DNS_EXECUTOR = new ThreadPoolExecutor(
             2, 2, 30L, TimeUnit.SECONDS,
@@ -87,6 +80,13 @@ public final class RawWebSocket {
             },
             new ThreadPoolExecutor.AbortPolicy());
 
+    /**
+     * Последние удачные адреса релеев.
+     *
+     * На плохой мобильной сети системный DNS отвечает секундами, а адрес релея не меняется
+     * месяцами. Если свежий ответ не пришёл быстро, берём прошлый, а запрос дорабатывает
+     * в фоне и обновляет запись.
+     */
     private static final java.util.concurrent.ConcurrentHashMap<String, CachedAddresses> DNS_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final long DNS_STALE_MAX_MS = 6 * 60 * 60 * 1000L;
@@ -107,7 +107,6 @@ public final class RawWebSocket {
         }
     }
 
-    private final Socket transport;
     private final Socket sock;
     private final InputStream reader;
     private final OutputStream writer;
@@ -115,16 +114,27 @@ public final class RawWebSocket {
     private final Object lock = new Object();
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private volatile long lastIoMs = System.currentTimeMillis();
+    /** Когда собеседник последний раз отозвался на наш ping. */
     private volatile long lastPongMs = System.currentTimeMillis();
-    private volatile long lastDataSentMs = System.currentTimeMillis();
-    private volatile String routeTag;
+    /**
+     * Метка последнего полученного понга.
+     *
+     * По правилам протокола ответ обязан вернуть то же содержимое, что было в вопросе.
+     * Без этой проверки свежий ответ не отличить от старого, пролежавшего в буфере, —
+     * а отложенные соединения никто не читает, и такие там копятся.
+     */
     private volatile long lastPongToken;
+    /**
+     * Когда от собеседника в последний раз пришёл хоть какой-то кадр.
+     *
+     * Отдельно от lastIoMs: та отметка обновляется и при отправке, поэтому живость
+     * собеседника ею не подтвердить — мы могли говорить в пустоту.
+     */
     private volatile long lastInboundMs = System.currentTimeMillis();
     private boolean fragmentedMessageOpen;
     private long fragmentedMessageBytes;
 
-    private RawWebSocket(Socket transport, Socket sock, InputStream reader, OutputStream writer, int timeoutSec) {
-        this.transport = transport;
+    private RawWebSocket(Socket sock, InputStream reader, OutputStream writer, int timeoutSec) {
         this.sock = sock;
         this.reader = reader;
         this.writer = writer;
@@ -172,6 +182,7 @@ public final class RawWebSocket {
             raw = openSocket(connectHost.trim(), deadlineNanos, permit);
             checkPermit(permit);
             wrapped = wrapTls(raw, sni, deadlineNanos, permit);
+            raw = null; 
             checkPermit(permit);
             wrapped.setSoTimeout(remainingMillis(deadlineNanos));
 
@@ -202,7 +213,7 @@ public final class RawWebSocket {
             out.write(req.toString().getBytes(StandardCharsets.UTF_8));
             out.flush();
 
-            in = new BufferedInputStream(wrapped.getInputStream(), 64 * 1024);
+            in = new BufferedInputStream(wrapped.getInputStream(), 8192);
             int[] headerBytes = new int[1];
             String statusLine;
             Map<String, String> headers = new HashMap<>();
@@ -244,14 +255,14 @@ public final class RawWebSocket {
             wrapped.setSoTimeout(IDLE_READ_TIMEOUT_MS);
             int timeoutSec = Math.max(1, (int) Math.min(Integer.MAX_VALUE,
                     TimeUnit.NANOSECONDS.toSeconds(Math.max(1L, deadlineNanos - System.nanoTime()))));
-            RawWebSocket result = new RawWebSocket(raw, wrapped, in, out, timeoutSec);
+            RawWebSocket result = new RawWebSocket(wrapped, in, out, timeoutSec);
             success = true;
             return result;
         } finally {
             if (!success) {
-                closeQuietly(raw);
                 closeQuietly(in);
                 closeQuietly(wrapped);
+                closeQuietly(raw);
             }
         }
     }
@@ -263,6 +274,7 @@ public final class RawWebSocket {
         for (int i = 0; i < addresses.length; i++) {
             InetAddress address = addresses[i];
             checkPermit(permit);
+            // Нерабочий IPv6 не должен съедать всё время: каждому адресу своя доля.
             int remaining = remainingMillis(deadlineNanos);
             int left = addresses.length - i;
             int budget = left <= 1 ? remaining : Math.min(remaining, Math.max(MIN_ADDRESS_BUDGET_MS, remaining / left));
@@ -306,14 +318,12 @@ public final class RawWebSocket {
             ssl.startHandshake();
             checkPermit(permit);
         } catch (IOException e) {
-            closeQuietly(raw);
             closeQuietly(ssl);
             throw e;
         }
         HostnameVerifier hv = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier();
         SSLSession session = ssl.getSession();
         if (!hv.verify(sni, session)) {
-            closeQuietly(raw);
             closeQuietly(ssl);
             throw new SSLPeerUnverifiedException("hostname verification failed for " + sni);
         }
@@ -321,32 +331,19 @@ public final class RawWebSocket {
     }
 
     public void send(byte[] payload) throws IOException {
-        if (payload == null || payload.length <= MAX_DATA_FRAME) {
-            writeFrame(buildFrame(OPCODE_BINARY, payload, true), WRITE_TIMEOUT_MS);
-            lastDataSentMs = System.currentTimeMillis();
-            return;
+        synchronized (lock) {
+            if (closed.get()) throw new IOException("websocket closed");
+            byte[] frame = buildFrame(OPCODE_BINARY, payload, true);
+            writer.write(frame);
+            writer.flush();
+            lastIoMs = System.currentTimeMillis();
         }
-        for (int offset = 0; offset < payload.length; offset += MAX_DATA_FRAME) {
-            final int end = Math.min(payload.length, offset + MAX_DATA_FRAME);
-            writeFrame(buildFrame(OPCODE_BINARY, java.util.Arrays.copyOfRange(payload, offset, end), true), WRITE_TIMEOUT_MS);
-            lastDataSentMs = System.currentTimeMillis();
-        }
-    }
-
-    public long sinceSent() {
-        return System.currentTimeMillis() - lastDataSentMs;
-    }
-
-    public void setRouteTag(String tag) {
-        routeTag = tag;
-    }
-
-    public String routeTag() {
-        return routeTag;
     }
 
     public void sendBatch(List<byte[]> parts) throws IOException {
         try {
+            synchronized (lock) {
+                if (closed.get()) throw new IOException("websocket closed");
                 if (parts == null || parts.isEmpty()) return;
                 long totalLong = 0L;
                 byte[][] frames = new byte[parts.size()][];
@@ -362,8 +359,10 @@ public final class RawWebSocket {
                     System.arraycopy(f, 0, joined, off, f.length);
                     off += f.length;
                 }
-                writeFrame(joined, WRITE_TIMEOUT_MS);
-                lastDataSentMs = System.currentTimeMillis();
+                writer.write(joined);
+                writer.flush();
+                lastIoMs = System.currentTimeMillis();
+            }
         } catch (IOException e) {
             
             close();
@@ -373,22 +372,17 @@ public final class RawWebSocket {
 
     public byte[] recv() throws IOException {
         try {
-            return recvInternal(0L, 0L);
+            return recvInternal();
         } catch (IOException e) {
             close();
             throw e;
         }
     }
 
-    private byte[] recvInternal(long expectedPong, long deadlineNanos) throws IOException {
+    private byte[] recvInternal() throws IOException {
         while (true) {
-            if (expectedPong != 0L) {
-                long left = deadlineNanos - System.nanoTime();
-                if (left <= 0L) throw new SocketTimeoutException("pong deadline");
-                sock.setSoTimeout((int) Math.max(1L, TimeUnit.NANOSECONDS.toMillis(left)));
-            }
             int[] header = new int[2];
-            readExact(2, header, deadlineNanos);
+            readExact(reader, 2, header);
             boolean fin = (header[0] & 0x80) != 0;
             int opcode = header[0] & 0x0F;
             if ((header[0] & 0x70) != 0) throw new IOException("unsupported ws RSV bits");
@@ -397,11 +391,11 @@ public final class RawWebSocket {
             long length = header[1] & 0x7F;
             if (length == 126) {
                 byte[] ext = new byte[2];
-                readExactBytes(ext, deadlineNanos);
+                readExactBytes(reader, ext);
                 length = ((ext[0] & 0xFFL) << 8) | (ext[1] & 0xFFL);
             } else if (length == 127) {
                 byte[] ext = new byte[8];
-                readExactBytes(ext, deadlineNanos);
+                readExactBytes(reader, ext);
                 if ((ext[0] & 0x80) != 0) throw new IOException("invalid ws frame length");
                 length = 0;
                 for (int i = 0; i < 8; i++) {
@@ -411,7 +405,7 @@ public final class RawWebSocket {
             byte[] maskKey = null;
             if (masked) {
                 maskKey = new byte[4];
-                readExactBytes(maskKey, deadlineNanos);
+                readExactBytes(reader, maskKey);
             }
             if (length < 0 || length > MAX_WS_FRAME_BYTES) {
                 throw new IOException("ws frame too large: " + length);
@@ -441,7 +435,7 @@ public final class RawWebSocket {
                 }
             }
             byte[] payload = new byte[(int) length];
-            readExactBytes(payload, deadlineNanos);
+            readExactBytes(reader, payload);
             if (masked && payload.length > 0) {
                 xorMask(payload, maskKey);
             }
@@ -456,11 +450,10 @@ public final class RawWebSocket {
                 continue;
             }
             if (opcode == OPCODE_PONG) {
+                // Единственное доказательство, что на том конце кто-то жив: обычные данные
+                // могут не идти минутами, а оборванный туннель молчит точно так же.
                 lastPongMs = System.currentTimeMillis();
                 lastPongToken = tokenOf(payload);
-                if (expectedPong != 0L && lastPongToken == expectedPong) {
-                    return new byte[0];
-                }
                 continue;
             }
             
@@ -493,12 +486,14 @@ public final class RawWebSocket {
     }
 
     public boolean ping(byte[] payload) {
-        return ping(payload, 15_000);
-    }
-
-    public boolean ping(byte[] payload, int timeoutMs) {
         try {
-            writeFrame(buildFrame(OPCODE_PING, payload, true), timeoutMs);
+            synchronized (lock) {
+                if (closed.get()) return false;
+                byte[] frame = buildFrame(OPCODE_PING, payload == null ? new byte[0] : payload, true);
+                writer.write(frame);
+                writer.flush();
+                lastIoMs = System.currentTimeMillis();
+            }
             return true;
         } catch (Exception e) {
             try { close(); } catch (Exception ignored) {}
@@ -506,8 +501,22 @@ public final class RawWebSocket {
         }
     }
 
+    /**
+     * Спрашивает и ждёт ответа.
+     *
+     * Нужно перед тем, как отдать простоявшее соединение под новую работу: оборванное
+     * ничем не отличается от целого, пока в него не напишешь, а записанное в мёртвый
+     * сокет письмо пропадает молча — именно так сообщения и зависали с часиками.
+     *
+     * Ответ на ping разбирается внутри чтения и отмечается временем, поэтому ждём
+     * не его самого, а короткой тишины после: пришёл ответ — соединение живо.
+     *
+     * Зовётся только для простаивающих соединений: у работающего кадры читает свой
+     * поток, и вмешиваться в него отсюда нельзя.
+     */
+    /** Восемь байтов метки: столько влезает в понг и хватает, чтобы не совпасть случайно. */
     private static long tokenOf(byte[] payload) {
-        if (payload == null || payload.length != 8) {
+        if (payload == null || payload.length < 8) {
             return 0L;
         }
         long value = 0L;
@@ -521,6 +530,7 @@ public final class RawWebSocket {
         if (closed.get()) {
             return false;
         }
+        // Метка своя на каждый вопрос: иначе ответом сойдёт понг, пришедший до него.
         long token = System.nanoTime();
         if (token == 0L) {
             token = 1L;
@@ -529,17 +539,21 @@ public final class RawWebSocket {
         for (int i = 7; i >= 0; i--) {
             mark[i] = (byte) (token >>> ((7 - i) * 8));
         }
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(1, timeoutMs));
-        if (!ping(mark, timeoutMs)) {
+        if (!ping(mark)) {
             return false;
         }
         try {
-            final byte[] answer = recvInternal(token, deadline);
-            boolean healthy = answer != null && answer.length == 0 && lastPongToken == token;
-            if (!healthy) close();
-            return healthy;
+            sock.setSoTimeout(Math.max(1, timeoutMs));
+            // Данных здесь быть не должно: соединение ещё не отдавали в работу. Если
+            // они всё же пришли, доставить их некому — такое соединение не берём.
+            final byte[] unexpected = recv();
+            if (unexpected != null) {
+                return false;
+            }
+            return false;
+        } catch (java.net.SocketTimeoutException expected) {
+            return lastPongToken == token;
         } catch (Exception e) {
-            close();
             return false;
         } finally {
             try {
@@ -549,6 +563,13 @@ public final class RawWebSocket {
         }
     }
 
+    /** Сколько прошло с последнего ответа на ping, в миллисекундах. */
+    /**
+     * Сколько собеседник молчит: ни данных, ни понга.
+     *
+     * Понг — не единственное доказательство жизни. Пришедшие данные значат ровно то
+     * же самое, и требовать вдобавок понга — значит рвать работающее соединение.
+     */
     public long sinceHeard() {
         return System.currentTimeMillis() - Math.max(lastPongMs, lastInboundMs);
     }
@@ -557,6 +578,7 @@ public final class RawWebSocket {
         return System.currentTimeMillis() - lastPongMs;
     }
 
+    /** Считать соединение живым: ответ был недавно либо мы только что его открыли. */
     public void markPongNow() {
         lastPongMs = System.currentTimeMillis();
     }
@@ -576,38 +598,18 @@ public final class RawWebSocket {
     public void close() {
         
         if (!closed.compareAndSet(false, true)) return;
-        closeQuietly(transport);
         closeQuietly(sock);
         closeQuietly(reader);
         closeQuietly(writer);
     }
 
     private void writeControl(int opcode, byte[] payload) throws IOException {
-        writeFrame(buildFrame(opcode, payload, true), WRITE_TIMEOUT_MS);
-    }
-
-    private void writeFrame(byte[] frame, int timeoutMs) throws IOException {
-        if (closed.get()) throw new IOException("websocket closed");
-        AtomicBoolean pending = new AtomicBoolean(true);
-        ScheduledFuture<?> expiry = WRITE_DEADLINES.schedule(() -> {
-            if (pending.compareAndSet(true, false)) close();
-        }, Math.max(1, timeoutMs), TimeUnit.MILLISECONDS);
-        try {
-            synchronized (lock) {
-                if (closed.get()) throw new IOException("websocket closed");
-                writer.write(frame);
-                writer.flush();
-                if (!pending.compareAndSet(true, false) || closed.get()) {
-                    throw new SocketTimeoutException("websocket write deadline");
-                }
-                lastIoMs = System.currentTimeMillis();
-            }
-        } catch (IOException e) {
-            close();
-            throw e;
-        } finally {
-            pending.set(false);
-            expiry.cancel(false);
+        synchronized (lock) {
+            if (closed.get()) return;
+            byte[] frame = buildFrame(opcode, payload == null ? new byte[0] : payload, true);
+            writer.write(frame);
+            writer.flush();
+            lastIoMs = System.currentTimeMillis();
         }
     }
 
@@ -660,28 +662,18 @@ public final class RawWebSocket {
         }
     }
 
-    private void readExact(int n, int[] outAsUnsigned, long deadlineNanos) throws IOException {
+    private static void readExact(InputStream in, int n, int[] outAsUnsigned) throws IOException {
         byte[] tmp = new byte[n];
-        readExactBytes(tmp, deadlineNanos);
+        readExactBytes(in, tmp);
         for (int i = 0; i < n; i++) outAsUnsigned[i] = tmp[i] & 0xFF;
     }
 
-    private void readExactBytes(byte[] buf, long deadlineNanos) throws IOException {
+    private static void readExactBytes(InputStream in, byte[] buf) throws IOException {
         int off = 0;
         while (off < buf.length) {
-            if (deadlineNanos != 0L) {
-                long left = deadlineNanos - System.nanoTime();
-                if (left <= 0L) throw new SocketTimeoutException("pong deadline");
-                sock.setSoTimeout((int) Math.max(1L, TimeUnit.NANOSECONDS.toMillis(left)));
-            }
-            int r = reader.read(buf, off, buf.length - off);
+            int r = in.read(buf, off, buf.length - off);
             if (r < 0) throw new IOException("unexpected eof");
             if (r == 0) continue;
-            lastIoMs = System.currentTimeMillis();
-            lastInboundMs = lastIoMs;
-            if (deadlineNanos != 0L && System.nanoTime() >= deadlineNanos) {
-                throw new SocketTimeoutException("pong deadline");
-            }
             off += r;
         }
     }

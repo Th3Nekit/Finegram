@@ -32,6 +32,7 @@ public final class FGBypassVless {
     private static volatile long failedAtMs;
     private static volatile long retriedAtMs;
     private static final long RETRY_GAP_MS = 30_000L;
+    private static final long FALLBACK_COOLDOWN_MS = 60_000L;
     private static final long IDLE_VERIFY_NANOS = TimeUnit.SECONDS.toNanos(20);
     private static final java.util.concurrent.atomic.AtomicBoolean warming = new java.util.concurrent.atomic.AtomicBoolean();
     private static final java.util.concurrent.ScheduledExecutorService RENEW = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
@@ -77,7 +78,9 @@ public final class FGBypassVless {
     }
 
     static boolean onFallback() {
-        if (failedAtMs == 0) return false;
+        long at = failedAtMs;
+        if (at == 0) return false;
+        if (android.os.SystemClock.elapsedRealtime() - at < FALLBACK_COOLDOWN_MS) return true;
         VlessXray current = session;
         return current == null || !current.isAlive();
     }
@@ -91,6 +94,18 @@ public final class FGBypassVless {
 
     static void suspect() {
         suspect = true;
+    }
+
+    static void markFailed() {
+        generation.incrementAndGet();
+        synchronized (LOCK) {
+            VlessXray old = session;
+            session = null;
+            state = "unavailable";
+            suspect = false;
+            failedAtMs = android.os.SystemClock.elapsedRealtime();
+            if (old != null) old.close();
+        }
     }
 
     private static void failed(long token, BooleanSupplier cancelled) {

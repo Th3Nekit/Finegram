@@ -14,10 +14,14 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.text.TextUtils;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -65,6 +69,7 @@ import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
@@ -74,10 +79,13 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.misc.Constants;
@@ -94,6 +102,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private final static boolean IS_PROXY_ROTATION_AVAILABLE = true;
     private static final int MENU_DELETE = 0;
     private static final int MENU_SHARE = 1;
+    private static final int MENU_IMPORT_CLIPBOARD = 10;
+    private static final int MENU_EXPORT_CLIPBOARD = 11;
+    private static final int MENU_DELETE_UNAVAILABLE = 12;
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
@@ -494,7 +505,12 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
-        ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
+        int bgColor = Theme.getColor(Theme.key_windowBackgroundGray);
+        if (android.graphics.Color.alpha(bgColor) < 255) {
+            fragmentView.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(bgColor, 255));
+        } else {
+            ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
+        }
 
         listView = new RecyclerListView(context);
         listView.setSelectorRadius(AndroidUtilities.dp(16));
@@ -616,6 +632,12 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             return false;
         });
 
+        ActionBarMenuItem toolsMenuItem = simpleActionBar.createMenu().addItem(0, R.drawable.ic_ab_other);
+        toolsMenuItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        toolsMenuItem.addSubItem(MENU_IMPORT_CLIPBOARD, R.drawable.msg_copy, getString(R.string.FG_ProxyImportClipboard));
+        toolsMenuItem.addSubItem(MENU_EXPORT_CLIPBOARD, R.drawable.msg_share, getString(R.string.FG_ProxyExportClipboard));
+        toolsMenuItem.addSubItem(MENU_DELETE_UNAVAILABLE, R.drawable.msg_delete, getString(R.string.FG_ProxyDeleteUnavailable));
+
         SimpleActionBarMenu actionMode = simpleActionBar.createActionMode();
 
         shareMenuItem = actionMode.addItemWithWidth(MENU_SHARE, R.drawable.msg_share, AndroidUtilities.dp(54));
@@ -627,6 +649,15 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             @Override
             public void onItemClick(int id) {
                 switch (id) {
+                    case MENU_IMPORT_CLIPBOARD:
+                        importProxiesFromClipboard();
+                        break;
+                    case MENU_EXPORT_CLIPBOARD:
+                        exportProxiesToClipboard();
+                        break;
+                    case MENU_DELETE_UNAVAILABLE:
+                        deleteUnavailableProxies();
+                        break;
                     case -1:
                         if (selectedItems.isEmpty()) {
                             finishFragment();
@@ -960,6 +991,118 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             subscriptionServerOffset.put(source.id, limit);
             updateRows(true);
         });
+    }
+
+    private void importProxiesFromClipboard() {
+        Context ctx = getParentActivity();
+        if (ctx == null) return;
+        ClipboardManager clipboard = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+        String clipText = null;
+        if (clipboard != null && clipboard.hasPrimaryClip()) {
+            ClipData clip = clipboard.getPrimaryClip();
+            if (clip != null && clip.getItemCount() > 0) {
+                CharSequence cs = clip.getItemAt(0).coerceToText(ctx);
+                if (cs != null) clipText = cs.toString();
+            }
+        }
+        if (TextUtils.isEmpty(clipText)) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.FG_ProxyImportEmpty)).show();
+            return;
+        }
+        Pattern pattern = Pattern.compile("(?:tg://|https?://t\\.me/)(?:proxy|socks)\\?[^\\s<>\"']+", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(clipText);
+        int added = 0;
+        while (matcher.find()) {
+            try {
+                Uri uri = Uri.parse(matcher.group());
+                String host = uri.getHost();
+                String path = uri.getPath();
+                boolean isSocks = "socks".equalsIgnoreCase(host) || (path != null && path.toLowerCase(Locale.ROOT).startsWith("/socks"));
+                boolean isProxy = "proxy".equalsIgnoreCase(host) || (path != null && path.toLowerCase(Locale.ROOT).startsWith("/proxy"));
+                if (!isSocks && !isProxy) continue;
+
+                String server = uri.getQueryParameter("server");
+                String portStr = uri.getQueryParameter("port");
+                if (TextUtils.isEmpty(server)) continue;
+                server = server.trim();
+                int port = isSocks ? 1080 : 443;
+                if (!TextUtils.isEmpty(portStr)) {
+                    try {
+                        port = Integer.parseInt(portStr.trim());
+                    } catch (NumberFormatException ignored) {
+                        continue;
+                    }
+                }
+                if (port <= 0 || port > 65535) continue;
+
+                String user = isSocks ? uri.getQueryParameter("user") : "";
+                String pass = isSocks ? uri.getQueryParameter("pass") : "";
+                String secret = isProxy ? uri.getQueryParameter("secret") : "";
+                if (user == null) user = "";
+                if (pass == null) pass = "";
+                if (secret == null) secret = "";
+                if (isProxy && TextUtils.isEmpty(secret)) continue;
+
+                int before = SharedConfig.proxyList.size();
+                SharedConfig.addProxy(new SharedConfig.ProxyInfo(server, port, user, pass, secret));
+                if (SharedConfig.proxyList.size() > before) {
+                    added++;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (added > 0) {
+            SharedConfig.saveProxyList();
+            updateRows(true);
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.FG_ProxyImportDone, added)).show();
+        } else {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.FG_ProxyImportEmpty)).show();
+        }
+    }
+
+    private void exportProxiesToClipboard() {
+        StringBuilder sb = new StringBuilder();
+        for (SharedConfig.ProxyInfo info : proxyList) {
+            if (!com.exteragram.messenger.proxy.ProxyController.canShareProxy(info)) continue;
+            String link = info.getLink();
+            if (TextUtils.isEmpty(link)) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(link);
+        }
+        if (sb.length() == 0) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.FG_ProxyImportEmpty)).show();
+            return;
+        }
+        AndroidUtilities.addToClipboard(sb.toString());
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.copy, getString(R.string.FG_ProxyExportDone)).show();
+    }
+
+    private void deleteUnavailableProxies() {
+        ArrayList<SharedConfig.ProxyInfo> toRemove = new ArrayList<>();
+        for (SharedConfig.ProxyInfo info : proxyList) {
+            if (isOwnBypass(info)) continue;
+            if (info.availableCheckTime != 0 && !info.available) {
+                toRemove.add(info);
+            }
+        }
+        if (toRemove.isEmpty()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.FG_ProxyDeleteUnavailableNone)).show();
+            return;
+        }
+        for (SharedConfig.ProxyInfo info : toRemove) {
+            SharedConfig.deleteProxy(info);
+        }
+        if (SharedConfig.currentProxy == null) {
+            useProxySettings = false;
+        }
+        NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
+        NotificationCenter.getGlobalInstance().addWeakObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
+        updateRows(true);
+        if (listAdapter != null) {
+            listAdapter.clearSelected();
+        }
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, LocaleController.formatString(R.string.FG_ProxyDeleteUnavailableDone, toRemove.size())).show();
     }
 
     private void setBypassEnabled(boolean enabled) {

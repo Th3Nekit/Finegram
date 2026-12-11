@@ -103,7 +103,6 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
 
     private void retireDataForProxy() {
         invalidateStartLocked();
-        WsRelayAuth.cancelPendingAuth();
         WsBypassCore.getInstance().stop();
         ProxyApplier.apply(0, false, "", WsBypassCore.LOCAL_PROXY_HOST);
         ProxyApplier.removeLocalFromList(WsBypassCore.LOCAL_PROXY_HOST);
@@ -162,7 +161,8 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
                     if (core.hasRouteFailure()) return STATE_FAILED;
                     if (FGBypassConfig.source == FGBypassConfig.SOURCE_RELAY
                             && "unavailable".equals(FGBypassVless.state())
-                            && !WsBypassCore.relayFallbackActive()) return STATE_FAILED;
+                            && !WsBypassCore.relayFallbackActive()
+                            && !WaylineRoute.isFallbackActive()) return STATE_FAILED;
                     return STATE_STARTING;
                 }
             } catch (Throwable ignored) {}
@@ -309,7 +309,6 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
             
             if (!blockedByVpn()) return;
             invalidateStartLocked();
-            cancelRelayAuthConnections();
             cancelWatchdogLocked();
             try { WsBypassCore.getInstance().stop(); } catch (Throwable ignored) {}
             
@@ -340,7 +339,6 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
     public void stop() {
         synchronized (lifecycleLock) {
             invalidateStartLocked();
-            cancelRelayAuthConnections();
             cancelWatchdogLocked();
             try {
                 WsBypassCore.getInstance().stop();
@@ -381,6 +379,9 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
                 
                 FGVpnDetector.recheckNow();
                 if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled() && enforceProxyPause()) return;
+                if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled()) {
+                    WaylineAuth.prefetchAsync();
+                }
                 WsBypassCore.getInstance().wakeUp();
                 WsBypassCore.getInstance().resetResilienceState();
                 if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
@@ -549,6 +550,9 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
                 try {
                     int account = org.telegram.messenger.UserConfig.selectedAccount;
 
+                    if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isDataBypassEnabled()) {
+                        WaylineAuth.prefetchAsync();
+                    }
                     if (com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig.isVoipBypassEnabled()) {
                         com.th3nekit.finegram.net.bypass.voip.VoipRelayAuth.prefetchAsync(account);
                     }
@@ -684,10 +688,6 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
         ScheduledExecutorService pool = watchdogPool;
         watchdogPool = null;
         if (pool != null) pool.shutdownNow();
-    }
-
-    private static void cancelRelayAuthConnections() {
-        WsRelayAuth.cancelPendingAuth();
     }
 
     private void ensureWatchdogLocked() {

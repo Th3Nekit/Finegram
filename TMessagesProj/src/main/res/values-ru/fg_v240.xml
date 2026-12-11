@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_OwedReply">Ждут ответа</string>
+    <string name="FG_OwedReply_Desc">Показывать цветное кольцо и таймер на аватарках личек, где висит непрочитанное сообщение и на него ещё не было ответа.</string>
+    <string name="FG_OwedReply_Dismiss">Ответ не нужен</string>
+    <string name="FG_OwedReply_Ignore">Не отслеживать ответы здесь</string>
+    <string name="FG_OwedReply_Track">Отслеживать ответы здесь</string>
+    <string name="FG_OwedReply_Min">%dм</string>
+    <string name="FG_OwedReply_Hour">%dч</string>
+    <string name="FG_OwedReply_Day">%dд</string>
+    <string name="FG_OwedReply_Week">%dн</string>
+    <string name="FG_OwedReply_Month">%dмес</string>
+    <string name="FG_Quote_Reactions">Реакции</string>
+    <string name="FG_Saved_DeleteSingle">Удалить из сохранённых</string>
+    <string name="FG_Saved_ClearAll">Очистить все сохранённые</string>
+    <string name="FG_Saved_ClearAll_Confirm">Удалить все сохранённые удалённые сообщения этого аккаунта с устройства?</string>
+    <string name="FG_Saved_ClearAll_Done">Сохранённые удалённые сообщения очищены</string>
+    <string name="FG_MainTabs_EnableBottomBar">Включить нижнюю панель</string>
+    <string name="FG_DrawerItems_Sub">Настройка разделов в боковом меню</string>
+    <string name="FG_TranslateChat">Перевести чат</string>
+    <string name="FG_TranslateChat_Hide">Скрыть перевод</string>
+    <string name="FG_GlassLightOutline">Обводка стекла в светлой теме</string>
+    <string name="FG_GlassLightOutline_Desc">Добавляет тонкую тёмную границу и тень элементам Liquid Glass на светлом фоне, чтобы кнопки не сливались</string>
+    <string name="FG_GlassOpacity">Непрозрачность стекла</string>
+    <string name="FG_ChatListSections">Секции списка чатов</string>
+    <string name="FG_ChatListSections_Desc">Группирует чаты в скруглённые карточки с отступами, как в настройках</string>
+    <string name="FG_ChatListSections_Pinned">Отделять закреплённые чаты</string>
+    <string name="FG_ChatListSections_Unread">Отделять непрочитанные чаты</string>
+    <string name="FG_ChatListSections_Radius">Скругление секций</string>
+    <string name="FG_ChatListSections_Margins">Отступы по краям</string>
+    <string name="FG_ChatListSections_Margins_None">Нет</string>
+    <string name="FG_ChatListSections_Margins_Small">Небольшие</string>
+    <string name="FG_ChatListSections_Margins_Wide">Широкие</string>
+    <string name="FG_ChatListSections_Topics">Карточки в темах форумов</string>
+    <string name="FG_OpenSavedLocal">Сохранённые</string>
+    <string name="FG_ProxyImportClipboard">Импорт из буфера</string>
+    <string name="FG_ProxyImportDone">Добавлено прокси: %d</string>
+    <string name="FG_ProxyImportEmpty">Новых ссылок на прокси в буфере не найдено</string>
+    <string name="FG_ProxyExportClipboard">Экспорт всех в буфер</string>
+    <string name="FG_ProxyExportDone">Список прокси скопирован</string>
+    <string name="FG_ProxyDeleteUnavailable">Удалить недоступные</string>
+    <string name="FG_ProxyDeleteUnavailableDone">Удалено недоступных прокси: %d</string>
+    <string name="FG_ProxyDeleteUnavailableNone">Недоступных прокси не найдено</string>
+    <string name="FG_ArchiveFolderChats">Переместить чаты папки в архив</string>
+    <string name="FG_ArchiveFolderChatsDone">Отправлено в архив: %d</string>
+    <string name="FG_ArchiveFolderChatsNone">В папке нет незакреплённых чатов вне архива</string>
+</resources>

@@ -3,7 +3,6 @@ package org.telegram.ui.Stories.recorder;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
-import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -36,7 +35,6 @@ public class StoryCaptions {
         void onFailed();
     }
 
-    private static final String TAG = "Dictation";
     private static final long MAX_DURATION_MS = 10 * 60 * 1000L;
     private static final long RANGE_SLACK_MS = 500;
 
@@ -208,16 +206,15 @@ public class StoryCaptions {
                     final float[] samples = decode(file, startMs, whole ? endMs : startMs + window, offset);
                     float peak = 0;
                     for (int i = 0; samples != null && i < samples.length; i += 7) peak = Math.max(peak, Math.abs(samples[i]));
-                    Log.d(TAG, "captions: " + (samples == null ? "no audio" : samples.length / 16 + " ms of audio (peak " + Math.round(peak * 100) + "%)") + " from " + startMs + " ms, decoded in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
+                    FileLog.d("Dictation: captions: " + (samples == null ? "no audio" : samples.length / 16 + " ms of audio (peak " + Math.round(peak * 100) + "%)") + " from " + startMs + " ms, decoded in " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
                     if (samples == null || destroyed) break;
                     r = DictationAsr.detectRoute(samples);
 
                     if (r != null || whole || samples.length / 16 < window - 2000) break;
                 }
-                Log.d(TAG, "captions: " + (r != null ? "can be made, " + r : "can't be made (no speech in a language with a model)"));
+                FileLog.d("Dictation: captions: " + (r != null ? "can be made, " + r : "can't be made (no speech in a language with a model)"));
             } catch (Throwable e) {
-                Log.e(TAG, "captions: can't hear the video", e);
-                FileLog.e(e);
+                FileLog.e("Dictation: captions: can't hear the video", e);
             }
             final DictationAsr.Route finalRoute = r;
             AndroidUtilities.runOnUIThread(() -> {
@@ -354,7 +351,7 @@ public class StoryCaptions {
             try {
                 samples = decode(file, from, to, offset);
             } catch (Throwable e) {
-                Log.e(TAG, "captions: can't hear the video", e);
+                FileLog.e("Dictation: captions: can't hear the video", e);
             }
 
 
@@ -741,6 +738,16 @@ public class StoryCaptions {
 
 
     private float[] decode(Source file, long startMs, long endMs, long[] offset) throws Exception {
+        return decode(file, startMs, endMs, offset, this);
+    }
+
+
+    public static float[] decodeAudio(File file) throws Exception {
+        return decode(fromFile(file), 0, 0, new long[1], null);
+    }
+
+
+    private static float[] decode(Source file, long startMs, long endMs, long[] offset, StoryCaptions owner) throws Exception {
         final long startUs = Math.max(0, startMs) * 1000;
         final long endUs = (endMs <= startMs ? startMs + MAX_DURATION_MS : Math.min(endMs, startMs + MAX_DURATION_MS)) * 1000;
         final MediaExtractor extractor = new MediaExtractor();
@@ -748,8 +755,10 @@ public class StoryCaptions {
         java.io.Closeable source = null;
         try {
             source = file.open(extractor);
-            if (source != null) activeSources.add(source);
-            if (destroyed && source != null) source.close();
+            if (owner != null && source != null) {
+                owner.activeSources.add(source);
+                if (owner.destroyed) source.close();
+            }
             MediaFormat format = null;
             for (int i = 0; i < extractor.getTrackCount(); i++) {
                 final MediaFormat f = extractor.getTrackFormat(i);
@@ -833,7 +842,7 @@ public class StoryCaptions {
             } catch (Throwable ignore) {}
             extractor.release();
             if (source != null) {
-                activeSources.remove(source);
+                if (owner != null) owner.activeSources.remove(source);
                 try {
                     source.close();
                 } catch (Throwable ignore) {}

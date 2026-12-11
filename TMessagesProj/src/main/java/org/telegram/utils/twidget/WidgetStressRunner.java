@@ -38,7 +38,7 @@ import org.telegram.ui.Components.WidgetSandboxPlayer;
 public final class WidgetStressRunner {
     private static final String TAG = "WidgetStress";
 
-    private static final String SANDBOX_COMMIT = "733594c", TWIDGET_VERSION = "d6eabf2";
+    private static final String SANDBOX_COMMIT = "e4601ae", TWIDGET_VERSION = "6c0228c";
     private static final long LOAD_TIMEOUT_MS = 60_000;
     private static final long REST_MS = 1_000;
     private static final long COOL_MS = 20_000;

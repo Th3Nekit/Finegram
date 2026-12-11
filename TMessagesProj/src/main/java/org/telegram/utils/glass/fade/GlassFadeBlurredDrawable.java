@@ -169,7 +169,6 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
     }
 
 
-
     @Override
     public void draw(@NonNull Canvas canvas) {
         final Rect bounds = getBounds();
@@ -315,7 +314,6 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
     }
 
 
-
     private abstract static class Impl {
         abstract void setAlpha(float alpha);
         abstract void draw(Canvas canvas);
@@ -416,7 +414,7 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
                             overlayRange.marginEnd, overlayColor, LEGACY_DOWNSAMPLE));
                 } else {
                     overlayPaint.setShader(createGradient(overlayOnlyRange, axisLength,
-                            overlayOnlyRange.marginEnd, overlayOnlyColor, LEGACY_DOWNSAMPLE));
+                            overlayOnlyRange.marginEnd, overlayOnlyColor, 1));
                 }
                 shaderWidth = width;
                 shaderHeight = height;
@@ -425,6 +423,14 @@ public class GlassFadeBlurredDrawable extends GlassDrawable {
                 } else {
                     overlayOnlyDirty = false;
                 }
+            }
+
+            if (!drawContent) {
+
+
+                overlayPaint.setAlpha(layerPaint.getAlpha());
+                canvas.drawRect(0f, 0f, width, height, overlayPaint);
+                return;
             }
 
             canvas.save();

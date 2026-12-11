@@ -170,6 +170,7 @@ import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AnimatedNumberLayout;
+import org.telegram.ui.Components.AnimatedMultilineTextDrawable;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AnimationProperties;
 import org.telegram.ui.Components.AudioVisualizerDrawable;
@@ -193,7 +194,7 @@ import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.LoadingDrawable;
 import org.telegram.ui.Components.MediaActionDrawable;
 import org.telegram.ui.Components.MessageBackgroundDrawable;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.MsgClockDrawable;
 import org.telegram.ui.Components.PostRunnableHolder;
 import org.telegram.ui.Components.Premium.boosts.BoostCounterSpan;
@@ -212,7 +213,6 @@ import org.telegram.ui.Components.RoundVideoPlayingDrawable;
 import org.telegram.ui.Components.SeekBar;
 import org.telegram.ui.Components.SeekBarAccessibilityDelegate;
 import org.telegram.ui.Components.SeekBarWaveform;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.SlotsDrawable;
 import org.telegram.ui.Components.StaticLayoutEx;
 import org.telegram.ui.Components.StickerSetLinkIcon;
@@ -289,7 +289,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private final static float EPHEMERAL_HINT_HEIGHT = 25f;
 
     public boolean clipToGroupBounds;
-    public boolean drawForBlur;
     private boolean flipImage;
     private boolean visibleOnScreen = true;
     public boolean shouldCheckVisibleOnScreen;
@@ -853,9 +852,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return false;
         }
 
-        default void invalidateBlur() {
-        }
-
         default boolean canDrawOutboundsContent() {
             return true;
         }
@@ -1251,6 +1247,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     boolean accessibilityTextUnread, accessibilityTextContentUnread;
     long accessibilityTextFileSize;
     boolean wasTranscriptionOpen;
+    private boolean wasVoiceTranscriptionFinal;
+    private int transcriptionMaxWidth;
+    private AnimatedMultilineTextDrawable transcriptionAnimatedDrawable;
 
     private int nameLayoutSelectorColor;
     private Drawable nameLayoutSelector;
@@ -1855,7 +1854,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public List<SpoilerEffect> replySpoilers = new ArrayList<>();
     private final Stack<SpoilerEffect> replySpoilersPool = new Stack<>();
     private final Path sPath = new Path();
-    public boolean isBlurred;
     public BotForumHelper.BotDraftAnimationsPool draftAnimationsPool;
 
     public ChatMessageCell(Context context, int currentAccount) {
@@ -5099,7 +5097,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 duration -= duration * currentMessageObject.audioProgress;
             } else if (animation != null) {
                 if (duration != 0) {
-                    duration -= animation.getCurrentProgressMs() / 1000;
+                    duration = Math.max(0, duration - animation.getCurrentProgressMs() / 1000);
                 }
                 if (delegate != null && animation.getCurrentProgressMs() >= 3000) {
                     delegate.videoTimerReached();
@@ -6071,6 +6069,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             } else {
                 mediaSpoilerEffect2.attach(this);
             }
+        } else if (currentMessageObject != null && currentMessageObject.hasMediaSpoilers() && SpoilerEffect2.supports()) {
+            mediaSpoilerEffect2 = makeSpoilerEffect();
+            if (mediaSpoilerEffect2 != null && mediaSpoilerEffect2Index != null) {
+                mediaSpoilerEffect2.reassignAttach(this, mediaSpoilerEffect2Index);
+            }
         }
         if (channelRecommendationsCell != null) {
             channelRecommendationsCell.onAttachedToWindow();
@@ -6375,6 +6378,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (messageIdChanged || groupChanged) {
                 isHighlightedAnimated = false;
                 wasTranscriptionOpen = false;
+                wasVoiceTranscriptionFinal = false;
+                transcriptionMaxWidth = 0;
+                if (transcriptionAnimatedDrawable != null) {
+                    transcriptionAnimatedDrawable.reset();
+                }
                 if (highlightedQuote) {
                     resetUrlPaths();
                 }
@@ -6872,7 +6880,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
 
             if (messageObject.type == MessageObject.TYPE_JOINED_CHANNEL) {
-                drawBackground = true;
+                drawBackground = false;
+                drawSideButton = 0;
+                backgroundWidth = 0;
                 drawForwardedName = false;
                 hasReplyQuote = false;
                 isReplyQuote = false;
@@ -9968,11 +9978,22 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (!messageObject.isRestrictedMessage && captionLayout == null && (messageObject.caption != null || messageObject.isVoiceTranscriptionOpen())) {
                     currentCaption = messageObject.isVoiceTranscriptionOpen() ? messageObject.getVoiceTranscription() : messageObject.caption;
                     if (currentCaption != null && !TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription) && currentMessageObject.isVoiceTranscriptionOpen() && !currentMessageObject.messageOwner.voiceTranscriptionFinal) {
-                        currentCaption += " ";
-                        if (!(currentCaption instanceof Spannable)) {
-                            currentCaption = new SpannableString(currentCaption);
+                        int trimEnd = currentCaption.length();
+                        while (trimEnd > 0) {
+                            char c = currentCaption.charAt(trimEnd - 1);
+                            if (c == '.' || c == '\u2026' || c == ' ') {
+                                trimEnd--;
+                            } else {
+                                break;
+                            }
                         }
-                        ((SpannableString) currentCaption).setSpan(new TranscribeButton.LoadingPointsSpan(), currentCaption.length() - 1, currentCaption.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        if (trimEnd > 0 && trimEnd < currentCaption.length()) {
+                            currentCaption = currentCaption.subSequence(0, trimEnd);
+                        }
+                        SpannableStringBuilder ssb = new SpannableStringBuilder(currentCaption);
+                        ssb.append(" ");
+                        ssb.setSpan(new TranscribeButton.LoadingPointsSpan(), ssb.length() - 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        currentCaption = ssb;
                     }
                     try {
                         captionFullWidth = widthForCaption;
@@ -9982,6 +10003,49 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
+                }
+                final boolean isVoiceTranscriptionOpen = messageObject.isVoiceTranscriptionOpen();
+                final boolean isVoiceTranscriptionFinal = messageObject.messageOwner != null && messageObject.messageOwner.voiceTranscriptionFinal;
+                if (isVoiceTranscriptionOpen && captionLayout != null) {
+                    final int minBubbleTextWidth = Math.max(0, backgroundWidth - dp(31) - dp(10) - getExtraTextX() * 2);
+                    final int targetTextWidth;
+                    if (!isVoiceTranscriptionFinal) {
+                        transcriptionMaxWidth = Math.max(transcriptionMaxWidth, captionLayout.textWidth);
+                        targetTextWidth = transcriptionMaxWidth;
+                    } else {
+                        transcriptionMaxWidth = 0;
+                        targetTextWidth = captionLayout.textWidth;
+                    }
+                    final int rtlBubbleTextWidth = Math.max(minBubbleTextWidth, targetTextWidth);
+                    if (captionLayout.hasRtl && rtlBubbleTextWidth > captionLayout.textWidth) {
+                        captionLayout.textXOffset = Math.max(0, captionLayout.textXOffset - (rtlBubbleTextWidth - captionLayout.textWidth));
+                    }
+                    final boolean shouldAnimateTranscription = !messageIdChanged && (
+                        !isVoiceTranscriptionFinal || (prevCaptionLayout != null && !wasVoiceTranscriptionFinal)
+                    );
+                    if (shouldAnimateTranscription) {
+                        if (transcriptionAnimatedDrawable == null) {
+                            transcriptionAnimatedDrawable = new AnimatedMultilineTextDrawable() {
+                                @Override
+                                public void invalidateSelf() {
+                                    ChatMessageCell.this.invalidate();
+                                }
+                            };
+                        }
+                        if (prevCaptionLayout != null && transcriptionAnimatedDrawable.getLayout() == null) {
+                            setTranscriptionAnimatedLayout(transcriptionAnimatedDrawable, prevCaptionLayout, widthForCaption, false);
+                        }
+                        setTranscriptionAnimatedLayout(transcriptionAnimatedDrawable, captionLayout, widthForCaption, true);
+                    } else if (transcriptionAnimatedDrawable != null) {
+                        transcriptionAnimatedDrawable.reset();
+                    }
+                    wasVoiceTranscriptionFinal = isVoiceTranscriptionFinal;
+                } else {
+                    if (transcriptionAnimatedDrawable != null) {
+                        transcriptionAnimatedDrawable.reset();
+                    }
+                    wasVoiceTranscriptionFinal = false;
+                    transcriptionMaxWidth = 0;
                 }
                 if (highlightCaptionToSetStart >= 0 && captionLayout != null) {
                     highlight(highlightCaptionToSetStart, highlightCaptionToSetEnd, captionLayout.textLayoutBlocks);
@@ -9997,7 +10061,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     try {
                         if (messageObject.isVoiceTranscriptionOpen() && captionLayout != null) {
                             float startMaxWidth = backgroundWidth - dp(31) - dp(10) - getExtraTextX() * 2, maxWidth = startMaxWidth;
-                            maxWidth = Math.max(maxWidth, captionLayout.textWidth);
+                            int targetTextWidth = !isVoiceTranscriptionFinal
+                                    ? Math.max(captionLayout.textWidth, transcriptionMaxWidth)
+                                    : captionLayout.textWidth;
+                            maxWidth = Math.max(maxWidth, targetTextWidth);
                             backgroundWidth += maxWidth - startMaxWidth;
                         }
                         int width2 = backgroundWidth - dp(31);
@@ -10981,9 +11048,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject == null) {
             return;
         }
-        if (super.invalidateCallback != null) {
-            super.invalidateCallback.run();
-        }
         if (overrideInvalidate != null) {
             overrideInvalidate.run();
             return;
@@ -10999,36 +11063,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 parent = (View) parent.getParent();
                 parent.invalidate();
             }
-        }
-        if (isBlurred && delegate != null) {
-            delegate.invalidateBlur();
         }
     }
 
     @Override
     public void invalidateLite() {
-        if (currentMessageObject == null) {
-            return;
-        }
-        if (overrideInvalidate != null) {
-            overrideInvalidate.run();
-            return;
-        }
-        if (invalidateListener != null) {
-            invalidateListener.run();
-        }
-        super.invalidate();
-        if ((invalidatesParent || currentMessagesGroup != null && invalidateParentForce()) && getParent() != null) {
-            View parent = (View) getParent();
-            if (parent.getParent() != null) {
-                parent.invalidate();
-                parent = (View) parent.getParent();
-                parent.invalidate();
-            }
-        }
-        if (isBlurred && delegate != null) {
-            delegate.invalidateBlur();
-        }
+        invalidate();
     }
 
     private Runnable overrideInvalidate;
@@ -11059,9 +11099,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 View parent = (View) getParent();
                 parent.invalidate((int) getX() + l, (int) getY() + t, (int) getX() + r, (int) getY() + b);
             }
-        }
-        if (isBlurred && delegate != null) {
-            delegate.invalidateBlur();
         }
     }
 
@@ -12907,7 +12944,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             layoutTextXY(false);
             if (!enterTransitionInProgress && currentMessageObject != null && !currentMessageObject.preview) {
                 if (!transitionParams.animateExpandedQuotes || delegate == null || delegate.canDrawOutboundsContent()) {
-                    if (!drawForBlur && !(canvas instanceof SizeNotifierFrameLayout.SimplerCanvas) && animatedEmojiStack != null && ((currentMessageObject.textLayoutBlocks != null && !currentMessageObject.textLayoutBlocks.isEmpty()) || (transitionParams.animateOutTextBlocks != null && !transitionParams.animateOutTextBlocks.isEmpty()))) {
+                    if (animatedEmojiStack != null && ((currentMessageObject.textLayoutBlocks != null && !currentMessageObject.textLayoutBlocks.isEmpty()) || (transitionParams.animateOutTextBlocks != null && !transitionParams.animateOutTextBlocks.isEmpty()))) {
                         animatedEmojiStack.clearPositions();
                     }
                     drawMessageText(canvas);
@@ -12991,9 +13028,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     float top = getY() + getPaddingTop() + photoImage.getImageY();
                     float bottom = top + photoImage.getImageHeight();
                     photoImageOutOfBounds = false;
-
-                    if (!photoImageOutOfBounds || drawForBlur) {
-                        photoImage.setSkipUpdateFrame(drawForBlur || skipFrameUpdate);
+                    if (!photoImageOutOfBounds) {
+                        photoImage.setSkipUpdateFrame(skipFrameUpdate);
                         if (flipImage) {
                             canvas.save();
                             canvas.scale(-1f, 1, photoImage.getCenterX(), photoImage.getCenterY());
@@ -13292,7 +13328,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 canvas.save();
                 float x = -siteNameLeft + (hasInvoicePreview ? 0 : dp(10));
                 canvas.translate(linkX + x, linkPreviewY - dp(3));
-                SpoilerEffect.layoutDrawMaybe(siteNameLayout, canvas);
+                siteNameLayout.draw(canvas);
                 canvas.restore();
                 linkPreviewY += siteNameLayout.getLineBottom(siteNameLayout.getLineCount() - 1);
             }
@@ -13310,7 +13346,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 descriptionY = (int) linkPreviewY - dp(3);
                 canvas.save();
                 canvas.translate(linkX + dp(10) + descriptionX, descriptionY);
-                SpoilerEffect.layoutDrawMaybe(descriptionLayout, canvas);
+                descriptionLayout.draw(canvas);
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, descriptionLayout, animatedEmojiDescriptionStack, 0, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(1, descriptionLayout.getPaint().getColor()));
                 canvas.restore();
             }
@@ -15739,6 +15775,9 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             timeString = forwardsInTime ? ChatsHelper.createForwardedString(messageObject) : LocaleController.getInstance().getFormatterDay().format((long) (messageObject.messageOwner.date) * 1000);
         }
 
+        if (currentMessageObject.isAnyKindOfSticker() && FinegramMessagesConfig.INSTANCE.getHideStickerTime()) {
+            timeString = "";
+        }
         timeString = com.th3nekit.finegram.privacy.FGDeletedMark.decorate(currentMessageObject, timeString);
         currentTimeString = new SpannableStringBuilder(timeString);
         if (signString != null) {
@@ -16962,7 +17001,8 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
         } else if ((!isThreadChat || messageObject.isQuickReply() || isMonoForum) && messageObject.getReplyMsgId() != 0 && !messageObject.isGiveawayResults() && !messageObject.isRepostPreview) {
             if (!(messageObject.replyMessageObject != null && (messageObject.replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty ||  messageObject.replyMessageObject.messageOwner != null && messageObject.replyMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate)) && (delegate == null || delegate.doNotShowLoadingReply(messageObject))) {
                 if (isSideMenued && !drawBackground || !messageObject.isAnyKindOfSticker() && messageObject.type != MessageObject.TYPE_ROUND_VIDEO) {
-                    namesOffset += dp(14 + 4) + (Theme.chat_replyTextPaint.getTextSize() + Theme.chat_replyNamePaint.getTextSize());
+
+                    namesOffset += dp(20) + (Theme.chat_replyTextPaint.getTextSize() + Theme.chat_replyNamePaint.getTextSize());
                     if (messageObject.type != MessageObject.TYPE_TEXT) {
                         namesOffset += dp(5);
                     }
@@ -17762,7 +17802,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             if ((!autoPlayingMedia || !MediaController.getInstance().isPlayingMessageAndReadyToDraw(currentMessageObject) || isRoundVideo) && !transitionParams.animateBackgroundBoundsInner && !(currentMessageObject != null && currentMessageObject.preview)) {
                 drawOverlays(canvas);
             }
-            if ((drawTime || !mediaBackground) && !forceNotDrawTime && !transitionParams.animateBackgroundBoundsInner && !(enterTransitionInProgress && !currentMessageObject.isVoice()) && (!currentMessageObject.isQuickReply() || currentMessageObject.isSendError()) && (!currentMessageObject.isAnyKindOfSticker() || !FinegramMessagesConfig.INSTANCE.getHideStickerTime())) {
+            if ((drawTime || !mediaBackground) && !forceNotDrawTime && !transitionParams.animateBackgroundBoundsInner && !(enterTransitionInProgress && !currentMessageObject.isVoice()) && (!currentMessageObject.isQuickReply() || currentMessageObject.isSendError()) && (!currentMessageObject.isAnyKindOfSticker() || !FinegramMessagesConfig.INSTANCE.getHideStickerTime() || currentMessageObject.isOutOwner() || currentMessageObject.isSending() || currentMessageObject.isSendError() || (currentTimeString != null && currentTimeString.length() > 0))) {
                 drawTime(canvas, 1f, false);
             }
 
@@ -19186,9 +19226,6 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 drawCommentButton(canvas, 1f);
             }
         } else {
-            if (SizeNotifierFrameLayout.drawingBlur) {
-                return;
-            }
             rect.set(sideStartX, sideStartY, sideStartX + dp(32), sideStartY + dp(drawSideButton2 == SIDE_BUTTON_SPONSORED_MORE ? 64 : 32));
             if (rect.right >= getMeasuredWidth()) {
                 sideButtonVisible = false;
@@ -20730,8 +20767,34 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
         return currentMessageObject != null && !currentMessageObject.preview && !currentMessageObject.isSponsored() && (currentPosition == null || (currentMessagesGroup != null && currentMessagesGroup.isDocuments && (currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) == 0)) && !transitionParams.animateBackgroundBoundsInner && !(enterTransitionInProgress && currentMessageObject.isVoice());
     }
 
+    boolean isTranscriptionAnimating() {
+        return transcriptionAnimatedDrawable != null && transcriptionAnimatedDrawable.isAnimating();
+    }
+
+    static float getCaptionRtlOffset(MessageObject.TextLayoutBlocks blocks) {
+        if (blocks == null || blocks.textLayoutBlocks.isEmpty()) {
+            return 0f;
+        }
+        MessageObject.TextLayoutBlock block = blocks.textLayoutBlocks.get(0);
+        return block.isRtl() ? blocks.textXOffset - (block.quote ? dp(10) : 0) : 0f;
+    }
+
+    private static void setTranscriptionAnimatedLayout(AnimatedMultilineTextDrawable drawable, MessageObject.TextLayoutBlocks blocks, int width, boolean animated) {
+        if (blocks == null || blocks.textLayoutBlocks.isEmpty()) {
+            drawable.setLayout(null, 0f, animated);
+            return;
+        }
+        if (blocks.textLayoutBlocks.size() == 1) {
+            MessageObject.TextLayoutBlock block = blocks.textLayoutBlocks.get(0);
+            drawable.setLayout(block.textLayout, 0f, animated);
+        } else {
+            drawable.setTextPaint(Theme.chat_msgTextPaint);
+            drawable.setText(blocks.text, width, animated);
+        }
+    }
+
     public void drawCaptionLayout(Canvas canvas, boolean selectionOnly, float alpha) {
-        if (animatedEmojiStack != null && !(canvas instanceof SizeNotifierFrameLayout.SimplerCanvas) && (captionLayout != null || transitionParams.animateOutCaptionLayout != null)) {
+        if (animatedEmojiStack != null && (captionLayout != null || transitionParams.animateOutCaptionLayout != null)) {
             animatedEmojiStack.clearPositions();
         }
         if (transitionParams.animateReplaceCaptionLayout && transitionParams.animateChangeProgress != 1f) {
@@ -21458,6 +21521,8 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 captionY = this.captionY * transitionParams.animateChangeProgress + transitionParams.captionFromY * (1f - transitionParams.animateChangeProgress);
             } else if ((!currentMessageObject.isVoice() && !currentMessageObject.isRoundVideo()) || !TextUtils.isEmpty(currentMessageObject.caption)) {
                 captionX += transitionParams.deltaLeft;
+            } else if (currentMessageObject.isVoiceTranscriptionOpen()) {
+                captionX += captionLayout.hasRtl ? transitionParams.deltaRight : transitionParams.deltaLeft;
             }
         }
 
@@ -21527,7 +21592,14 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             );
         }
         if (!selectionOnly) {
-            if (transitionParams.animateMediaAbove && transitionParams.animateChangeProgress != 1f) {
+            if (origin && transcriptionAnimatedDrawable != null && transcriptionAnimatedDrawable.isAnimating()) {
+                final float rtlOffset = getCaptionRtlOffset(captionLayout);
+                canvas.save();
+                canvas.translate(captionX - rtlOffset, captionY + transitionYOffsetForDrawables);
+                transcriptionAnimatedDrawable.setAlpha((int) (255 * alpha));
+                transcriptionAnimatedDrawable.draw(canvas);
+                canvas.restore();
+            } else if (transitionParams.animateMediaAbove && transitionParams.animateChangeProgress != 1f) {
                 final float captionYTop, captionYBottom;
                 if (
                     currentMessageObject.type == MessageObject.TYPE_PHOTO ||
@@ -21992,7 +22064,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
 
             canvas.save();
             canvas.translate(drawTimeX = timeTitleTimeX + additionalX, drawTimeY = timeY - dp(7.3f) - timeLayout.getHeight());
-            SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+            timeLayout.draw(canvas);
             canvas.restore();
             Theme.chat_timePaint.setAlpha(255);
         } else {
@@ -22070,23 +22142,23 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                     Theme.chat_timePaint.setAlpha((int) (oldAlpha * transitionParams.animateChangeProgress));
                     transitionParams.animateEditedLayout.draw(canvas);
                     Theme.chat_timePaint.setAlpha(oldAlpha);
-                    SpoilerEffect.layoutDrawMaybe(transitionParams.animateTimeLayout, canvas);
+                    transitionParams.animateTimeLayout.draw(canvas);
                 } else {
                     int oldAlpha = Theme.chat_timePaint.getAlpha();
                     canvas.save();
                     canvas.translate(transitionParams.animateFromTimeX + additionalX, timeTextY);
                     Theme.chat_timePaint.setAlpha((int) (oldAlpha * (1f - transitionParams.animateChangeProgress)));
-                    SpoilerEffect.layoutDrawMaybe(transitionParams.animateTimeLayout, canvas);
+                    transitionParams.animateTimeLayout.draw(canvas);
                     canvas.restore();
 
                     canvas.translate(timeTitleTimeX + additionalX, timeTextY);
                     Theme.chat_timePaint.setAlpha((int) (oldAlpha * (transitionParams.animateChangeProgress)));
-                    SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+                    timeLayout.draw(canvas);
                     Theme.chat_timePaint.setAlpha(oldAlpha);
                 }
             } else {
                 canvas.translate(drawTimeX = timeTitleTimeX + additionalX, drawTimeY = timeTextY);
-                SpoilerEffect.layoutDrawMaybe(timeLayout, canvas);
+                timeLayout.draw(canvas);
             }
             canvas.restore();
         }
@@ -22176,7 +22248,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             Theme.chat_msgUnlockDrawable.setBounds(0, 0, Theme.chat_msgUnlockDrawable.getIntrinsicWidth(), Theme.chat_msgUnlockDrawable.getIntrinsicHeight());
             Theme.chat_msgUnlockDrawable.draw(canvas);
             canvas.translate(dp(6) + Theme.chat_msgUnlockDrawable.getIntrinsicWidth(), 0);
-            SpoilerEffect.layoutDrawMaybe(unlockLayout, canvas);
+            unlockLayout.draw(canvas);
             canvas.restore();
 
             if (videoInfoLayout != null && photoImage.getVisible() && imageBackgroundSideColor == 0) {
@@ -22195,7 +22267,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
 
                 canvas.save();
                 canvas.translate(x + (bigRadius ? 2 : 0), y);
-                SpoilerEffect.layoutDrawMaybe(videoInfoLayout, canvas);
+                videoInfoLayout.draw(canvas);
                 canvas.restore();
             }
         }
@@ -22494,14 +22566,14 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 canvas.save();
                 Theme.chat_timePaint.setAlpha((int) (timeAlpha * (1.0 - transitionParams.animateChangeProgress)));
                 canvas.translate(viewsX + w + dp(3), y);
-                SpoilerEffect.layoutDrawMaybe(transitionParams.animateViewsLayout, canvas);
+                transitionParams.animateViewsLayout.draw(canvas);
                 canvas.restore();
                 Theme.chat_timePaint.setAlpha((int) (timeAlpha * transitionParams.animateChangeProgress));
             }
 
             canvas.save();
             canvas.translate(viewsX + w + dp(3), y);
-            SpoilerEffect.layoutDrawMaybe(viewsLayout, canvas);
+            viewsLayout.draw(canvas);
             canvas.restore();
             if (useScale) {
                 canvas.restore();

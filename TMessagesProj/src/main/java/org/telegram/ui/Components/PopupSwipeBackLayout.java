@@ -28,6 +28,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.ActionBarMenuSlider;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 
 import java.util.ArrayList;
 
@@ -42,6 +43,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private GestureDetectorCompat detector;
     private boolean isProcessingSwipe;
     private boolean isAnimationInProgress;
+    private boolean isHeightAnimationInProgress;
     private boolean isSwipeDisallowed;
     private Paint overlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint foregroundPaint = new Paint();
@@ -309,6 +311,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
     }
 
     private void animateToState(float f, float flingVal) {
+        if (foregroundAnimator != null) {
+            foregroundAnimator.cancel();
+            foregroundAnimator = null;
+            isHeightAnimationInProgress = false;
+        }
         final long duration = (long) (DURATION * Math.max(0.5f, Math.abs(transitionProgress - f) - Math.min(0.2f, flingVal)));
         ValueAnimator val = ValueAnimator.ofFloat(transitionProgress, f).setDuration(duration);
         val.setInterpolator(CubicBezierInterpolator.DEFAULT);
@@ -378,6 +385,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
             return;
         }
         if (!animated) {
+            if (foregroundAnimator != null) {
+                foregroundAnimator.cancel();
+                foregroundAnimator = null;
+                isHeightAnimationInProgress = false;
+            }
             currentForegroundIndex = -1;
             transitionProgress = 0;
             invalidateTransforms();
@@ -449,7 +461,16 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
         int s = canvas.save();
         mPath.rewind();
-        int rad = AndroidUtilities.dp(12);
+        float rad = AndroidUtilities.dp(12);
+        if (getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
+            android.graphics.drawable.Drawable bg = ((ActionBarPopupWindow.ActionBarPopupWindowLayout) getParent()).getBackgroundDrawable();
+            if (bg instanceof BlurredBackgroundDrawable) {
+                float bgRad = ((BlurredBackgroundDrawable) bg).getCornerRadius();
+                if (bgRad > 0f) {
+                    rad = Math.min(bgRad, Math.min(w, h) / 2f);
+                }
+            }
+        }
         if (stickToRight) {
             mRect.set(getWidth() - w, y, getWidth(), y + h);
         } else {
@@ -518,6 +539,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
         if (foregroundAnimator != null) {
             foregroundAnimator.cancel();
             foregroundAnimator = null;
+            isHeightAnimationInProgress = false;
         }
         if (animated) {
             View fg = getChildAt(currentForegroundIndex);
@@ -530,11 +552,17 @@ public class PopupSwipeBackLayout extends FrameLayout {
                 overrideForegroundHeight = (float) animation.getAnimatedValue();
                 invalidateTransforms();
             });
-            isAnimationInProgress = true;
+            isHeightAnimationInProgress = true;
             animator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    isAnimationInProgress = false;
+                    isHeightAnimationInProgress = false;
+                    foregroundAnimator = null;
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    isHeightAnimationInProgress = false;
                     foregroundAnimator = null;
                 }
             });

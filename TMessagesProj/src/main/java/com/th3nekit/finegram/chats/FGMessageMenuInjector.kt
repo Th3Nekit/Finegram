@@ -30,6 +30,7 @@ import com.th3nekit.finegram.chats.gemini.GeminiSDKImplementation
 import com.th3nekit.finegram.chats.helpers.ChatActivityHelper
 import com.th3nekit.finegram.chats.ui.MessageMenuCompactView
 import com.th3nekit.finegram.chats.ui.MessageMenuHelper
+import com.th3nekit.finegram.core.configs.FinegramChatsConfig
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig
 import com.th3nekit.finegram.preferences.FinegramPreferencesNavigator
 
@@ -604,7 +605,7 @@ object FGMessageMenuInjector {
 
     @JvmStatic
     fun playHaptic(view: android.view.View?) {
-        if (view == null || !FinegramMessagesConfig.messageMenuHaptic) return
+        if (view == null || FinegramChatsConfig.disableVibration || !FinegramMessagesConfig.messageMenuHaptic) return
         try {
             view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         } catch (e: Throwable) {

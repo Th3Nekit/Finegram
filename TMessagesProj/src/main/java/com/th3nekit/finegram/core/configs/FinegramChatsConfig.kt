@@ -144,4 +144,97 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
     var unarchiveOnSwipe by sharedPreferences.boolean("FG_UnarchiveOnSwipe", false)
     var sortByUnread by sharedPreferences.boolean("FG_SortByUnread", false)
 
+    @Volatile
+    private var owedReplyCached: Boolean = sharedPreferences.getBoolean("FG_OwedReplyIndicator_v2", true)
+
+    var showOwedReplyIndicator: Boolean
+        get() = owedReplyCached
+        set(value) {
+            owedReplyCached = value
+            sharedPreferences.edit().putBoolean("FG_OwedReplyIndicator_v2", value).apply()
+        }
+
+    @Volatile
+    private var glassLightOutlineCached: Boolean = sharedPreferences.getBoolean("FG_GlassLightOutline", true)
+
+    var glassLightOutline: Boolean
+        get() = glassLightOutlineCached
+        set(value) {
+            glassLightOutlineCached = value
+            sharedPreferences.edit().putBoolean("FG_GlassLightOutline", value).apply()
+        }
+
+    @Volatile
+    private var glassOpacityCached: Int = sharedPreferences.getInt("FG_GlassOpacity", 85).coerceIn(40, 100)
+
+    var glassOpacity: Int
+        get() = glassOpacityCached
+        set(value) {
+            val clamped = value.coerceIn(40, 100)
+            glassOpacityCached = clamped
+            sharedPreferences.edit().putInt("FG_GlassOpacity", clamped).apply()
+        }
+
+    @Volatile
+    private var chatListSectionsCached: Boolean = sharedPreferences.getBoolean("FG_ChatListSections", false)
+
+    var chatListSections: Boolean
+        get() = chatListSectionsCached
+        set(value) {
+            chatListSectionsCached = value
+            sharedPreferences.edit().putBoolean("FG_ChatListSections", value).apply()
+        }
+
+    @Volatile
+    private var chatListSectionPinnedCached: Boolean = sharedPreferences.getBoolean("FG_ChatListSectionPinned", true)
+
+    var chatListSectionPinned: Boolean
+        get() = chatListSectionPinnedCached
+        set(value) {
+            chatListSectionPinnedCached = value
+            sharedPreferences.edit().putBoolean("FG_ChatListSectionPinned", value).apply()
+        }
+
+    @Volatile
+    private var chatListSectionUnreadCached: Boolean = sharedPreferences.getBoolean("FG_ChatListSectionUnread", false)
+
+    var chatListSectionUnread: Boolean
+        get() = chatListSectionUnreadCached
+        set(value) {
+            chatListSectionUnreadCached = value
+            sharedPreferences.edit().putBoolean("FG_ChatListSectionUnread", value).apply()
+        }
+
+    @Volatile
+    private var chatListSectionRadiusCached: Int = sharedPreferences.getInt("FG_ChatListSectionRadius", 16).coerceIn(8, 28)
+
+    var chatListSectionRadius: Int
+        get() = chatListSectionRadiusCached
+        set(value) {
+            val clamped = value.coerceIn(8, 28)
+            chatListSectionRadiusCached = clamped
+            sharedPreferences.edit().putInt("FG_ChatListSectionRadius", clamped).apply()
+        }
+
+    @Volatile
+    private var chatListSectionMarginsCached: Int = sharedPreferences.getInt("FG_ChatListSectionMargins", 1).coerceIn(0, 2)
+
+    var chatListSectionMargins: Int
+        get() = chatListSectionMarginsCached
+        set(value) {
+            val clamped = value.coerceIn(0, 2)
+            chatListSectionMarginsCached = clamped
+            sharedPreferences.edit().putInt("FG_ChatListSectionMargins", clamped).apply()
+        }
+
+    @Volatile
+    private var chatListSectionsInTopicsCached: Boolean = sharedPreferences.getBoolean("FG_ChatListSectionsInTopics", true)
+
+    var chatListSectionsInTopics: Boolean
+        get() = chatListSectionsInTopicsCached
+        set(value) {
+            chatListSectionsInTopicsCached = value
+            sharedPreferences.edit().putBoolean("FG_ChatListSectionsInTopics", value).apply()
+        }
+
 }

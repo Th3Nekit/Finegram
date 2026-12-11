@@ -176,7 +176,11 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     connected.setText(value);
                 }
             }
-            return super.setText(value);
+            boolean changed = super.setText(value);
+            if (changed) {
+                checkActionBar(true);
+            }
+            return changed;
         }
     }
 
@@ -207,7 +211,11 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     connected.setText(value);
                 }
             }
-            return super.setText(value);
+            boolean changed = super.setText(value);
+            if (changed) {
+                checkActionBar(true);
+            }
+            return changed;
         }
         @Override
         public void setTextColor(int color) {
@@ -1443,6 +1451,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             if (getSubtitleTextView().getVisibility() != GONE) {
                 getSubtitleTextView().setVisibility(GONE);
                 requestLayout();
+                checkActionBar(animated);
             }
             return;
         }
@@ -2091,6 +2100,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     public void setActionBar(ActionBar actionBar) {
         this.actionBar = actionBar;
+        checkActionBar(false);
     }
 
     private void checkActionBar(boolean animated) {

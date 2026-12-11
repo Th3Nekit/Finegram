@@ -16,11 +16,36 @@ import java.util.Set;
 public final class CameraIds {
     private CameraIds() {}
 
+    public static String[] allCameraIds(CameraManager manager) {
+        if (manager == null) return new String[0];
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        try {
+            String[] listed = manager.getCameraIdList();
+            if (listed != null) {
+                java.util.Collections.addAll(ids, listed);
+            }
+        } catch (Throwable error) {
+            FileLog.e(error);
+        }
+        for (int i = 2; i <= 6; i++) {
+            String extra = String.valueOf(i);
+            if (ids.contains(extra)) continue;
+            try {
+                CameraCharacteristics cc = manager.getCameraCharacteristics(extra);
+                if (cc != null && cc.get(CameraCharacteristics.LENS_FACING) != null) {
+                    ids.add(extra);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return ids.toArray(new String[0]);
+    }
+
     public static boolean hasFacing(CameraManager manager, boolean front) {
         if (manager == null) return false;
         int facing = front ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK;
         try {
-            for (String id : manager.getCameraIdList()) {
+            for (String id : allCameraIds(manager)) {
                 try {
                     Integer side = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
                     if (side != null && side == facing) return true;

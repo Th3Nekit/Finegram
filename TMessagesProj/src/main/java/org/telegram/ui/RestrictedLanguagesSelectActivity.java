@@ -107,10 +107,24 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
         edit.apply();
     }
 
+
+    private HashSet<String> customLanguages;
+    private org.telegram.messenger.Utilities.Callback<HashSet<String>> onCustomChanged;
+
+    public RestrictedLanguagesSelectActivity() {
+        super();
+    }
+
+    public RestrictedLanguagesSelectActivity(HashSet<String> languages, org.telegram.messenger.Utilities.Callback<HashSet<String>> onChanged) {
+        super();
+        customLanguages = new HashSet<>(languages);
+        onCustomChanged = onChanged;
+    }
+
     @Override
     public boolean onFragmentCreate() {
-        firstSelectedLanguages = getRestrictedLanguages();
-        selectedLanguages = getRestrictedLanguages();
+        firstSelectedLanguages = customLanguages != null ? new HashSet<>(customLanguages) : getRestrictedLanguages();
+        selectedLanguages = customLanguages != null ? customLanguages : getRestrictedLanguages();
 
         fillLanguages();
         LocaleController.getInstance().loadRemoteLanguages(currentAccount);
@@ -150,6 +164,8 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
         language = language.toLowerCase();
         LocaleController.LocaleInfo currentLocaleInfo = LocaleController.getInstance().getCurrentLocaleInfo();
         HashSet<String> selectedLanguages = getRestrictedLanguages();
+
+
         if (!doNotTranslate) {
             selectedLanguages.remove(language);
         } else {
@@ -259,12 +275,16 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
                 LocaleController.LocaleInfo currentLocaleInfo = LocaleController.getInstance().getCurrentLocaleInfo();
                 String langCode = language.code;
                 boolean value = selectedLanguages.contains(langCode);
+
+
                 if (value) {
                     selectedLanguages.removeIf(s -> s != null && s.equals(langCode));
                 } else {
                     selectedLanguages.add(langCode);
                 }
-                if (selectedLanguages.size() == 1 && selectedLanguages.contains(currentLocaleInfo.pluralLangCode)) {
+                if (customLanguages != null) {
+                    if (onCustomChanged != null) onCustomChanged.run(new HashSet<>(selectedLanguages));
+                } else if (selectedLanguages.size() == 1 && selectedLanguages.contains(currentLocaleInfo.pluralLangCode)) {
                     updateRestrictedLanguages(null, null);
                 } else {
                     updateRestrictedLanguages(selectedLanguages, true);
@@ -613,6 +633,7 @@ public class RestrictedLanguagesSelectActivity extends BaseFragment implements N
     public boolean isSupportEdgeToEdge() {
         return true;
     }
+
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

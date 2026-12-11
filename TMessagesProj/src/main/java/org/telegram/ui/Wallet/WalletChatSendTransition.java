@@ -94,6 +94,7 @@ public final class WalletChatSendTransition {
                 renderFailed = true;
             }
         };
+
         coolDiamond.setAlpha(.001f);
         coolDiamond.setPaused(false);
         overlay.addView(coolDiamond, LayoutHelper.createFrame(60, 60, Gravity.TOP | Gravity.LEFT));
@@ -108,6 +109,8 @@ public final class WalletChatSendTransition {
         animation.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animator) {
+
+
                 if (sheet != null) org.telegram.messenger.AndroidUtilities.hideKeyboard(source);
             }
 
@@ -149,6 +152,7 @@ public final class WalletChatSendTransition {
                 to.setEmpty();
             }
         }
+
         if (SystemClock.uptimeMillis() - created > 700 || renderFailed || !root.isAttachedToWindow()) {
             started = true;
             diamond.setAlpha(0f);
@@ -167,6 +171,7 @@ public final class WalletChatSendTransition {
         if (sheet != null) sheet.setGramSendTransitionProgress(exitProgress);
         else outgoing.setTranslationY(outgoing.getHeight() * exitProgress);
         if (landing == null || to.isEmpty()) return;
+
         ChatActionCell cell = chat.findWalletSendLanding(transaction);
         if (cell != landing) {
             landing.walletActionLayout.holdDiamondForFlight(false);
@@ -209,7 +214,8 @@ public final class WalletChatSendTransition {
             WalletSendTransition.updateSourceBounds(source, outgoing, root, from);
         } else {
             from.set(WalletSendTransition.bounds(source, root));
-            from.offset(0, sheet.currentPanTranslationY - sheet.getGramSendExitTranslationY());
+
+            from.offset(0, -sheet.getGramSendExitTranslationY());
         }
     }
 
@@ -247,6 +253,7 @@ public final class WalletChatSendTransition {
             yaw += (float) Math.IEEEremainder(landing.walletActionLayout.getFlightYaw() - yaw, Math.PI * 2) * blend;
             pitch += (landing.walletActionLayout.getFlightPitch() - pitch) * blend;
         }
+
         coolDiamond.setPose(yaw, pitch, true, true);
     }
 
@@ -279,6 +286,7 @@ public final class WalletChatSendTransition {
         source.setAlpha(sourceAlpha);
         if (sheet == null) outgoing.setTranslationY(0f);
         else sheet.setGramSendTransitionProgress(1f);
+
         ViewGroup particleRoot = root;
         if (sheet != null && landed && particles.isActive() && chat.getParentLayout() != null) {
             ViewGroup chatRoot = chat.getParentLayout().getView();

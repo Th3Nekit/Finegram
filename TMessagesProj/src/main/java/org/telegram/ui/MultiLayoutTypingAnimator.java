@@ -21,13 +21,26 @@ import java.util.List;
 
 public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallback {
 
+
     public interface Block {
+
         Layout getLayout();
+
+
         View getParentView();
+
+
+        default String getTypingSegment() { return null; }
+
+
+        default boolean isTypingDisabled() { return false; }
     }
 
+
     public static final float MIN_SPEED_DP_PER_SEC = 40f;
+
     public static final float TARGET_DURATION_SEC = 1.05f;
+
     public static final float FADE_IN_SEC = 0.2f;
 
     private static final float EPS = 0.001f;
@@ -37,7 +50,9 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
 
     private List<? extends Block> blocks = new ArrayList<Block>();
 
+
     private final ArrayList<Float> blockAlphas = new ArrayList<>();
+
 
     private int   curBlockIdx = 0;
     private int   curLineIdx  = 0;
@@ -47,15 +62,20 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
     private boolean finished  = true;
     private long lastFrameNs  = 0L;
 
+
     private float speedPxPerSec = dp(MIN_SPEED_DP_PER_SEC);
 
     public void setInvalidateTarget(View invalidateTarget) {
         this.invalidateTarget = invalidateTarget;
     }
 
+
     private View lastInvalidatedView;
 
+
     private void applyBlockAlphas(float dtSec) {
+
+
         View prev = null;
         for (int i = 0, n = blocks.size(); i < n; i++) {
             final Block b = blocks.get(i);
@@ -65,7 +85,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
             final float next;
             if (cur == target) {
                 next = cur;
-            } else if (dtSec <= 0f || FADE_IN_SEC <= 0f) {
+            } else if (dtSec <= 0f || FADE_IN_SEC <= 0f || b.isTypingDisabled()) {
                 next = target;
             } else {
                 final float step = dtSec / FADE_IN_SEC;
@@ -75,12 +95,14 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
                 blockAlphas.set(i, next);
             }
 
+
             final View v = b.getParentView();
             if (v == null || v == prev) continue;
             prev = v;
             if (v.getAlpha() != next) v.setAlpha(next);
         }
     }
+
 
     private void resetBlockAlphas() {
         for (int i = 0, n = blockAlphas.size(); i < n; i++) {
@@ -94,6 +116,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
             if (v.getAlpha() != 1f) v.setAlpha(1f);
         }
     }
+
 
     public float getBlockAlpha(Block block) {
         final int idx = indexOf(block);
@@ -109,6 +132,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         }
         if (v != null) {
             v.invalidate();
+
             if (lastInvalidatedView != null && lastInvalidatedView != v) {
                 lastInvalidatedView.invalidate();
             }
@@ -118,6 +142,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         }
     }
 
+
     public void setBlocks(List<? extends Block> newBlocks) {
         if (!blocks.isEmpty() && curBlockIdx >= blocks.size()) {
             curBlockIdx = blocks.size() - 1;
@@ -126,11 +151,28 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
             xPosition = l == null ? 0 : l.getLineWidth(curLineIdx);
         }
 
+
+        String caretSegment = null;
+        int caretOffset = 0;
+        if (curBlockIdx >= 0 && curBlockIdx < blocks.size()) {
+            caretSegment = blocks.get(curBlockIdx).getTypingSegment();
+            if (caretSegment != null) {
+                int start = curBlockIdx;
+                while (start > 0 && caretSegment.equals(blocks.get(start - 1).getTypingSegment())) start--;
+                caretOffset = curBlockIdx - start;
+            }
+        }
+
         this.blocks = (newBlocks != null) ? newBlocks : new ArrayList<Block>();
+
+        if (caretSegment != null) {
+            moveCaretToSegment(caretSegment, caretOffset);
+        }
 
         recalcSpeed();
 
         finished = isAtAbsoluteEnd();
+
 
         while (blockAlphas.size() > this.blocks.size()) {
             blockAlphas.remove(blockAlphas.size() - 1);
@@ -145,6 +187,37 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         invalidate();
     }
 
+
+    private void moveCaretToSegment(String segment, int offset) {
+        int start = -1, end = -1;
+        for (int i = 0, n = blocks.size(); i < n; i++) {
+            if (segment.equals(blocks.get(i).getTypingSegment())) {
+                if (start < 0) start = i;
+                end = i + 1;
+            } else if (start >= 0) {
+                break;
+            }
+        }
+        if (start < 0) return;
+        final int idx = start + offset;
+        if (idx < end) {
+            if (idx != curBlockIdx) {
+                curBlockIdx = idx;
+                final Layout l = blocks.get(idx).getLayout();
+                final int lineCount = l == null ? 0 : l.getLineCount();
+                if (curLineIdx >= lineCount) {
+                    curLineIdx = Math.max(0, lineCount - 1);
+                    xPosition = lineCount == 0 ? 0f : lineWidth(l, curLineIdx);
+                }
+            }
+        } else {
+            curBlockIdx = end;
+            curLineIdx = 0;
+            xPosition = 0f;
+        }
+    }
+
+
     public void reset() {
         curBlockIdx = 0;
         curLineIdx  = 0;
@@ -155,6 +228,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         invalidate();
     }
 
+
     public void start() {
         if (running) return;
         running = true;
@@ -162,6 +236,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         lastFrameNs = 0L;
         choreo.postFrameCallback(this);
     }
+
 
     public void stop() {
         if (!running) return;
@@ -184,7 +259,9 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         this.onFinishRunnable = onFinishRunnable;
     }
 
+
     public int getCurrentBlockIndex() { return curBlockIdx; }
+
 
     public int   getFadeLineIndex(Block block) {
         return isFadeBlock(block) ? curLineIdx : -1;
@@ -193,6 +270,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         return isFadeBlock(block) ? xPosition : 0f;
     }
 
+
     public boolean needDraw(Block block) {
         int idx = indexOf(block);
         if (idx < 0 || blocks.isEmpty()) return false;
@@ -200,12 +278,14 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         if (idx < curBlockIdx) return true;
         if (idx > curBlockIdx) return false;
 
+
         return true;
     }
 
+
     public boolean isFadeBlock(Block block) {
         int idx = indexOf(block);
-        if (idx != curBlockIdx) return false;
+        if (idx != curBlockIdx || block.isTypingDisabled()) return false;
         Layout l = block.getLayout();
         if (l == null || curLineIdx >= l.getLineCount()) return false;
         return true;
@@ -247,8 +327,10 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
 
         while (delta > 0f) {
             if (curBlockIdx >= blocks.size()) { finished = true; break; }
-            Layout lay = blocks.get(curBlockIdx).getLayout();
-            if (lay == null || lay.getLineCount() == 0) {
+            final Block block = blocks.get(curBlockIdx);
+            Layout lay = block.getLayout();
+            if (lay == null || lay.getLineCount() == 0 || block.isTypingDisabled()) {
+
                 curBlockIdx++;
                 curLineIdx = 0;
                 xPosition = 0f;
@@ -256,18 +338,21 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
             }
 
             if (curLineIdx >= lay.getLineCount()) {
+
                 curLineIdx = lay.getLineCount() - 1;
                 xPosition = lineWidth(lay, curLineIdx);
             }
 
             float w = lineWidth(lay, curLineIdx);
             if (w <= EPS) {
+
                 if (!nextLineOrBlock(lay)) continue;
                 else break;
             }
 
             float remain = w - xPosition;
             if (remain <= EPS) {
+
                 if (!nextLineOrBlock(lay)) continue;
                 else break;
             }
@@ -285,6 +370,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
 
         finished = isAtAbsoluteEnd();
     }
+
 
     private boolean nextLineOrBlock(Layout lay) {
         curLineIdx++;
@@ -312,12 +398,14 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         speedPxPerSec = Math.max(minPxPerSec, desired);
     }
 
+
     private float computeRemainingPixels() {
         if (blocks.isEmpty()) return 0f;
 
         float total = 0f;
 
         for (int bi = curBlockIdx; bi < blocks.size(); bi++) {
+            if (blocks.get(bi).isTypingDisabled()) continue;
             Layout l = blocks.get(bi).getLayout();
             if (l == null) continue;
 
@@ -350,6 +438,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         int i = lastIdx;
         Layout lay = null;
         for (; i >= 0; i--) {
+            if (blocks.get(i).isTypingDisabled()) continue;
             lay = blocks.get(i).getLayout();
             if (lay != null && lay.getLineCount() > 0) break;
         }
@@ -377,11 +466,6 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
     }
 
 
-
-
-
-
-
     private static final float FADE_WIDTH_DP = 50f;
     private static final Paint MASK_PAINT;
     private static final LinearGradient GRADIENT;
@@ -394,9 +478,11 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         MASK_PAINT.setShader(GRADIENT);
     }
 
+
     public interface Renderer {
         void draw(Canvas canvas);
     }
+
 
     public static void drawLayoutWithLastLineFade(
             Canvas canvas,
@@ -406,6 +492,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
     ) {
         drawLayoutWithLastLineFade(canvas, layout, lineIndex, xPosition, null);
     }
+
 
     public static void drawLayoutWithLastLineFade(
             Canvas canvas,
@@ -481,6 +568,7 @@ public final class MultiLayoutTypingAnimator implements Choreographer.FrameCallb
         canvas.restoreToCount(sc);
 
     }
+
 
     public static void drawHorizontalFadeMask(
             Canvas canvas,

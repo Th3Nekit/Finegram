@@ -1,6 +1,9 @@
 /**
  * This is the source code of Finegram for Android.
  * It is licensed under GNU GPL v. 2 or later.
+ *
+ * Обход блокировок: MTProto поверх WebSocket. Своя реализация на
+ * наши серверы.
  */
 
 package com.th3nekit.finegram.net.bypass;
@@ -12,15 +15,36 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 public final class WebSocketPool {
+
+    /**
+     * Сколько соединению позволено пролежать без дела.
+     *
+     * Две минуты — слишком много: за это время мобильная сеть успевает закрыть соединение
+     * со своей стороны, не сказав нам, и мы отдаём мертвеца.
+     *
+     * Теперь выдача подтверждает живость настоящим обменом ping-pong, поэтому окно можно
+     * не держать совсем узким. Пятнадцать секунд означали, что почти весь запас уходил в
+     * мусор, не дождавшись дела, и каждое соединение приходилось поднимать заново — это и
+     * выглядело как долгое подключение. Минута — срок, за который сервер ещё не закрывает
+     * простаивающее соединение сам.
+     */
     private static final long MAX_AGE_MS = 60_000L;
+
+    /**
+     * Сколько ждём ответа от простоявшего соединения, прежде чем счесть его мёртвым.
+     *
+     * Четверти секунды мало: мобильная сеть после простоя будит радиомодуль, и первый
+     * обмен с европейским сервером занимает заметно дольше. По такому сроку мы
+     * выбрасывали живые соединения и поднимали новые — это и выглядело как долгое
+     * подключение.
+     */
     private static final int HEALTH_TIMEOUT_MS = 1200;
-    private static final int MEASURE_TIMEOUT_MS = 5000;
     private static final int MAX_PER_KEY = 4;
-    private static final int MAX_TOTAL = 8;
 
     private static final class Entry {
         final RawWebSocket ws;
@@ -37,31 +61,66 @@ public final class WebSocketPool {
     private final HashMap<Long, ArrayDeque<Entry>> idle = new HashMap<>();
 
     private static long keyOf(int dc, boolean isMedia) {
+        
         return ((long) dc << 1) | (isMedia ? 1L : 0L);
     }
 
     public RawWebSocket get(int dc, boolean isMedia) {
-        ArrayList<RawWebSocket> toClose = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        long key = keyOf(dc, isMedia);
+        List<RawWebSocket> toClose = null;
         RawWebSocket candidate = null;
         synchronized (lock) {
-            pruneLocked(System.currentTimeMillis(), toClose);
-            long key = keyOf(dc, isMedia);
             ArrayDeque<Entry> q = idle.get(key);
-            if (q != null) {
-                Iterator<Entry> it = q.iterator();
-                while (it.hasNext()) {
-                    Entry entry = it.next();
-                    if (!entry.healthCheckInProgress) {
-                        candidate = entry.ws;
-                        it.remove();
-                        break;
-                    }
+            if (q == null || q.isEmpty()) {
+                return null;
+            }
+            
+            int candidates = q.size();
+            while (candidates-- > 0 && !q.isEmpty()) {
+                Entry e = q.pollFirst();
+                if (e == null || e.ws == null) {
+                    continue;
                 }
-                if (q.isEmpty()) idle.remove(key);
+                if (e.healthCheckInProgress) {
+                    q.addLast(e);
+                    continue;
+                }
+                boolean closed;
+                try {
+                    closed = e.ws.isClosed();
+                } catch (Throwable t) {
+                    if (toClose == null) toClose = new ArrayList<>(2);
+                    toClose.add(e.ws);
+                    continue;
+                }
+                if (closed) {
+                    if (toClose == null) toClose = new ArrayList<>(2);
+                    toClose.add(e.ws);
+                    continue;
+                }
+                if ((now - e.acquiredAtMs) > MAX_AGE_MS) {
+                    if (toClose == null) toClose = new ArrayList<>(2);
+                    toClose.add(e.ws);
+                    continue;
+                }
+                candidate = e.ws;
+                break;
+            }
+            if (q.isEmpty()) {
+                idle.remove(key);
             }
         }
-        closeAll(toClose);
-        if (candidate == null) return null;
+        if (toClose != null) {
+            for (RawWebSocket ws : toClose) {
+                safeClose(ws);
+            }
+        }
+        if (candidate == null) {
+            return null;
+        }
+        // Спрашиваем уже вне замка: ответа ждём до четверти секунды, и держать на это
+        // время весь запас взаперти незачем.
         if (!candidate.alive(HEALTH_TIMEOUT_MS)) {
             safeClose(candidate);
             return null;
@@ -70,218 +129,142 @@ public final class WebSocketPool {
     }
 
     public void put(int dc, boolean isMedia, RawWebSocket ws) {
-        if (ws == null || isClosed(ws)) return;
-        ArrayList<RawWebSocket> toClose = new ArrayList<>();
-        synchronized (lock) {
-            long now = System.currentTimeMillis();
-            pruneLocked(now, toClose);
-            long key = keyOf(dc, isMedia);
-            ArrayDeque<Entry> q = idle.get(key);
-            boolean accepted = true;
-            if (q != null && q.size() >= MAX_PER_KEY) {
-                accepted = evictOldestLocked(key, toClose);
+        if (ws == null) {
+            return;
+        }
+        try {
+            if (ws.isClosed()) {
+                return;
             }
-            if (accepted && countLocked() >= MAX_TOTAL) {
-                accepted = evictOldestLocked(null, toClose);
+        } catch (Throwable t) {
+            return;
+        }
+        long key = keyOf(dc, isMedia);
+        RawWebSocket evicted = null;
+        boolean accepted = true;
+        synchronized (lock) {
+            ArrayDeque<Entry> q = idle.get(key);
+            if (q == null) {
+                q = new ArrayDeque<>(MAX_PER_KEY);
+                idle.put(key, q);
+            }
+            if (q.size() >= MAX_PER_KEY) {
+                
+                Iterator<Entry> it = q.iterator();
+                while (it.hasNext()) {
+                    Entry old = it.next();
+                    if (old != null && !old.healthCheckInProgress) {
+                        it.remove();
+                        evicted = old.ws;
+                        break;
+                    }
+                }
+                if (evicted == null) {
+                    accepted = false;
+                }
             }
             if (accepted) {
-                idle.computeIfAbsent(key, ignored -> new ArrayDeque<>(MAX_PER_KEY))
-                        .addLast(new Entry(ws, now));
-            } else {
-                toClose.add(ws);
+                q.addLast(new Entry(ws, System.currentTimeMillis()));
+            } else if (q.isEmpty()) {
+                idle.remove(key);
             }
         }
-        closeAll(toClose);
+        if (evicted != null) {
+            safeClose(evicted);
+        }
+        if (!accepted) {
+            safeClose(ws);
+        }
     }
 
-    public long measure(int preferredDc) {
-        ArrayList<RawWebSocket> toClose = new ArrayList<>();
-        Entry picked;
-        synchronized (lock) {
-            pruneLocked(System.currentTimeMillis(), toClose);
-            picked = freeLocked(idle.get(keyOf(preferredDc, false)));
-            if (picked == null) {
-                for (ArrayDeque<Entry> q : idle.values()) {
-                    if ((picked = freeLocked(q)) != null) break;
-                }
-            }
-            if (picked != null) picked.healthCheckInProgress = true;
-        }
-        closeAll(toClose);
-        if (picked == null) return -1;
-        long started = System.nanoTime();
-        boolean healthy = picked.ws.alive(MEASURE_TIMEOUT_MS);
-        long rtt = (System.nanoTime() - started) / 1_000_000L;
-        synchronized (lock) {
-            picked.healthCheckInProgress = false;
-            if (!healthy) {
-                Iterator<Map.Entry<Long, ArrayDeque<Entry>>> it = idle.entrySet().iterator();
-                while (it.hasNext()) {
-                    ArrayDeque<Entry> q = it.next().getValue();
-                    q.remove(picked);
-                    if (q.isEmpty()) it.remove();
-                }
-            }
-        }
-        if (!healthy) {
-            safeClose(picked.ws);
-            return -1;
-        }
-        return Math.max(1, rtt);
-    }
-
-    private static Entry freeLocked(ArrayDeque<Entry> q) {
-        if (q == null) return null;
-        for (Entry entry : q) {
-            if (!entry.healthCheckInProgress) return entry;
-        }
-        return null;
-    }
-
+    /** Сколько готовых соединений лежит для этого датацентра. */
     public int size(int dc, boolean isMedia) {
-        ArrayList<RawWebSocket> toClose = new ArrayList<>();
-        int size;
         synchronized (lock) {
-            pruneLocked(System.currentTimeMillis(), toClose);
-            ArrayDeque<Entry> q = idle.get(keyOf(dc, isMedia));
-            size = q == null ? 0 : q.size();
+            final ArrayDeque<Entry> q = idle.get(keyOf(dc, isMedia));
+            return q == null ? 0 : q.size();
         }
-        closeAll(toClose);
-        return size;
-    }
-
-    public boolean hasRoom(int dc, boolean isMedia, int target) {
-        ArrayList<RawWebSocket> toClose = new ArrayList<>();
-        boolean room;
-        synchronized (lock) {
-            pruneLocked(System.currentTimeMillis(), toClose);
-            ArrayDeque<Entry> q = idle.get(keyOf(dc, isMedia));
-            room = countLocked() < MAX_TOTAL
-                    && (q == null || q.size() < Math.min(target, MAX_PER_KEY));
-        }
-        closeAll(toClose);
-        return room;
     }
 
     public void clear() {
-        WsSocketCleanup.close(detachAll(), null);
-    }
-
-    ArrayList<RawWebSocket> detachAll() {
         ArrayList<RawWebSocket> all = new ArrayList<>();
         synchronized (lock) {
             for (ArrayDeque<Entry> q : idle.values()) {
-                for (Entry entry : q) all.add(entry.ws);
+                for (Entry e : q) {
+                    if (e != null && e.ws != null) {
+                        all.add(e.ws);
+                    }
+                }
             }
             idle.clear();
         }
-        return all;
+        for (RawWebSocket ws : all) {
+            safeClose(ws);
+        }
     }
 
     public void healthScan() {
-        ArrayList<RawWebSocket> toClose = new ArrayList<>();
+        
+        Set<Entry> claimedEntries = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Entry> failedEntries = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         ArrayList<Entry> snapshot = new ArrayList<>();
         synchronized (lock) {
-            pruneLocked(System.currentTimeMillis(), toClose);
-            for (ArrayDeque<Entry> q : idle.values()) {
-                for (Entry entry : q) {
-                    if (!entry.healthCheckInProgress) {
-                        entry.healthCheckInProgress = true;
-                        snapshot.add(entry);
+            for (ArrayDeque<Entry> queue : idle.values()) {
+                for (Entry e : queue) {
+                    if (e != null && e.ws != null && !e.healthCheckInProgress) {
+                        e.healthCheckInProgress = true;
+                        claimedEntries.add(e);
+                        snapshot.add(e);
                     }
                 }
             }
         }
-        closeAll(toClose);
-        toClose.clear();
-        Set<Entry> failed = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Entry entry : snapshot) {
+        for (Entry e : snapshot) {
+            boolean ok;
             try {
-                if (isClosed(entry.ws) || !entry.ws.ping(new byte[0], HEALTH_TIMEOUT_MS)) failed.add(entry);
+                ok = !e.ws.isClosed() && e.ws.ping(new byte[0]);
             } catch (Throwable t) {
-                failed.add(entry);
+                ok = false;
+            }
+            if (!ok) {
+                failedEntries.add(e);
             }
         }
+        ArrayList<RawWebSocket> toClose = new ArrayList<>(failedEntries.size());
         synchronized (lock) {
             Iterator<Map.Entry<Long, ArrayDeque<Entry>>> it = idle.entrySet().iterator();
             while (it.hasNext()) {
-                ArrayDeque<Entry> q = it.next().getValue();
-                Iterator<Entry> entries = q.iterator();
-                while (entries.hasNext()) {
-                    Entry entry = entries.next();
-                    if (failed.contains(entry)) {
-                        entries.remove();
-                        toClose.add(entry.ws);
+                Map.Entry<Long, ArrayDeque<Entry>> kv = it.next();
+                ArrayDeque<Entry> q = kv.getValue();
+                Iterator<Entry> qi = q.iterator();
+                while (qi.hasNext()) {
+                    Entry e = qi.next();
+                    if (e == null) {
+                        qi.remove();
+                    } else if (failedEntries.contains(e)) {
+                        qi.remove();
+                        toClose.add(e.ws);
+                    } else if (claimedEntries.contains(e)) {
+                        e.healthCheckInProgress = false;
                     }
                 }
-                if (q.isEmpty()) it.remove();
-            }
-            for (Entry entry : snapshot) entry.healthCheckInProgress = false;
-            pruneLocked(System.currentTimeMillis(), toClose);
-        }
-        closeAll(toClose);
-        if (!toClose.isEmpty()) FileLog.d("WebSocketPool healthScan dropped=" + toClose.size());
-    }
-
-    private void pruneLocked(long now, ArrayList<RawWebSocket> toClose) {
-        Iterator<Map.Entry<Long, ArrayDeque<Entry>>> it = idle.entrySet().iterator();
-        while (it.hasNext()) {
-            ArrayDeque<Entry> q = it.next().getValue();
-            Iterator<Entry> entries = q.iterator();
-            while (entries.hasNext()) {
-                Entry entry = entries.next();
-                if (isClosed(entry.ws) || now - entry.acquiredAtMs > MAX_AGE_MS) {
-                    entries.remove();
-                    toClose.add(entry.ws);
-                }
-            }
-            if (q.isEmpty()) it.remove();
-        }
-    }
-
-    private int countLocked() {
-        int count = 0;
-        for (ArrayDeque<Entry> q : idle.values()) count += q.size();
-        return count;
-    }
-
-    private boolean evictOldestLocked(Long onlyKey, ArrayList<RawWebSocket> toClose) {
-        Entry oldest = null;
-        Long oldestKey = null;
-        for (Map.Entry<Long, ArrayDeque<Entry>> item : idle.entrySet()) {
-            if (onlyKey != null && !onlyKey.equals(item.getKey())) continue;
-            for (Entry entry : item.getValue()) {
-                if (!entry.healthCheckInProgress
-                        && (oldest == null || entry.acquiredAtMs < oldest.acquiredAtMs)) {
-                    oldest = entry;
-                    oldestKey = item.getKey();
+                if (q.isEmpty()) {
+                    it.remove();
                 }
             }
         }
-        if (oldest == null) return false;
-        ArrayDeque<Entry> q = idle.get(oldestKey);
-        q.remove(oldest);
-        if (q.isEmpty()) idle.remove(oldestKey);
-        toClose.add(oldest.ws);
-        return true;
-    }
-
-    private static boolean isClosed(RawWebSocket ws) {
-        try {
-            return ws.isClosed();
-        } catch (Throwable t) {
-            return true;
+        for (RawWebSocket ws : toClose) {
+            safeClose(ws);
         }
-    }
-
-    private static void closeAll(ArrayList<RawWebSocket> sockets) {
-        for (RawWebSocket ws : sockets) safeClose(ws);
+        if (!toClose.isEmpty()) {
+            FileLog.d("WebSocketPool healthScan dropped=" + toClose.size());
+        }
     }
 
     private static void safeClose(RawWebSocket ws) {
+        if (ws == null) return;
         try {
             ws.close();
-        } catch (Throwable ignored) {
+        } catch (Throwable ignore) {
         }
     }
 }

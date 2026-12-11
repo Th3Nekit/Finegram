@@ -322,7 +322,7 @@ public class CrashLogs implements Thread.UncaughtExceptionHandler {
             }
             File logFile = CrashLogs.shareLogs();
             bottomSheet.dismiss();
-            FGFileSender.pickChatAndSend(fragment, logFile, CrashLogs.getCrashReportMessage());
+            FGFileSender.pickChatAndSend(fragment, logFile, CrashLogs.getCrashReportMessage(), dialogId -> CrashLogs.deleteCrashLogs());
         } catch (IOException e) {
             FinegramLogger.e(e);
         }

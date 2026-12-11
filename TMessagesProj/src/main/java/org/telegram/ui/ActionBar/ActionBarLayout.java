@@ -85,6 +85,7 @@ import org.telegram.ui.EmptyBaseFragment;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.Components.Bulletin;
+import org.telegram.ui.Components.AttachSheetDialog;
 import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
@@ -2937,10 +2938,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         View fragmentView = fragment.fragmentView;
         if (fragmentView == null) {
             fragmentView = fragment.performCreateView(parentActivity);
+            if (fragmentView != null && FinegramChatsConfig.INSTANCE.getDisableVibration()) {
+                VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
+            }
             if (fragmentView != null && fragment.isSupportEdgeToEdge() && fragment.drawEdgeNavigationBar()) {
-                if (FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
-                }
                 ViewCompat.setOnApplyWindowInsetsListener(fragmentView, fragment::onInsetsInternal);
                 containerView.invalidate();
             }
@@ -2952,7 +2953,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
         }
         if (!fragment.hasOwnBackground && fragmentView.getBackground() == null) {
-            ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
+            int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
+            if (Color.alpha(bg) < 255) {
+                fragmentView.setBackgroundColor(ColorUtils.setAlphaComponent(bg, 255));
+            } else {
+                ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
+            }
         }
         containerView.addView(fragmentView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         containerView.setShouldHandleBottomInsets(fragment.getEdgeToEdgeSupportMode());
@@ -2975,10 +2981,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         View fragmentView = fragment.fragmentView;
         if (fragmentView == null) {
             fragmentView = fragment.performCreateView(parentActivity);
+            if (fragmentView != null && FinegramChatsConfig.INSTANCE.getDisableVibration()) {
+                VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
+            }
             if (fragmentView != null && fragment.isSupportEdgeToEdge() && fragment.drawEdgeNavigationBar()) {
-                if (FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
-                }
                 ViewCompat.setOnApplyWindowInsetsListener(fragmentView, fragment::onInsetsInternal);
                 containerView.invalidate();
             }
@@ -2990,7 +2996,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
         }
         if (!fragment.hasOwnBackground && fragmentView.getBackground() == null) {
-            ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
+            int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
+            if (Color.alpha(bg) < 255) {
+                fragmentView.setBackgroundColor(ColorUtils.setAlphaComponent(bg, 255));
+            } else {
+                ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
+            }
         }
         containerView.addView(fragmentView, Utilities.clamp(position, containerView.getChildCount(), 0), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         containerView.setShouldHandleBottomInsets(fragment.getEdgeToEdgeSupportMode());
@@ -3611,6 +3622,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     if (fragment.visibleDialog instanceof BottomSheet) {
                         BottomSheet sheet = (BottomSheet) fragment.visibleDialog;
                         addStartDescriptions(sheet.getThemeDescriptions());
+                    } else if (fragment.visibleDialog instanceof AttachSheetDialog) {
+                        addStartDescriptions(((AttachSheetDialog) fragment.visibleDialog).getThemeDescriptions());
                     } else if (fragment.visibleDialog instanceof AlertDialog) {
                         AlertDialog dialog = (AlertDialog) fragment.visibleDialog;
                         addStartDescriptions(dialog.getThemeDescriptions());
@@ -3627,6 +3640,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     addEndDescriptions(descriptions);
                     if (fragment.visibleDialog instanceof BottomSheet) {
                         addEndDescriptions(((BottomSheet) fragment.visibleDialog).getThemeDescriptions());
+                    } else if (fragment.visibleDialog instanceof AttachSheetDialog) {
+                        addEndDescriptions(((AttachSheetDialog) fragment.visibleDialog).getThemeDescriptions());
                     } else if (fragment.visibleDialog instanceof AlertDialog) {
                         addEndDescriptions(((AlertDialog) fragment.visibleDialog).getThemeDescriptions());
                     }

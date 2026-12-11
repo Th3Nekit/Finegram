@@ -64,10 +64,19 @@ public class WindowAnimatedInsetsProvider extends WindowInsetsAnimationCompat.Ca
     @Override
     public void onEnd(@NonNull WindowInsetsAnimationCompat animation) {
         super.onEnd(animation);
+        if (activeAnimationsCounter == 0) {
+
+            return;
+        }
         activeAnimationsCounter--;
         if (activeAnimationsCounter == 0) {
             dispatchWindowInsetsAnimationFinish();
         }
+    }
+
+
+    public void resetActiveAnimations() {
+        activeAnimationsCounter = 0;
     }
 
     private final ReferenceList<Listener> listeners =  new ReferenceList<>();

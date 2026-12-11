@@ -84,6 +84,34 @@ public final class FGDeletedStore {
         return store(account).isDeleted(dialogId, messageId);
     }
 
+    public static boolean hasLocalChatData(int account, long dialogId) {
+        if (dialogId == 0) {
+            return false;
+        }
+        try {
+            if (!inDialog(account, dialogId, 1).isEmpty()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
+            if (mc != null && mc.dialogMessage != null && mc.dialogMessage.get(dialogId) != null) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            org.telegram.SQLite.SQLiteDatabase db = org.telegram.messenger.MessagesStorage.getInstance(account).getDatabase();
+            if (db != null) {
+                Integer found = db.executeInt("SELECT 1 FROM messages_v2 WHERE uid = ? LIMIT 1", dialogId);
+                return found != null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     public static void preload(long dialogId) {
         preload(org.telegram.messenger.UserConfig.selectedAccount, dialogId);
     }

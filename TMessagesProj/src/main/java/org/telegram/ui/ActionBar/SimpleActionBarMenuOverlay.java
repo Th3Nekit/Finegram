@@ -156,6 +156,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private boolean opened;
     private boolean startFromPill;
+
+    private boolean pillGlass;
+    private float glassAlpha;
     private boolean trackingOutside;
     private long openedAt;
     private Runnable onClosed;
@@ -202,6 +205,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         open(host, null, content);
     }
 
+
+    public float getGlassAlpha() {
+        return glass == null ? 1f : glassAlpha;
+    }
+
     void open(MenuOverlayHost bar, @Nullable ActionBarMenuItem item, ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
         if (opened && this.bar == bar && this.item == item) {
             return;
@@ -212,7 +220,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         this.bar = bar;
         this.item = item;
         pillBelow = bar.isMenuFromPillBelow();
-        centered = bar.isMenuCentered();
+        centered = bar.isMenuCentered() || bar.isMenuCentered(item);
         menuPlaced = false;
         if (this.content != content) {
             if (this.content != null) {
@@ -366,11 +374,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 layout.setBackgroundColor(backgroundColor);
             }
             layout.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
+            layout.setEdgeRowsInset(0);
         }
     }
 
 
-    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int paddingVertical) {
+    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int edgeInset) {
         boolean saved = false;
         for (int i = 0; i < popupStates.size(); i++) {
             if (popupStates.get(i).layout == layout) {
@@ -383,7 +392,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
-        layout.setPadding(0, paddingVertical, 0, paddingVertical);
+        layout.setPadding(0, 0, 0, 0);
+        layout.setEdgeRowsInset(edgeInset);
     }
 
     private void restorePopupLook() {
@@ -420,7 +430,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 if (swipeBack.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                     final ActionBarPopupWindow.ActionBarPopupWindowLayout page = (ActionBarPopupWindow.ActionBarPopupWindowLayout) swipeBack.getChildAt(i);
 
-                    takeOffPopupLook(page, 0);
+                    takeOffPopupLook(page, dp(5));
                     ThemeBind.updateTree(page, false);
                     ItemOptions.setGapBackgroundColor(page, Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, bar.getMenuResourcesProvider()), 0.06f));
                 }
@@ -510,8 +520,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             menuH = f * (1f - u * u * (3f - 2f * u));
 
             final float tw = t - 0.2f;
-            wobble = tw > 0 && startFromPill ? 0.07f * f * (float) Math.exp(-tw / 0.11f) * (float) Math.sin(2 * Math.PI * tw / 0.17f) : 0f;
-            if (startFromPill ? tw > 0.45f : tw >= 0) {
+            wobble = tw > 0 && pillGlass ? 0.07f * f * (float) Math.exp(-tw / 0.11f) * (float) Math.sin(2 * Math.PI * tw / 0.17f) : 0f;
+            if (pillGlass ? tw > 0.45f : tw >= 0) {
                 wobble = 0;
                 post(() -> {
                     if (!opened && animating) {
@@ -651,6 +661,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             return;
         }
         startFromPill = bar.getMenuItemGlassRect(item, startRect);
+        pillGlass = startFromPill && bar.hasGlassUnderMenu(item);
         computeOffset(bar.getMenuHostView());
         startRect.offset(offset[0], offset[1]);
     }
@@ -706,10 +717,25 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
         final int p = dp(6);
 
-        final float glassAlpha = startFromPill && bar.hasButtonGlass() ? 1f : Utilities.clamp01(m / 0.25f);
+
+        final boolean keepsUnder = pillGlass && bar.hasButtonGlass() && bar.keepsButtonGlassUnderMenu();
+        float glassAlpha = pillGlass && bar.hasButtonGlass() && !keepsUnder ? 1f : Utilities.clamp01(m / 0.25f);
+        final float wasGlassAlpha = this.glassAlpha;
+        final boolean waitsForGlass = keepsUnder && glass != null && !glass.hasDisplayList();
+        if (waitsForGlass) {
+
+            glassAlpha = glassAlpha > 0 ? 1.5f / 255f : 0f;
+            this.glassAlpha = 0f;
+        } else {
+            this.glassAlpha = glassAlpha;
+        }
+        if (this.glassAlpha != wasGlassAlpha) {
+
+            bar.getMenuHostView().invalidate();
+        }
         if (glass != null) {
 
-            glassColorsFactor = startFromPill ? Utilities.clamp01(m) : 1f;
+            glassColorsFactor = pillGlass ? Utilities.clamp01(m) : 1f;
 
             bar.setMenuGlassFrostedProgress(glassColorsFactor);
             glass.updateColors();
@@ -799,7 +825,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         canvas.restore();
 
-        if (animating) {
+
+        if (animating || waitsForGlass && opened) {
             invalidate();
         }
     }

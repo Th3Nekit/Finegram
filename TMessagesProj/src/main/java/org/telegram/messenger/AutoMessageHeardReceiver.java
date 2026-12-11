@@ -31,11 +31,11 @@ public class AutoMessageHeardReceiver extends BroadcastReceiver {
             if (user == null) {
                 Utilities.globalQueue.postRunnable(() -> {
                     TLRPC.User user1 = accountInstance.getMessagesStorage().getUserSync(dialogId);
-                    AndroidUtilities.runOnUIThread(() -> {
+                    AndroidUtilities.runOnUIThread(() -> com.th3nekit.finegram.privacy.FGGhost.runExplicitRead(() -> {
                         accountInstance.getMessagesController().putUser(user1, true);
                         MessagesController.getInstance(currentAccount).markDialogAsRead(dialogId, maxId, maxId, 0, false, 0, 0, true, 0);
                         MessagesController.getInstance(currentAccount).markReactionsAsRead(dialogId, 0);
-                    });
+                    }));
                 });
                 return;
             }
@@ -44,16 +44,18 @@ public class AutoMessageHeardReceiver extends BroadcastReceiver {
             if (chat == null) {
                 Utilities.globalQueue.postRunnable(() -> {
                     TLRPC.Chat chat1 = accountInstance.getMessagesStorage().getChatSync(-dialogId);
-                    AndroidUtilities.runOnUIThread(() -> {
+                    AndroidUtilities.runOnUIThread(() -> com.th3nekit.finegram.privacy.FGGhost.runExplicitRead(() -> {
                         accountInstance.getMessagesController().putChat(chat1, true);
                         MessagesController.getInstance(currentAccount).markDialogAsRead(dialogId, maxId, maxId, 0, false, 0, 0, true, 0);
                         MessagesController.getInstance(currentAccount).markReactionsAsRead(dialogId, 0);
-                    });
+                    }));
                 });
                 return;
             }
         }
-        MessagesController.getInstance(currentAccount).markDialogAsRead(dialogId, maxId, maxId, 0, false, 0, 0, true, 0);
-        MessagesController.getInstance(currentAccount).markReactionsAsRead(dialogId, 0);
+        com.th3nekit.finegram.privacy.FGGhost.runExplicitRead(() -> {
+            MessagesController.getInstance(currentAccount).markDialogAsRead(dialogId, maxId, maxId, 0, false, 0, 0, true, 0);
+            MessagesController.getInstance(currentAccount).markReactionsAsRead(dialogId, 0);
+        });
     }
 }

@@ -492,6 +492,12 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
         }
     }
 
+
+    public void setTopButtonsTranslationY(float ty) {
+        historyButtons.setTranslationY(ty);
+        backButton.setTranslationY(ty);
+    }
+
     public void setHistoryEnabled(boolean canUndo, boolean canRedo) {
         undoButton.setEnabled(canUndo);
         undoButton.setAlpha(canUndo ? 1f : 0.35f);

@@ -532,7 +532,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         likeStory(newReaction);
                     }
                 }
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                AndroidUtilities.performHapticFeedback(v, HapticFeedbackConstants.KEYBOARD_TAP);
                 v.playAnimation();
                 emojiAnimationsOverlay.showAnimationForWidget(v);
             }
@@ -1027,9 +1027,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
-                try {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                } catch (Exception ignore) {}
+                AndroidUtilities.performHapticFeedback(PeerStoriesView.this, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                 BottomSheet.Builder builder = new BottomSheet.Builder(getContext(), false, resourcesProvider);
                 builder.setTitle(formattedUrl);
                 builder.setTitleMultipleLines(true);
@@ -2066,41 +2064,13 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             createQualityItem(popupLayout);
                         }
 
-                        if (!unsupported && allowShare && !currentStory.isLive) {
-                            if (UserConfig.getInstance(currentAccount).isPremium()) {
-                                ActionBarMenuItem.addItem(popupLayout, R.drawable.msg_gallery, getString(R.string.SaveToGallery), false, resourcesProvider).setOnClickListener(v -> {
-                                    saveToGallery();
-                                    if (popupMenu != null) {
-                                        popupMenu.dismiss();
-                                    }
-                                });
-                            } else if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked()) {
-                                Drawable lockIcon = ContextCompat.getDrawable(context, R.drawable.msg_gallery_locked2);
-                                lockIcon.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(Color.WHITE, Color.BLACK, 0.5f), PorterDuff.Mode.MULTIPLY));
-                                CombinedDrawable combinedDrawable = new CombinedDrawable(
-                                        ContextCompat.getDrawable(context, R.drawable.msg_gallery_locked1),
-                                        lockIcon
-                                ) {
-                                    @Override
-                                    public void setColorFilter(ColorFilter colorFilter) {
-
-                                    }
-                                };
-                                ActionBarMenuSubItem item = ActionBarMenuItem.addItem(popupLayout, R.drawable.msg_gallery, getString(R.string.SaveToGallery), false, resourcesProvider);
-                                item.setIcon(combinedDrawable);
-                                item.setOnClickListener(v -> {
-                                    item.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                                    BulletinFactory bulletinFactory = BulletinFactory.global();
-                                    if (bulletinFactory != null) {
-                                        bulletinFactory.createSimpleBulletin(R.raw.ic_save_to_gallery, AndroidUtilities.replaceSingleTag(
-                                                getString(R.string.SaveStoryToGalleryPremiumHint),
-                                                () -> {
-                                                    PremiumFeatureBottomSheet sheet = new PremiumFeatureBottomSheet(storyViewer.fragment, PremiumPreviewFragment.PREMIUM_FEATURE_STORIES, false);
-                                                    delegate.showDialog(sheet);
-                                                })).show();
-                                    }
-                                });
-                            }
+                        if (!unsupported && !currentStory.isLive) {
+                            ActionBarMenuItem.addItem(popupLayout, R.drawable.msg_gallery, getString(R.string.SaveToGallery), false, resourcesProvider).setOnClickListener(v -> {
+                                saveToGallery();
+                                if (popupMenu != null) {
+                                    popupMenu.dismiss();
+                                }
+                            });
                         }
 
                         if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !isChannel) {
@@ -2641,9 +2611,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
             storiesLikeButton.setReaction(ReactionsLayoutInBubble.VisibleReaction.fromTL(currentStory.storyItem.sent_reaction));
             likeButtonContainer.setContentDescription(getString(R.string.AccDescrLiked));
-            try {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            } catch (Exception ignored) {}
+            AndroidUtilities.performHapticFeedback(PeerStoriesView.this, HapticFeedbackConstants.KEYBOARD_TAP);
             added = true;
         }
         if (isChannel && counterChanged) {
@@ -3161,9 +3129,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     if (stringText.length() > getMaxLength(currentAccount)) {
                         if (captionLimitView != null) {
                             AndroidUtilities.shakeViewSpring(captionLimitView, 3.5f);
-                            try {
-                                captionLimitView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                            } catch (Exception ignored) {}
+                            AndroidUtilities.performHapticFeedback(captionLimitView, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         }
                         return false;
                     }
@@ -3741,6 +3707,16 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             return;
         }
         File f = currentStory.getPath();
+        if ((f == null || !f.exists()) && currentStory.storyItem != null && currentStory.storyItem.media != null) {
+            if (currentStory.storyItem.media.document != null) {
+                f = FileLoader.getInstance(currentAccount).getPathToAttach(currentStory.storyItem.media.document, true);
+            } else if (currentStory.storyItem.media.photo != null) {
+                TLRPC.PhotoSize ps = FileLoader.getClosestPhotoSizeWithSize(currentStory.storyItem.media.photo.sizes, AndroidUtilities.getPhotoSize(), false, null, true);
+                if (ps != null) {
+                    f = FileLoader.getInstance(currentAccount).getPathToAttach(ps, true);
+                }
+            }
+        }
         boolean isVideo = currentStory.isVideo();
         if (f != null && f.exists()) {
             MediaController.saveFile(f.toString(), getContext(), isVideo ? 1 : 0, null, null, uri -> {
@@ -3987,9 +3963,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             } else {
                                 bulletinFactory.createSimpleBulletin(R.raw.forward, AndroidUtilities.replaceTags(LocaleController.formatPluralString("StorySharedToManyChats", dids.size(), dids.size()))).hideAfterBottomSheet(false).show();
                             }
-                            try {
-                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                            } catch (Exception ignored) {}
+                            AndroidUtilities.performHapticFeedback(PeerStoriesView.this, HapticFeedbackConstants.KEYBOARD_TAP);
                         }
                     }
                 };
@@ -7892,9 +7866,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     AlertsCreator.ensurePaidMessageConfirmation(currentAccount, dialogId, 1, payStars -> {
                         ReactionsEffectOverlay effectOverlay;
                         if (longpress && visibleReaction.emojicon != null) {
-                            try {
-                                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                            } catch (Exception ignored) {}
+                            AndroidUtilities.performHapticFeedback(PeerStoriesView.this, HapticFeedbackConstants.LONG_PRESS);
                             effectOverlay = new ReactionsEffectOverlay(
                                     view.getContext(), null,
                                     reactionsContainerLayout, null,
@@ -8082,9 +8054,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             if (movingReactionProgress > 0.8f && !effectStarted[0]) {
                                 effectStarted[0] = true;
                                 drawReactionEffect = true;
-                                try {
-                                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                                } catch (Exception ignored) {}
+                                AndroidUtilities.performHapticFeedback(PeerStoriesView.this, HapticFeedbackConstants.KEYBOARD_TAP);
                             }
                         });
                         animator.addListener(new AnimatorListenerAdapter() {
@@ -8096,9 +8066,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                                 if (!effectStarted[0]) {
                                     effectStarted[0] = true;
                                     drawReactionEffect = true;
-                                    try {
-                                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                                    } catch (Exception ignored) {}
+                                    AndroidUtilities.performHapticFeedback(PeerStoriesView.this, HapticFeedbackConstants.KEYBOARD_TAP);
                                 }
                                 storiesLikeButtonFinal.setAllowDrawReaction(true);
                                 storiesLikeButtonFinal.animateVisibleReaction();

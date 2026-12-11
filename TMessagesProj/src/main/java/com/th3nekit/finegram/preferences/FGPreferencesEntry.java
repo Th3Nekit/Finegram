@@ -347,6 +347,25 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        if (searching && item != null && item.id >= SEARCH_RESULT_ID_BASE) {
+            int idx = item.id - SEARCH_RESULT_ID_BASE;
+            if (idx < 0 || idx >= searchResults.size()) {
+                return true;
+            }
+            FGSettingsSearch.Result result = searchResults.get(idx);
+            BaseCGPreferencesEntry target = result.screenFactory.create();
+            String url = target != null ? target.buildDeepLinkForItemId(result.itemId) : null;
+            if (url == null || url.isEmpty()) {
+                return true;
+            }
+            ItemOptions.makeOptions(this, view)
+                    .setScrimViewBackground(listView.getClipBackground(view))
+                    .add(R.drawable.msg_copy, getString(R.string.CopyLink), () -> {
+                        AndroidUtilities.addToClipboard(url);
+                        BulletinFactory.of(this).createCopyLinkBulletin().show();
+                    }).setMinWidth(190).show();
+            return true;
+        }
         if (item.id == generalRow) {
             AndroidUtilities.addToClipboard("tg://" + DeeplinkHelper.DeepLinksRepo.FG_General);
             return true;

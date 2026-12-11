@@ -61,6 +61,7 @@ object VibrateUtil {
     }
 
     fun makeClickVibration() {
+        if (FinegramChatsConfig.disableVibration) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val vibrator = AndroidUtilities.getVibrator()
@@ -74,6 +75,7 @@ object VibrateUtil {
     }
 
     fun makeWaveVibration() {
+        if (FinegramChatsConfig.disableVibration) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val vibrator = AndroidUtilities.getVibrator()

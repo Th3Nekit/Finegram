@@ -43,8 +43,9 @@ public final class Dictation {
         if (!DictationModels.hasModels()) DictationModels.refresh();
     }
 
+
     public static boolean isEnabled() {
-        return DictationAsr.isUsable();
+        return DictationAsr.isSupported();
     }
 
     public static boolean isSimulated() {

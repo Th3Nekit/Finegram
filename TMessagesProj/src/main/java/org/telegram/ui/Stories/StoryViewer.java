@@ -457,9 +457,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                             if (swipeToReplyOffset > maxOffset && !swipeToReplyWaitingKeyboard) {
                                 swipeToReplyWaitingKeyboard = true;
                                 showKeyboard();
-                                try {
-                                    windowView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                                } catch (Exception ignored) {}
+                                AndroidUtilities.performHapticFeedback(windowView, HapticFeedbackConstants.KEYBOARD_TAP);
                             }
                             swipeToReplyProgress = Utilities.clamp(swipeToReplyOffset / maxOffset, 1f, 0);
                             if (storiesViewPager.getCurrentPeerView() != null) {
@@ -512,9 +510,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     if (swipeToReplyOffset != 0 && storiesIntro == null) {
                         if (velocityY < -1000 && !swipeToReplyWaitingKeyboard) {
                             swipeToReplyWaitingKeyboard = true;
-                            try {
-                                windowView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                            } catch (Exception ignored) {}
+                            AndroidUtilities.performHapticFeedback(windowView, HapticFeedbackConstants.KEYBOARD_TAP);
                             showKeyboard();
                         }
                     }
@@ -984,9 +980,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                                     final float wasSeek = currentPlayerScope.player.currentSeek;
                                     final float nowSeek = currentPlayerScope.player.seek((x - lastTouchX) / dp(220), videoDuration);
                                     if ((int) (nowSeek * 10) != (int) (wasSeek * 10)) {
-                                        try {
-                                            peerView.performHapticFeedback(9, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                                        } catch (Exception ignore) {}
+                                        AndroidUtilities.performHapticFeedback(peerView, 9, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                                     }
                                     peerView.storyContainer.invalidate();
                                     lastTouchX = x;

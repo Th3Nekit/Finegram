@@ -185,48 +185,123 @@ class SimpleSettingFactory:
     def __init__(self, custom_name=None, create_view_fn=None, bind_view_fn=None,
                  attached_view_handler=None, equals_handler=None,
                  content_equals_handler=None, is_clickable=True, is_shadow=False,
-                 on_click_handler=None, on_long_click_handler=None, link_alias=None):
+                 on_click_handler=None, on_long_click_handler=None, link_alias=None,
+                 create_view=None, bind_view=None, attached_view=None,
+                 equals=None, content_equals=None, on_click=None, on_long_click=None,
+                 **extra):
+        if callable(custom_name):
+            if bind_view_fn is not None and attached_view_handler is None and attached_view is None:
+                attached_view_handler = bind_view_fn
+                bind_view_fn = None
+            if create_view_fn is not None and bind_view_fn is None and bind_view is None:
+                bind_view_fn = create_view_fn
+            create_view_fn = custom_name
+            custom_name = None
         self.custom_name = custom_name
-        self.create_view_fn = create_view_fn
-        self.bind_view_fn = bind_view_fn
-        self.attached_view_handler = attached_view_handler
-        self.equals_handler = equals_handler
-        self.content_equals_handler = content_equals_handler
+        self.create_view_fn = create_view_fn if create_view_fn is not None else create_view
+        self.bind_view_fn = bind_view_fn if bind_view_fn is not None else bind_view
+        self.attached_view_handler = attached_view_handler if attached_view_handler is not None else attached_view
+        self.equals_handler = equals_handler if equals_handler is not None else equals
+        self.content_equals_handler = content_equals_handler if content_equals_handler is not None else content_equals
         self.is_clickable = is_clickable
         self.is_shadow = is_shadow
-        self.on_click_handler = on_click_handler
-        self.on_long_click_handler = on_long_click_handler
+        self.on_click_handler = on_click_handler if on_click_handler is not None else on_click
+        self.on_long_click_handler = on_long_click_handler if on_long_click_handler is not None else on_long_click
         self.link_alias = link_alias
+        self.extra = extra
 
     def create(self, *args, **kwargs):
         return self(*args, **kwargs)
 
+    @staticmethod
+    def _invoke_with_fallback(fn, primary_args, fallback_lists, call_kwargs):
+        import inspect
+        try:
+            sig = inspect.signature(fn)
+            params = list(sig.parameters.values())
+            has_varargs = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params)
+            has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
+            pos_count = sum(1 for p in params if p.kind in (
+                inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD))
+            if has_varargs:
+                return fn(*primary_args, **call_kwargs) if has_varkw else fn(*primary_args)
+            for candidate in fallback_lists:
+                if len(candidate) == pos_count:
+                    return fn(*candidate, **call_kwargs) if has_varkw else fn(*candidate)
+            if pos_count <= len(primary_args):
+                return fn(*primary_args[:pos_count], **call_kwargs) if has_varkw else fn(*primary_args[:pos_count])
+        except (ValueError, TypeError):
+            pass
+        for candidate in fallback_lists:
+            try:
+                return fn(*candidate)
+            except TypeError:
+                continue
+        return fn(primary_args[0])
+
     def __call__(self, *args, **kwargs):
         factory = self
+        call_kwargs = dict(kwargs)
+        link_alias = call_kwargs.pop("link_alias", factory.link_alias)
+        divider = call_kwargs.pop("divider", not factory.is_shadow)
+        on_click = call_kwargs.pop("on_click", factory.on_click_handler if factory.is_clickable else None)
+        on_long_click = call_kwargs.pop("on_long_click", factory.on_long_click_handler)
 
         def create_view(context):
             if factory.create_view_fn is None:
                 return None
             try:
-                return factory.create_view_fn(context, *args, **kwargs)
-            except TypeError:
-                return factory.create_view_fn(context)
+                from org.telegram.messenger import UserConfig
+                account = UserConfig.selectedAccount
+            except Exception:
+                account = 0
+            primary = (context, None, account, 0, None)
+            fallbacks = [
+                (context, *args),
+                (context, None, account, 0, None),
+                (context, None, account, 0),
+                (context, None),
+                (context,),
+            ]
+            view = factory._invoke_with_fallback(factory.create_view_fn, primary, fallbacks, call_kwargs)
+            if view is not None and factory.attached_view_handler is not None:
+                try:
+                    factory._invoke_with_fallback(
+                        factory.attached_view_handler,
+                        (view, None, account, 0, None),
+                        [(view, *args), (view, None), (view,)],
+                        call_kwargs,
+                    )
+                except Exception:
+                    pass
+            return view
 
         def bind_view(view):
             if factory.bind_view_fn is None:
                 return
             try:
-                factory.bind_view_fn(view, *args, **kwargs)
-            except TypeError:
-                factory.bind_view_fn(view)
+                from org.telegram.messenger import UserConfig
+                account = UserConfig.selectedAccount
+            except Exception:
+                account = 0
+            primary = (view, None, divider, account, None)
+            fallbacks = [
+                (view, *args),
+                (view, None, divider, account, None),
+                (view, None, divider, account),
+                (view, None, divider),
+                (view, None),
+                (view,),
+            ]
+            factory._invoke_with_fallback(factory.bind_view_fn, primary, fallbacks, call_kwargs)
 
         row = Custom(
             create_view=create_view,
             bind_view=bind_view if factory.bind_view_fn is not None else None,
-            on_click=factory.on_click_handler if factory.is_clickable else None,
-            on_long_click=factory.on_long_click_handler,
-            divider=not factory.is_shadow,
-            link_alias=factory.link_alias,
+            on_click=on_click,
+            on_long_click=on_long_click,
+            divider=divider,
+            link_alias=link_alias,
         )
         row.custom_name = factory.custom_name
         row.attached_view_handler = factory.attached_view_handler

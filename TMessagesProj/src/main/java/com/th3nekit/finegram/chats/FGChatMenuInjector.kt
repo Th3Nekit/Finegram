@@ -173,6 +173,15 @@ object FGChatMenuInjector {
             getString(R.string.FG_ClearDeletedInChat)
         )
 
+        if (!secretChat) {
+            val translating = chatActivity.messagesController.translateController.isTranslatingDialog(chatActivity.dialogId)
+            headerItem.lazilyAddSubItem(
+                ChatActivityHelper.OPTION_TRANSLATE_CHAT,
+                R.drawable.msg_translate,
+                getString(if (translating) R.string.FG_TranslateChat_Hide else R.string.FG_TranslateChat)
+            )
+        }
+
         if (
             FinegramChatsConfig.centerChatTitle
             && (currentUser != null && currentUser.linked_community_id.toInt() != 0 || currentChat != null && currentChat.linked_community_id.toInt() != 0)

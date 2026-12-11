@@ -72,6 +72,7 @@ public final class FinegramGhostPrefs {
 
     public static boolean isLocalRead(long dialogId) {
         return dialogId != 0 && !DialogObject.isEncryptedDialog(dialogId)
+                && !FGGhost.isExplicitReadActive()
                 && FinegramPrivacyConfig.INSTANCE.getGhostMode()
                 && FinegramPrivacyConfig.INSTANCE.getGhostHideReading()
                 && !FGGhostExceptions.excluded(dialogId);

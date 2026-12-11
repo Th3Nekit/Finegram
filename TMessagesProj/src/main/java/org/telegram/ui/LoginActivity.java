@@ -9,7 +9,7 @@
 package org.telegram.ui;
 
 import com.th3nekit.finegram.core.ui.FGAvatars;
-
+import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.AndroidUtilities.replaceArrows;
@@ -476,7 +476,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 postInvalidateOnAnimation();
             }
         }
-    
+
         private int colorsGeneration = ThemeBind.generation();
 
         @Override
@@ -485,7 +485,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 paint.setColor(Theme.getColor(Theme.key_login_progressInner));
                 paint2.setColor(Theme.getColor(Theme.key_login_progressOuter));
                 invalidate();
-        
+
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -1707,6 +1707,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         ContactsController.getInstance(currentAccount).checkAppAccount();
         MessagesController.getInstance(currentAccount).checkPromoInfo(true);
         ConnectionsManager.getInstance(currentAccount).updateDcSettings();
+        SimBindController.getInstance(currentAccount).onLogin();
         MessagesController.getInstance(currentAccount).loadAppConfig();
         MessagesController.getInstance(currentAccount).loadWebBrowserConfig();
         MessagesController.getInstance(currentAccount).checkPeerColors(false);
@@ -2904,10 +2905,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
                                         builder.setPositiveButton(getString("Continue", R.string.Continue), null);
                                         int resId;
-                                        
+
                                             builder.setMessage(LocaleController.getString("AllowReadCall", R.string.AllowReadCall));
                                             resId = R.raw.incoming_calls;
-                                        
+
                                         builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
                                         permissionsDialog = showDialog(builder.create());
                                         confirmedNumber = true;
@@ -2976,10 +2977,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
                             builder.setPositiveButton(getString("Continue", R.string.Continue), null);
                             int resId;
-                            
+
                                 builder.setMessage(getString( R.string.AllowReadCall));
                                 resId = R.raw.incoming_calls;
-                            
+
                             builder.setTopAnimation(resId, 46, false, Theme.getColor(Theme.key_dialogTopBackground)); builder.setTopBackgroundColorKey(Theme.key_dialogTopBackground, null);
                             permissionsDialog = showDialog(builder.create());
                             confirmedNumber = true;

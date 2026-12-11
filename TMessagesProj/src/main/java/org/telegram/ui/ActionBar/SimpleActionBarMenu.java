@@ -88,6 +88,8 @@ public class SimpleActionBarMenu extends LinearLayout {
                     item.toggleSubMenu();
                 }
             } else if (item.isSearchField()) {
+
+                parentBar.setSearchItem(item);
                 parentBar.openSearchField(true, true);
             } else {
                 onItemClick(id);

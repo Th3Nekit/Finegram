@@ -5,11 +5,11 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.animation.ValueAnimator;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
@@ -26,8 +26,10 @@ import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.text.style.URLSpan;
 import android.text.style.UnderlineSpan;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.graphics.Rect;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -59,12 +61,16 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
+import org.telegram.ui.Components.CubicBezierInterpolator;
+import org.telegram.ui.Components.TranslateAlert2;
+import org.telegram.ui.NewsTranslator;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CombinedDrawable;
 import org.telegram.ui.Components.FormattedDateSpan;
 import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.QuoteSpan;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
@@ -89,7 +95,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     public static final int SWIPE_THRESHOLD = 88;
 
     private static final int MAX_LINES = 10;
-    private static final int EXPANDED_COLUMN = 60, EXPANDED_BODY_TOP = 36;
 
 
     public interface Host {
@@ -99,14 +104,33 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float getShowMoreProgress(MessageObject message);
 
         boolean onLink(MessageObject message, ClickableSpan span);
+
+        void openLink(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
+
+        void onLinkLongPress(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
+
+        void copyMono(MessageObject message, URLSpanMono span);
+
+        default int getTranslateState(MessageObject message) { return NewsTranslator.STATE_NONE; }
+
+        default String getTranslateFrom(MessageObject message) { return null; }
+
+        default void toggleTranslation(MessageObject message) {}
     }
 
     private final int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
     private final BackupImageView avatar;
-    private final BackupImageView[] thumbnails = new BackupImageView[3];
-    private final TextView[] durations = new TextView[2];
+    private final GalleryImage[] thumbnails = new GalleryImage[3];
+    private final TextView[] durations = new TextView[3];
+    private final boolean[] landedTimes = new boolean[3];
     private final TextView date, views, more;
+
+    private final TranslateLabel translateTag, translateLine;
+    private int translateState;
+    private String translateFrom;
+    private boolean showingTranslation;
+    private final Drawable viewsEye;
     private final FrameLayout bodyClip;
     private final FeedTextView title, preview, body;
     private final HorizontalScrollView gallery;
@@ -117,6 +141,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final ArrayList<MessageObject> media = new ArrayList<>();
     private Host host;
     private MessageObject message;
+
+    private ArrayList<MessageObject> album;
+
+    private ArrayList<MessageObject> rawAlbum;
     private boolean hasThumbnail, hasBody, galleryLoaded, radiiUniform;
     private int mediaCount;
     private boolean needDivider;
@@ -124,8 +152,24 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private float progress, moreProgress, previewAlpha = 1f;
 
 
-    private int compactHeight, expandedHeight;
-    private int previewLines, bodyFullHeight, bodyCutHeight, galleryHeight;
+    private int compactHeight, expandedHeight, compactPreviewTop, expandedBodyTop, expandedLineTop;
+
+
+    private float swapT = 1f;
+    private ValueAnimator swapAnimator;
+    private float fromPreviewH, fromBodyH, fromLineH, fromTagW;
+    private float previewHNow, bodyHNow, lineHNow, tagWNow;
+
+    private float lineFullH;
+    private boolean lineAppearing;
+
+    private float tagAccent, fromTagAccent;
+
+    private boolean tagAppearing;
+    private final Rect tagClip = new Rect();
+    private final Ghost[] ghosts = new Ghost[4];
+    private int bodyFullHeight, bodyCutHeight, galleryHeight;
+    private int appliedFontSize;
     private int[] itemX = new int[0], itemW = new int[0];
     private String[] galleryFilters = new String[0];
     private boolean thumbnailsUpgraded;
@@ -160,11 +204,21 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         views = text(context, 13, Theme.key_chats_date);
         views.setSingleLine(true);
         views.setCompoundDrawablePadding(dp(3));
-        Drawable eye = ContextCompat.getDrawable(context, R.drawable.msg_views).mutate();
-        eye.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_date, resourcesProvider), PorterDuff.Mode.SRC_IN));
-        eye.setBounds(0, 0, eye.getIntrinsicWidth(), eye.getIntrinsicHeight());
-        views.setCompoundDrawables(eye, null, null, null);
+        viewsEye = ContextCompat.getDrawable(context, R.drawable.msg_views).mutate();
+        viewsEye.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_chats_date, resourcesProvider), PorterDuff.Mode.SRC_IN));
+        viewsEye.setBounds(0, 0, viewsEye.getIntrinsicWidth(), viewsEye.getIntrinsicHeight());
+        views.setCompoundDrawables(viewsEye, null, null, null);
         addView(views);
+        translateTag = new TranslateLabel(context, resourcesProvider, Theme.key_chats_date);
+        translateTag.setSingleLine(true);
+        translateTag.setEllipsize(TextUtils.TruncateAt.END);
+        addView(translateTag);
+        translateLine = new TranslateLabel(context, resourcesProvider, Theme.key_windowBackgroundWhiteGrayText);
+        translateLine.setMaxLines(2);
+        translateLine.setEllipsize(TextUtils.TruncateAt.END);
+        translateLine.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider));
+        addView(translateLine);
+
         preview = feedText(context, 15, Theme.key_chats_message, false, false);
         ThemeBind.linkTextColor(preview, Theme.key_chat_messageLinkIn, resourcesProvider);
         preview.setOnLinkPressListener(span -> {
@@ -173,7 +227,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         NotificationCenter.listenEmojiLoading(preview);
         preview.setMaxLines(3);
         preview.setEllipsize(TextUtils.TruncateAt.END);
-        preview.setGravity(Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT));
+        preview.setGravity(Gravity.TOP | Gravity.START);
         addView(preview);
 
         bodyClip = new FrameLayout(context) {
@@ -182,7 +236,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
             @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {}
         };
-        body = feedText(context, 16, Theme.key_windowBackgroundWhiteBlackText, true, true);
+        body = feedText(context, bodyTextSize(), Theme.key_windowBackgroundWhiteBlackText, true, true);
         ThemeBind.linkTextColor(body, Theme.key_chat_messageLinkIn, resourcesProvider);
         body.setOnLinkPressListener(span -> {
             if (host == null || message == null || !host.onLink(message, span)) span.onClick(body);
@@ -225,7 +279,19 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 }
             }
         };
-        gallery = new HorizontalScrollView(context);
+
+
+        gallery = new HorizontalScrollView(context) {
+            private boolean scrollable() {
+                return canScrollHorizontally(1) || canScrollHorizontally(-1);
+            }
+            @Override public boolean onInterceptTouchEvent(MotionEvent ev) {
+                return scrollable() && super.onInterceptTouchEvent(ev);
+            }
+            @Override public boolean onTouchEvent(MotionEvent ev) {
+                return scrollable() && super.onTouchEvent(ev);
+            }
+        };
         gallery.setHorizontalScrollBarEnabled(false);
         gallery.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         gallery.addView(strip, new HorizontalScrollView.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
@@ -236,7 +302,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         });
         addView(gallery);
         for (int i = 0; i < thumbnails.length; i++) {
-            BackupImageView thumbnail = thumbnails[i] = new BackupImageView(context);
+            GalleryImage thumbnail = thumbnails[i] = new GalleryImage(context);
             thumbnail.setRoundRadius(dp(8));
             thumbnail.getImageReceiver().setCrossfadeAlpha((byte) 1);
             addView(thumbnail);
@@ -248,6 +314,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         swipeTextPaint.setTextSize(dp(12));
         swipeTextPaint.setTypeface(AndroidUtilities.bold());
         swipeTextPaint.setColor(0xffffffff);
+        applyFontSize();
     }
 
 
@@ -282,11 +349,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
     private TextView durationLabel(Context context) {
-        TextView duration = text(context, 12, Theme.key_windowBackgroundWhiteBlackText);
+        TextView duration = new DurationLabel(context);
+        configureText(duration, 12, Theme.key_windowBackgroundWhiteBlackText);
         duration.setTextColor(0xffffffff);
         duration.setGravity(Gravity.CENTER);
-        duration.setPadding(dp(4), 0, dp(4), 0);
-        duration.setBackground(Theme.createRoundRectDrawable(dp(4), 0x80000000));
         return duration;
     }
 
@@ -331,14 +397,55 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return "\uD83D\uDCCE ";
     }
 
-    private static boolean hasPicture(MessageObject message) {
-        if (message.strippedThumb != null) return true;
+
+    private static TLRPC.Photo postPhoto(MessageObject message) {
+        if (message.messageOwner != null && message.messageOwner.rich_message != null) return MessageObject.getPhoto(message.messageOwner);
         TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
         TLRPC.Photo photo = media != null ? media.photo : null;
         if (photo == null && media != null && media.webpage != null) photo = media.webpage.photo;
+        return photo;
+    }
+
+    private static boolean hasPicture(MessageObject message) {
+        if (message.strippedThumb != null) return true;
+        TLRPC.Photo photo = postPhoto(message);
         if (photo != null) return !photo.sizes.isEmpty();
         TLRPC.Document document = message.getDocument();
         return document != null && (!document.thumbs.isEmpty() || message.isSticker());
+    }
+
+
+    public static class Preview {
+        public final ImageLocation location;
+        public final TLRPC.PhotoSize size;
+
+        Preview(ImageLocation location, TLRPC.PhotoSize size) {
+            this.location = location;
+            this.size = size;
+        }
+    }
+
+
+    public static Preview preview(MessageObject message, boolean expanded) {
+        final int side = expanded ? AndroidUtilities.getPhotoSize() : dp(72);
+        final boolean byMinSide = !expanded;
+        TLRPC.Photo photo = postPhoto(message);
+        if (photo != null) {
+            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, side, byMinSide, null, true);
+            return size != null && size.location != null ? new Preview(ImageLocation.getForPhoto(size, photo), size) : null;
+        }
+        TLRPC.Document document = message.getDocument();
+        if (document != null) {
+            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, side, byMinSide, null, true);
+            return size != null && size.location != null ? new Preview(ImageLocation.getForDocument(size, document), size) : null;
+        }
+        return null;
+    }
+
+
+    private static String galleryFilter() {
+        final int w = (int) (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) / AndroidUtilities.density);
+        return w + "_" + (int) (w * 1.34f);
     }
 
     private static boolean setThumbnail(BackupImageView view, MessageObject message) {
@@ -352,24 +459,26 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     private static boolean setPicture(BackupImageView view, MessageObject message, int side, boolean byMinSide, String filter, boolean overThumbnail) {
         ImageLocation location = null, smallLocation = null;
+        boolean sharpSmall = false;
         Drawable placeholder = message.strippedThumb;
-        TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
-        TLRPC.Photo photo = media != null ? media.photo : null;
+        TLRPC.Photo photo = postPhoto(message);
         TLRPC.Document document = message.getDocument();
-        if (photo == null && media != null && media.webpage != null) photo = media.webpage.photo;
         if (photo != null) {
             TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, side, byMinSide, null, true);
             if (size != null) location = ImageLocation.getForPhoto(size, photo);
             if (placeholder == null) placeholder = ImageLoader.createStripedBitmap(photo.sizes);
-            TLRPC.PhotoSize small = overThumbnail ? FileLoader.getClosestPhotoSizeWithSize(photo.sizes, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 40);
+
+            TLRPC.PhotoSize small = overThumbnail || side > dp(72) ? FileLoader.getClosestPhotoSizeWithSize(photo.sizes, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 40);
             if (small != null && small != size) smallLocation = ImageLocation.getForPhoto(small, photo);
+            sharpSmall = side > dp(72) && small != null && small.w >= 90;
         } else if (document != null) {
             TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, side, byMinSide, null, true);
             if (size != null) location = ImageLocation.getForDocument(size, document);
             else if (message.isSticker()) location = ImageLocation.getForDocument(document);
             if (placeholder == null) placeholder = ImageLoader.createStripedBitmap(document.thumbs);
-            TLRPC.PhotoSize small = overThumbnail ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 40);
+            TLRPC.PhotoSize small = overThumbnail || side > dp(72) ? FileLoader.getClosestPhotoSizeWithSize(document.thumbs, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 40);
             if (small != null && small != size) smallLocation = ImageLocation.getForDocument(small, document);
+            sharpSmall = side > dp(72) && small != null && small.w >= 90;
         }
         if (location == null && placeholder == null && smallLocation == null) return false;
         if (message.hasMediaSpoilers() || message.isHiddenSensitive()) {
@@ -377,7 +486,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             view.setImage(blurredLocation, filter + "_b", null, null, placeholder, null, 0, 1, message);
             return true;
         }
-        view.setImage(location, filter, smallLocation, overThumbnail ? "72_72" : filter + "_b", placeholder, null, 0, 1, message);
+        view.setImage(location, filter, smallLocation, overThumbnail ? "72_72" : sharpSmall ? filter : filter + "_b", placeholder, null, 0, 1, message);
         return true;
     }
 
@@ -394,9 +503,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
         }
         if (w <= 0 || h <= 0) {
-            TLRPC.MessageMedia media = MessageObject.getMedia(message.messageOwner);
-            TLRPC.Photo photo = media != null ? media.photo : null;
-            if (photo == null && media != null && media.webpage != null) photo = media.webpage.photo;
+            TLRPC.Photo photo = postPhoto(message);
             ArrayList<TLRPC.PhotoSize> sizes = photo != null ? photo.sizes : document != null ? document.thumbs : null;
             TLRPC.PhotoSize size = sizes != null ? FileLoader.getClosestPhotoSizeWithSize(sizes, AndroidUtilities.getPhotoSize()) : null;
             if (size != null) {
@@ -474,8 +581,59 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
     }
 
+    private static int bodyTextSize() {
+        return SharedConfig.fontSize;
+    }
+
+    private static int previewTextSize() {
+        return Math.max(11, SharedConfig.fontSize - 1);
+    }
+
+    private static float titleTextSize() {
+        return (2f * SharedConfig.fontSize + 13f) / 3f;
+    }
+
+    private static float metaTextSize() {
+        return titleTextSize() * (13f / 15f);
+    }
+
+    private static int compactAvatarDp() {
+        return Math.round(16f * titleTextSize() / 15f);
+    }
+
+    private static int expandedAvatarDp() {
+        return 20 + SharedConfig.fontSize;
+    }
+
+    private static int expandedColumn() {
+        return dp(14 + expandedAvatarDp() + 10);
+    }
+
+    private void applyFontSize() {
+        if (appliedFontSize == SharedConfig.fontSize) return;
+        appliedFontSize = SharedConfig.fontSize;
+        float metaSize = metaTextSize();
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, titleTextSize());
+        date.setTextSize(TypedValue.COMPLEX_UNIT_DIP, metaSize);
+        views.setTextSize(TypedValue.COMPLEX_UNIT_DIP, metaSize);
+        float eyeScale = metaSize / 13f;
+        viewsEye.setBounds(0, 0, Math.round(viewsEye.getIntrinsicWidth() * eyeScale), Math.round(viewsEye.getIntrinsicHeight() * eyeScale));
+        views.setCompoundDrawables(viewsEye, null, null, null);
+        preview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, previewTextSize());
+        body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize());
+        more.setTextSize(TypedValue.COMPLEX_UNIT_DIP, previewTextSize());
+        translateTag.setTextSize(TypedValue.COMPLEX_UNIT_DIP, metaSize);
+        translateLine.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize() - 1);
+    }
+
+    public void checkFontSize() {
+        if (appliedFontSize == SharedConfig.fontSize) return;
+        if (message != null) setMessage(message, album);
+        else applyFontSize();
+    }
+
     private void configureText(TextView view, int size, int color) {
-        view.setTextSize(size);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         ThemeBind.textColor(view, color, resourcesProvider);
         view.setIncludeFontPadding(false);
         view.setElegantTextHeight(false);
@@ -515,6 +673,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         if (this.progress == progress && this.moreProgress == moreProgress) return;
         this.progress = progress;
         this.moreProgress = moreProgress;
+        updateVideoPlayback();
         requestLayout();
         invalidate();
     }
@@ -529,8 +688,18 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
 
+    public float getHeightAt(float progress) {
+        return lerp(compactHeight, expandedHeight, Math.max(0f, Math.min(1f, progress)));
+    }
+
+
     public boolean isCut() {
         return progress > .5f && canShowMore() && moreProgress < 1f;
+    }
+
+
+    public float getShowMoreBottom() {
+        return more.getY() + more.getMeasuredHeight() * more.getScaleY();
     }
 
 
@@ -551,6 +720,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
 
     public void setMessage(MessageObject message, ArrayList<MessageObject> album) {
+        applyFontSize();
         this.message = message;
         TLRPC.Message owner = message.messageOwner;
         long dialogId = message.getDialogId();
@@ -608,14 +778,73 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         date.setText(formatPostDate(owner.date));
         views.setText(owner.views > 0 ? LocaleController.formatShortNumber(owner.views, null) : null);
         views.setVisibility(owner.views > 0 ? VISIBLE : GONE);
-        boolean serviceLabel = TextUtils.isEmpty(owner.message) && owner.rich_message == null;
+        this.rawAlbum = album;
+        if (album == null || album.size() <= 1) {
+            album = new ArrayList<>(1);
+            album.add(message);
+        }
+        this.album = album;
+        media.clear();
+        for (MessageObject item : album) if (hasPicture(item)) media.add(item);
 
-        int labelColorKey = serviceLabel && owner.media != null && !message.isMediaEmpty() ? mediaLabelColorKey(message, album) : -1;
-        ArrayList<TLRPC.MessageEntity> entities = message.getEntities();
+        cancelSwap();
+        readTranslation();
+        bindText();
+        bindTranslateLabels();
+        mediaCount = 0;
+        for (int i = 0; i < durations.length; i++) {
+            ((DurationLabel) durations[i]).reset();
+            landedTimes[i] = false;
+        }
+        for (int i = 0; i < album.size() && mediaCount < thumbnails.length; i++) {
+            GalleryImage thumbnail = thumbnails[mediaCount];
+            thumbnail.setImageDrawable(null);
+            if (setThumbnail(thumbnail, album.get(i))) {
+                durations[mediaCount].setText(videoDuration(album.get(i)));
+
+                thumbnail.setVideo(album.get(i).isVideo() && !canAutoplay(album.get(i)));
+                mediaCount++;
+            }
+        }
+        hasThumbnail = mediaCount > 0;
+        for (int i = 0; i < thumbnails.length; i++) {
+            thumbnails[i].setVisibility(i < mediaCount ? VISIBLE : GONE);
+            if (i >= mediaCount) thumbnails[i].setImageDrawable(null);
+        }
+        radiiUniform = mediaCount < 3;
+        applyThumbnailRadii(radiiUniform);
+        for (int i = 0; i < durations.length; i++) {
+            TextView duration = durations[i];
+            duration.setVisibility(i < mediaCount && !TextUtils.isEmpty(duration.getText()) ? VISIBLE : GONE);
+        }
+        bindGallery();
+        setContentDescription(name + ", " + date.getText() + ", " + preview.getText());
+        if (host != null) {
+            progress = Math.max(0f, Math.min(1f, host.getExpandProgress(message)));
+            moreProgress = Math.max(0f, Math.min(1f, host.getShowMoreProgress(message)));
+        }
+
+        if (progress > 0f) loadGallery();
+        requestLayout();
+    }
+
+
+    private void bindText() {
+        final MessageObject message = this.message;
+        final TLRPC.Message owner = message.messageOwner;
+        final long dialogId = message.getDialogId();
+        final ArrayList<String> highlighted = message.highlightedWords;
+        final boolean showTranslated = showingTranslation;
+        final String postString = showTranslated ? owner.translatedText.text : owner.message;
+        final ArrayList<TLRPC.MessageEntity> postEntities = showTranslated ? owner.translatedText.entities : owner.entities;
+        boolean serviceLabel = TextUtils.isEmpty(postString) && owner.rich_message == null;
+
+        int labelColorKey = serviceLabel && owner.media != null && !message.isMediaEmpty() ? mediaLabelColorKey(message, rawAlbum) : -1;
+        ArrayList<TLRPC.MessageEntity> entities = postEntities != null ? postEntities : message.getEntities();
         if (entities == null) entities = owner.entities;
         SpannableStringBuilder previewText;
-        if (!TextUtils.isEmpty(owner.message)) {
-            previewText = formatEntitiesText(owner.message.replace('\n', ' '), entities, preview.getPaint(), resourcesProvider);
+        if (!TextUtils.isEmpty(postString)) {
+            previewText = formatEntitiesText(postString.replace('\n', ' '), entities, preview.getPaint(), resourcesProvider);
             for (Object span : previewText.getSpans(0, previewText.length(), Object.class)) {
                 if (span instanceof URLSpanMono || span instanceof TypefaceSpan || span instanceof CodeHighlighting.Span || span instanceof CodeHighlighting.ColorSpan || span instanceof QuoteSpan || span instanceof QuoteSpan.QuoteStyleSpan || span instanceof ParagraphStyle) {
                     previewText.removeSpan(span);
@@ -631,11 +860,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                     }
                 }
             }
-            if (!serviceLabel && message.caption != null && !hasAnyPicture(message, album)) {
+            if (!serviceLabel && message.caption != null && !hasAnyPicture(message, rawAlbum)) {
                 previewText.insert(0, Emoji.replaceEmoji(captionEmoji(message), preview.getPaint().getFontMetricsInt(), false));
             }
         } else {
-            previewText = buildCompactMediaPreview(owner, message, album, labelColorKey);
+            previewText = buildCompactMediaPreview(owner, message, rawAlbum, labelColorKey);
         }
         CharSequence previewHighlighted = previewText;
         if (highlighted != null && !highlighted.isEmpty()) {
@@ -652,18 +881,13 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             CharSequence result = AndroidUtilities.highlightText(previewText, highlighted, resourcesProvider);
             if (result != null) previewHighlighted = result;
         }
-        preview.setText(withLineSpacing(previewHighlighted, preview.getPaint(), (int) (dp(PREVIEW_LINE) - preview.getPaint().getFontSpacing())), TextView.BufferType.SPANNABLE);
+        int previewExtra = previewTextSize() == 15 ? Math.max(dp(1), (int) (dp(PREVIEW_LINE) - preview.getPaint().getFontSpacing())) : dp(1);
+        preview.setText(withLineSpacing(previewHighlighted, preview.getPaint(), previewExtra), TextView.BufferType.SPANNABLE);
         previewAlpha = 1f;
-        if (album == null || album.size() <= 1) {
-            album = new ArrayList<>(1);
-            album.add(message);
-        }
-        media.clear();
-        for (MessageObject item : album) if (hasPicture(item)) media.add(item);
 
         SpannableStringBuilder bodyBuilder = null;
-        if (!TextUtils.isEmpty(owner.message)) {
-            bodyBuilder = formatEntitiesText(owner.message, entities, body.getPaint(), resourcesProvider);
+        if (!TextUtils.isEmpty(postString)) {
+            bodyBuilder = formatEntitiesText(postString, entities, body.getPaint(), resourcesProvider);
         } else if (owner.media instanceof TLRPC.TL_messageMediaPoll) {
             bodyBuilder = buildPollText((TLRPC.TL_messageMediaPoll) owner.media, body.getPaint(), resourcesProvider);
         } else if (owner.media instanceof TLRPC.TL_messageMediaToDo) {
@@ -689,33 +913,334 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
         body.setText(hasBody ? withLineSpacing(bodyText, body.getPaint(), dp(1)) : null, TextView.BufferType.SPANNABLE);
         body.setAlpha(1f);
-        mediaCount = 0;
-        for (int i = 0; i < album.size() && mediaCount < thumbnails.length; i++) {
-            BackupImageView thumbnail = thumbnails[mediaCount];
-            thumbnail.setImageDrawable(null);
-            if (setThumbnail(thumbnail, album.get(i))) {
-                if (mediaCount < durations.length) durations[mediaCount].setText(videoDuration(album.get(i)));
-                mediaCount++;
+    }
+
+
+    private void readTranslation() {
+        final TLRPC.Message owner = message.messageOwner;
+        translateState = host != null ? host.getTranslateState(message) : NewsTranslator.STATE_NONE;
+        translateFrom = host != null ? host.getTranslateFrom(message) : null;
+        showingTranslation = translateState == NewsTranslator.STATE_TRANSLATED && owner.translatedText != null
+            && !TextUtils.isEmpty(owner.message) && !TextUtils.isEmpty(owner.translatedText.text);
+        if (!showingTranslation && translateState == NewsTranslator.STATE_TRANSLATED) translateState = NewsTranslator.STATE_NONE;
+    }
+
+
+    private static CharSequence translatedFromText(String code, String name) {
+        if (name == null) return LocaleController.getString(R.string.NewsTranslated);
+        final boolean[] genitive = new boolean[1];
+        final String inGenitive = TranslateAlert2.appLanguageName(code, null, genitive);
+        if (genitive[0] && inGenitive != null) return LocaleController.formatString(R.string.NewsTranslatedFrom, inGenitive);
+        return LocaleController.formatString(R.string.NewsTranslatedFromOther, name);
+    }
+
+
+    private static String languageName(String code) {
+        if (code == null || NewsTranslator.UNKNOWN.equals(code)) return null;
+        String name = TranslateAlert2.appLanguageName(code);
+        return name == null ? null : TranslateAlert2.capitalFirst(name);
+    }
+
+    private CharSequence withTranslateIcon(CharSequence text, TextPaint paint, float dy, int color) {
+        SpannableStringBuilder sb = new SpannableStringBuilder("\uFFFC ");
+        ColoredImageSpan icon = new ColoredImageSpan(R.drawable.msg_translate);
+        icon.setSize(Math.round(paint.getTextSize() * 1.15f));
+        icon.setTranslateY(dy);
+        if (color != 0) icon.setOverrideColor(color);
+        sb.setSpan(icon, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.append(text);
+        return sb;
+    }
+
+
+    private void bindTranslateLabels() {
+        final int state = translateState;
+        final String name = languageName(translateFrom);
+
+        CharSequence tag = null;
+        if (state == NewsTranslator.STATE_TRANSLATING) tag = LocaleController.getString(R.string.NewsTranslatingShort);
+        else if (state == NewsTranslator.STATE_TRANSLATED) tag = name != null ? name : "";
+        translateTag.setLoading(state == NewsTranslator.STATE_TRANSLATING);
+
+        translateTag.setText(tag == null ? null : withTranslateIcon(tag, translateTag.getPaint(), dp(1), 0));
+
+        tagAccent = state == NewsTranslator.STATE_TRANSLATED ? 1f : 0f;
+        translateTag.setVisibility(tag == null ? GONE : VISIBLE);
+
+        CharSequence line = null;
+        int lineIconColor = 0;
+        if (state == NewsTranslator.STATE_TRANSLATING) {
+            line = LocaleController.getString(R.string.NewsTranslating);
+        } else if (state == NewsTranslator.STATE_TRANSLATED || state == NewsTranslator.STATE_ORIGINAL) {
+            SpannableStringBuilder sb = new SpannableStringBuilder();
+            if (state == NewsTranslator.STATE_TRANSLATED) {
+                sb.append(translatedFromText(translateFrom, name));
+                sb.append(" ");
+            }
+            String action = LocaleController.getString(state == NewsTranslator.STATE_TRANSLATED ? R.string.ShowOriginalButton : R.string.NewsShowTranslation);
+            int from = sb.length();
+            sb.append(action);
+            if (state == NewsTranslator.STATE_ORIGINAL) {
+
+                lineIconColor = Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider);
+            }
+            sb.setSpan(new ClickableSpan() {
+                @Override public void onClick(View widget) {
+                    if (host != null && message != null) host.toggleTranslation(message);
+                }
+                @Override public void updateDrawState(TextPaint ds) {
+                    ds.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider));
+                    ds.setUnderlineText(false);
+                }
+            }, from, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            line = sb;
+        }
+        translateLine.setLoading(state == NewsTranslator.STATE_TRANSLATING);
+        CharSequence lineText = line == null ? null : withTranslateIcon(line, translateLine.getPaint(), 0, lineIconColor);
+        if (lineIconColor != 0 && lineText instanceof Spannable) {
+
+            Spannable sp = (Spannable) lineText;
+            for (ClickableSpan span : sp.getSpans(0, sp.length(), ClickableSpan.class)) {
+                sp.setSpan(span, 0, sp.getSpanEnd(span), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
-        hasThumbnail = mediaCount > 0;
-        for (int i = 0; i < thumbnails.length; i++) {
-            thumbnails[i].setVisibility(i < mediaCount ? VISIBLE : GONE);
-            if (i >= mediaCount) thumbnails[i].setImageDrawable(null);
+
+        if (!android.text.TextUtils.equals(translateLine.getText(), lineText == null ? "" : lineText)) translateLine.clear();
+        translateLine.setText(lineText);
+        translateLine.setVisibility(line == null ? GONE : VISIBLE);
+    }
+
+
+    public void updateTranslation(boolean animated) {
+        if (message == null) return;
+        final int oldState = translateState;
+        final String oldFrom = translateFrom;
+        final boolean oldShowing = showingTranslation;
+        readTranslation();
+        if (oldState == translateState && TextUtils.equals(oldFrom, translateFrom) && oldShowing == showingTranslation) return;
+        final boolean textChanged = oldShowing != showingTranslation;
+        animated = animated && isAttachedToWindow() && isLaidOut() && getHeight() > 0;
+        if (animated) {
+            fromPreviewH = previewHNow;
+            fromBodyH = bodyHNow;
+            fromLineH = lineHNow;
+            fromTagW = tagWNow;
+            fromTagAccent = swapping(fromTagAccent, tagAccent);
+            recycleGhosts();
+            if (textChanged) {
+                ghosts[0] = Ghost.of(preview);
+                ghosts[1] = Ghost.of(bodyClip);
+                if (ghosts[1] != null) ghosts[1].clip = true;
+            }
+            ghosts[2] = Ghost.of(translateTag);
+            ghosts[3] = Ghost.of(translateLine);
         }
-        radiiUniform = mediaCount < 3;
-        applyThumbnailRadii(radiiUniform);
-        for (int i = 0; i < durations.length; i++) {
-            TextView duration = durations[i];
-            duration.setVisibility(i < mediaCount && mediaCount <= 2 && !TextUtils.isEmpty(duration.getText()) ? VISIBLE : GONE);
+        final boolean lineWasShown = translateLine.getVisibility() == VISIBLE;
+        final boolean tagWasShown = translateTag.getVisibility() == VISIBLE;
+        if (textChanged) bindText();
+        bindTranslateLabels();
+        lineAppearing = animated && !lineWasShown && translateLine.getVisibility() == VISIBLE;
+        tagAppearing = animated && !tagWasShown && translateTag.getVisibility() == VISIBLE;
+        if (!animated) {
+            cancelSwap();
+            requestLayout();
+            return;
         }
-        bindGallery();
-        setContentDescription(name + ", " + date.getText() + ", " + preview.getText());
-        if (host != null) {
-            progress = Math.max(0f, Math.min(1f, host.getExpandProgress(message)));
-            moreProgress = Math.max(0f, Math.min(1f, host.getShowMoreProgress(message)));
-        }
+        if (swapAnimator != null) swapAnimator.cancel();
+        swapT = 0f;
+        swapAnimator = ValueAnimator.ofFloat(0f, 1f);
+        swapAnimator.addUpdateListener(a -> {
+            swapT = (float) a.getAnimatedValue();
+            requestLayout();
+            invalidate();
+        });
+        swapAnimator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (swapAnimator != animation) return;
+                swapAnimator = null;
+                swapT = 1f;
+                lineAppearing = false;
+                tagAppearing = false;
+                recycleGhosts();
+                requestLayout();
+                invalidate();
+            }
+        });
+
+        final boolean appearing = lineAppearing || tagAppearing;
+        swapAnimator.setDuration(appearing ? 380 : 320);
+        swapAnimator.setInterpolator(appearing ? CubicBezierInterpolator.DEFAULT : CubicBezierInterpolator.EASE_OUT_QUINT);
+        swapAnimator.start();
         requestLayout();
+    }
+
+    private void cancelSwap() {
+        if (swapAnimator != null) {
+            ValueAnimator a = swapAnimator;
+            swapAnimator = null;
+            a.cancel();
+        }
+        swapT = 1f;
+        lineAppearing = false;
+        tagAppearing = false;
+        recycleGhosts();
+    }
+
+    private void recycleGhosts() {
+        for (int i = 0; i < ghosts.length; i++) {
+            if (ghosts[i] != null) ghosts[i].recycle();
+            ghosts[i] = null;
+        }
+    }
+
+
+    private float swapping(float from, float to) {
+        return swapT >= 1f ? to : lerp(from, to, swapT);
+    }
+
+
+    private float fadeIn(int ghost) {
+        return swapT >= 1f || ghosts[ghost] == null ? 1f : swapT;
+    }
+
+
+    private static class Ghost {
+        final View view;
+        final android.graphics.Bitmap bitmap;
+
+        boolean clip;
+        final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        float alpha;
+
+        private Ghost(View view, android.graphics.Bitmap bitmap) {
+            this.view = view;
+            this.bitmap = bitmap;
+        }
+
+        static Ghost of(View view) {
+            if (view.getVisibility() != VISIBLE || view.getAlpha() <= 0f) return null;
+            final int w = view.getWidth(), h = view.getHeight();
+
+            if (w <= 0 || h <= 0 || (long) w * h > 4_000_000L) return null;
+            try {
+                android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(bitmap);
+                final float alpha = view.getAlpha();
+                view.setAlpha(1f);
+                view.draw(canvas);
+                view.setAlpha(alpha);
+                return new Ghost(view, bitmap);
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+
+        void draw(Canvas canvas) {
+            if (alpha <= 0f || bitmap.isRecycled()) return;
+            canvas.save();
+            canvas.translate(view.getLeft(), view.getTop());
+            canvas.concat(view.getMatrix());
+            paint.setAlpha((int) (255 * Math.min(1f, alpha)));
+            if (clip) canvas.clipRect(0, 0, Math.max(bitmap.getWidth(), view.getWidth()), Math.max(view.getHeight(), 1));
+            canvas.drawBitmap(bitmap, 0, 0, paint);
+            canvas.restore();
+        }
+
+        void recycle() {
+            bitmap.recycle();
+        }
+    }
+
+
+    private static class TranslateLabel extends LinkSpanDrawable.LinksTextView {
+        private final Theme.ResourcesProvider resourcesProvider;
+        private final int colorKey;
+        private boolean loading;
+        private android.graphics.LinearGradient shimmer;
+        private int shimmerColor;
+        private android.graphics.Paint shimmerPaint;
+        private final android.graphics.Matrix shimmerMatrix = new android.graphics.Matrix();
+
+        TranslateLabel(Context context, Theme.ResourcesProvider resourcesProvider, int colorKey) {
+            super(context, resourcesProvider);
+            this.resourcesProvider = resourcesProvider;
+            this.colorKey = colorKey;
+            ThemeBind.textColor(this, colorKey, resourcesProvider);
+            setIncludeFontPadding(false);
+            setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            setDisablePaddingsOffset(true);
+        }
+
+        private float accent;
+
+
+        void setAccent(float accent) {
+            if (this.accent == accent) return;
+            this.accent = accent;
+            applyColor();
+        }
+
+        private boolean applyColor() {
+            final int color = accent <= 0f ? Theme.getColor(colorKey, resourcesProvider) : ColorUtils.blendARGB(Theme.getColor(colorKey, resourcesProvider), Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider), accent);
+            if (getCurrentTextColor() == color) return false;
+            setTextColor(color);
+            return true;
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+
+            if (getVisibility() != VISIBLE || getAlpha() < .5f) {
+                if (event.getAction() == MotionEvent.ACTION_DOWN) return false;
+            }
+
+            if (event.getAction() == MotionEvent.ACTION_DOWN && hit((int) event.getX(), (int) event.getY()) != null && getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return super.onTouchEvent(event);
+        }
+
+        void setLoading(boolean loading) {
+            if (this.loading == loading) return;
+            this.loading = loading;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+
+            if (accent > 0f) applyColor();
+            if (loading) {
+                final int color = Theme.getColor(colorKey, resourcesProvider);
+                if (shimmer == null || shimmerColor != color) {
+                    shimmerColor = color;
+
+                    final int light = ColorUtils.blendARGB(color, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), .75f);
+                    shimmer = new android.graphics.LinearGradient(0, 0, 1, 0, new int[] {color, light, color}, null, android.graphics.Shader.TileMode.CLAMP);
+                }
+                final float w = Math.max(1, getWidth()), band = dp(48);
+
+                final float ph = Math.min(1f, (android.os.SystemClock.uptimeMillis() % 1700L) / 1100f);
+                shimmerMatrix.setScale(band, 1f);
+                shimmerMatrix.postTranslate(-band + (w + band) * ph, 0);
+                shimmer.setLocalMatrix(shimmerMatrix);
+
+                if (shimmerPaint == null) {
+                    shimmerPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    shimmerPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
+                }
+                shimmerPaint.setShader(shimmer);
+                final int sx = getScrollX(), sy = getScrollY();
+                canvas.saveLayer(sx, sy, sx + getWidth(), sy + getHeight(), null);
+                super.onDraw(canvas);
+                canvas.save();
+                canvas.translate(sx, sy);
+                canvas.drawRect(0, 0, getWidth(), getHeight(), shimmerPaint);
+                canvas.restore();
+                canvas.restore();
+                postInvalidateOnAnimation();
+                return;
+            }
+            super.onDraw(canvas);
+        }
     }
 
 
@@ -971,7 +1496,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         thumbnailsUpgraded = false;
         gallery.scrollTo(0, 0);
         while (galleryImages.size() < media.size()) {
-            BackupImageView image = new BackupImageView(getContext());
+            BackupImageView image = new GalleryImage(getContext());
             image.setRoundRadius(dp(10));
 
             image.getImageReceiver().setCrossfadeAlpha((byte) 2);
@@ -993,22 +1518,229 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             boolean visible = i < media.size();
             image.setVisibility(visible ? VISIBLE : GONE);
             String text = visible ? videoDuration(media.get(i)) : null;
+            ((DurationLabel) duration).reset();
             duration.setText(text);
             duration.setVisibility(TextUtils.isEmpty(text) ? GONE : VISIBLE);
+
+            ((GalleryImage) image).setVideo(visible && media.get(i).isVideo() && !canAutoplay(media.get(i)));
+        }
+        AndroidUtilities.cancelRunOnUIThread(videoTicker);
+    }
+
+
+    private static class GalleryImage extends BackupImageView {
+        private boolean video;
+
+        private float playProgress = 1f;
+        private final Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final org.telegram.ui.Components.MediaActionDrawable playIcon = new org.telegram.ui.Components.MediaActionDrawable();
+
+        GalleryImage(Context context) {
+            super(context);
+            circlePaint.setColor(0x66000000);
+            playIcon.setIcon(org.telegram.ui.Components.MediaActionDrawable.ICON_PLAY, false);
+            playIcon.setColor(0xffffffff);
+        }
+
+        void setVideo(boolean video) {
+            if (this.video != video) {
+                this.video = video;
+                invalidate();
+            }
+        }
+
+        void setPlayProgress(float progress) {
+            if (playProgress != progress) {
+                playProgress = progress;
+                if (video) invalidate();
+            }
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!video || playProgress <= 0f) return;
+            final int cx = getWidth() / 2, cy = getHeight() / 2, r = dp(22);
+            final float scale = lerp(.5f, 1f, playProgress);
+            canvas.save();
+            canvas.scale(scale, scale, cx, cy);
+            circlePaint.setAlpha((int) (0x66 * playProgress));
+            canvas.drawCircle(cx, cy, r, circlePaint);
+            playIcon.setOverrideAlpha(playProgress);
+            playIcon.setBounds(cx - r, cy - r, cx + r, cy + r);
+            playIcon.draw(canvas);
+            canvas.restore();
         }
     }
 
 
+    private static class DurationLabel extends TextView {
+        private static final long CROSSFADE = 220;
+
+        private String remaining;
+        private boolean live, suppressLayout;
+        private float liveProgress;
+        private ValueAnimator liveAnimator;
+        private final android.text.TextPaint textPaint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private android.graphics.drawable.Drawable muted;
+
+        DurationLabel(Context context) {
+            super(context);
+            backgroundPaint.setColor(0x80000000);
+        }
+
+
+        void reset() {
+            setLive(false, false);
+            remaining = null;
+        }
+
+
+        void setRemaining(String text) {
+            if (!TextUtils.equals(remaining, text)) {
+                final boolean grows = remaining == null || liveWidth(text) > getMeasuredWidth();
+                remaining = text;
+                if (grows) requestLayout();
+                else invalidate();
+            }
+            setLive(true, true);
+        }
+
+        void setLive(boolean live, boolean animated) {
+            if (this.live == live && (animated || liveAnimator == null)) return;
+            this.live = live;
+            if (liveAnimator != null) liveAnimator.cancel();
+            liveAnimator = null;
+            final float to = live ? 1f : 0f;
+            if (!animated || remaining == null || !isAttachedToWindow()) {
+                liveProgress = to;
+                invalidate();
+                return;
+            }
+            liveAnimator = ValueAnimator.ofFloat(liveProgress, to);
+            liveAnimator.addUpdateListener(a -> {
+                liveProgress = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            liveAnimator.setDuration(CROSSFADE);
+            liveAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            liveAnimator.start();
+        }
+
+
+        void copyFrom(DurationLabel other) {
+            if (liveAnimator != null) liveAnimator.cancel();
+            liveAnimator = null;
+            boolean grows = other.remaining != null && !TextUtils.equals(remaining, other.remaining);
+            remaining = other.remaining;
+            live = other.live;
+            liveProgress = other.liveProgress;
+            if (grows) requestLayout();
+            invalidate();
+        }
+
+        private float plainWidth() {
+            return textPaint().measureText(getText().toString()) + dp(8);
+        }
+
+        private float liveWidth(String text) {
+            return text == null ? 0 : textPaint().measureText(text) + dp(14 + 2 + 8);
+        }
+
+        private android.text.TextPaint textPaint() {
+            textPaint.set(getPaint());
+            textPaint.setColor(getCurrentTextColor());
+            return textPaint;
+        }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = (int) Math.ceil(Math.max(plainWidth(), liveWidth(remaining)));
+            setMeasuredDimension(width, MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightMeasureSpec) : dp(16));
+        }
+
+
+        @Override protected void onDraw(Canvas canvas) {
+            final android.text.TextPaint paint = textPaint();
+            final float t = remaining == null ? 0f : liveProgress;
+            final float w = lerp(plainWidth(), liveWidth(remaining), t), h = getHeight();
+            rect.set(getWidth() - w, 0, getWidth(), h);
+            canvas.drawRoundRect(rect, dp(4), dp(4), backgroundPaint);
+            final Paint.FontMetrics fm = paint.getFontMetrics();
+            final float baseline = h / 2f - (fm.ascent + fm.descent) / 2f, cx = rect.centerX();
+            final int alpha = paint.getAlpha();
+            if (t < 1f) {
+                String plain = getText().toString();
+                paint.setAlpha((int) (alpha * (1f - t)));
+                canvas.drawText(plain, cx - paint.measureText(plain) / 2f, baseline, paint);
+            }
+            if (t > 0f) {
+                if (muted == null) muted = getContext().getResources().getDrawable(R.drawable.video_muted).mutate();
+                float contentWidth = dp(14 + 2) + paint.measureText(remaining), left = cx - contentWidth / 2f;
+                muted.setBounds((int) left, (int) (h / 2f - dp(7)), (int) left + dp(14), (int) (h / 2f + dp(7)));
+                muted.setAlpha((int) (255 * t));
+                muted.draw(canvas);
+                paint.setAlpha((int) (alpha * t));
+                canvas.drawText(remaining, left + dp(16), baseline, paint);
+            }
+            paint.setAlpha(alpha);
+        }
+
+        @Override public void requestLayout() {
+            if (suppressLayout) {
+                invalidate();
+                return;
+            }
+            super.requestLayout();
+        }
+    }
+    private final Runnable videoTicker = this::tickVideos;
+
+
+    private void tickVideos() {
+        AndroidUtilities.cancelRunOnUIThread(videoTicker);
+        if (!isAttachedToWindow() || !galleryLoaded) return;
+
+
+        if (!videosPlaying) return;
+        boolean any = false;
+        for (int i = 0; i < media.size() && i < galleryImages.size(); i++) {
+            MessageObject item = media.get(i);
+            if (!item.isVideo()) continue;
+            any = true;
+            org.telegram.ui.Components.AnimatedFileDrawable animation = galleryImages.get(i).getImageReceiver().getAnimation();
+            if (animation == null || animation.getDurationMs() <= 0) continue;
+            int remaining = Math.max(0, (int) ((animation.getDurationMs() - animation.getCurrentProgressMs()) / 1000));
+            ((DurationLabel) galleryDurations.get(i)).setRemaining(AndroidUtilities.formatShortDuration(remaining));
+        }
+        if (any) AndroidUtilities.runOnUIThread(videoTicker, 250);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+
+        updateTranslation(false);
+        if (galleryLoaded) tickVideos();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        cancelSwap();
+        AndroidUtilities.cancelRunOnUIThread(videoTicker);
+    }
+
+
     private void loadGallery() {
-        if (galleryLoaded || itemW.length != media.size()) return;
+        if (galleryLoaded || media.isEmpty()) return;
         galleryLoaded = true;
-        float density = AndroidUtilities.density;
         if (galleryFilters.length != media.size()) galleryFilters = new String[media.size()];
         for (int i = 0; i < media.size(); i++) {
-            galleryFilters[i] = (int) (itemW[i] / density) + "_" + (int) (galleryHeight / density);
+
+
+            galleryFilters[i] = galleryFilter();
             MessageObject item = media.get(i);
             if (canAutoplay(item)) {
-                setVideo(galleryImages.get(i), item, galleryFilters[i]);
+                setVideo(galleryImages.get(i), item, galleryFilters[i], progress >= 1f);
             } else {
                 setPicture(galleryImages.get(i), item, AndroidUtilities.getPhotoSize(), false, galleryFilters[i]);
             }
@@ -1017,6 +1749,25 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             setPicture(thumbnails[i], media.get(i), AndroidUtilities.getPhotoSize(), false, galleryFilters[i], true);
         }
         thumbnailsUpgraded = true;
+        videosPlaying = progress >= 1f;
+        tickVideos();
+    }
+
+
+    private boolean videosPlaying;
+
+    private void updateVideoPlayback() {
+        boolean play = progress >= 1f;
+        if (!galleryLoaded || play == videosPlaying) return;
+        videosPlaying = play;
+        for (int i = 0; i < media.size() && i < galleryImages.size(); i++) {
+            if (!media.get(i).isVideo()) continue;
+            ImageReceiver receiver = galleryImages.get(i).getImageReceiver();
+            receiver.setAllowStartAnimation(play);
+            if (play) receiver.startAnimation();
+            else receiver.stopAnimation();
+        }
+        tickVideos();
     }
 
 
@@ -1028,19 +1779,19 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         );
     }
 
-    private static void setVideo(BackupImageView view, MessageObject message, String filter) {
+    private static void setVideo(BackupImageView view, MessageObject message, String filter, boolean play) {
         TLRPC.Document document = message.getDocument();
         TLRPC.PhotoSize poster = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, AndroidUtilities.getPhotoSize(), false, null, true);
         TLRPC.PhotoSize small = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 40);
         ImageReceiver receiver = view.getImageReceiver();
         receiver.setAllowDecodeSingleFrame(true);
-        receiver.setAllowStartAnimation(true);
+        receiver.setAllowStartAnimation(play);
         receiver.setAutoRepeat(1);
         receiver.setImage(ImageLocation.getForDocument(document), ImageLoader.AUTOPLAY_FILTER,
             ImageLocation.getForDocument(poster, document), filter,
             small != null && small != poster ? ImageLocation.getForDocument(small, document) : null, filter + "_b",
             message.strippedThumb, document.size, null, message, 0);
-        receiver.startAnimation();
+        if (play) receiver.startAnimation();
     }
 
 
@@ -1066,11 +1817,11 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
     private int galleryStart() {
-        return LocaleController.isRTL ? dp(14) : dp(EXPANDED_COLUMN);
+        return LocaleController.isRTL ? dp(14) : expandedColumn();
     }
 
     private int galleryEnd() {
-        return LocaleController.isRTL ? dp(EXPANDED_COLUMN) : dp(14);
+        return LocaleController.isRTL ? expandedColumn() : dp(14);
     }
 
 
@@ -1109,41 +1860,57 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
 
         int available = width - (hasThumbnail ? dp(40) + mediaWidth() : dp(25));
+        int column = width - expandedColumn() - dp(14);
         int dateWidth = (int) Math.ceil(date.getPaint().measureText(date.getText().toString()));
-        preview.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(PREVIEW_LINE * 3), MeasureSpec.AT_MOST));
-        previewLines = Math.max(1, Math.min(3, preview.getLineCount()));
-        preview.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(PREVIEW_LINE * previewLines), MeasureSpec.EXACTLY));
+        views.measure(unspecified, unspecified);
+        date.measure(unspecified, unspecified);
+        int viewsWidth = views.getVisibility() == GONE ? 0 : views.getMeasuredWidth() + dp(10);
+
+        translateTag.measure(MeasureSpec.makeMeasureSpec(dp(140), MeasureSpec.AT_MOST), unspecified);
+        tagWNow = swapping(fromTagW, translateTag.getVisibility() == GONE ? 0 : translateTag.getMeasuredWidth() + dp(6));
+        float scale = titleScale();
+        int compactTitle = available - dp(compactAvatarDp() + 12) - dateWidth - Math.round(tagWNow);
+        int expandedTitle = column - dateWidth - viewsWidth - dp(8);
+        int titleMax = Math.max(0, (int) (lerp(compactTitle, expandedTitle, p) / scale));
+        title.measure(MeasureSpec.makeMeasureSpec(titleMax, MeasureSpec.AT_MOST), unspecified);
+
+        int compactHeaderH = Math.max(dp(compactAvatarDp()), Math.max(date.getMeasuredHeight(), Math.round(title.getMeasuredHeight() * (13f / 15f))));
+        compactPreviewTop = dp(10) + compactHeaderH + dp(5);
+        int expandedHeaderH = Math.max(dp(20), Math.max(title.getMeasuredHeight(), Math.max(date.getMeasuredHeight(), views.getMeasuredHeight())));
+        expandedBodyTop = dp(12) + expandedHeaderH + dp(4);
+
+        translateLine.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.AT_MOST), unspecified);
+        lineFullH = translateLine.getVisibility() == GONE ? 0 : translateLine.getMeasuredHeight() + dp(6);
+        lineHNow = swapping(fromLineH, lineFullH);
+        expandedLineTop = expandedBodyTop;
+        expandedBodyTop += Math.round(lineHNow);
+
+        preview.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), unspecified);
+        previewHNow = swapping(fromPreviewH, preview.getMeasuredHeight());
         int half = (dp(72) - dp(2)) / 2;
 
-        compactHeight = Math.max(dp(42 + PREVIEW_LINE * previewLines), hasThumbnail ? dp(94) : 0);
+        compactHeight = Math.max(compactPreviewTop + Math.round(previewHNow) + dp(11), hasThumbnail ? dp(94) : 0);
 
 
-        int column = width - dp(EXPANDED_COLUMN + 14);
         body.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), unspecified);
         bodyFullHeight = hasBody ? body.getMeasuredHeight() : 0;
         Layout layout = body.getLayout();
         bodyCutHeight = layout != null && layout.getLineCount() > MAX_LINES ? layout.getLineBottom(MAX_LINES - 1) : bodyFullHeight;
         boolean cut = bodyCutHeight < bodyFullHeight;
-        int bodyVisible = Math.round(lerp(bodyCutHeight, bodyFullHeight, moreProgress));
+        bodyHNow = swapping(fromBodyH, Math.round(lerp(bodyCutHeight, bodyFullHeight, moreProgress)));
+        int bodyVisible = Math.round(bodyHNow);
         bodyClip.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(bodyVisible, MeasureSpec.EXACTLY));
-        more.measure(unspecified, MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-        int moreHeight = cut ? Math.round(dp(24) * (1f - moreProgress)) : 0;
+        more.measure(unspecified, unspecified);
+        int moreRowHeight = Math.max(dp(20), more.getMeasuredHeight()) + dp(4);
+        int moreHeight = cut ? Math.round(moreRowHeight * (1f - moreProgress)) : 0;
         measureGallery(column);
         gallery.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(galleryHeight, MeasureSpec.EXACTLY));
-        int contentBottom = dp(EXPANDED_BODY_TOP) + (hasBody ? bodyVisible + moreHeight : 0);
+        int contentBottom = expandedBodyTop + (hasBody ? bodyVisible + moreHeight : 0);
         if (galleryHeight > 0) contentBottom = galleryTop(bodyVisible + moreHeight) + galleryHeight;
-        expandedHeight = Math.max(dp(60), contentBottom + dp(12));
+        expandedHeight = Math.max(dp(12 + expandedAvatarDp() + 12), contentBottom + dp(12));
 
-        views.measure(unspecified, MeasureSpec.makeMeasureSpec(dp(18), MeasureSpec.EXACTLY));
-        date.measure(unspecified, MeasureSpec.makeMeasureSpec(dp(18), MeasureSpec.EXACTLY));
-        int viewsWidth = views.getVisibility() == GONE ? 0 : views.getMeasuredWidth() + dp(10);
-        float scale = titleScale();
-        int compactTitle = available - dp(28) - dateWidth;
-        int expandedTitle = column - dateWidth - viewsWidth - dp(8);
-        int titleMax = Math.max(0, (int) (lerp(compactTitle, expandedTitle, p) / scale));
-        title.measure(MeasureSpec.makeMeasureSpec(titleMax, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
 
-        int avatarSize = Math.round(lerp(dp(16), dp(36), p));
+        int avatarSize = dp(expandedAvatarDp());
         avatar.measure(MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY));
         for (int i = 0; i < thumbnails.length; i++) {
             int w = mediaCount >= 3 ? half : mediaCount == 2 ? dp(PAIR_WIDTH) : dp(72), h = mediaCount >= 3 && i > 0 ? half : dp(72);
@@ -1160,7 +1927,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
 
     private int galleryTop(int textHeight) {
-        return hasBody ? dp(EXPANDED_BODY_TOP) + textHeight + dp(8) : dp(EXPANDED_BODY_TOP + 4);
+        return hasBody ? expandedBodyTop + textHeight + dp(8) : expandedBodyTop + dp(4);
     }
 
     private float titleScale() {
@@ -1174,8 +1941,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         view.setPivotY(0);
         view.setScaleX(scale);
         view.setScaleY(scale);
-        int left = Math.round(LocaleController.isRTL ? getMeasuredWidth() - x - w : x), top = Math.round(y);
+
+        float fx = LocaleController.isRTL ? getMeasuredWidth() - x - w : x;
+        int left = (int) Math.floor(fx), top = (int) Math.floor(y);
         view.layout(left, top, left + w, top + h);
+        view.setTranslationX(fx - left);
+        view.setTranslationY(y - top);
     }
 
     private static float range(float value, float from, float to) {
@@ -1188,18 +1959,48 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float p = progress;
         boolean rtl = LocaleController.isRTL;
 
-        float avatarSize = avatar.getMeasuredWidth();
-        avatar.setRoundRadius((int) (avatarSize / 2));
-        place(avatar, dp(14), lerp(dp(10), dp(12), p), 1f);
+        int compactAvatar = compactAvatarDp(), expandedAvatar = expandedAvatarDp();
+        int compactHeaderH = Math.max(dp(compactAvatar), Math.max(date.getMeasuredHeight(), Math.round(title.getMeasuredHeight() * (13f / 15f))));
+        float compactHeaderCY = dp(10) + compactHeaderH / 2f;
+        float expandedHeaderCY = dp(12) + Math.max(dp(20), Math.max(title.getMeasuredHeight(), Math.max(date.getMeasuredHeight(), views.getMeasuredHeight()))) / 2f;
+        float headerCY = lerp(compactHeaderCY, expandedHeaderCY, p);
+
+        avatar.setRoundRadius(dp(expandedAvatar) / 2);
+        place(avatar, dp(14), lerp(compactHeaderCY - dp(compactAvatar) / 2f, dp(12), p), lerp((float) compactAvatar, (float) expandedAvatar, p) / expandedAvatar);
 
         float scale = titleScale();
         float titleWidth = title.getMeasuredWidth() * scale;
+        int compactTitleX = dp(14 + compactAvatar + 6);
+        int expColumn = expandedColumn();
         title.setTextColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), nameColor, p));
-        place(title, lerp(dp(36), dp(EXPANDED_COLUMN), p), lerp(dp(18), dp(22), p) - title.getMeasuredHeight() * scale / 2f, scale);
-        float dateX = lerp(dp(36) + titleWidth + dp(6), width - dp(14) - date.getMeasuredWidth(), p);
-        place(date, dateX, lerp(dp(18), dp(22), p) - date.getMeasuredHeight() / 2f, 1f);
+        float titleX = lerp(compactTitleX, expColumn, p);
+        place(title, titleX, headerCY - title.getMeasuredHeight() * scale / 2f, scale);
 
-        float dateY = lerp(dp(18), dp(22), p) - date.getMeasuredHeight() / 2f;
+        float tagScale = 1f, tagIn = fadeIn(2);
+        if (tagAppearing && swapT < 1f) {
+
+            tagScale = lerp(.6f, 1f, swapT);
+            tagIn = range(swapT, 0f, .6f);
+        }
+        final int tagH = translateTag.getMeasuredHeight(), tagW = translateTag.getMeasuredWidth();
+        place(translateTag, titleX + titleWidth + dp(6), headerCY - tagH * tagScale / 2f, tagScale);
+        if (swapT < 1f) {
+
+            int room = (int) Math.ceil(Math.max(0f, tagWNow - dp(6)) / tagScale);
+            if (LocaleController.isRTL) tagClip.set(tagW - room, 0, tagW, tagH);
+            else tagClip.set(0, 0, room, tagH);
+            translateTag.setClipBounds(tagClip);
+        } else if (translateTag.getClipBounds() != null) {
+            translateTag.setClipBounds(null);
+        }
+        float tagAlpha = 1f - range(p, 0f, .5f);
+        translateTag.setAlpha(tagAlpha * tagIn);
+        translateTag.setAccent(swapping(fromTagAccent, tagAccent));
+        if (ghosts[2] != null) ghosts[2].alpha = tagAlpha * (1f - swapT);
+        float dateX = lerp(compactTitleX + titleWidth + dp(6) + tagWNow, width - dp(14) - date.getMeasuredWidth(), p);
+        float dateY = headerCY - date.getMeasuredHeight() / 2f;
+        place(date, dateX, dateY, 1f);
+
         float viewsScale = lerp(.7f, 1f, p);
         place(views, dateX - dp(10) - views.getMeasuredWidth(), dateY + (date.getMeasuredHeight() - views.getMeasuredHeight()) / 2f, 1f);
         views.setPivotX(LocaleController.isRTL ? 0 : views.getMeasuredWidth());
@@ -1209,25 +2010,35 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         views.setAlpha(p);
 
 
-        float textX = lerp(dp(14), dp(EXPANDED_COLUMN), p), textY = lerp(dp(31), dp(EXPANDED_BODY_TOP), p);
+        float textX = lerp(dp(14), expColumn, p), textY = lerp(compactPreviewTop, expandedBodyTop, p);
         float previewLeaving = range(p, 0f, .6f), bodyAlpha = range(p, .3f, 1f);
-        place(preview, textX, textY, lerp(1f, 16f / 15f, p));
+        place(preview, textX, textY, lerp(1f, (float) bodyTextSize() / previewTextSize(), p));
         preview.setVisibility(previewLeaving < 1f ? VISIBLE : INVISIBLE);
-        preview.setAlpha(previewAlpha * (1f - previewLeaving));
-        setBlur(preview, previewLeaving);
-        float bodyScale = lerp(14f / 16f, 1f, p);
+        preview.setAlpha(previewAlpha * (1f - previewLeaving) * fadeIn(0));
+        if (ghosts[0] != null) ghosts[0].alpha = previewAlpha * (1f - previewLeaving) * (1f - swapT);
+        float bodyScale = lerp((float) previewTextSize() / bodyTextSize(), 1f, p);
+
+        float lineY = lerp(compactPreviewTop, expandedLineTop, p), lineAlpha = fadeIn(3);
+        if (lineAppearing && swapT < 1f) {
+
+            lineY -= (lineFullH - lineHNow) * bodyScale;
+            lineAlpha = range(swapT, .2f, 1f);
+        }
+        place(translateLine, textX, lineY, bodyScale);
+        translateLine.setAlpha(bodyAlpha * lineAlpha);
+        if (ghosts[3] != null) ghosts[3].alpha = bodyAlpha * (1f - swapT);
         place(bodyClip, textX, textY, bodyScale);
         body.layout(0, 0, body.getMeasuredWidth(), body.getMeasuredHeight());
-        bodyClip.setAlpha(bodyAlpha);
+        bodyClip.setAlpha(bodyAlpha * fadeIn(1));
+        if (ghosts[1] != null) ghosts[1].alpha = bodyAlpha * (1f - swapT);
         bodyClip.setVisibility(hasBody && bodyAlpha > 0 ? VISIBLE : INVISIBLE);
-        setBlur(bodyClip, 1f - bodyAlpha);
         boolean cut = bodyCutHeight < bodyFullHeight;
         place(more, textX, textY + (bodyClip.getMeasuredHeight() + dp(4)) * bodyScale, 1f);
         float moreAlpha = cut ? bodyAlpha * (1f - moreProgress) : 0f;
         more.setAlpha(moreAlpha);
         more.setVisibility(moreAlpha > 0 ? VISIBLE : INVISIBLE);
 
-        int moreHeight = cut ? Math.round(dp(24) * (1f - moreProgress)) : 0;
+        int moreHeight = cut ? Math.round((Math.max(dp(20), more.getMeasuredHeight()) + dp(4)) * (1f - moreProgress)) : 0;
         int galleryTop = galleryTop(bodyClip.getMeasuredHeight() + moreHeight);
         gallery.layout(0, galleryTop, width, galleryTop + gallery.getMeasuredHeight());
         boolean galleryVisible = p > 0 && !media.isEmpty();
@@ -1235,9 +2046,26 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
         if (galleryVisible) loadGallery();
         for (int i = 0; i < galleryImages.size(); i++) {
+            DurationLabel landedTime = (DurationLabel) galleryDurations.get(i);
+            boolean landed = i < mediaCount && isLanded(i);
+            if (i < mediaCount && i < durations.length && landed != landedTimes[i]) {
+                landedTimes[i] = landed;
+
+
+                if (!landed) {
+                    ((DurationLabel) durations[i]).copyFrom(landedTime);
+                    ((DurationLabel) durations[i]).setLive(false, true);
+                    landedTime.setLive(false, false);
+                } else if (landedTime.live) {
+                    landedTime.setLive(false, false);
+                    landedTime.setLive(true, true);
+                }
+            }
+            if (!videosPlaying && i >= mediaCount) landedTime.setLive(false, true);
 
             galleryImages.get(i).setAlpha(i < mediaCount ? (isLanded(i) ? 1f : 0f) : p);
-            galleryDurations.get(i).setAlpha(i < mediaCount ? range(p, .6f, 1f) : p);
+
+            galleryDurations.get(i).setAlpha(i < mediaCount ? (isLanded(i) ? 1f : 0f) : p);
         }
 
 
@@ -1259,20 +2087,23 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 x = lerp(x, galleryX, p);
                 y = lerp(y, galleryTop, p);
             }
-            BackupImageView thumbnail = thumbnails[i];
+            GalleryImage thumbnail = thumbnails[i];
             int left = Math.round(x), tt = Math.round(y);
             thumbnail.layout(left, tt, left + thumbnail.getMeasuredWidth(), tt + thumbnail.getMeasuredHeight());
             thumbnail.setAlpha(isLanded(i) ? 0f : 1f);
+            thumbnail.setPlayProgress(range(p, .2f, 1f));
         }
+
+
+        float inset = lerp(dp(4), dp(6), p);
         for (int i = 0; i < durations.length; i++) {
             TextView duration = durations[i];
             BackupImageView thumbnail = thumbnails[i];
-            int right = thumbnail.getRight() - dp(4), bottom = thumbnail.getBottom() - dp(4);
+            int right = Math.round(thumbnail.getRight() - inset), bottom = Math.round(thumbnail.getBottom() - inset);
             duration.layout(right - duration.getMeasuredWidth(), bottom - dp(16), right, bottom);
-            duration.setAlpha(1f - range(p, 0f, .4f));
+            duration.setAlpha(i >= mediaCount || isLanded(i) ? 0f : mediaCount <= 2 ? 1f : range(p, .4f, 1f));
         }
     }
-
 
     private boolean hasLoadingStandIn() {
         if (progress < 1f) return false;
@@ -1284,17 +2115,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return progress >= 1f && index < galleryImages.size() && galleryImages.get(index).getImageReceiver().hasImageLoaded();
     }
 
-    private static void setBlur(View view, float amount) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
-        float radius = dp(10) * amount;
-        view.setRenderEffect(radius < 1 ? null : RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL));
-    }
-
     @Override
     protected void dispatchDraw(Canvas canvas) {
         float offset = swipeOffset;
         if (offset == 0) {
             super.dispatchDraw(canvas);
+            drawGhosts(canvas);
             drawDivider(canvas);
             return;
         }
@@ -1329,8 +2155,14 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         swipePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         canvas.drawRect(0, 0, width, height, swipePaint);
         super.dispatchDraw(canvas);
+        drawGhosts(canvas);
         drawDivider(canvas);
         canvas.restore();
+    }
+
+    private void drawGhosts(Canvas canvas) {
+        if (swapT >= 1f) return;
+        for (Ghost ghost : ghosts) if (ghost != null) ghost.draw(canvas);
     }
 
     private boolean drawingScrim, scrimHidden;
@@ -1362,7 +2194,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     private void drawDivider(Canvas canvas) {
         if (!needDivider || drawingScrim) return;
-        float start = lerp(dp(14), dp(EXPANDED_COLUMN), progress);
+        float start = lerp(dp(14), expandedColumn(), progress);
         if (LocaleController.isRTL) canvas.drawLine(0, getHeight() - 1, getWidth() - start, getHeight() - 1, Theme.dividerPaint);
         else canvas.drawLine(start, getHeight() - 1, getWidth(), getHeight() - 1, Theme.dividerPaint);
     }

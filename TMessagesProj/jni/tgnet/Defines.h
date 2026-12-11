@@ -19,7 +19,7 @@
 #define USE_DEBUG_SESSION false
 #define READ_BUFFER_SIZE 1024 * 1024 * 2
 #define MAX_DESERIALIZE_DEPTH 16
-//#define DEBUG_VERSION
+
 #define PFS_ENABLED 1
 #define DEFAULT_DATACENTER_ID INT_MAX
 #define DC_UPDATE_TIME 60 * 60
@@ -164,6 +164,14 @@ typedef struct HandshakeDelegate {
 } HandshakeDelegate;
 
 #define AllConnectionTypes ConnectionTypeGeneric | ConnectionTypeDownload | ConnectionTypeUpload
+
+
+#define MAX_GENERAL_REQUESTS 60 * 8
+#define MAX_DOWNLOAD_REQUESTS_CANCELS 24 * 2
+#define MAX_DOWNLOAD_REQUESTS_PREMIUM 32 * 2
+#define MAX_DOWNLOAD_REQUESTS 16 * 2
+#define MAX_UPLOAD_REQUESTS 10 * 3
+#define MAX_CAPTCHA_CHECKS 5
 
 enum RequestFlag {
     RequestFlagEnableUnauthorized = 1,

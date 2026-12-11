@@ -52,6 +52,62 @@ def configure(settings_path, log_sink=None, libs_path=None, libs_progress=None):
     if libs_path:
         from finegram import libs
         libs.configure(libs_path, libs_progress)
+    _install_sensor_guard()
+
+
+_sensor_guard_installed = False
+_sensor_handler = None
+_sensor_handler_lock = threading.Lock()
+
+
+def _get_sensor_handler():
+    global _sensor_handler
+    if _sensor_handler is not None:
+        return _sensor_handler
+    with _sensor_handler_lock:
+        if _sensor_handler is not None:
+            return _sensor_handler
+        from java import jclass
+        HandlerThread = jclass("android.os.HandlerThread")
+        Handler = jclass("android.os.Handler")
+        thread = HandlerThread("fg-plugin-sensors")
+        thread.setDaemon(True)
+        thread.start()
+        _sensor_handler = Handler(thread.getLooper())
+        return _sensor_handler
+
+
+def _install_sensor_guard():
+    global _sensor_guard_installed
+    if _sensor_guard_installed:
+        return
+    try:
+        from java import jclass
+        SensorManager = jclass("android.hardware.SensorManager")
+        Handler = jclass("android.os.Handler")
+        original = SensorManager.registerListener
+
+        def _guarded_register(self, *args):
+            try:
+                argc = len(args)
+                if argc == 3:
+                    return original(self, args[0], args[1], args[2], _get_sensor_handler())
+                if argc == 4:
+                    fourth = args[3]
+                    if fourth is None:
+                        return original(self, args[0], args[1], args[2], _get_sensor_handler())
+                    if isinstance(fourth, int):
+                        return original(self, args[0], args[1], args[2], fourth, _get_sensor_handler())
+                if argc == 5 and args[4] is None:
+                    return original(self, args[0], args[1], args[2], args[3], _get_sensor_handler())
+            except Exception:
+                pass
+            return original(self, *args)
+
+        SensorManager.registerListener = _guarded_register
+        _sensor_guard_installed = True
+    except Exception:
+        pass
 
 def set_security_enforced(value):
     security.set_enforce(value)
@@ -111,15 +167,22 @@ def read_metadata(path):
     meta = {}
     try:
         with open(path, "r", encoding="utf-8", errors="ignore") as handle:
-            head = handle.read(8192)
+            head = handle.read(32768)
+            for match in _META_PATTERN.finditer(head):
+                key = match.group("key")
+                if key in _META_KEYS:
+                    meta[key] = match.group("value")
+            if "id" not in meta:
+                rest = handle.read(4 * 1024 * 1024)
+                if rest:
+                    for match in _META_PATTERN.finditer(rest):
+                        key = match.group("key")
+                        if key in _META_KEYS and key not in meta:
+                            meta[key] = match.group("value")
     except OSError as error:
         log(f"не удалось прочитать {path}: {error}")
         return meta
 
-    for match in _META_PATTERN.finditer(head):
-        key = match.group("key")
-        if key in _META_KEYS:
-            meta[key] = match.group("value")
     if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}", meta.get("id", "")):
         return {}
     if "name" not in meta:
@@ -1972,6 +2035,18 @@ def has_plugin(plugin_id):
 
     return plugin_id in _loaded
 
+def get_dex_loader(stamp):
+
+    if not stamp:
+        return None
+    store = getattr(sys, "_wsbypass_panel", None)
+    if not isinstance(store, dict):
+        return None
+    entry = store.get(str(stamp))
+    if isinstance(entry, (tuple, list)):
+        return entry[0] if entry else None
+    return entry
+
 def share_dex_loader(stamp, loader):
 
     if not stamp or loader is None:
@@ -1983,8 +2058,12 @@ def share_dex_loader(stamp, loader):
             sys._wsbypass_panel = store
         except Exception:
             return False
+    key = str(stamp)
     try:
-        store[str(stamp)] = loader
+        existing = store.get(key)
+        existing_loader = existing[0] if isinstance(existing, (tuple, list)) and existing else existing
+        if existing_loader is None:
+            store[key] = loader
     except Exception:
         return False
 
@@ -1992,8 +2071,11 @@ def share_dex_loader(stamp, loader):
         if not name.startswith("finegram_plugin_"):
             continue
         state = getattr(module, "_wsdash", None)
-        if isinstance(state, dict) and state.get("tries"):
-            state["tries"] = 0
+        if isinstance(state, dict):
+            if state.get("loader") is None:
+                state["loader"] = loader
+            if state.get("tries"):
+                state["tries"] = 0
     return True
 
 def _module_of(plugin_id):
@@ -2015,7 +2097,7 @@ def prime_panel(plugin_id, methods):
     if not isinstance(state, dict):
         return False
     try:
-        for key in ("cls", "create", "active", "update", "toast", "isopen", "close"):
+        for key in ("cls", "loader", "create", "active", "update", "toast", "isopen", "close"):
             value = methods.get(key)
             if value is not None:
                 state[key] = value

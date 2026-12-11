@@ -8,7 +8,7 @@
 # Licensed under the GNU GPL v. 3 or later, with the additional terms
 # in ADDITIONAL_TERMS.md in this directory.
 #
-# Modified for Finegram, 2026-11-25. Not the original exteraGram version.
+# Modified for Finegram, 2026-12-07. Not the original exteraGram version.
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from android.view import View
 from java.lang import Runnable as JavaRunnable
 from org.telegram.messenger import Utilities
 
+from elyxcore._plugin_engine import ElyxEngine
 from elyxcore.assets import (
     Asset,
     AssetNotFoundException,
@@ -63,6 +64,7 @@ __all__ = (
     "Callback2",
     "Callback3",
     "CallbackReturn",
+    "ElyxEngine",
     "LazyDict",
     "OnClickListener",
     "Runnable",

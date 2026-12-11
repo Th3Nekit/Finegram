@@ -2,10 +2,10 @@
 <resources>
     <string name="FG_Bypass_Vless_Own">Our server · VLESS</string>
     <string name="FG_Bypass_Vless_Mixed">Automatic</string>
-    <string name="FG_Bypass_Vless_Own_Desc">Telegram data uses our VLESS server with verified TLS or Reality. If it does not respond or fails to start, the previous WebSocket bypass through our server takes over until VLESS is back.</string>
-    <string name="FG_Bypass_Vless_Mixed_Desc">Files go through Flowseal WebSocket, everything else through our VLESS server. If VLESS does not respond, the previous WebSocket bypass through our server is used, then Flowseal.</string>
-    <string name="FG_Bypass_Vless_Tgws_Desc">Telegram data uses Flowseal WebSocket. This source does not request access to our VLESS server.</string>
-    <string name="FG_Bypass_Vless_Fallback">VLESS not responding · WebSocket in use</string>
+    <string name="FG_Bypass_Vless_Own_Desc">Telegram data uses our VLESS server with verified TLS or Reality. If it does not respond or fails to start, Wayline (HTTP/3 &amp; HTTP/2) takes over until VLESS is back.</string>
+    <string name="FG_Bypass_Vless_Mixed_Desc">Messages use Wayline (HTTP/3 &amp; HTTP/2) and files go through Flowseal H2. If one route does not respond, the other takes over.</string>
+    <string name="FG_Bypass_Vless_Tgws_Desc">Telegram data uses Flowseal HTTP/2 workers. This source does not request access to our relay servers.</string>
+    <string name="FG_Bypass_Vless_Fallback">VLESS not responding · Wayline in use</string>
     <string name="FG_Bypass_Vless_Unavailable">Unavailable</string>
     <string name="FG_Bypass_Vless_Authorizing">Getting access…</string>
     <string name="FG_Bypass_Vless_Connecting">Connecting…</string>
@@ -13,6 +13,6 @@
     <string name="FG_Bypass_Vless_Ready_Latency">Ready · %1$d ms</string>
     <string name="FG_Bypass_Status_Proxy">Paused · manual proxy active</string>
     <string name="FG_Bypass_Proxy_Pause_Desc">Your manual proxy is active. To use the built-in bypass, turn off the manual proxy in Proxy Settings. The bypass switch stays enabled.</string>
-    <string name="FG_Bypass_Vless_Mixed_Short">Files via Flowseal, the rest via VLESS</string>
+    <string name="FG_Bypass_Vless_Mixed_Short">Messages via Wayline, files via Flowseal H2</string>
     <string name="FG_Bypass_Tgws_Short">Without our server</string>
 </resources>

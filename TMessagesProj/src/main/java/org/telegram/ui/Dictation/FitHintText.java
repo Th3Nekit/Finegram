@@ -20,15 +20,21 @@ public class FitHintText {
     private boolean visible;
 
     public FitHintText(View view) {
+        this(view, dp(16));
+    }
 
-        text = new AnimatedTextView.AnimatedTextDrawable(false, false, false, false, true) {
+    public FitHintText(View view, float textSize) {
+
+        text = new AnimatedTextView.AnimatedTextDrawable(false, false, false, true, true) {
             @Override
             public void invalidateSelf() {
                 view.invalidate();
             }
         };
-
-        text.setAllowCancel(false);
+        text.setTextSize(textSize);
+        text.setAnimationProperties(.3f, 0, 420, 6f, CubicBezierInterpolator.EASE_OUT_QUINT);
+        text.setScaleProperty(.2f);
+        text.setAllowCancel(true);
         text.setOverrideFullWidth(dp(4000));
         text.ignoreRTL = true;
         shown = new AnimatedFloat(view, 0, 220, CubicBezierInterpolator.EASE_OUT_QUINT);

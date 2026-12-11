@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_OwedReply">Waiting for reply</string>
+    <string name="FG_OwedReply_Desc">Show a colored ring and timer on personal chat avatars that have an unread message with no reply sent after it.</string>
+    <string name="FG_OwedReply_Dismiss">No reply needed</string>
+    <string name="FG_OwedReply_Ignore">Don\'t track replies here</string>
+    <string name="FG_OwedReply_Track">Track replies here</string>
+    <string name="FG_OwedReply_Min">%dm</string>
+    <string name="FG_OwedReply_Hour">%dh</string>
+    <string name="FG_OwedReply_Day">%dd</string>
+    <string name="FG_OwedReply_Week">%dw</string>
+    <string name="FG_OwedReply_Month">%dmo</string>
+    <string name="FG_Quote_Reactions">Reactions</string>
+    <string name="FG_Saved_DeleteSingle">Remove from saved</string>
+    <string name="FG_Saved_ClearAll">Clear all saved deleted</string>
+    <string name="FG_Saved_ClearAll_Confirm">Delete all saved deleted messages for this account from this device?</string>
+    <string name="FG_Saved_ClearAll_Done">Saved deleted messages cleared</string>
+    <string name="FG_MainTabs_EnableBottomBar">Show bottom bar</string>
+    <string name="FG_DrawerItems_Sub">Choose which items appear in the side drawer</string>
+    <string name="FG_TranslateChat">Translate chat</string>
+    <string name="FG_TranslateChat_Hide">Hide translation</string>
+    <string name="FG_GlassLightOutline">Light theme glass outline</string>
+    <string name="FG_GlassLightOutline_Desc">Add a thin dark border and shadows to Liquid Glass elements on light themes so buttons stay legible</string>
+    <string name="FG_GlassOpacity">Glass opacity</string>
+    <string name="FG_ChatListSections">Chat list card sections</string>
+    <string name="FG_ChatListSections_Desc">Group chats into rounded cards with gaps like Telegram settings</string>
+    <string name="FG_ChatListSections_Pinned">Separate pinned chats</string>
+    <string name="FG_ChatListSections_Unread">Separate unread chats</string>
+    <string name="FG_ChatListSections_Radius">Section corner radius</string>
+    <string name="FG_ChatListSections_Margins">Edge margins</string>
+    <string name="FG_ChatListSections_Margins_None">None</string>
+    <string name="FG_ChatListSections_Margins_Small">Small</string>
+    <string name="FG_ChatListSections_Margins_Wide">Wide</string>
+    <string name="FG_ChatListSections_Topics">Cards in forum topics</string>
+    <string name="FG_OpenSavedLocal">Saved</string>
+    <string name="FG_ProxyImportClipboard">Import from clipboard</string>
+    <string name="FG_ProxyImportDone">Imported proxies: %d</string>
+    <string name="FG_ProxyImportEmpty">No new proxy links found in clipboard</string>
+    <string name="FG_ProxyExportClipboard">Export all to clipboard</string>
+    <string name="FG_ProxyExportDone">Proxies copied to clipboard</string>
+    <string name="FG_ProxyDeleteUnavailable">Delete unavailable</string>
+    <string name="FG_ProxyDeleteUnavailableDone">Deleted unavailable proxies: %d</string>
+    <string name="FG_ProxyDeleteUnavailableNone">No unavailable proxies found yet</string>
+    <string name="FG_ArchiveFolderChats">Archive chats from this folder</string>
+    <string name="FG_ArchiveFolderChatsDone">Archived chats: %d</string>
+    <string name="FG_ArchiveFolderChatsNone">No unpinned unarchived chats in this folder</string>
+</resources>

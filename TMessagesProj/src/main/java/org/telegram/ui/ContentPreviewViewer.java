@@ -526,9 +526,7 @@ public class ContentPreviewViewer {
                     y += AndroidUtilities.dp(24) - moveY;
                     popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
 
-                    try {
-                        containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    } catch (Exception ignored) {}
+                    AndroidUtilities.performHapticFeedback(containerView, HapticFeedbackConstants.LONG_PRESS);
 
                     if (moveY != 0) {
                         if (finalMoveY == 0) {
@@ -699,9 +697,7 @@ public class ContentPreviewViewer {
                     showUnlockPremiumView();
                     menuVisible = true;
                     containerView.invalidate();
-                    try {
-                        containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    } catch (Exception ignored) {}
+                    AndroidUtilities.performHapticFeedback(containerView, HapticFeedbackConstants.LONG_PRESS);
                     return;
                 }
                 final boolean inFavs = MediaDataController.getInstance(currentAccount).isStickerInFavorites(currentDocument);
@@ -1039,9 +1035,7 @@ public class ContentPreviewViewer {
                 popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
                 ActionBarPopupWindow.startAnimation(previewMenu);
 
-                try {
-                    containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                } catch (Exception ignored) {}
+                AndroidUtilities.performHapticFeedback(containerView, HapticFeedbackConstants.LONG_PRESS);
 
                 if (moveY != 0) {
                     if (finalMoveY == 0) {
@@ -1540,6 +1534,7 @@ public class ContentPreviewViewer {
     VibrationEffect vibrationEffect;
 
     protected void runSmoothHaptic() {
+        if (FinegramChatsConfig.INSTANCE.getDisableVibration()) return;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             final Vibrator vibrator = (Vibrator) containerView.getContext().getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrationEffect == null) {
@@ -1684,9 +1679,7 @@ public class ContentPreviewViewer {
                         }
                     }
                     if (opened) {
-                        try {
-                            currentPreviewCell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                        } catch (Exception ignored) {}
+                        AndroidUtilities.performHapticFeedback(currentPreviewCell, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         if (delegate != null) {
                             delegate.resetTouch();
                         }

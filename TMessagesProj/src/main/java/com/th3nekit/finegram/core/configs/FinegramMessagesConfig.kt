@@ -207,6 +207,7 @@ object FinegramMessagesConfig {
     var quoteReplies by sharedPreferences.boolean("FG_QuoteReplies", true)
     var quoteRounded by sharedPreferences.boolean("FG_QuoteRounded", true)
     var quoteHeader by sharedPreferences.boolean("FG_QuoteHeader", false)
+    var quoteReactions by sharedPreferences.boolean("FG_QuoteReactions", true)
 
     var forwardWithoutCaption by sharedPreferences.boolean("FG_ForwardWoCaption", false)
     var editSideButton by sharedPreferences.boolean("FG_EditSideButton", false)

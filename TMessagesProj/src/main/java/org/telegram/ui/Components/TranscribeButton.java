@@ -577,6 +577,11 @@ public class TranscribeButton {
         }
 
         @Override
+        public int getSize(@NonNull Paint paint, CharSequence text, int start, int end, @Nullable Paint.FontMetricsInt fm) {
+            return getDrawable().getBounds().width();
+        }
+
+        @Override
         public void updateDrawState(TextPaint textPaint) {
             float fontSize = textPaint.getTextSize() * 0.89f;
             int yoff = (int) (fontSize * 0.02f);
@@ -706,7 +711,7 @@ public class TranscribeButton {
                 final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
                     org.telegram.ui.Dictation.DictationLanguages.collectForFile(messageObject.getDialogId()));
                 if (route == null || org.telegram.ui.Dictation.DictationAsr.needsManualDownload(route.model)) {
-                    localNeedsModel(messageObject);
+                    localNeedsModel(messageObject, route != null ? route.first() : null);
                 } else {
                     transcribeLocally(messageObject, delegate);
                 }
@@ -722,12 +727,20 @@ public class TranscribeButton {
                 if (transcribeOperationsByDialogPosition == null) {
                     transcribeOperationsByDialogPosition = new HashMap<>();
                 }
-                transcribeOperationsByDialogPosition.put((Integer) reqInfoHash(messageObject), messageObject);
+                final Integer cloudKey = reqInfoHash(messageObject);
+                transcribeOperationsByDialogPosition.put(cloudKey, messageObject);
+                cloudAbandoned.remove(cloudKey);
                 int flags = 0;
                 if (!UserConfig.getInstance(account).isPremiumReal()) {
                     flags |= ConnectionsManager.RequestFlagDoNotWaitFloodWait;
                 }
                 ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
+                    if (cloudAbandoned.remove(cloudKey)) {
+                        if (BuildVars.LOGS_ENABLED) {
+                            FileLog.d("Transcription reply for msg_id=" + messageId + " dropped: on-device now");
+                        }
+                        return;
+                    }
                     String text;
                     long id = 0;
                     boolean isFinal = false;
@@ -854,7 +867,7 @@ public class TranscribeButton {
 
 
     public static boolean useLocal(MessageObject messageObject) {
-        if (messageObject == null || !messageObject.isVoice()) return false;
+        if (messageObject == null || !messageObject.isVoice() && !messageObject.isRoundVideo()) return false;
 
         final boolean local = isSecret(messageObject)
             || org.telegram.ui.Dictation.DictationAsr.isLocalTranscription(messageObject.currentAccount);
@@ -869,7 +882,11 @@ public class TranscribeButton {
 
 
     public static boolean isStale(MessageObject messageObject) {
-        return messageObject != null && messageObject.messageOwner != null && messageObject.isVoice() && messageObject.isSent()
+        return isLocalStale(messageObject) || isCloudPending(messageObject);
+    }
+
+    private static boolean isLocalStale(MessageObject messageObject) {
+        return messageObject != null && messageObject.messageOwner != null && (messageObject.isVoice() || messageObject.isRoundVideo()) && messageObject.isSent()
             && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal
             && messageObject.messageOwner.voiceTranscription != null
             && messageObject.messageOwner.voiceTranscriptionLocal && !useLocal(messageObject)
@@ -878,9 +895,55 @@ public class TranscribeButton {
     }
 
 
+    private static boolean isCloudPending(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null || !useLocal(messageObject) || isSecret(messageObject)) return false;
+        final TLRPC.Message owner = messageObject.messageOwner;
+        if (owner.voiceTranscriptionLocal || owner.voiceTranscriptionFinal || localTranscriptions.containsKey(reqInfoHash(messageObject))) return false;
+        return owner.voiceTranscriptionOpen || isTranscribing(messageObject);
+    }
+
+
     public static void closeStale(MessageObject messageObject) {
+        if (isCloudPending(messageObject)) {
+            switchToLocal(messageObject);
+            return;
+        }
         if (!isStale(messageObject)) return;
         transcribePressed(messageObject, false, null);
+    }
+
+
+    private static final java.util.Set<Integer> cloudAbandoned = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+
+    private static void switchToLocal(MessageObject messageObject) {
+        final int account = messageObject.currentAccount;
+        final Integer key = reqInfoHash(messageObject);
+        final TLRPC.Message owner = messageObject.messageOwner;
+        if (transcribeOperationsByDialogPosition != null && transcribeOperationsByDialogPosition.remove(key) != null) {
+            cloudAbandoned.add(key);
+        }
+        if (transcribeOperationsById != null && owner.voiceTranscriptionId != 0) {
+            transcribeOperationsById.remove(owner.voiceTranscriptionId);
+        }
+
+        owner.voiceTranscription = null;
+        owner.voiceTranscriptionWords = null;
+        owner.voiceTranscriptionId = 0;
+        owner.voiceTranscriptionFinal = false;
+        owner.voiceTranscriptionOpen = false;
+        MessagesStorage.getInstance(account).updateMessageVoiceTranscription(messageObject.getDialogId(), messageObject.getId(), null, owner);
+        if (BuildVars.LOGS_ENABLED) {
+            FileLog.d("server transcription of msg_id=" + messageObject.getId() + " pending while on-device now: transcribing on the device");
+        }
+        final org.telegram.ui.Dictation.DictationAsr.Route route = org.telegram.ui.Dictation.DictationAsr.route(
+            org.telegram.ui.Dictation.DictationLanguages.collectForFile(messageObject.getDialogId()));
+        if (route == null || org.telegram.ui.Dictation.DictationAsr.needsManualDownload(route.model)) {
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) false, null);
+            return;
+        }
+        transcribeLocally(messageObject, null);
+        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
     }
 
 
@@ -933,15 +996,20 @@ public class TranscribeButton {
         final Integer key = reqInfoHash(messageObject);
         localCancels.put(key, org.telegram.ui.Dictation.DictationAsr.transcribeFile(path, route, new org.telegram.ui.Dictation.DictationAsr.FileListener() {
             @Override
-            public void onModelMissing() {
+            public void onModelMissing(String language) {
                 localCancels.remove(key);
                 localTranscriptions.remove(key);
-                localNeedsModel(messageObject);
+                localNeedsModel(messageObject, language);
             }
 
             @Override
             public void onUnknownLanguage() {
                 localUnknownLanguage(messageObject);
+            }
+
+            @Override
+            public void onDownload(String language, boolean downloading, long read, long total) {
+                localDownload(messageObject, language, downloading, read, total);
             }
 
             @Override
@@ -990,6 +1058,40 @@ public class TranscribeButton {
     private static final HashMap<Integer, Runnable> localCancels = new HashMap<>();
 
 
+    private static final HashMap<Integer, MessageObject> localDownloads = new HashMap<>();
+    private static org.telegram.ui.Stories.recorder.CaptionsDownloadToast localDownloadToast;
+
+
+    private static void localDownload(MessageObject messageObject, String language, boolean downloading, long read, long total) {
+        final Integer key = reqInfoHash(messageObject);
+        if (!downloading) {
+            localDownloadEnd(key);
+            return;
+        }
+        if (!localTranscriptions.containsKey(key)) return;
+        localDownloads.put(key, messageObject);
+        if (localDownloadToast == null) {
+            final org.telegram.ui.ActionBar.BaseFragment fragment = org.telegram.ui.LaunchActivity.getSafeLastFragment();
+            if (fragment == null || fragment.getContext() == null) return;
+            localDownloadToast = new org.telegram.ui.Stories.recorder.CaptionsDownloadToast(fragment, language, () -> {
+                localDownloadToast = null;
+                for (MessageObject m : new ArrayList<>(localDownloads.values())) stopLocal(m);
+                localDownloads.clear();
+            });
+        }
+        localDownloadToast.update(true, read, total);
+    }
+
+
+    private static void localDownloadEnd(Integer key) {
+        localDownloads.remove(key);
+        if (localDownloads.isEmpty() && localDownloadToast != null) {
+            localDownloadToast.hide();
+            localDownloadToast = null;
+        }
+    }
+
+
     public static void stopLocal(long dialogId) {
         for (MessageObject m : new ArrayList<>(localTranscriptions.values())) {
             if (m.getDialogId() == dialogId) stopLocal(m);
@@ -1001,6 +1103,7 @@ public class TranscribeButton {
         final Integer key = reqInfoHash(messageObject);
         final MessageObject running = localTranscriptions.remove(key);
         final Runnable cancel = localCancels.remove(key);
+        localDownloadEnd(key);
         if (running == null) return;
         if (cancel != null) cancel.run();
         if (transcribeOperationsByDialogPosition != null) {
@@ -1022,19 +1125,20 @@ public class TranscribeButton {
     }
 
 
-    private static void localNeedsModel(MessageObject messageObject) {
+    private static void localNeedsModel(MessageObject messageObject, String language) {
         localFailed(messageObject);
         if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("local transcription of msg_id=" + messageObject.getId() + ": no model and no auto-download, opening speech settings");
+            FileLog.d("local transcription of msg_id=" + messageObject.getId() + ": no model and no auto-download, opening speech settings (lang=" + language + ")");
         }
         final org.telegram.ui.ActionBar.BaseFragment fragment = org.telegram.ui.LaunchActivity.getSafeLastFragment();
-        if (fragment != null) fragment.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity());
+        if (fragment != null) fragment.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity(language));
     }
 
 
     private static void localUnknownLanguage(MessageObject messageObject) {
         final Integer key = reqInfoHash(messageObject);
         final int account = messageObject.currentAccount;
+        localDownloadEnd(key);
         localTranscriptions.remove(key);
         localCancels.remove(key);
         if (transcribeOperationsByDialogPosition != null) {
@@ -1055,6 +1159,7 @@ public class TranscribeButton {
     }
 
     private static void localFailed(MessageObject messageObject) {
+        localDownloadEnd(reqInfoHash(messageObject));
         localTranscriptions.remove(reqInfoHash(messageObject));
         localCancels.remove(reqInfoHash(messageObject));
         if (transcribeOperationsByDialogPosition != null) {

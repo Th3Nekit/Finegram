@@ -10,16 +10,15 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"fmt"
 	"io"
 	"math/big"
-	"os"
+	"slices"
 	"sync"
 	"time"
 
 	"boringssl.googlesource.com/boringssl.git/ssl/test/runner/hpke"
+	"golang.org/x/crypto/cryptobyte"
 )
 
 const (
@@ -50,6 +49,56 @@ var allDTLSWireVersions = []uint16{
 	VersionDTLS10,
 }
 
+// A version represents a TLS or DTLS version, represented as its 16-bit
+// codepoint sent on the wire. Wire codepoints are not ordered.
+type version struct {
+	wire uint16
+}
+
+func wireToVersionAny(v uint16) (version, bool) {
+	if slices.Contains(allTLSWireVersions, v) || slices.Contains(allDTLSWireVersions, v) {
+		return version{v}, true
+	}
+	return version{}, false
+}
+
+func wireToVersion(v uint16, isDTLS bool) (version, bool) {
+	vers, ok := wireToVersionAny(v)
+	if !ok || isDTLS != vers.isDTLS() {
+		return version{}, false
+	}
+	return vers, true
+}
+
+func (v version) isDTLS() bool {
+	if v.wire == 0 {
+		panic("version not initialized")
+	}
+	return slices.Contains(allDTLSWireVersions, v.wire)
+}
+
+// protocolVersion returns the protocol version corresponding to the version.
+// Protocol versions can be compared numerically, but do not capture TLS vs DTLS
+// or specific draft versions of protocols. If v is the zero version, it returns
+// zero.
+func (v version) protocolVersion() uint16 {
+	switch v.wire {
+	case 0:
+		// The record layer often interacts with an uninitialized version, before
+		// the version is set yet.
+		return 0
+	case VersionTLS13, VersionTLS12, VersionTLS11, VersionTLS10, VersionSSL30:
+		return v.wire
+	case VersionDTLS13:
+		return VersionTLS13
+	case VersionDTLS12:
+		return VersionTLS12
+	case VersionDTLS10:
+		return VersionTLS10
+	}
+	panic("invalid version object")
+}
+
 const (
 	maxPlaintext           = 16384        // maximum plaintext payload length
 	maxCiphertext          = 16384 + 2048 // maximum ciphertext payload length
@@ -65,12 +114,11 @@ const (
 type recordType uint8
 
 const (
-	recordTypeChangeCipherSpec   recordType = 20
-	recordTypeAlert              recordType = 21
-	recordTypeHandshake          recordType = 22
-	recordTypeApplicationData    recordType = 23
-	recordTypePlaintextHandshake recordType = 24
-	recordTypeACK                recordType = 26
+	recordTypeChangeCipherSpec recordType = 20
+	recordTypeAlert            recordType = 21
+	recordTypeHandshake        recordType = 22
+	recordTypeApplicationData  recordType = 23
+	recordTypeACK              recordType = 26
 )
 
 // TLS handshake message types.
@@ -158,6 +206,8 @@ const (
 	extensionUseSRTP                    uint16 = 14
 	extensionALPN                       uint16 = 16
 	extensionSignedCertificateTimestamp uint16 = 18
+	extensionClientCertificateType      uint16 = 19
+	extensionServerCertificateType      uint16 = 20
 	extensionPadding                    uint16 = 21
 	extensionExtendedMasterSecret       uint16 = 23
 	extensionCompressedCertAlgs         uint16 = 27
@@ -174,6 +224,7 @@ const (
 	extensionQUICTransportParams        uint16 = 57
 	extensionTLSFlags                   uint16 = 62
 	extensionCustom                     uint16 = 1234  // not IANA assigned
+	extensionServerPaddingRequest       uint16 = 4832  // not IANA assigned
 	extensionNextProtoNeg               uint16 = 13172 // not IANA assigned
 	extensionApplicationSettingsOld     uint16 = 17513 // not IANA assigned
 	extensionApplicationSettings        uint16 = 17613 // not IANA assigned
@@ -207,13 +258,12 @@ var tls13HelloRetryRequest = []uint8{
 type CurveID uint16
 
 const (
-	CurveP224           CurveID = 21
 	CurveP256           CurveID = 23
 	CurveP384           CurveID = 24
 	CurveP521           CurveID = 25
 	CurveX25519         CurveID = 29
 	CurveX25519MLKEM768 CurveID = 0x11ec
-	CurveX25519Kyber768 CurveID = 0x6399
+	CurveMLKEM1024      CurveID = 0x0202
 )
 
 // TLS Elliptic Curve Point Formats
@@ -221,6 +271,14 @@ const (
 const (
 	pointFormatUncompressed    uint8 = 0
 	pointFormatCompressedPrime uint8 = 1
+)
+
+// TLS certificate types (RFC 7250).
+type CertificateType uint8
+
+const (
+	certTypeX509         CertificateType = 0
+	certTypeRawPublicKey CertificateType = 2
 )
 
 // TLS CertificateStatusType (RFC 3546)
@@ -272,7 +330,12 @@ const (
 	signatureEd25519 signatureAlgorithm = 0x0807
 	signatureEd448   signatureAlgorithm = 0x0808
 
-	// draft-ietf-tls-tls13-pkcs1-00
+	// ML-DSA algorithms (draft-ietf-tls-mldsa-02)
+	signatureMLDSA44 signatureAlgorithm = 0x0904
+	signatureMLDSA65 signatureAlgorithm = 0x0905
+	signatureMLDSA87 signatureAlgorithm = 0x0906
+
+	// RFC 9963
 	signatureRSAPKCS1WithSHA256Legacy signatureAlgorithm = 0x0420
 
 	// signatureRSAPKCS1WithMD5AndSHA1 is the internal value BoringSSL uses to
@@ -299,7 +362,7 @@ var supportedSignatureAlgorithms = []signatureAlgorithm{
 // SRTP protection profiles (See RFC 5764, section 4.1.2)
 const (
 	SRTP_AES128_CM_HMAC_SHA1_80 uint16 = 0x0001
-	SRTP_AES128_CM_HMAC_SHA1_32        = 0x0002
+	SRTP_AES128_CM_HMAC_SHA1_32 uint16 = 0x0002
 )
 
 // PskKeyExchangeMode values (see RFC 8446, section 4.2.9)
@@ -314,11 +377,17 @@ const (
 	keyUpdateRequested    = 1
 )
 
-// draft-ietf-tls-esni-13, sections 7.2 and 7.2.1.
+// RFC 9849, sections 7.2 and 7.2.1.
 const echAcceptConfirmationLength = 8
 
 // Temporary value; pre RFC.
 const spakeID uint16 = 0x7d96
+
+// KDF identifiers (RFC 9258)
+const (
+	kdfHKDFWithSHA256 uint16 = 0x0001
+	kdfHKDFWithSHA384 uint16 = 0x0002
+)
 
 // ConnectionState records basic TLS details about the connection.
 type ConnectionState struct {
@@ -330,6 +399,7 @@ type ConnectionState struct {
 	NegotiatedProtocolIsMutual bool                  // negotiated protocol was advertised by server
 	NegotiatedProtocolFromALPN bool                  // protocol negotiated with ALPN
 	ServerName                 string                // server name requested by client, if any (server side only)
+	ServerNameAck              bool                  // whether the server acknowledged the server name (client side only)
 	PeerCertificates           []*x509.Certificate   // certificate chain presented by remote peer
 	PeerDelegatedCredential    []byte                // delegated credential presented by remote peer
 	VerifiedChains             [][]*x509.Certificate // verified chains built from PeerCertificates
@@ -347,6 +417,8 @@ type ConnectionState struct {
 	HasApplicationSettingsOld  bool                  // whether ALPS old codepoint was negotiated
 	PeerApplicationSettingsOld []byte                // the old application settings received from the peer
 	ECHAccepted                bool                  // whether ECH was accepted on this connection
+	SelectedPSK                *Credential           // the selected PSK, if any
+	PeerRawPublicKey           []byte                // the SubjectPublicKeyInfo bytes of a RPK received from the peer
 }
 
 // ClientAuthType declares the policy the server will follow for
@@ -366,8 +438,7 @@ const (
 type ClientSessionState struct {
 	sessionID                   []uint8             // Session ID supplied by the server. nil if the session has a ticket.
 	sessionTicket               []uint8             // Encrypted ticket used for session resumption with server
-	vers                        uint16              // SSL/TLS version negotiated for the session
-	wireVersion                 uint16              // Wire SSL/TLS version negotiated for the session
+	vers                        version             // SSL/TLS version negotiated for the session
 	cipherSuite                 *cipherSuite        // Ciphersuite negotiated for the session
 	secret                      []byte              // Secret associated with the session
 	handshakeHash               []byte              // Handshake hash for Channel ID purposes.
@@ -388,6 +459,7 @@ type ClientSessionState struct {
 	localApplicationSettingsOld []byte
 	peerApplicationSettingsOld  []byte
 	resumptionAcrossNames       bool
+	serverRawPublicKey          []byte
 }
 
 // ClientSessionCache is a cache of ClientSessionState objects that can be used
@@ -508,7 +580,11 @@ type Config struct {
 	Time func() time.Time
 
 	// Credential contains the credential to present to the other side of
-	// the connection. Server configurations must include this field.
+	// the connection. Server configurations must include this field. We only
+	// support one credential because, except for PSKs, offered credentials do
+	// not appear on the wire, and tests already know which credential to
+	// expect to use. For offering multiple PSKs, use the PSKCredentials
+	// field.
 	Credential *Credential
 
 	// RootCAs defines the set of root certificate authorities
@@ -596,15 +672,14 @@ type Config struct {
 	// (resumption) support.
 	SessionTicketsDisabled bool
 
-	// SessionTicketKey is used by TLS servers to provide session
-	// resumption. See RFC 5077. If zero, it will be filled with
-	// random data before the first server handshake.
+	// SessionTicketKey, if not nil, is used by TLS servers to provide
+	// session resumption. See RFC 5077.
 	//
 	// If multiple servers are terminating connections for the same host
 	// they should all have the same SessionTicketKey. If the
 	// SessionTicketKey leaks, previously recorded and future TLS
 	// connections using that key are compromised.
-	SessionTicketKey [32]byte
+	SessionTicketKey *[32]byte
 
 	// ClientSessionCache is a cache of ClientSessionState entries
 	// for TLS session resumption.
@@ -644,12 +719,16 @@ type Config struct {
 	RequestChannelID bool
 
 	// PreSharedKey, if not nil, is the pre-shared key to use with
-	// the PSK cipher suites.
+	// TLS 1.2 PSK cipher suites.
 	PreSharedKey []byte
 
 	// PreSharedKeyIdentity, if not empty, is the identity to use
-	// with the PSK cipher suites.
+	// with TLS 1.2 PSK cipher suites.
 	PreSharedKeyIdentity string
+
+	// PSKCredentials, if not empty, is a list of TLS 1.3 PSK credentials to
+	// offer as a client.
+	PSKCredentials []*Credential
 
 	// MaxEarlyDataSize controls the maximum number of bytes that the
 	// server will accept in early data and advertise in a
@@ -699,14 +778,16 @@ type Config struct {
 	AvailableTrustAnchors [][]byte
 
 	// ResumptionAcrossNames specifies whether session tickets issued by the TLS
-	// server should be marked as compatable with cross-name resumption.
+	// server should be marked as compatible with cross-name resumption.
 	ResumptionAcrossNames bool
+
+	// RequestServerPadding, if not nil, configures a client to request the
+	// specified number of bytes of padding from the server.
+	RequestServerPadding *uint16
 
 	// Bugs specifies optional misbehaviour to be used for testing other
 	// implementations.
 	Bugs ProtocolBugs
-
-	serverInitOnce sync.Once // guards calling (*Config).serverInit
 }
 
 type BadValue int
@@ -799,6 +880,10 @@ type ProtocolBugs struct {
 	// EmptyHelloVerifyRequestCookie, if true, causes a DTLS server to request
 	// an empty cookie in HelloVerifyRequest.
 	EmptyHelloVerifyRequestCookie bool
+
+	// SendLegacyDTLSCookie, if not nil, contains the legacy DTLS 1.2 cookie
+	// to be sent in the ClientHello (not the TLS 1.3 cookie extension).
+	SendLegacyDTLSCookie []byte
 
 	// SkipCertificateStatus, if true, causes the server to skip the
 	// CertificateStatus message. This is legal because CertificateStatus is
@@ -901,7 +986,7 @@ type ProtocolBugs struct {
 	PartialNewSessionTicketWithServerHelloDone bool
 
 	// PartialNewSessionTicketWithServerHelloDone, if true, causes the TLS 1.2
-	// server to send part of the Finshed in the same record as ServerHelloDone.
+	// server to send part of the Finished in the same record as ServerHelloDone.
 	PartialFinishedWithServerHelloDone bool
 
 	// PartialServerHelloWithHelloRetryRequest, if true, causes the TLS 1.3
@@ -969,7 +1054,7 @@ type ProtocolBugs struct {
 	SendSupportedVersions []uint16
 
 	// NegotiateVersion, if non-zero, causes the server to negotiate the
-	// specifed wire version rather than the version supported by either
+	// specified wire version rather than the version supported by either
 	// peer.
 	NegotiateVersion uint16
 
@@ -1188,7 +1273,7 @@ type ProtocolBugs struct {
 	EmptyTicketSessionID bool
 
 	// NewSessionIDLength, if non-zero is the length of the session ID to use
-	// when issung new sessions.
+	// when issuing new sessions.
 	NewSessionIDLength int
 
 	// SendClientHelloSessionID, if not nil, is the session ID sent in the
@@ -1422,6 +1507,10 @@ type ProtocolBugs struct {
 	// signature algorithm preferences to be ignored.
 	IgnorePeerSignatureAlgorithmPreferences bool
 
+	// ExpectPeerSignatureAlgorithmPreferences, if not nil, asserts that the
+	// peer's signature algorithm preferences were the specified list.
+	ExpectPeerSignatureAlgorithmPreferences []signatureAlgorithm
+
 	// IgnorePeerCurvePreferences, if true, causes the peer's curve
 	// preferences to be ignored.
 	IgnorePeerCurvePreferences bool
@@ -1458,8 +1547,9 @@ type ProtocolBugs struct {
 	// advertise all configured cipher suite values.
 	AdvertiseAllConfiguredCiphers bool
 
-	// EmptyCertificateList, if true, causes the server to send an empty
-	// certificate list in the Certificate message.
+	// EmptyCertificateList, if true, causes the server or client to send an empty
+	// certificate list in the Certificate message. For a TLS 1.2 RawPublicKey
+	// Certificate (RFC 7250), this causes the SubjectPublicKeyInfo to be empty.
 	EmptyCertificateList bool
 
 	// ExpectNewTicket, if true, causes the client to abort if it does not
@@ -1508,7 +1598,7 @@ type ProtocolBugs struct {
 	SendLargeRecords bool
 
 	// NegotiateALPNAndNPN, if true, causes the server to negotiate both
-	// ALPN and NPN in the same connetion.
+	// ALPN and NPN in the same connection.
 	NegotiateALPNAndNPN bool
 
 	// SendALPN, if non-empty, causes the server to send the specified
@@ -1667,13 +1757,9 @@ type ProtocolBugs struct {
 	// resumption.
 	NegotiatePSKResumption bool
 
-	// AlwaysSelectPSKIdentity, if true, causes the server in TLS 1.3 to
-	// always acknowledge a session, regardless of one was offered.
-	AlwaysSelectPSKIdentity bool
-
-	// SelectPSKIdentityOnResume, if non-zero, causes the server to select
-	// the specified PSK identity index rather than the actual value.
-	SelectPSKIdentityOnResume uint16
+	// AlwaysSelectPSKIdentity, if not nil, causes the server in TLS 1.3 to
+	// select the specified PSK identity index.
+	AlwaysSelectPSKIdentity *uint16
 
 	// ExtraPSKIdentity, if true, causes the client to send an extra PSK
 	// identity.
@@ -1884,16 +1970,20 @@ type ProtocolBugs struct {
 	InvalidChannelIDSignature bool
 
 	// AlwaysNegotiateChannelID, if true, causes the server to negotiate Channel
-	// ID, even whenn the client does not offer it.
+	// ID, even when the client does not offer it.
 	AlwaysNegotiateChannelID bool
 
 	// ExpectGREASE, if true, causes messages without GREASE values to be
 	// rejected. See RFC 8701.
 	ExpectGREASE bool
 
-	// OmitPSKsOnSecondClientHello, if true, causes the client to omit the
+	// OmitPSKsOnSecondClientHello causes the client to delete the specified
+	// number of PSKs, from the front, on the second ClientHello.
+	OmitPSKsOnSecondClientHello int
+
+	// OmitAllPSKsOnSecondClientHello, if true, causes the client to omit the
 	// PSK extension on the second ClientHello.
-	OmitPSKsOnSecondClientHello bool
+	OmitAllPSKsOnSecondClientHello bool
 
 	// OnlyCorruptSecondPSKBinder, if true, causes the options below to
 	// only apply to the second PSK binder.
@@ -1953,7 +2043,7 @@ type ProtocolBugs struct {
 	// extension to indicate a match.
 	SendNonEmptyTrustAnchorMatch bool
 
-	// AlwaysSendAvailableTrustAnchors, if true, causese the server to always
+	// AlwaysSendAvailableTrustAnchors, if true, causes the server to always
 	// send available trust anchors in EncryptedExtensions, even if unsolicited.
 	AlwaysSendAvailableTrustAnchors bool
 
@@ -2174,23 +2264,47 @@ type ProtocolBugs struct {
 	// NewSessionTicket messages to have or not have the resumption_across_names
 	// flag set.
 	ExpectResumptionAcrossNames *bool
-}
 
-func (c *Config) serverInit() {
-	if c.SessionTicketsDisabled {
-		return
-	}
+	// ExpectClientCertificateTypes, if not nil, causes the server or client to
+	// expect the client_certificate_type extension sent by the peer to contain
+	// exactly the given values.
+	ExpectClientCertificateTypes []CertificateType
 
-	// If the key has already been set then we have nothing to do.
-	for _, b := range c.SessionTicketKey {
-		if b != 0 {
-			return
-		}
-	}
+	// ExpectServerCertificateTypes, if not nil, causes the server or client to
+	// expect the server_certificate_type extension sent by the peer to contain
+	// exactly the given values.
+	ExpectServerCertificateTypes []CertificateType
 
-	if _, err := io.ReadFull(c.rand(), c.SessionTicketKey[:]); err != nil {
-		c.SessionTicketsDisabled = true
-	}
+	// SendClientCertificateTypes, if not nil, causes the server or client to
+	// send a client_certificate_type extension containing the given values.
+	// For a server, this may not contain more than 1 value.
+	SendClientCertificateTypes []CertificateType
+
+	// SendServerCertificateTypes, if not nil, causes the server or client to
+	// send a server_certificate_type extension containing the given values.
+	// For a server, this may not contain more than 1 value.
+	SendServerCertificateTypes []CertificateType
+
+	// SendEmptyCertificateAuthorities, if true, causes a TLS 1.3 client or
+	// server to send an empty certificate_authorities extension, instead of
+	// omitting the extension.
+	SendEmptyCertificateAuthorities bool
+
+	// ExtensionsWithTrailingData specifies a list of extensions to include
+	// trailing data in.
+	// TODO(crbug.com/505803427): Currently only implemented for ClientHello and
+	// CertificateRequest.
+	ExtensionsWithTrailingData []uint16
+
+	// If SendServerPaddingLength, if not nil, sends the amount of padding
+	// specified in the server padding extension. If this is not set, the
+	// server padding extension will not be sent.
+	SendServerPaddingLength *uint16
+
+	// ExpectedServerPadding, if true, will expect that the server sent back
+	// exactly the amount of padding requested by the client through server
+	// padding extension.
+	ExpectedServerPadding bool
 }
 
 func (c *Config) rand() io.Reader {
@@ -2217,39 +2331,23 @@ func (c *Config) cipherSuites() []uint16 {
 	return s
 }
 
-func (c *Config) minVersion(isDTLS bool) uint16 {
+func (c *Config) minVersion() uint16 {
 	ret := uint16(minVersion)
 	if c != nil && c.MinVersion != 0 {
 		ret = c.MinVersion
 	}
-	if isDTLS {
-		// The lowest version of DTLS is 1.0. There is no DSSL 3.0.
-		if ret < VersionTLS10 {
-			return VersionTLS10
-		}
-		// There is no such thing as DTLS 1.1.
-		if ret == VersionTLS11 {
-			return VersionTLS12
-		}
-	}
 	return ret
 }
 
-func (c *Config) maxVersion(isDTLS bool) uint16 {
+func (c *Config) maxVersion() uint16 {
 	ret := uint16(maxVersion)
 	if c != nil && c.MaxVersion != 0 {
 		ret = c.MaxVersion
 	}
-	if isDTLS {
-		// There is no such thing as DTLS 1.1.
-		if ret == VersionTLS11 {
-			return VersionTLS10
-		}
-	}
 	return ret
 }
 
-var defaultCurvePreferences = []CurveID{CurveX25519MLKEM768, CurveX25519Kyber768, CurveX25519, CurveP256, CurveP384, CurveP521}
+var defaultCurvePreferences = []CurveID{CurveX25519MLKEM768, CurveMLKEM1024, CurveX25519, CurveP256, CurveP384, CurveP521}
 
 func (c *Config) curvePreferences() []CurveID {
 	if c == nil || len(c.CurvePreferences) == 0 {
@@ -2283,33 +2381,12 @@ func (c *Config) echCipherSuitePreferences() []HPKECipherSuite {
 	return c.ECHCipherSuites
 }
 
-func wireToVersion(vers uint16, isDTLS bool) (uint16, bool) {
-	if isDTLS {
-		switch vers {
-		case VersionDTLS13:
-			return VersionTLS13, true
-		case VersionDTLS12:
-			return VersionTLS12, true
-		case VersionDTLS10:
-			return VersionTLS10, true
-		}
-	} else {
-		switch vers {
-		case VersionSSL30, VersionTLS10, VersionTLS11, VersionTLS12, VersionTLS13:
-			return vers, true
-		}
-	}
-
-	return 0, false
-}
-
 // isSupportedVersion checks if the specified wire version is acceptable. If so,
-// it returns true and the corresponding protocol version. Otherwise, it returns
-// false.
-func (c *Config) isSupportedVersion(wireVers uint16, isDTLS bool) (uint16, bool) {
+// it returns true and the corresponding version. Otherwise, it returns false.
+func (c *Config) isSupportedVersion(wireVers uint16, isDTLS bool) (version, bool) {
 	vers, ok := wireToVersion(wireVers, isDTLS)
-	if !ok || c.minVersion(isDTLS) > vers || vers > c.maxVersion(isDTLS) {
-		return 0, false
+	if !ok || c.minVersion() > vers.protocolVersion() || vers.protocolVersion() > c.maxVersion() {
+		return version{}, false
 	}
 	return vers, true
 }
@@ -2325,7 +2402,7 @@ func (c *Config) supportedVersions(isDTLS, requireTLS13 bool) []uint16 {
 		if !ok {
 			continue
 		}
-		if requireTLS13 && vers < VersionTLS13 {
+		if requireTLS13 && vers.protocolVersion() < VersionTLS13 {
 			continue
 		}
 		ret = append(ret, wireVers)
@@ -2340,19 +2417,77 @@ func (c *Config) verifySignatureAlgorithms() []signatureAlgorithm {
 	return supportedSignatureAlgorithms
 }
 
+const (
+	certPropTrustAnchorID          uint16 = 0
+	certPropTrustAnchorGroups      uint16 = 1
+	certPropTrustAnchorNegotiation uint16 = 2
+)
+
+type CertificatePropertyList struct {
+	TrustAnchorID          []byte
+	TrustAnchorGroups      [][]byte
+	TrustAnchorNegotiation bool
+}
+
+func (c *CertificatePropertyList) Empty() bool {
+	return c.TrustAnchorID == nil && c.TrustAnchorGroups == nil
+}
+
+func (c *CertificatePropertyList) Marshal() []byte {
+	bb := cryptobyte.NewBuilder(nil)
+	bb.AddUint16LengthPrefixed(func(props *cryptobyte.Builder) {
+		if c.TrustAnchorID != nil {
+			props.AddUint16(certPropTrustAnchorID)
+			// The ID is encoded directly in the property data, with
+			// no additional length prefix.
+			addUint16LengthPrefixedBytes(props, c.TrustAnchorID)
+		}
+		if c.TrustAnchorGroups != nil {
+			props.AddUint16(certPropTrustAnchorGroups)
+			props.AddUint16LengthPrefixed(func(prop *cryptobyte.Builder) {
+				prop.AddUint16LengthPrefixed(func(ranges *cryptobyte.Builder) {
+					for _, p := range c.TrustAnchorGroups {
+						addUint8LengthPrefixedBytes(ranges, p)
+					}
+				})
+			})
+		}
+		if c.TrustAnchorNegotiation {
+			props.AddUint16(certPropTrustAnchorNegotiation)
+			props.AddUint16(0) // Zero-length property
+		}
+	})
+	return bb.BytesOrPanic()
+}
+
 type CredentialType int
 
 const (
 	CredentialTypeX509 CredentialType = iota
 	CredentialTypeDelegated
 	CredentialTypeSPAKE2PlusV1
+	CredentialTypePreSharedKey
+	CredentialTypeRawPublicKey
 )
+
+func (c CredentialType) CertificateType() CertificateType {
+	switch c {
+	case CredentialTypeX509, CredentialTypeDelegated:
+		return certTypeX509
+	case CredentialTypeRawPublicKey:
+		return certTypeRawPublicKey
+	default:
+		panic("Unexpected credential type")
+	}
+}
 
 // A Credential is a certificate chain and private key that a TLS endpoint may
 // use to authenticate.
 type Credential struct {
 	Type CredentialType
 	// Certificate is a chain of one or more certificates, leaf first.
+	// For a RawPublicKey credential, this contains exactly one element, which
+	// holds the SubjectPublicKeyInfo data of the raw public key.
 	Certificate [][]byte
 	// RootCertificate is the certificate that issued this chain.
 	RootCertificate []byte
@@ -2367,11 +2502,6 @@ type Credential struct {
 	// SignatureAlgorithms, if not nil, overrides the default set of
 	// supported signature algorithms to sign with.
 	SignatureAlgorithms []signatureAlgorithm
-	// Leaf is the parsed form of the leaf certificate, which may be
-	// initialized using x509.ParseCertificate to reduce per-handshake
-	// processing for TLS clients doing client authentication. If nil, the
-	// leaf certificate will be parsed as needed.
-	Leaf *x509.Certificate
 	// DelegatedCredential is the delegated credential to use
 	// with the certificate.
 	DelegatedCredential []byte
@@ -2403,14 +2533,38 @@ type Credential struct {
 	// OverridePAKECodepoint, if non-zero, causes the runner to send the
 	// specified value instead of the actual PAKE codepoint.
 	OverridePAKECodepoint uint16
-	// TrustAnchorID, if not empty, is the trust anchor ID for the issuer
-	// of the certificate chain.
-	TrustAnchorID []byte
+	// The following fields are used for PSK credentials.
+	PreSharedKey []byte
+	PSKIdentity  []byte
+	PSKHash      crypto.Hash
+	PSKContext   []byte
+	// ImportTargetPSKHashes, if not empty, causes the PSK to be imported
+	// with the specified set of target PSK hashes, instead of the default
+	// set. To test unknown hashes, zero is interpreted as SHA-256 with the
+	// wrong codepoint.
+	ImportTargetPSKHashes []crypto.Hash
+	// ImportTargetPSKProtocol, if non-zero, causes the imported PSK
+	// identity use the specified value instead of the protocol.
+	ImportTargetPSKProtocol uint16
+	// AppendToImportedPSKIdentity is a byte string that is appended to the
+	// imported PSK identity.
+	AppendToImportedPSKIdentity []byte
+	// Properties is the certificate properties (draft-ietf-tls-trust-anchor-ids)
+	// associated with this credential.
+	Properties CertificatePropertyList
+	// SessionIDContext is the session ID context to configure on the credential.
+	SessionIDContext []byte
 }
 
 func (c *Credential) WithSignatureAlgorithms(sigAlgs ...signatureAlgorithm) *Credential {
 	ret := *c
 	ret.SignatureAlgorithms = sigAlgs
+	return &ret
+}
+
+func (c *Credential) WithSessionIDContext(sidCtx []byte) *Credential {
+	ret := *c
+	ret.SessionIDContext = sidCtx
 	return &ret
 }
 
@@ -2441,8 +2595,14 @@ func (c *Credential) signatureAlgorithms() []signatureAlgorithm {
 
 func (c *Credential) WithTrustAnchorID(id []byte) *Credential {
 	ret := *c
-	ret.TrustAnchorID = id
+	ret.Properties.TrustAnchorID = id
 	ret.MustMatchIssuer = true
+	return &ret
+}
+
+func (c *Credential) WithProperties(props CertificatePropertyList) *Credential {
+	ret := *c
+	ret.Properties = props
 	return &ret
 }
 
@@ -2622,13 +2782,12 @@ var (
 	downgradeJDK11 = []byte{0xed, 0xbf, 0xb4, 0xa8, 0xc2, 0x47, 0x10, 0xff}
 )
 
-func containsGREASE(values []uint16) bool {
-	for _, v := range values {
-		if isGREASEValue(v) {
-			return true
-		}
-	}
-	return false
+type GREASEable interface{ ~uint16 }
+
+func containsGREASE[T GREASEable](values []T) bool {
+	return slices.ContainsFunc(values, func(val T) bool {
+		return isGREASEValue(uint16(val))
+	})
 }
 
 func isAllZero(v []byte) bool {
@@ -2639,92 +2798,3 @@ func isAllZero(v []byte) bool {
 	}
 	return true
 }
-
-var baseCertTemplate = &x509.Certificate{
-	SerialNumber: big.NewInt(57005),
-	Subject: pkix.Name{
-		CommonName:   "test cert",
-		Country:      []string{"US"},
-		Province:     []string{"Some-State"},
-		Organization: []string{"Internet Widgits Pty Ltd"},
-	},
-	NotBefore:             time.Now().Add(-time.Hour),
-	NotAfter:              time.Now().Add(time.Hour),
-	DNSNames:              []string{"test"},
-	IsCA:                  true,
-	BasicConstraintsValid: true,
-}
-
-var tmpDir string
-
-func generateSingleCertChain(template *x509.Certificate, key crypto.Signer) Credential {
-	cert := generateTestCert(template, nil, key)
-	tmpCertPath, tmpKeyPath := writeTempCertFile([]*x509.Certificate{cert}), writeTempKeyFile(key)
-	return Credential{
-		Certificate:     [][]byte{cert.Raw},
-		RootCertificate: cert.Raw,
-		PrivateKey:      key,
-		Leaf:            cert,
-		ChainPath:       tmpCertPath,
-		KeyPath:         tmpKeyPath,
-		RootPath:        tmpCertPath,
-	}
-}
-
-func writeTempCertFile(certs []*x509.Certificate) string {
-	f, err := os.CreateTemp(tmpDir, "test-cert")
-	if err != nil {
-		panic(fmt.Sprintf("failed to create temp file: %s", err))
-	}
-	for _, cert := range certs {
-		if _, err := f.Write(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})); err != nil {
-			panic(fmt.Sprintf("failed to write test certificate: %s", err))
-		}
-	}
-	tmpCertPath := f.Name()
-	if err := f.Close(); err != nil {
-		panic(fmt.Sprintf("failed to close test certificate temp file: %s", err))
-	}
-	return tmpCertPath
-}
-
-func writeTempKeyFile(privKey crypto.Signer) string {
-	f, err := os.CreateTemp(tmpDir, "test-key")
-	if err != nil {
-		panic(fmt.Sprintf("failed to create temp file: %s", err))
-	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(privKey)
-	if err != nil {
-		panic(fmt.Sprintf("failed to marshal test key: %s", err))
-	}
-	if _, err := f.Write(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})); err != nil {
-		panic(fmt.Sprintf("failed to write test key: %s", err))
-	}
-	tmpKeyPath := f.Name()
-	if err := f.Close(); err != nil {
-		panic(fmt.Sprintf("failed to close test key temp file: %s", err))
-	}
-	return tmpKeyPath
-}
-
-func generateTestCert(template, issuer *x509.Certificate, key crypto.Signer) *x509.Certificate {
-	if template == nil {
-		template = baseCertTemplate
-	}
-	if issuer == nil {
-		issuer = template
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, issuer, key.Public(), key)
-	if err != nil {
-		panic(fmt.Sprintf("failed to create test certificate: %s", err))
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		panic(fmt.Sprintf("failed to parse test certificate: %s", err))
-	}
-
-	return cert
-}
-
-// https://github.com/golang/go/issues/45624
-func ptrTo[T any](t T) *T { return &t }

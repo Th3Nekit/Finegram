@@ -70,7 +70,7 @@ void Connection::suspendConnection(bool idle) {
 
 void Connection::onReceivedData(NativeByteBuffer *buffer) {
     AES_ctr128_encrypt(buffer->bytes(), buffer->bytes(), buffer->limit(), &decryptKey, decryptIv, decryptCount, &decryptNum);
-    
+
     failedConnectionCount = 0;
 
     if (connectionType == ConnectionTypeGeneric || connectionType == ConnectionTypeTemp || connectionType == ConnectionTypeGenericMedia) {
@@ -273,6 +273,12 @@ void Connection::onReceivedData(NativeByteBuffer *buffer) {
 }
 
 void Connection::connect() {
+    if (ConnectionsManager::getInstance(currentDatacenter->instanceNum).engineMode) {
+
+
+        if (LOGS_ENABLED) DEBUG_E("connection(%p, account%u, dc%u, type %d) not opened in engine mode", this, currentDatacenter->instanceNum, currentDatacenter->getDatacenterId(), connectionType);
+        return;
+    }
     if (waitForReconnectTimer) {
         return;
     }
@@ -586,10 +592,10 @@ void Connection::sendData(NativeByteBuffer *buff, bool reportAck, bool encrypted
             exit(1);
         }
         memcpy(decryptIv, temp + 32, 16);
-        
+
         AES_ctr128_encrypt(bytes, temp, 64, &encryptKey, encryptIv, encryptCount, &encryptNum);
         memcpy(bytes + 56, temp + 56, 8);
-        
+
         firstPacketSent = true;
     }
     if (currentProtocolType == ProtocolTypeEF) {

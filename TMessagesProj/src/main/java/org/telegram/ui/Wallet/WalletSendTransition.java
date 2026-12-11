@@ -77,6 +77,8 @@ public final class WalletSendTransition {
         overlay.setClipChildren(false);
         overlay.setClipToPadding(false);
         overlay.setClickable(true);
+
+
         diamond = new WalletDiamondView(root.getContext(), 60, true);
         diamond.setContinuousRotation(540f);
         diamond.copyRotationFrom(source);
@@ -131,6 +133,7 @@ public final class WalletSendTransition {
                 }
             }
         }
+
         if (SystemClock.uptimeMillis() - created > 450 || !root.isAttachedToWindow()) {
             started = true;
             diamond.setAlpha(0f);
@@ -167,7 +170,7 @@ public final class WalletSendTransition {
             updateSourceBounds(source, outgoing, root, from);
         } else if (source.isAttachedToWindow() && source.getRootView() == root.getRootView()) {
             from.set(bounds(source, root));
-            from.offset(0, sheet.currentPanTranslationY - sheet.getGramSendExitTranslationY());
+            from.offset(0, -sheet.getGramSendExitTranslationY());
         }
     }
 
@@ -196,6 +199,8 @@ public final class WalletSendTransition {
         RectF rect = new RectF(0, 0, source.getWidth(), source.getHeight());
         for (View current = source; current != root;) {
             current.getMatrix().mapRect(rect);
+
+
             if (current == outgoing) rect.offset(0, -outgoing.getTranslationY());
             rect.offset(current.getLeft(), current.getTop());
             ViewParent parent = current.getParent();
@@ -203,6 +208,7 @@ public final class WalletSendTransition {
             current = (View) parent;
             rect.offset(-current.getScrollX(), -current.getScrollY());
         }
+
         result.set(rect);
     }
 
@@ -246,6 +252,7 @@ public final class WalletSendTransition {
         source.setAlpha(sourceAlpha);
         if (sheet == null) outgoing.setTranslationY(0f);
         else sheet.setGramSendTransitionProgress(1f);
+
         ViewGroup particleRoot = root;
         if (sheet != null && particles.isActive() && wallet.getParentLayout() != null) {
             ViewGroup walletRoot = wallet.getParentLayout().getView();

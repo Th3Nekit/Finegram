@@ -109,9 +109,10 @@ public final class FGBypassConfig {
     public static final int SOURCE_TGWS = 0;
     public static final int SOURCE_RELAY = 1;
     public static final int SOURCE_MIXED = 2;
+    public static final int SOURCE_WAYLINE = 3;
 
     private static int normalizeSource(int v) {
-        return v == SOURCE_RELAY || v == SOURCE_MIXED ? v : SOURCE_TGWS;
+        return v == SOURCE_RELAY || v == SOURCE_MIXED || v == SOURCE_WAYLINE ? v : SOURCE_TGWS;
     }
 
     public static int source = loadSource();
@@ -143,6 +144,10 @@ public final class FGBypassConfig {
 
     public static boolean mixedRouting() {
         return source == SOURCE_MIXED;
+    }
+
+    public static boolean waylineOnly() {
+        return source == SOURCE_WAYLINE;
     }
 
     public static int lastDc = prefs().getInt("last_dc", 0);

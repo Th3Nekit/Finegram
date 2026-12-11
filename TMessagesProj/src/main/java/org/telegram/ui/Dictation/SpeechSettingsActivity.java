@@ -59,19 +59,36 @@ public class SpeechSettingsActivity extends UniversalFragment {
         return accentRp;
     }
 
-    private static final int ID_AUTO = 1;
-    private static final int ID_DELETE = 4;
+    public static final int ID_AUTO = 1;
+    public static final int ID_LANGUAGES_HEADER = 2;
+    public static final int ID_TRANSCRIPTION_HEADER = 3;
+    public static final int ID_DELETE = 4;
     private static final int ID_DELETE_TRANSCRIPTIONS = 5;
-    private static final int ID_LIVE_TEXT = 6;
+    public static final int ID_LIVE_TEXT = 6;
     private static final int ID_SHOW_DETECTED = 8;
+    private static final int ID_PARAGRAPHS = 13;
     private static final int ID_COMPACT = 12;
-    private static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11;
+    public static final int ID_TRANSCRIBE_DEVICE = 10, ID_TRANSCRIBE_CLOUD = 11;
     private static final int ID_LANGUAGE = 100;
 
     private Row autoRow;
     private Row[] languageRows = new Row[0];
     private String[] rowLanguages = new String[0];
+    private String highlightLanguage;
+    private int highlightItemId;
     private final Runnable onModelsChanged = this::onModelsChanged;
+
+    public SpeechSettingsActivity() {}
+
+    public SpeechSettingsActivity(String highlightLanguage) {
+        this.highlightLanguage = highlightLanguage;
+    }
+
+    public SpeechSettingsActivity scrollToItemId(int itemId) {
+        this.highlightItemId = itemId;
+        highlightTargetItem();
+        return this;
+    }
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -93,7 +110,53 @@ public class SpeechSettingsActivity extends UniversalFragment {
         listView.setSectionsDrawBackground(true);
         DictationAsr.addListener(onModelsChanged);
         DictationModels.refresh();
+        highlightLanguageRow();
+        highlightTargetItem();
         return fragmentView;
+    }
+
+    private void highlightTargetItem() {
+        if (highlightItemId == 0 || listView == null) return;
+        final int itemId = highlightItemId;
+        final int pos = listView.findPositionByItemId(itemId);
+        if (pos < 0) return;
+        highlightItemId = 0;
+        if (listView.getLayoutManager() instanceof androidx.recyclerview.widget.LinearLayoutManager) {
+            ((androidx.recyclerview.widget.LinearLayoutManager) listView.getLayoutManager()).scrollToPositionWithOffset(pos, dp(120));
+        } else {
+            listView.scrollToPosition(pos);
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (listView != null) {
+                listView.highlightRow(() -> listView.findPositionByItemId(itemId));
+            }
+        }, 200);
+    }
+
+    private void highlightLanguageRow() {
+        if (highlightLanguage == null || listView == null) return;
+        int match = -1;
+        for (int i = 0; i < rowLanguages.length; i++) {
+            if (DictationLanguages.sameLanguage(rowLanguages[i], highlightLanguage)) {
+                match = i;
+                break;
+            }
+        }
+        if (match < 0) return;
+        final int itemId = ID_LANGUAGE + match;
+        final int pos = listView.findPositionByItemId(itemId);
+        if (pos < 0) return;
+        highlightLanguage = null;
+        if (listView.getLayoutManager() instanceof androidx.recyclerview.widget.LinearLayoutManager) {
+            ((androidx.recyclerview.widget.LinearLayoutManager) listView.getLayoutManager()).scrollToPositionWithOffset(pos, dp(120));
+        } else {
+            listView.scrollToPosition(pos);
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (listView != null) {
+                listView.highlightRow(() -> listView.findPositionByItemId(itemId));
+            }
+        }, 200);
     }
 
 
@@ -118,6 +181,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             final String name = DictationController.languageName(langs[i]);
             final Row row = languageRows[i] = new Row(context, langs[i], name != null ? name : langs[i], firstOfModel, lastOfModel);
             row.onName = () -> showVariants(row);
+            row.onChanged = this::updateRows;
             row.setOnClickListener(v -> {
                 row.onClick();
                 updateRows();
@@ -160,10 +224,13 @@ public class SpeechSettingsActivity extends UniversalFragment {
         if (!java.util.Arrays.equals(rowLanguages, DictationAsr.languages()) && getContext() != null && listView != null) {
             createLanguageRows(getContext());
             listView.adapter.update(true);
+            highlightLanguageRow();
+            highlightTargetItem();
             return;
         }
         if (deleteShown != showDelete() && listView != null && listView.adapter != null) {
             listView.adapter.update(true);
+            highlightTargetItem();
             return;
         }
         updateRows();
@@ -273,19 +340,21 @@ public class SpeechSettingsActivity extends UniversalFragment {
         items.add(UItem.asCheck(ID_LIVE_TEXT, LocaleController.getString(R.string.SpeechToTextLiveText)).setChecked(org.telegram.ui.VoiceLive.VoiceLive.isEnabled()));
         items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextLiveTextInfo)));
         adapter.whiteSectionStart();
-        items.add(UItem.asHeader(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
+        items.add(UItem.asHeader(ID_LANGUAGES_HEADER, org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextLanguages)));
         if (autoRow != null) items.add(UItem.asCustom(ID_AUTO, autoRow));
         for (int i = 0; i < languageRows.length; i++) {
             if (languageRows[i] != null) items.add(UItem.asCustom(ID_LANGUAGE + i, languageRows[i]));
         }
+        final boolean beta = BuildVars.DEBUG_VERSION || BuildVars.isBetaApp();
         deleteShown = showDelete();
-        if (languageRows.length > 0 && languageRows[languageRows.length - 1] != null) languageRows[languageRows.length - 1].setDivider(deleteShown);
+        if (languageRows.length > 0 && languageRows[languageRows.length - 1] != null) languageRows[languageRows.length - 1].setDivider(deleteShown || beta);
         if (deleteShown) items.add(UItem.asButton(ID_DELETE, LocaleController.getString(R.string.SpeechToTextDeleteModels)).red());
+        if (beta) items.add(UItem.asButton(ID_DELETE_TRANSCRIPTIONS, LocaleController.getString(R.string.SpeechToTextDeleteTranscriptions)).red());
         adapter.whiteSectionEnd();
         items.add(UItem.asShadow(null));
         final boolean local = DictationAsr.isLocalTranscription(currentAccount);
         adapter.whiteSectionStart();
-        items.add(UItem.asHeader(LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
+        items.add(UItem.asHeader(ID_TRANSCRIPTION_HEADER, LocaleController.getString(R.string.SpeechToTextTranscriptionHeader)));
         items.add(UItem.asRadio(ID_TRANSCRIBE_DEVICE, LocaleController.getString(R.string.SpeechToTextTranscriptionOnDevice)).setChecked(local));
         final android.text.SpannableStringBuilder cloud = new android.text.SpannableStringBuilder(LocaleController.getString(R.string.SpeechToTextTranscriptionCloud)).append("  *");
         final android.graphics.drawable.Drawable star = org.telegram.ui.Components.Premium.PremiumGradient.getInstance().premiumStarMenuDrawable;
@@ -301,6 +370,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
             items.add(UItem.asCheck(ID_SHOW_DETECTED, "Show Detected Languages").setChecked(DictationAsr.isShowDetected()));
             items.add(UItem.asShadow(null));
         }
+        items.add(UItem.asCheck(ID_PARAGRAPHS, LocaleController.getString(R.string.SpeechToTextParagraphs)).setChecked(DictationAsr.isParagraphs()));
+        items.add(UItem.asShadow(LocaleController.getString(R.string.SpeechToTextParagraphsInfo)));
         updateRows();
     }
 
@@ -344,6 +415,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 break;
             case ID_SHOW_DETECTED:
                 DictationAsr.setShowDetected(!DictationAsr.isShowDetected());
+                break;
+            case ID_PARAGRAPHS:
+                DictationAsr.setParagraphs(!DictationAsr.isParagraphs());
                 break;
             case ID_DELETE:
                 DictationAsr.deleteAll();
@@ -392,7 +466,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
             @Override public void invalidateSelf() { Row.this.invalidate(); }
         };
         private final AnimatedFloat sizeT = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
-        private final String DOWNLOAD = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDownload), UPDATE = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextUpdate);
+        private final String DOWNLOAD = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDownload),
+            SELECT = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextSelect),
+            UPDATE = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextUpdate);
         private String label = DOWNLOAD;
         private final RectF arc = new RectF();
         private final RectF pill = new RectF();
@@ -412,12 +488,13 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private final org.telegram.ui.Components.ButtonBounce pillBounce = new org.telegram.ui.Components.ButtonBounce(this);
         private float spinAngle;
         private long spinLast;
-        private boolean downloaded, downloading, updatable, updating, on;
+        private boolean downloaded, modelDownloaded, downloading, updatable, updating, on, hadSpinner;
         private float progress;
 
         final String[] variants;
         View anchor;
         Runnable onName;
+        Runnable onChanged;
 
         Row(Context context, String lang, String name, boolean showSize, boolean divider) {
             super(context);
@@ -485,20 +562,23 @@ public class SpeechSettingsActivity extends UniversalFragment {
             final boolean wasDownloading = downloading, wasDownloaded = downloaded;
             if (model == null) {
                 downloaded = true;
+                modelDownloaded = true;
                 on = DictationAsr.isAutoDetect();
             } else {
-                downloaded = DictationAsr.isLanguageDownloaded(lang);
+                modelDownloaded = DictationAsr.isLanguageDownloaded(lang);
+                downloaded = DictationAsr.isLanguageUserDownloaded(lang);
 
                 on = downloaded && !DictationAsr.isAutoDetect() && DictationAsr.isLanguageEnabled(lang);
             }
 
-            final boolean loading = model != null && DictationAsr.isLanguageDownloading(lang);
+
+            final boolean loading = model != null && (updating ? DictationAsr.isLanguageDownloading(lang) : DictationAsr.isLanguageUserDownloading(lang));
             if (!loading) updating = false;
             downloading = loading && (!downloaded || updating);
             updatable = downloaded && !downloading && DictationAsr.updatableModel(lang) != null;
-            if (pill() && !downloading) label = downloaded ? UPDATE : DOWNLOAD;
+            if (pill() && !downloading) label = downloaded ? UPDATE : modelDownloaded ? SELECT : DOWNLOAD;
             size = showSize && model != null && model.bytes > 0 ? model.size() : null;
-            progress = model != null ? DictationAsr.languageProgress(lang) : 0;
+            progress = model != null ? (updating ? DictationAsr.languageProgress(lang) : DictationAsr.userLanguageProgress(lang)) : 0;
             if (wasDownloading && !downloading && downloaded && isAttachedToWindow()) {
                 successAt = android.os.SystemClock.uptimeMillis();
                 postDelayed(this::update, SUCCESS_HOLD + 20);
@@ -508,8 +588,14 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
 
                 successAt = 0;
+                hadSpinner = false;
                 successT.force(0);
                 downloadingT.force(0);
+            }
+            if (downloading || success()) {
+                hadSpinner = true;
+            } else if (pill()) {
+                hadSpinner = false;
             }
             check.setChecked(on, isAttachedToWindow() && !success());
             final CharSequence sub = subtitle();
@@ -529,7 +615,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             if (downloading) {
                 return LocaleController.formatString(R.string.SpeechToTextLangDownloading, Math.round(progress * 100));
             }
-            if (downloaded) return LocaleController.getString(R.string.SpeechToTextLangDownloaded);
+            if (downloaded || modelDownloaded) return LocaleController.getString(R.string.SpeechToTextLangDownloaded);
 
             return model.bytes > 0 ? model.size() : null;
         }
@@ -546,23 +632,43 @@ public class SpeechSettingsActivity extends UniversalFragment {
 
 
         private boolean busy() {
-            return downloading || success() || !pill();
+            return downloading || success() || (!pill() && hadSpinner);
+        }
+
+        private void selectDownloaded() {
+            DictationAsr.markLanguageDownloaded(lang);
+            if (DictationAsr.isAutoDetect()) {
+                DictationAsr.selectLanguage(lang);
+            } else {
+                DictationAsr.setLanguageEnabled(lang, true);
+            }
         }
 
         private void onPillClick() {
             if (downloading) return;
             if (!downloaded) {
-                DictationAsr.download(model);
+                if (modelDownloaded) {
+                    selectDownloaded();
+                } else {
+                    DictationAsr.download(model, lang);
+                }
             } else if (updatable) {
                 updating = true;
                 DictationAsr.update(DictationAsr.updatableModel(lang));
             }
-            update();
+            if (onChanged != null) onChanged.run();
+            else update();
         }
 
         void onClick() {
             if (!downloaded) {
-                if (!downloading) DictationAsr.download(model);
+                if (!downloading) {
+                    if (modelDownloaded) {
+                        selectDownloaded();
+                    } else {
+                        DictationAsr.download(model, lang);
+                    }
+                }
             } else if (DictationAsr.isAutoDetect()) {
                 DictationAsr.selectLanguage(lang);
             } else {
@@ -576,11 +682,11 @@ public class SpeechSettingsActivity extends UniversalFragment {
             super.onInitializeAccessibilityNodeInfo(info);
 
             final StringBuilder text = new StringBuilder(name);
-            if (size != null && !downloaded) text.append(", ").append(size);
+            if (size != null && !modelDownloaded) text.append(", ").append(size);
             if (downloading) {
                 text.append(", ").append(LocaleController.formatString(R.string.SpeechToTextAccDownloading, Math.round(progress * 100)));
             } else if (!downloaded) {
-                text.append(", ").append(LocaleController.getString(R.string.SpeechToTextAccNotDownloaded));
+                text.append(", ").append(LocaleController.getString(modelDownloaded ? R.string.SpeechToTextLangDownloaded : R.string.SpeechToTextAccNotDownloaded));
             } else if (updatable) {
                 text.append(", ").append(LocaleController.getString(R.string.SpeechToTextAccUpdateAvailable));
             }
@@ -589,7 +695,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             info.setCheckable(downloaded);
             info.setChecked(downloaded && on);
             if (!downloaded && !downloading) {
-                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, DOWNLOAD));
+                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, modelDownloaded ? SELECT : DOWNLOAD));
             }
 
             if (updatable) {
@@ -619,7 +725,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             sizePaint.setTextSize(dp(14));
             float nameW = namePaint.measureText(name);
             if (getWidth() <= 0) return nameW;
-            final float pillW = Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)) + dp(28);
+            final float pillW = Math.max(Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)), pillTextPaint.measureText(SELECT)) + dp(28);
 
             final float avail = getWidth() - dp(21) - (anchor != null ? dp(18) : 0) - dp(21) - pillW - dp(17);
             if (nameW > avail && avail > 0) {

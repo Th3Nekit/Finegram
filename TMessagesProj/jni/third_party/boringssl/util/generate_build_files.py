@@ -92,14 +92,6 @@ class Android(object):
       self.PrintDefaults(blueprint, 'boringssl_ssl_test_sources', files['ssl_test'])
       self.PrintDefaults(blueprint, 'libpki_sources', files['pki'])
 
-    # Legacy Android.mk format, only used by Trusty in new branches
-    with open('sources.mk', 'w+') as makefile:
-      makefile.write(self.header)
-      makefile.write('\n')
-      self.PrintVariableSection(makefile, 'crypto_sources', files['crypto'])
-      self.PrintVariableSection(makefile, 'crypto_sources_asm',
-                                files['crypto_asm'])
-
   def PrintDefaults(self, blueprint, name, files, asm_files=[], data=[]):
     """Print a cc_defaults section from a list of C files and optionally assembly outputs"""
     name = f'{TARGET_PREFIX}{name}'
@@ -157,49 +149,6 @@ class Android(object):
     return filter(lambda p: ("/crypto/fipsmodule/" in p) == want_bcm, asm)
 
 
-class AndroidCMake(object):
-
-  def __init__(self):
-    self.header = LicenseHeader("#") + """
-# This file is created by generate_build_files.py. Do not edit manually.
-# To specify a custom path prefix, set BORINGSSL_ROOT before including this
-# file, or use list(TRANSFORM ... PREPEND) from CMake 3.12.
-
-"""
-
-  def PrintVariableSection(self, out, name, files):
-    out.write('set(%s\n' % name)
-    for f in sorted(files):
-      # Ideally adding the prefix would be the caller's job, but
-      # list(TRANSFORM ... PREPEND) is only available starting CMake 3.12. When
-      # sources.cmake is the source of truth, we can ask Android to either write
-      # a CMake function or update to 3.12.
-      out.write('  ${BORINGSSL_ROOT}%s\n' % f)
-    out.write(')\n')
-
-  def WriteFiles(self, files):
-    # The Android emulator uses a custom CMake buildsystem.
-    #
-    # TODO(crbug.com/boringssl/542): Move our various source lists into
-    # sources.cmake and have Android consume that directly.
-    with open('android-sources.cmake', 'w+') as out:
-      out.write(self.header)
-
-      self.PrintVariableSection(out, 'crypto_sources', files['crypto'])
-      self.PrintVariableSection(out, 'crypto_sources_asm', files['crypto_asm'])
-      self.PrintVariableSection(out, 'crypto_sources_nasm',
-                                files['crypto_nasm'])
-      self.PrintVariableSection(out, 'ssl_sources', files['ssl'])
-      self.PrintVariableSection(out, 'tool_sources', files['tool'])
-      self.PrintVariableSection(out, 'test_support_sources',
-                                files['test_support'])
-      self.PrintVariableSection(out, 'crypto_test_sources',
-                                files['crypto_test'])
-      self.PrintVariableSection(out, 'crypto_test_data',
-                                files['crypto_test_data'])
-      self.PrintVariableSection(out, 'ssl_test_sources', files['ssl_test'])
-
-
 class Bazel(object):
   """Bazel outputs files suitable for including in Bazel files."""
 
@@ -241,6 +190,8 @@ class Bazel(object):
       self.PrintVariableSection(out, 'pki_sources', files['pki'])
       self.PrintVariableSection(out, 'rust_bssl_sys', files['rust_bssl_sys'])
       self.PrintVariableSection(out, 'rust_bssl_crypto', files['rust_bssl_crypto'])
+      self.PrintVariableSection(out, 'rust_bssl_macros', files['rust_bssl_macros'])
+      self.PrintVariableSection(out, 'rust_bssl_x509', files['rust_bssl_x509'])
       self.PrintVariableSection(out, 'tool_sources', files['tool'])
       self.PrintVariableSection(out, 'tool_headers', files['tool_headers'])
 
@@ -336,6 +287,8 @@ class GN(object):
       self.PrintVariableSection(out, 'rust_bssl_sys', files['rust_bssl_sys'])
       self.PrintVariableSection(out, 'rust_bssl_crypto',
                                 files['rust_bssl_crypto'])
+      self.PrintVariableSection(out, 'rust_bssl_macros', files['rust_bssl_macros'])
+      self.PrintVariableSection(out, 'rust_bssl_x509', files['rust_bssl_x509'])
       self.PrintVariableSection(out, 'ssl_sources',
                                 files['ssl'] + files['ssl_internal_headers'])
       self.PrintVariableSection(out, 'ssl_headers', files['ssl_headers'])
@@ -456,7 +409,7 @@ else()
     if(NOT WIN32)
       set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -Wa,--noexecstack")
     endif()
-    # Clang's integerated assembler does not support debug symbols.
+    # Clang's integrated assembler does not support debug symbols.
     if(NOT CMAKE_ASM_COMPILER_ID MATCHES "Clang")
       set(CMAKE_ASM_FLAGS "${CMAKE_ASM_FLAGS} -Wa,-g")
     endif()
@@ -643,6 +596,8 @@ def main(platforms):
       'pki_test_data': PrefixWithSrc(sources['pki_test']['data']),
       'rust_bssl_crypto': PrefixWithSrc(sources['rust_bssl_crypto']['srcs']),
       'rust_bssl_sys': PrefixWithSrc(sources['rust_bssl_sys']['srcs']),
+      'rust_bssl_macros': PrefixWithSrc(sources['rust_bssl_macros']['srcs']),
+      'rust_bssl_x509': PrefixWithSrc(sources['rust_bssl_x509']['srcs']),
       'ssl': PrefixWithSrc(sources['ssl']['srcs']),
       'ssl_headers': PrefixWithSrc(sources['ssl']['hdrs']),
       'ssl_internal_headers': PrefixWithSrc(sources['ssl']['internal_hdrs']),
@@ -662,7 +617,6 @@ def main(platforms):
 
 ALL_PLATFORMS = {
     'android': Android,
-    'android-cmake': AndroidCMake,
     'bazel': Bazel,
     'cmake': CMake,
     'eureka': Eureka,

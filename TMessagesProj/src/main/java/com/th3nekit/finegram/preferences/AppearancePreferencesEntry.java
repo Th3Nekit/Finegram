@@ -178,7 +178,16 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
                             getString(R.string.FG_BottomTabsWithDrawer_Desc))
                     .setChecked(FinegramAppearanceConfig.INSTANCE.getBottomTabsWithDrawer())
             );
-            items.add(UItem.asButton(sideDrawerItemsRow, getString(R.string.FG_DrawerItems)));
+            items.add(
+                    SettingsActivity.SettingCell.Factory.of(
+                            sideDrawerItemsRow,
+                            IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom,
+                            R.drawable.msg_list,
+                            getString(R.string.FG_DrawerItems),
+                            getString(R.string.FG_DrawerItems_Sub),
+                            true
+                    )
+            );
         }
         items.add(
                 SettingsActivity.SettingCell.Factory.of(

@@ -134,7 +134,7 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     private static final Executor loadFrameRunnableQueue = Executors.newFixedThreadPool(4, r -> new Thread(r, "Lottie-" + threadId.getAndIncrement()));
     private static final Executor loadFrameRunnableQueueLimitFps = Executors.newFixedThreadPool(2, r -> new Thread(r, "LottieLow-" + threadId2.getAndIncrement()));
 
-    public static DispatchQueue lottieCacheGenerateQueue;
+    public static volatile DispatchQueue lottieCacheGenerateQueue;
 
     private File file;
     private boolean precache;
@@ -208,8 +208,16 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
     BitmapsCache bitmapsCache;
     int generateCacheFramePointer;
 
+
     public static void createCacheGenQueue() {
-        lottieCacheGenerateQueue = new DispatchQueue("cache generator queue");
+        if (lottieCacheGenerateQueue != null) {
+            return;
+        }
+        synchronized (RLottieDrawable.class) {
+            if (lottieCacheGenerateQueue == null) {
+                lottieCacheGenerateQueue = new DispatchQueue("cache generator queue");
+            }
+        }
     }
 
     protected final void checkRunningTasks() {

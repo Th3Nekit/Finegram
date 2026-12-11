@@ -50,6 +50,7 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int showTabTitleRow = 4;
     private final int forceOpenChats = 5;
     private final int searchButtonRow = 6;
+    private final int enableBottomBarWithDrawerRow = 7;
 
     private static final int TAB_ROW_BASE = 100;
 
@@ -93,6 +94,7 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (FinegramAppearanceConfig.INSTANCE.getSideDrawer() && !FinegramAppearanceConfig.INSTANCE.getBottomTabsWithDrawer()) {
+            items.add(UItem.asButton(enableBottomBarWithDrawerRow, R.drawable.settings_reorder_filled_solar, getString(R.string.FG_MainTabs_EnableBottomBar)).accent());
             items.add(UItem.asShadow(getString(R.string.FG_MainTabs_HiddenByDrawer)));
         }
         items.add(UItem.asHeader(getString(R.string.CP_MainTabs_Layout)));
@@ -193,11 +195,22 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == enableTabsRow) {
-            FinegramAppearanceConfig.INSTANCE.setShowMainTabs(!FinegramAppearanceConfig.INSTANCE.getShowMainTabs());
-            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getShowMainTabs());
+        if (item.id == enableBottomBarWithDrawerRow) {
+            FinegramAppearanceConfig.INSTANCE.setBottomTabsWithDrawer(true);
+            FinegramAppearanceConfig.INSTANCE.setShowMainTabs(true);
+            postUpdateTabsNotification();
+            updateRows(true);
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(true, true);
+        } else if (item.id == enableTabsRow) {
+            boolean next = !FinegramAppearanceConfig.INSTANCE.getShowMainTabs();
+            FinegramAppearanceConfig.INSTANCE.setShowMainTabs(next);
+            if (next && FinegramAppearanceConfig.INSTANCE.getSideDrawer() && !FinegramAppearanceConfig.INSTANCE.getBottomTabsWithDrawer()) {
+                FinegramAppearanceConfig.INSTANCE.setBottomTabsWithDrawer(true);
+                postUpdateTabsNotification();
+            }
+            SettingsHelper.updateCheckState(view, next);
 
-            if (!FinegramAppearanceConfig.INSTANCE.getShowMainTabs()) {
+            if (!next) {
                 resetMainTabsOrder();
             }
             updateRows(true);

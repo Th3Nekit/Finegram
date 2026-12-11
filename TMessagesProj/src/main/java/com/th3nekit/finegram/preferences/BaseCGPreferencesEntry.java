@@ -106,10 +106,15 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (Build.VERSION.SDK_INT >= 31 && scrollableViewNoiseSuppressor != null) {
-                    blur3_InvalidateBlur();
-
                     final int width = getMeasuredWidth();
                     final int height = getMeasuredHeight();
+                    if (blur3Dirty || width != lastBlurW || height != lastBlurH) {
+                        blur3Dirty = false;
+                        lastBlurW = width;
+                        lastBlurH = height;
+                        blur3_InvalidateBlur();
+                    }
+
                     if (iBlur3SourceGlassFrosted != null && !iBlur3SourceGlassFrosted.inRecording()) {
                         iBlur3SourceGlassFrosted.setSize(width, height);
                         iBlur3SourceGlassFrosted.updateDisplayListIfNeeded();
@@ -150,12 +155,19 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scrollableViewNoiseSuppressor != null) {
                     scrollableViewNoiseSuppressor.onScrolled(dx, dy);
+                    blur3Dirty = true;
                     blur3_InvalidateBlur();
                 }
             }
         });
         iBlur3Capture = new ViewGroupPartRenderer(listView, contentView, listView::drawChild);
-        listView.addEdgeEffectListener(() -> listView.postOnAnimation(this::blur3_InvalidateBlur));
+        listView.addEdgeEffectListener(() -> listView.postOnAnimation(() -> {
+            blur3Dirty = true;
+            blur3_InvalidateBlur();
+        }));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            listView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> blur3Dirty = true);
+        }
         listView.setSections();
         listView.setPadding(0, needActionBarPadding() ? ActionBar.getCurrentActionBarHeight() : AndroidUtilities.dp(16), 0, 0);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
@@ -310,7 +322,19 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
         pendingSettingUnknown = null;
         int position = findSlugPosition(slug);
         if (position < 0) {
-            if (unknown != null) unknown.run();
+            final Runnable fallback = unknown;
+            listView.post(() -> {
+                try {
+                    if (getParentActivity() != null && getFragmentView() != null) {
+                        BulletinFactory.of(BaseCGPreferencesEntry.this)
+                                .createErrorBulletin(LocaleController.getString(R.string.FG_UnknownSettingsOption))
+                                .show();
+                    } else if (fallback != null) {
+                        fallback.run();
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
             return;
         }
         layoutManager.scrollToPositionWithOffset(position, AndroidUtilities.dp(80));
@@ -370,6 +394,32 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
             }
         }
         return -1;
+    }
+
+    public String buildDeepLinkForItemId(int targetItemId) {
+        String page = getKey();
+        if (page == null || targetItemId <= 0) return null;
+        String itemSlug = null;
+        try {
+            ArrayList<UItem> items = new ArrayList<>();
+            fillItems(items, null);
+            for (UItem item : items) {
+                if (item != null && item.id == targetItemId && item.slug != null && !item.slug.isEmpty()) {
+                    itemSlug = item.slug;
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        String fieldSlug = itemSlug != null ? itemSlug : rowFieldSlug(targetItemId);
+        String slug = fieldSlug != null ? fieldSlug : "row" + targetItemId;
+        Uri.Builder link = new Uri.Builder().scheme("https").authority("t.me").appendPath("fgSettings");
+        if (slug.startsWith("cg_") || slug.startsWith("fg_")) {
+            link.appendPath(slug.substring(3));
+        } else {
+            link.appendPath(page.startsWith("cg_") ? page.substring(3) : page).appendQueryParameter("r", slug);
+        }
+        return link.build().toString();
     }
 
     private boolean onSettingLongClick(UItem item, View view, int position, float x, float y) {
@@ -535,6 +585,7 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
     @Override
     public void onResume() {
         super.onResume();
+        blur3Dirty = true;
         updateRows(false);
         FGSettingsTheme.refresh(listView, getResourceProvider());
         updateSettingsColors();
@@ -542,7 +593,10 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
 
     @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
-        return FGSettingsTheme.descriptions(listView, this::updateSettingsColors);
+        return FGSettingsTheme.descriptions(listView, () -> {
+            blur3Dirty = true;
+            updateSettingsColors();
+        });
     }
 
     private void updateSettingsColors() {
@@ -574,11 +628,15 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
         var topPadding = needActionBarPadding() ? ActionBar.getCurrentActionBarHeight() : AndroidUtilities.dp(16);
         listView.setPadding(0, top + topPadding, 0, bottom);
         actionBarContainer.setPadding(0, top, 0, 0);
+        blur3Dirty = true;
         super.onInsets(left, top, right, bottom);
     }
 
     private final @Nullable DownscaleScrollableNoiseSuppressor scrollableViewNoiseSuppressor;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlassFrosted;
+    private boolean blur3Dirty = true;
+    private int lastBlurW = -1;
+    private int lastBlurH = -1;
 
     private IBlur3Capture iBlur3Capture;
 

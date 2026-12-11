@@ -40,7 +40,8 @@ public final class FGBypassLocations {
     private static final String NO_AUTH = "";
 
     private static final Location[] BUILT_IN = {
-            new Location("nl-1", "🇳🇱", "Нидерланды", "tgws.th3web.com", NO_AUTH),
+            new Location("nl", "🇳🇱", "Нидерланды", "ams.th3web.com", NO_AUTH),
+            new Location("fi", "🇫🇮", "Финляндия", "hel.th3web.com", NO_AUTH),
     };
 
     private static final String KEY_SELECTED = "location";
@@ -56,7 +57,11 @@ public final class FGBypassLocations {
     }
 
     public static String selectedId() {
-        return prefs().getString(KEY_SELECTED, AUTO);
+        String id = prefs().getString(KEY_SELECTED, AUTO);
+        if ("nl-1".equals(id)) {
+            return "nl";
+        }
+        return id;
     }
 
     public static void select(String id) {
@@ -120,7 +125,17 @@ public final class FGBypassLocations {
     private static volatile String connectedHost = "";
 
     public static void markConnected(String host) {
-        connectedHost = host == null ? "" : host;
+        if (host == null) {
+            connectedHost = "";
+            return;
+        }
+        for (Location loc : BUILT_IN) {
+            if (loc.id.equalsIgnoreCase(host) || loc.relayHost.equalsIgnoreCase(host)) {
+                connectedHost = loc.relayHost;
+                return;
+            }
+        }
+        connectedHost = host;
     }
 
     public static boolean isConnected(Location location) {
@@ -137,9 +152,10 @@ public final class FGBypassLocations {
         final java.util.concurrent.atomic.AtomicInteger left =
                 new java.util.concurrent.atomic.AtomicInteger(locations.size());
         for (Location location : locations) {
+            final String id = location.id;
             final String host = location.relayHost;
             new Thread(() -> {
-                PING.put(host, measure(host));
+                PING.put(host, WaylineRoute.measureLocation(id, 2500));
                 if (left.decrementAndGet() == 0 && whenDone != null) {
                     org.telegram.messenger.AndroidUtilities.runOnUIThread(whenDone);
                 }

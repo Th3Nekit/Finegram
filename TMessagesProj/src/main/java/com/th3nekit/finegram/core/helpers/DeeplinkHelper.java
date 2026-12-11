@@ -93,19 +93,19 @@ public class DeeplinkHelper {
             return;
         }
         if (uri == null) {
-            unknown.run();
+            if (unknown != null) unknown.run();
             return;
         }
         var segments = uri.getPathSegments();
         if (segments.isEmpty() || segments.size() > 2) {
-            unknown.run();
+            if (unknown != null) unknown.run();
             return;
         }
 
         String page = segments.get(segments.size() - 1).toLowerCase(Locale.US);
         if (page.startsWith("fg_")) page = "cg_" + page.substring(3);
         if (segments.size() == 2 && !("cgSettings".equals(segments.get(0)) || "fgSettings".equals(segments.get(0)))) {
-            unknown.run();
+            if (unknown != null) unknown.run();
             return;
         }
         if (segments.size() == 2 && !page.startsWith("cg_")) page = "cg_" + page;

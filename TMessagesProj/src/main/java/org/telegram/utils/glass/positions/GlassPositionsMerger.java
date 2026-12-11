@@ -2,38 +2,55 @@ package org.telegram.utils.glass.positions;
 
 import android.graphics.RectF;
 
+import org.telegram.messenger.AndroidUtilities;
+
 public final class GlassPositionsMerger {
 
-    private static final float EPS = 1e-4f;
+
+    public static final class Distance {
+
+
+        public static final Distance INFINITE = new Distance(Float.POSITIVE_INFINITY, false);
+
+        private final float value;
+        private final boolean dp;
+
+        private Distance(float value, boolean dp) {
+            if (Float.isNaN(value) || value < 0f) {
+                throw new IllegalArgumentException("distance must be >= 0");
+            }
+            this.value = value;
+            this.dp = dp;
+        }
+
+        public static Distance px(float value) {
+            return new Distance(value, false);
+        }
+
+        public static Distance dp(float value) {
+            return new Distance(value, true);
+        }
+
+        float toPx() {
+            return dp ? value * AndroidUtilities.density : value;
+        }
+    }
+
 
     public static final GlassPositionsMerger DEFAULT =
-            new GlassPositionsMerger(
-                    Float.POSITIVE_INFINITY,
-                    Float.POSITIVE_INFINITY
-            );
+            new GlassPositionsMerger(Distance.INFINITE, Distance.INFINITE);
 
-    private final float epsX;
-    private final float epsY;
+    private final Distance distanceX;
+    private final Distance distanceY;
+    private float epsX;
+    private float epsY;
 
-    public GlassPositionsMerger() {
-        this(EPS, EPS);
+
+    public GlassPositionsMerger(Distance distanceX, Distance distanceY) {
+        this.distanceX = distanceX;
+        this.distanceY = distanceY;
     }
 
-    public GlassPositionsMerger(float eps) {
-        this(eps, eps);
-    }
-
-    public GlassPositionsMerger(float epsX, float epsY) {
-        if (Float.isNaN(epsX) || epsX < 0f) {
-            throw new IllegalArgumentException("epsX must be >= 0");
-        }
-        if (Float.isNaN(epsY) || epsY < 0f) {
-            throw new IllegalArgumentException("epsY must be >= 0");
-        }
-
-        this.epsX = epsX;
-        this.epsY = epsY;
-    }
 
     public void merge(
             GlassPositionsArray positions,
@@ -46,6 +63,8 @@ public final class GlassPositionsMerger {
         }
 
         output.clear();
+        epsX = distanceX.toPx();
+        epsY = distanceY.toPx();
 
         final int count = positions.size();
 
@@ -82,6 +101,7 @@ public final class GlassPositionsMerger {
                         bottom = other.bottom;
                     }
 
+
                     output.removeUnordered(j);
                     j = 0;
                 } else {
@@ -117,6 +137,7 @@ public final class GlassPositionsMerger {
         );
     }
 
+
     private static boolean intersectsOrNear1D(
             float minA,
             float maxA,
@@ -134,6 +155,7 @@ public final class GlassPositionsMerger {
 
         return true;
     }
+
 
     private static void sort(GlassPositionsArray array) {
         final int count = array.size();

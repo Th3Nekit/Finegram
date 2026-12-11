@@ -456,6 +456,21 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         return null;
     }
 
+    public int getDialogSectionState(int i) {
+        if (i < 0 || i >= itemInternals.size()) {
+            return -1;
+        }
+        final ItemInternal item = itemInternals.get(i);
+        if (item.viewType != VIEW_TYPE_DIALOG || item.dialog == null) {
+            return -1;
+        }
+        if (item.isFolder) {
+            return 0;
+        }
+        boolean unread = item.dialog.unread_count > 0 || item.dialog.unread_mark;
+        return 1 | (item.pinned ? 2 : 0) | (unread ? 4 : 0);
+    }
+
     public void sortOnlineContacts(boolean notify) {
         if (onlineContacts == null || notify && (SystemClock.elapsedRealtime() - lastSortTime) < 2000) {
             return;
