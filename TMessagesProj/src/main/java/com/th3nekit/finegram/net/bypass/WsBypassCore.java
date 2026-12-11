@@ -259,6 +259,7 @@ public final class WsBypassCore {
         synchronized (lifecycleLock) {
             try {
                 stopLocked();
+                resetResilienceState();
 
                 String sec = MtprotoHandshake.validSecretHex(secretHexIn);
                 if (sec == null || sec.isEmpty()) {

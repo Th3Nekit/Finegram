@@ -153,7 +153,6 @@ public final class WaylineH3Mux {
                 invokeOpt(builderCls, builder, "setStoragePath", new Class<?>[]{String.class}, storage.getAbsolutePath());
                 Method addHint = builderCls.getMethod("addQuicHint", String.class, int.class, int.class);
                 addHint.invoke(builder, "ams.th3web.com", 443, 443);
-                addHint.invoke(builder, "hel.th3web.com", 443, 443);
                 Object built = builderCls.getMethod("build").invoke(builder);
                 engineInstance = built;
                 return built;

@@ -41,7 +41,6 @@ public final class FGBypassLocations {
 
     private static final Location[] BUILT_IN = {
             new Location("nl", "🇳🇱", "Нидерланды", "ams.th3web.com", NO_AUTH),
-            new Location("fi", "🇫🇮", "Финляндия", "hel.th3web.com", NO_AUTH),
     };
 
     private static final String KEY_SELECTED = "location";
@@ -61,7 +60,7 @@ public final class FGBypassLocations {
         if ("nl-1".equals(id)) {
             return "nl";
         }
-        return id;
+        return "fi".equals(id) ? AUTO : id;
     }
 
     public static void select(String id) {

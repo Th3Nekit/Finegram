@@ -46,7 +46,7 @@ public final class WaylineAuth {
         }
         Thread worker = new Thread(() -> {
             try {
-                getSession(false);
+                getSession();
             } catch (Throwable ignored) {
             } finally {
                 prefetching.set(false);
@@ -56,8 +56,9 @@ public final class WaylineAuth {
         worker.start();
     }
 
-    public static void invalidate() {
+    static void invalidate(String rejectedSession) {
         synchronized (LOCK) {
+            if (!rejectedSession.equals(cachedSession)) return;
             cachedSession = null;
             cachedExpirySec = 0L;
             SharedPreferences.Editor ed = FGBypassConfig.editor();
@@ -67,19 +68,15 @@ public final class WaylineAuth {
         }
     }
 
-    public static String getSession(boolean forceRefresh) throws IOException {
-        if (!forceRefresh) {
-            String ready = validCached();
-            if (ready != null) {
-                return ready;
-            }
+    static String getSession() throws IOException {
+        String ready = validCached();
+        if (ready != null) {
+            return ready;
         }
         synchronized (LOCK) {
-            if (!forceRefresh) {
-                String ready = validCached();
-                if (ready != null) {
-                    return ready;
-                }
+            ready = validCached();
+            if (ready != null) {
+                return ready;
             }
             IOException lastErr = null;
             long uid = resolveUid();

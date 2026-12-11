@@ -721,18 +721,15 @@ public final class WaylineH2Mux {
         }
 
         H2Stream newStream(String path, String authority, String sessionToken, String contentType) throws IOException {
-            if (!isAlive()) {
-                throw new IOException("h2 connection closed");
-            }
-            int sid = nextStreamId.getAndAdd(2);
-            H2Stream st = new H2Stream(this, sid, peerInitialStreamWindow);
-            streams.put(sid, st);
             byte[] hpack = encodePostHeaders(path, authority, sessionToken, contentType);
-            try {
-                synchronized (writeLock) {
-                    if (closed.get()) {
-                        throw new IOException("h2 connection closed");
-                    }
+            synchronized (writeLock) {
+                if (!isAlive()) {
+                    throw new IOException("h2 connection closed");
+                }
+                int sid = nextStreamId.getAndAdd(2);
+                H2Stream st = new H2Stream(this, sid, peerInitialStreamWindow);
+                streams.put(sid, st);
+                try {
                     int maxFrag = Math.max(1024, peerMaxFrameSize);
                     if (hpack.length <= maxFrag) {
                         writeFrameLocked(FRAME_HEADERS, FLAG_END_HEADERS, sid, hpack, 0, hpack.length);
@@ -741,7 +738,7 @@ public final class WaylineH2Mux {
                         boolean first = true;
                         while (off < hpack.length) {
                             int n = Math.min(maxFrag, hpack.length - off);
-                            boolean last = (off + n >= hpack.length);
+                            boolean last = off + n >= hpack.length;
                             int flags = last ? FLAG_END_HEADERS : 0;
                             writeFrameLocked(first ? FRAME_HEADERS : FRAME_CONTINUATION, flags, sid, hpack, off, n);
                             off += n;
@@ -749,13 +746,13 @@ public final class WaylineH2Mux {
                         }
                     }
                     out.flush();
+                } catch (IOException e) {
+                    streams.remove(sid);
+                    throw e;
                 }
-            } catch (IOException e) {
-                streams.remove(sid);
-                throw e;
+                touch();
+                return st;
             }
-            touch();
-            return st;
         }
 
         private static byte[] encodePostHeaders(String path, String authority, String sessionToken, String contentType) {

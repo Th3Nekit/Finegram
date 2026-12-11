@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
@@ -13,7 +12,7 @@ import javax.net.ssl.SSLSocket;
 
 public final class WaylineRoute {
 
-    private static final long DIRECT_COOLDOWN_MS = 60_000L;
+    private static final long DIRECT_COOLDOWN_MS = 8_000L;
     private static final long CASCADE_COOLDOWN_MS = 30_000L;
     private static final long H3_TIMEOUT_MS = 1800L;
     private static final long DIRECT_H2_CONNECT_MS = 2500L;
@@ -55,10 +54,11 @@ public final class WaylineRoute {
     private static final Endpoint NL_CASCADE = new Endpoint("nl", "led.th3web.com", "90.156.169.56", "/sync/nl", false);
     private static final Endpoint NL_PRIMARY = new Endpoint("nl", "hel.th3web.com", "144.31.207.74", "/sync/v1", true);
     private static final Endpoint NL_BACKUP = new Endpoint("nl", "hel.th3web.com", "144.31.54.197", "/sync/v1", true);
-    private static final Endpoint FI_DIRECT = new Endpoint("fi", "hel.th3web.com", "109.172.54.219", "/sync/v1", true);
-    private static final Endpoint FI_CASCADE = new Endpoint("fi", "led.th3web.com", "90.156.169.56", "/sync/fi", false);
 
-    private static final ConcurrentHashMap<String, Long> COOLDOWNS = new ConcurrentHashMap<>();
+    private static final List<Endpoint> ENDPOINTS = java.util.Arrays.asList(
+            NL_PRIMARY, NL_BACKUP, NL_CASCADE, NL_DIRECT);
+
+    private static volatile ConcurrentHashMap<String, Long> cooldowns = new ConcurrentHashMap<>();
     private static volatile boolean fallbackActive = false;
     private static volatile String activeProtoName = "";
     private static volatile int lastLatencyMs = -1;
@@ -67,7 +67,7 @@ public final class WaylineRoute {
     }
 
     public static void clearCooldowns() {
-        COOLDOWNS.clear();
+        cooldowns = new ConcurrentHashMap<>();
         WaylineH3Mux.clearCooldown();
     }
 
@@ -87,20 +87,20 @@ public final class WaylineRoute {
                                       int protoKind, byte[] firstPlain, BooleanSupplier cancelled,
                                       Runnable onDownlink) {
         String selected = FGBypassLocations.selectedId();
-        List<Endpoint> order = buildOrder(selected);
-        for (Endpoint ep : order) {
+        ConcurrentHashMap<String, Long> routeCooldowns = cooldowns;
+        for (Endpoint ep : ENDPOINTS) {
             if (cancelled != null && cancelled.getAsBoolean()) {
                 return false;
             }
-            if (inCooldown(ep)) {
+            if (inCooldown(routeCooldowns, ep)) {
                 continue;
             }
-            boolean triedRefreshedAuth = false;
             for (int authPass = 0; authPass < 2; authPass++) {
                 String session;
                 try {
-                    session = WaylineAuth.getSession(authPass > 0);
+                    session = WaylineAuth.getSession();
                 } catch (IOException e) {
+                    WsBypassCore.dbg("Wayline session unavailable: " + e.getClass().getSimpleName());
                     return false;
                 }
                 if (cancelled != null && cancelled.getAsBoolean()) {
@@ -113,7 +113,7 @@ public final class WaylineRoute {
                             WaylineH3Mux.Stream h3 = WaylineH3Mux.open(
                                     ep.sniHost, ep.path, session, dcSigned, relayInit, H3_TIMEOUT_MS);
                             int rtt = (int) Math.max(1L, android.os.SystemClock.elapsedRealtime() - t0);
-                            markConnected(selected, ep, "h3", rtt);
+                            markConnected(routeCooldowns, selected, ep, "h3", rtt);
                             try (WaylineTunnel.SocketSide side = new WaylineTunnel.SocketSide(client)) {
                                 h3.pump(side, ctx.cltDec, ctx.tgEnc, ctx.tgDec, ctx.cltEnc, protoKind,
                                         IDLE_MS, PING_TIMEOUT_MS, PING_INTERVAL_SEC, true, firstPlain, onDownlink);
@@ -140,7 +140,7 @@ public final class WaylineRoute {
                             connectHost, ep.sniHost, ep.path, session, dcSigned, relayInit,
                             connTimeout, openTimeout, null);
                     int rtt = (int) Math.max(1L, android.os.SystemClock.elapsedRealtime() - t0);
-                    markConnected(selected, ep, "h2", rtt);
+                    markConnected(routeCooldowns, selected, ep, "h2", rtt);
                     try (WaylineTunnel.SocketSide side = new WaylineTunnel.SocketSide(client)) {
                         h2.pump(side, ctx.cltDec, ctx.tgEnc, ctx.tgDec, ctx.cltEnc, protoKind,
                                 IDLE_MS, PING_TIMEOUT_MS, PING_INTERVAL_SEC, true, firstPlain, onDownlink);
@@ -151,15 +151,18 @@ public final class WaylineRoute {
                     }
                     return true;
                 } catch (WaylineTunnel.Refused ref) {
-                    if ((ref.code == 401 || ref.code == 404) && !triedRefreshedAuth) {
-                        triedRefreshedAuth = true;
-                        WaylineAuth.invalidate();
+                    if (cancelled != null && cancelled.getAsBoolean()) return false;
+                    WsBypassCore.dbg("Wayline HTTP " + ref.code + " at " + ep.fallbackIp + ep.path);
+                    if (authPass == 0 && (ref.code == 401 || ref.code == 403 || ref.code == 404)) {
+                        WaylineAuth.invalidate(session);
                         continue;
                     }
-                    recordFailure(ep);
+                    recordFailure(routeCooldowns, ep);
                     break;
-                } catch (Throwable t) {
-                    recordFailure(ep);
+                } catch (IOException e) {
+                    if (cancelled != null && cancelled.getAsBoolean()) return false;
+                    WsBypassCore.dbg("Wayline " + e.getClass().getSimpleName() + " at " + ep.fallbackIp + ep.path);
+                    recordFailure(routeCooldowns, ep);
                     break;
                 }
             }
@@ -169,7 +172,7 @@ public final class WaylineRoute {
 
     public static int measureLocation(String locationId, int timeoutMs) {
         long deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs;
-        for (Endpoint ep : buildOrder(locationId)) {
+        for (Endpoint ep : ENDPOINTS) {
             if (!FGBypassLocations.AUTO.equals(locationId) && !ep.location.equals(locationId)) continue;
             int remaining = (int) (deadline - android.os.SystemClock.elapsedRealtime());
             if (remaining <= 0) break;
@@ -196,46 +199,30 @@ public final class WaylineRoute {
         }
     }
 
-    private static void markConnected(String selectedLocation, Endpoint ep, String proto, int rttMs) {
-        COOLDOWNS.remove(ep.key());
+    private static void markConnected(ConcurrentHashMap<String, Long> routeCooldowns, String selectedLocation,
+                                      Endpoint ep, String proto, int rttMs) {
+        routeCooldowns.remove(ep.key());
         activeProtoName = proto;
         lastLatencyMs = rttMs;
         fallbackActive = !FGBypassLocations.AUTO.equals(selectedLocation) && !ep.location.equals(selectedLocation);
         FGBypassLocations.markConnected(ep.location);
     }
 
-    private static List<Endpoint> buildOrder(String selected) {
-        List<Endpoint> raw = new ArrayList<>(6);
-        if ("fi".equals(selected)) {
-            raw.add(FI_DIRECT);
-            raw.add(FI_CASCADE);
-        }
-        raw.add(NL_PRIMARY);
-        raw.add(NL_BACKUP);
-        raw.add(NL_CASCADE);
-        raw.add(NL_DIRECT);
-        if (!"fi".equals(selected)) {
-            raw.add(FI_DIRECT);
-            raw.add(FI_CASCADE);
-        }
-        return raw;
-    }
-
-    private static boolean inCooldown(Endpoint ep) {
-        Long until = COOLDOWNS.get(ep.key());
+    private static boolean inCooldown(ConcurrentHashMap<String, Long> routeCooldowns, Endpoint ep) {
+        Long until = routeCooldowns.get(ep.key());
         if (until == null) {
             return false;
         }
         if (android.os.SystemClock.elapsedRealtime() >= until) {
-            COOLDOWNS.remove(ep.key(), until);
+            routeCooldowns.remove(ep.key(), until);
             return false;
         }
         return true;
     }
 
-    private static void recordFailure(Endpoint ep) {
+    private static void recordFailure(ConcurrentHashMap<String, Long> routeCooldowns, Endpoint ep) {
         long cd = ep.direct ? DIRECT_COOLDOWN_MS : CASCADE_COOLDOWN_MS;
-        COOLDOWNS.put(ep.key(), android.os.SystemClock.elapsedRealtime() + cd);
+        routeCooldowns.put(ep.key(), android.os.SystemClock.elapsedRealtime() + cd);
     }
 
     static String resolveOrFallback(String host, String fallbackIp) {
