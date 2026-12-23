@@ -1,3 +1,5 @@
+# Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects
+
 import os
 
 from java import dynamic_proxy as _java_dynamic_proxy

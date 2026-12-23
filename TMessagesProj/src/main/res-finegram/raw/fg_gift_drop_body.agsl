@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 uniform shader u_icon;
 uniform float4 u_stars[32];
 uniform float u_starCount;

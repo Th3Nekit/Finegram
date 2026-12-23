@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects
 
 import argparse
 import json

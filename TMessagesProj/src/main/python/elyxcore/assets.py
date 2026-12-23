@@ -9,6 +9,7 @@
 # in ADDITIONAL_TERMS.md in this directory.
 #
 # Modified for Finegram, 2026-11-25. Not the original exteraGram version.
+# Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects
 
 from __future__ import annotations
 

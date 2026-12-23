@@ -4,6 +4,7 @@
  *
  * Some ideas come from re:extera (GPL-3.0, Copyright the re:extera authors, https://github.com/fossSquad/re-extera).
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package com.th3nekit.finegram.preferences.anonymity;
 

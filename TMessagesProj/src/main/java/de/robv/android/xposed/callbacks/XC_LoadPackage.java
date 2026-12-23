@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package de.robv.android.xposed.callbacks;
 
 import android.content.pm.ApplicationInfo;

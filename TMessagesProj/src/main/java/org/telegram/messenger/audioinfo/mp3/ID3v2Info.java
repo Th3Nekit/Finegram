@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 package org.telegram.messenger.audioinfo.mp3;
 
 import android.graphics.Bitmap;

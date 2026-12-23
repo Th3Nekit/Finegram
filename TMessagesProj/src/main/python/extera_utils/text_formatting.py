@@ -1,3 +1,5 @@
+# Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects
+
 from html.parser import HTMLParser
 
 from markdown_utils import (ParsedMessage, RawEntity, TLEntityType, parse_markdown,

@@ -1,3 +1,5 @@
+# Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects
+
 from base_plugin import BasePlugin
 from finegram import runtime
 from hook_utils import find_class
