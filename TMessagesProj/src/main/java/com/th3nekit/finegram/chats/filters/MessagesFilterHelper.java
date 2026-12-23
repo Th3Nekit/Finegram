@@ -317,7 +317,7 @@ public class MessagesFilterHelper {
                 } catch (PatternSyntaxException ignored) {
                     
                 }
-                String remainder = raw.replaceAll("\\([^)]+\\)", "");
+                String remainder = raw.replaceAll("\\([^)]+\\)", " ");
                 for (String token : remainder.split("[,;\\s]+")) {
                     String t = token.trim();
                     if (!t.isEmpty()) tokens.add(t);

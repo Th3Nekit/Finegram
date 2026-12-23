@@ -188,6 +188,9 @@ public class FGDrawerView extends LinearLayout {
     }
 
     private int panelColor() {
+        if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
+            return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.canvas(resourcesProvider);
+        }
         final int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
         final float lift = Theme.isCurrentThemeDark() ? 0.055f : 0.02f;
         return ColorUtils.blendARGB(base, Theme.isCurrentThemeDark() ? Color.WHITE : Color.BLACK, lift);
@@ -201,12 +204,21 @@ public class FGDrawerView extends LinearLayout {
         setBackgroundColor(panelColor());
         nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         phoneView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
-        final int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
+        final int iconColor = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()
+                ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimaryContainer(resourcesProvider)
+                : Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
         chevronView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
         themeView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
-        final int selector = Theme.getColor(Theme.key_listSelector, resourcesProvider);
-        chevronView.setBackground(Theme.createSelectorDrawable(selector, Theme.RIPPLE_MASK_CIRCLE_20DP));
-        themeView.setBackground(Theme.createSelectorDrawable(selector, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
+            int pillBg = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider);
+            int pillRipple = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false);
+            chevronView.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(pillBg, pillRipple, 99f));
+            themeView.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(pillBg, pillRipple, 99f));
+        } else {
+            final int selector = Theme.getColor(Theme.key_listSelector, resourcesProvider);
+            chevronView.setBackground(Theme.createSelectorDrawable(selector, Theme.RIPPLE_MASK_CIRCLE_20DP));
+            themeView.setBackground(Theme.createSelectorDrawable(selector, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        }
         themeView.setImageResource(Theme.isCurrentThemeDark() ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24);
         themeView.setContentDescription(LocaleController.getString(Theme.isCurrentThemeDark()
                 ? R.string.SwitchThemeToDay : R.string.SwitchThemeToNight));
@@ -298,10 +310,33 @@ public class FGDrawerView extends LinearLayout {
             }
         }
 
+        applyExpressiveGroupCards(accountsLayout);
+        applyExpressiveGroupCards(itemsLayout);
+
         scroll.setPadding(0, AndroidUtilities.dp(6), 0,
                 AndroidUtilities.navigationBarHeight + AndroidUtilities.dp(10));
         scroll.scrollTo(0, 0);
         appear(header, 0);
+    }
+
+    private void applyExpressiveGroupCards(LinearLayout container) {
+        boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        int n = container.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View child = container.getChildAt(i);
+            if (child instanceof RowView) {
+                boolean first = i == 0 || !(container.getChildAt(i - 1) instanceof RowView);
+                boolean last = i == n - 1 || !(container.getChildAt(i + 1) instanceof RowView);
+                ((RowView) child).setExpressiveSegment(expressive, first, last);
+            } else if (child instanceof DividerView) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                if (lp != null) {
+                    lp.height = AndroidUtilities.dp(expressive ? 10 : 13);
+                    child.setLayoutParams(lp);
+                }
+                child.invalidate();
+            }
+        }
     }
 
     private static List<TLRPC.TL_attachMenuBot> sideMenuBots(int account) {
@@ -443,16 +478,22 @@ public class FGDrawerView extends LinearLayout {
                 glowPaint.setShader(null);
                 return;
             }
-            final int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
-            final int background = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-            surfacePaint.setColor(ColorUtils.blendARGB(background, accent,
-                    Theme.isCurrentThemeDark() ? 0.10f : 0.06f));
+            boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+            final int accent = expressive
+                    ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider)
+                    : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
+            final int background = expressive
+                    ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider)
+                    : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+            surfacePaint.setColor(expressive
+                    ? background
+                    : ColorUtils.blendARGB(background, accent, Theme.isCurrentThemeDark() ? 0.10f : 0.06f));
             outlinePaint.setColor(ColorUtils.setAlphaComponent(accent,
-                    Theme.isCurrentThemeDark() ? 40 : 26));
-            surfaceBounds.set(AndroidUtilities.dp(8), AndroidUtilities.statusBarHeight + AndroidUtilities.dp(6),
-                    w - AndroidUtilities.dp(8), h - AndroidUtilities.dp(4));
+                    Theme.isCurrentThemeDark() ? (expressive ? 56 : 40) : (expressive ? 38 : 26)));
+            surfaceBounds.set(AndroidUtilities.dp(10), AndroidUtilities.statusBarHeight + AndroidUtilities.dp(6),
+                    w - AndroidUtilities.dp(10), h - AndroidUtilities.dp(4));
             glowPaint.setShader(new LinearGradient(0, surfaceBounds.top, w, surfaceBounds.bottom,
-                    ColorUtils.setAlphaComponent(accent, 28), Color.TRANSPARENT,
+                    ColorUtils.setAlphaComponent(accent, expressive ? 44 : 28), Color.TRANSPARENT,
                     Shader.TileMode.CLAMP));
         }
 
@@ -483,6 +524,9 @@ public class FGDrawerView extends LinearLayout {
 
         @Override
         protected void onDraw(Canvas canvas) {
+            if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
+                return;
+            }
             paint.setColor(ColorUtils.setAlphaComponent(
                     Theme.isCurrentThemeDark() ? Color.WHITE : Color.BLACK, 24));
             final float y = getMeasuredHeight() / 2f;
@@ -498,6 +542,24 @@ public class FGDrawerView extends LinearLayout {
         private final TextView title;
         private final TextView badge;
         private final Theme.ResourcesProvider resourcesProvider;
+        private boolean expressiveSegment;
+        private boolean segFirst = true;
+        private boolean segLast = true;
+
+        void setExpressiveSegment(boolean expressive, boolean first, boolean last) {
+            this.expressiveSegment = expressive;
+            this.segFirst = first;
+            this.segLast = last;
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) getLayoutParams();
+            if (lp != null) {
+                int side = expressive ? AndroidUtilities.dp(10) : 0;
+                lp.leftMargin = side;
+                lp.rightMargin = side;
+                lp.bottomMargin = expressive && !last ? AndroidUtilities.dp(1.5f) : 0;
+                setLayoutParams(lp);
+            }
+            updateColors();
+        }
 
         RowView(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
@@ -586,13 +648,33 @@ public class FGDrawerView extends LinearLayout {
 
         void updateColors() {
             title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            boolean expressive = expressiveSegment && com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
             icon.setColorFilter(new PorterDuffColorFilter(
-                    Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider), PorterDuff.Mode.SRC_IN));
-            badge.setTextColor(Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
+                    expressive
+                            ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider)
+                            : Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider),
+                    PorterDuff.Mode.SRC_IN));
+            badge.setTextColor(expressive
+                    ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimary(resourcesProvider)
+                    : Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
             badge.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(11),
-                    Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider)));
-            setBackground(Theme.createSelectorDrawable(
-                    Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL));
+                    expressive
+                            ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider)
+                            : Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider)));
+            if (expressive) {
+                float outer = AndroidUtilities.dpf2(20f);
+                float inner = AndroidUtilities.dpf2(6f);
+                float top = segFirst ? outer : inner;
+                float bot = segLast ? outer : inner;
+                float[] radii = new float[]{top, top, top, top, bot, bot, bot, bot};
+                setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.roundedSelector(
+                        radii,
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider),
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false)));
+            } else {
+                setBackground(Theme.createSelectorDrawable(
+                        Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL));
+            }
         }
     }
 

@@ -15,10 +15,14 @@ import com.th3nekit.finegram.plugins.api.PluginHost
 import com.th3nekit.finegram.plugins.api.PluginMethodHook
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
-import org.telegram.messenger.Utilities
+import org.telegram.messenger.DispatchQueue
 import java.lang.reflect.Member
 
 class FGDexPluginHost(private val pluginId: String) : PluginHost {
+
+    private companion object {
+        val background by lazy { DispatchQueue("fgDexPluginsQueue") }
+    }
 
     private val preferences = ApplicationLoader.applicationContext
         .getSharedPreferences("finegram_plugin_$pluginId", Context.MODE_PRIVATE)
@@ -40,7 +44,7 @@ class FGDexPluginHost(private val pluginId: String) : PluginHost {
     }
 
     override fun runInBackground(action: Runnable) {
-        Utilities.globalQueue.postRunnable { runSafely(action) }
+        background.postRunnable { runSafely(action) }
     }
 
     private fun runSafely(action: Runnable) {

@@ -231,7 +231,7 @@ public class PluginDetailsPreferencesEntry extends BaseCGPreferencesEntry {
                             : plugin.enabled() ? R.string.FG_Plugins_StateOn : R.string.FG_Plugins_StateOff),
                     failed, plugin.enabled(), actions);
             header.setActionsEnabled(!pluginBusy);
-            items.add(UItem.asCustom(header));
+            items.add(UItem.asCustomShadow(header));
             items.add(UItem.asShadow(null));
 
             if (!plugin.enabled() || !plugin.hasSettings()) {
@@ -582,7 +582,7 @@ public class PluginDetailsPreferencesEntry extends BaseCGPreferencesEntry {
                 break;
             }
             case "selector":
-                showSelector(index, setting);
+                showSelector(index, setting, view);
                 break;
             case "edittext":
             case "input":
@@ -820,7 +820,7 @@ public class PluginDetailsPreferencesEntry extends BaseCGPreferencesEntry {
         showDialog(builder.create());
     }
 
-    private void showSelector(int index, JSONObject setting) {
+    private void showSelector(int index, JSONObject setting, View anchor) {
         if (getParentActivity() == null) {
             return;
         }
@@ -828,6 +828,24 @@ public class PluginDetailsPreferencesEntry extends BaseCGPreferencesEntry {
         final int fromScreen = screen;
         JSONArray values = setting.optJSONArray("items");
         if (values == null || values.length() == 0) {
+            return;
+        }
+        int selected = setting.optInt("value", setting.optInt("default", 0));
+        if (anchor != null && values.length() <= 12) {
+            org.telegram.ui.Components.ItemOptions options = org.telegram.ui.Components.ItemOptions.makeOptions(this, anchor);
+            String title = optText(setting, "text", "");
+            if (!title.isEmpty()) {
+                options.addText(title, 13);
+                options.addGap();
+            }
+            for (int i = 0; i < values.length(); i++) {
+                final int choice = i;
+                String label = values.optString(i, "");
+                options.addChecked(choice == selected, label, () ->
+                        changeSetting(index, choice, setting, generation, fromScreen));
+            }
+            options.setGravity(Gravity.END);
+            options.show();
             return;
         }
         CharSequence[] titles = new CharSequence[values.length()];

@@ -15,6 +15,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class FGBypassController implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate {
 
@@ -58,7 +59,7 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
     private volatile String lastError = "";
     private volatile int currentPort;
     private volatile String currentSecret = "";
-    private volatile Runnable settingsReloader;
+    private final AtomicReference<Runnable> settingsReloader = new AtomicReference<>();
     private volatile ScheduledExecutorService watchdogPool;
     private volatile ScheduledFuture<?> watchdogTask;
 
@@ -112,7 +113,13 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
     }
 
     public void setSettingsReloader(Runnable reloader) {
-        this.settingsReloader = reloader;
+        settingsReloader.set(reloader);
+    }
+
+    public void removeSettingsReloader(Runnable reloader) {
+        if (reloader != null) {
+            settingsReloader.compareAndSet(reloader, null);
+        }
     }
 
     public boolean isRunning() {
@@ -698,10 +705,14 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
     }
 
     private void notifyReloader() {
-        final Runnable r = settingsReloader;
+        final Runnable r = settingsReloader.get();
         if (r == null) return;
         try {
-            AndroidUtilities.runOnUIThread(r);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (settingsReloader.get() == r) {
+                    r.run();
+                }
+            });
         } catch (Throwable ignored) {}
     }
 }

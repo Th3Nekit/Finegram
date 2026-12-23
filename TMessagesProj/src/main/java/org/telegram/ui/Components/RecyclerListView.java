@@ -3429,16 +3429,20 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             return;
         }
         bitmapSectionsDrawBackground = drawBackground;
-        if (drawBackground) {
+        final boolean expressive = !ownSectionsBackground && com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        if (drawBackground && !expressive) {
             setLegacySections(false);
         }
         if (bitmapSectionsItemDecoration != null) {
             bitmapSectionsItemDecoration.setDrawBackground(drawBackground);
+        }
+        if (drawBackground) {
             hideIfEmpty = false;
             if (emptyView != null) {
                 setVisibility(VISIBLE);
             }
         }
+        invalidate();
     }
 
     public void setSectionsDrawingMode(@NonNull SectionsDrawingMode drawingMode) {
@@ -3471,7 +3475,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (isSectionView == null || isViewTypeSection == null || drawSectionBackground == null) {
             return;
         }
-        if (!legacySections) {
+        final boolean useExpressiveLegacy = !ownSectionsBackground && com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        if (!legacySections && !useExpressiveLegacy) {
             bitmapSectionsItemDecoration = new BitmapSectionsItemDecoration(
                     this,
                     isSectionView,
@@ -3506,16 +3511,21 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     public void setSections() {
-        setSections(dp(12), dp(16), false);
+        setSections(dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP),
+                dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP), false);
     }
     public void setSections(boolean topPadding) {
-        setSections(dp(12), dp(16), topPadding);
+        setSections(dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP),
+                dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP), topPadding);
     }
     public void setSections(int padding, float roundRadius, boolean topPadding) {
         final Utilities.CallbackReturn<View, Boolean> isSectionView =
                 view -> !(view instanceof TextInfoPrivacyCell || view instanceof ShadowSectionCell ||
                         view instanceof FiltersSetupActivity.HintInnerCell || view instanceof GraySectionCell ||
-                        view instanceof CollapseTextCell) && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
+                        view instanceof CollapseTextCell ||
+                        (view instanceof org.telegram.ui.Cells.HeaderCell &&
+                                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()))
+                        && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
         final Pair<Utilities.CallbackReturn<View, Boolean>, Utilities.CallbackReturn<Integer, Boolean>> callbacks =
                 cachedIsViewTypeShadow(this, isSectionView);
         setSections(callbacks.first, callbacks.second, padding, roundRadius, topPadding);
@@ -3638,7 +3648,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (sectionsCardColorOverride != 0) {
             return sectionsCardColorOverride;
         }
-        return Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider);
     }
 
     int getSectionsBackgroundColorForDecoration() {
@@ -3703,7 +3713,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         @Override
         public void onDraw(@NonNull Canvas c, @NonNull RecyclerView parent, @NonNull State state) {
             if (parent instanceof RecyclerListView) {
-                ((RecyclerListView) parent).drawSectionsBackgrounds(c);
+                RecyclerListView list = (RecyclerListView) parent;
+                if (list.bitmapSectionsDrawBackground) {
+                    c.drawColor(list.getSectionsBackgroundColorForDecoration());
+                }
+                list.drawSectionsBackgrounds(c);
             }
         }
 
@@ -3736,6 +3750,50 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         );
         if (AndroidUtilities.rectTmp.bottom < AndroidUtilities.rectTmp.top) return;
         drawSectionBackgroundRect(canvas, AndroidUtilities.rectTmp, sectionRadius, sectionRadius, from.getAlpha());
+    }
+
+    private void drawExpressiveSectionGroup(
+        Canvas canvas,
+        int startIndex,
+        int endIndex,
+        boolean hasAbove,
+        boolean hasBelow
+    ) {
+        if (startIndex < 0 || endIndex < startIndex) return;
+        float left = getPaddingLeft() + sectionsItemDecoration.padding;
+        float right = getWidth() - getPaddingRight() - sectionsItemDecoration.padding;
+        float outerR = sectionRadius;
+        float innerR = Math.min(outerR * 0.45f, dpf2(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_INNER_RADIUS_DP));
+        float edgeInset = dpf2(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ROW_EDGE_INSET_DP);
+        float minTop = sectionsEdgeTop();
+        float maxBottom = sectionsEdgeBottom();
+
+        for (int i = startIndex; i <= endIndex; i++) {
+            View child = getChildAt(i);
+            if (child == null || child.getHeight() <= 0) {
+                continue;
+            }
+            boolean segFirst = i == startIndex && !hasAbove;
+            boolean segLast = i == endIndex && !hasBelow;
+
+            float bottomMargin = 0;
+            if (child instanceof JoinToSendSettingsView) {
+                bottomMargin = ((JoinToSendSettingsView) child).getBottomInfoMargin();
+            }
+
+            float segTop = Math.max(minTop, top(child) + (segFirst ? 0f : edgeInset));
+            float segBottom = Math.min(maxBottom, bottom(child) - bottomMargin - (segLast ? 0f : edgeInset));
+            if (segBottom > segTop) {
+                AndroidUtilities.rectTmp.set(left, segTop, right, segBottom);
+                drawSectionBackgroundRect(
+                    canvas,
+                    AndroidUtilities.rectTmp,
+                    segFirst ? outerR : innerR,
+                    segLast ? outerR : innerR,
+                    child.getAlpha()
+                );
+            }
+        }
     }
 
     private void drawSectionBackgroundRect(Canvas canvas, RectF rect, float topRadius, float bottomRadius, float alpha) {
@@ -3776,7 +3834,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private void drawSectionsBackgroundsInternal(Canvas canvas) {
 
-        if (isAnimating()) {
+        final boolean expressive = !ownSectionsBackground && com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        if (isAnimating() && !expressive) {
             if (sections == null) {
                 sections = new ArrayList<>();
             }
@@ -3816,13 +3875,21 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     !sectionsItemDecoration.isSectionItem.run(child) ||
                     isInsideForcedSection(getChildAdapterPosition(child))
                 ) {
-                    drawSectionBackground(canvas, start, prev, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+                    if (expressive) {
+                        drawExpressiveSectionGroup(canvas, startIndex, prevIndex, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+                    } else {
+                        drawSectionBackground(canvas, start, prev, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+                    }
                     startIndex = prevIndex = -1;
                     start = prev = null;
                     continue;
                 }
                 if (start != null && Math.abs(prev.getAlpha() - child.getAlpha()) > 0.1f) {
-                    drawSectionBackground(canvas, start, prev, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+                    if (expressive) {
+                        drawExpressiveSectionGroup(canvas, startIndex, prevIndex, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+                    } else {
+                        drawSectionBackground(canvas, start, prev, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+                    }
                     startIndex = -1;
                     start = null;
                 }
@@ -3833,7 +3900,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 prevIndex = i;
                 prev = child;
             }
-            drawSectionBackground(canvas, start, prev, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+            if (expressive) {
+                drawExpressiveSectionGroup(canvas, startIndex, prevIndex, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+            } else {
+                drawSectionBackground(canvas, start, prev, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
+            }
         }
 
         if (forcedSections != null) {
@@ -3878,11 +3949,8 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         } else {
             sectionBackgroundPaint.setShadowLayer(0, 0, 0, 0);
         }
-        if (MD3ListAdapter.shouldUseCustomColors()) {
-            sectionBackgroundPaint.setColor(MD3ListAdapter.getBackgroundColor(resourcesProvider));
-        } else {
-            sectionBackgroundPaint.setColor(multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), alpha));
-        }
+        sectionBackgroundPaint.setColor(multAlpha(
+                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider), alpha));
         if (topRadius <= 0 && bottomRadius <= 0) {
             canvas.drawRect(rect, sectionBackgroundPaint);
         } else if (topRadius == bottomRadius) {
@@ -3931,14 +3999,39 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             return;
 
         boolean prev, next;
+        View prevChild = null;
         int position = getChildAdapterPosition(child);
         if (position == RecyclerView.NO_POSITION) {
             prev = next = false;
         } else {
-            final View prevChild = findViewByPosition(position - 1);
+            prevChild = findViewByPosition(position - 1);
             final View nextChild = findViewByPosition(position + 1);
             prev = isSectionNeighbour(prevChild, true);
             next = isSectionNeighbour(nextChild, false);
+        }
+
+        if (!ownSectionsBackground && com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled() && !isInsideForcedSection(position)) {
+            float outerR = sectionRadius;
+            float innerR = Math.min(outerR * 0.45f, dpf2(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_INNER_RADIUS_DP));
+            float edgeInset = dpf2(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ROW_EDGE_INSET_DP);
+            float topR = prev ? innerR : outerR;
+            float botR = next ? innerR : outerR;
+            float inTop = prev ? edgeInset : 0f;
+            float inBot = next ? edgeInset : 0f;
+            AndroidUtilities.rectTmp.set(
+                child.getX(),
+                Math.max(sectionsEdgeTop(), top(child) + inTop),
+                child.getX() + child.getWidth(),
+                Math.min(sectionsEdgeBottom(), bottom(child) - inBot)
+            );
+            if (AndroidUtilities.rectTmp.bottom > AndroidUtilities.rectTmp.top) {
+                radii[0] = radii[1] = radii[2] = radii[3] = topR;
+                radii[4] = radii[5] = radii[6] = radii[7] = botR;
+                clipPath.rewind();
+                clipPath.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
+                canvas.clipPath(clipPath);
+            }
+            return;
         }
 
         AndroidUtilities.rectTmp.set(

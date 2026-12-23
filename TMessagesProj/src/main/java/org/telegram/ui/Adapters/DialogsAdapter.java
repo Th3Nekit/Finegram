@@ -1035,7 +1035,9 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                 } else {
                     DialogCell cell = (DialogCell) holder.itemView;
                     cell.isHiddenInCommunity = communityId != 0 && ChatObject.isHiddenInCommunity(currentAccount, dialog.id);
-                    cell.useSeparator = false;
+                    boolean cardSections = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSections();
+                    boolean hideDividers = com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getDisableDividers();
+                    cell.useSeparator = !cardSections && !hideDividers && (i + 1 < getItemCount()) && getItemViewType(i + 1) == VIEW_TYPE_DIALOG;
                     cell.fullSeparator = false;
                     if (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT) {
                         if (AndroidUtilities.isTablet()) {

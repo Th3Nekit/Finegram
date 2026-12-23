@@ -116,7 +116,42 @@ public class FGStoreSheet extends BottomSheet {
         final TextView button = createButton(context, delegate);
         container.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 14, 0, 0));
 
+        final String channelUrl = resolveChannelUrl(item.getChannel());
+        if (!channelUrl.isEmpty()) {
+            final TextView channelBtn = new TextView(context);
+            channelBtn.setGravity(Gravity.CENTER);
+            channelBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            channelBtn.setTypeface(AndroidUtilities.bold());
+            channelBtn.setText(getString(R.string.ProfileJoinChannel));
+            int fg = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimaryContainer(resourcesProvider);
+            int bg = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider);
+            channelBtn.setTextColor(fg);
+            channelBtn.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(
+                    bg, com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false), 99f));
+            channelBtn.setOnClickListener(v -> {
+                dismiss();
+                org.telegram.messenger.browser.Browser.openUrl(context, channelUrl);
+            });
+            container.addView(channelBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, 0, 8, 0, 0));
+        }
+
         setCustomView(container);
+    }
+
+    private static String resolveChannelUrl(String raw) {
+        if (raw == null) return "";
+        String value = raw.trim();
+        if (value.isEmpty()) return "";
+        if (value.startsWith("https://t.me/") || value.startsWith("http://t.me/") || value.startsWith("tg://")) {
+            return value;
+        }
+        if (value.startsWith("@")) {
+            value = value.substring(1);
+        }
+        if (value.matches("[A-Za-z0-9_]{4,64}")) {
+            return "https://t.me/" + value;
+        }
+        return "";
     }
 
     private View createHead(Context context) {
@@ -189,6 +224,10 @@ public class FGStoreSheet extends BottomSheet {
             facts.add(new String[]{getString(R.string.FG_Store_Size),
                     AndroidUtilities.formatFileSize(item.getSizeBytes())});
         }
+        if (item.getViews() > 0) {
+            facts.add(new String[]{getString(R.string.StatisticViews),
+                    AndroidUtilities.formatWholeNumber(item.getViews(), 0)});
+        }
         facts.add(new String[]{getString(R.string.FG_Store_Section), FGStoreTitles.of(item.getCategory())});
         return facts;
     }
@@ -212,8 +251,8 @@ public class FGStoreSheet extends BottomSheet {
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 rect.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
-                paint.setColor(Theme.multAlpha(color, 0.14f));
-                canvas.drawRoundRect(rect, dp(14), dp(14), paint);
+                paint.setColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider));
+                canvas.drawRoundRect(rect, dp(18), dp(18), paint);
                 super.dispatchDraw(canvas);
             }
         };
@@ -262,11 +301,9 @@ public class FGStoreSheet extends BottomSheet {
             public boolean onTouchEvent(MotionEvent event) {
                 final int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
-                    animate().scaleX(0.97f).scaleY(0.97f).setDuration(160)
-                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    com.th3nekit.finegram.preferences.helpers.FGM3Expressive.animatePress(this, true, 0.965f);
                 } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                    animate().scaleX(1f).scaleY(1f).setDuration(160)
-                            .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    com.th3nekit.finegram.preferences.helpers.FGM3Expressive.animatePress(this, false, 0.965f);
                 }
                 return super.onTouchEvent(event);
             }
@@ -279,15 +316,15 @@ public class FGStoreSheet extends BottomSheet {
         if (installed) {
             view.setText(getString(R.string.FG_Store_Installed));
             view.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
-            view.setBackground(Theme.createRoundRectDrawable(dp(10),
-                    Theme.multAlpha(getThemedColor(Theme.key_dialogTextGray2), 0.12f)));
+            view.setBackground(Theme.createRoundRectDrawable(dp(99),
+                    com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider)));
         } else {
             view.setText(getString(FGStoreInstaller.hasUpdate(item)
                     ? R.string.FG_Store_Update : R.string.FG_Store_Install));
-            view.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
-            view.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10),
-                    getThemedColor(Theme.key_featuredStickers_addButton),
-                    getThemedColor(Theme.key_featuredStickers_addButtonPressed)));
+            view.setTextColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimary(resourcesProvider));
+            view.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(
+                    com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider),
+                    com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, true), 99f));
             view.setOnClickListener(v -> {
                 dismiss();
                 if (delegate != null) {

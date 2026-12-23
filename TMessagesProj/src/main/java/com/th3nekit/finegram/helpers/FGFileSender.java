@@ -6,9 +6,11 @@
 package com.th3nekit.finegram.helpers;
 
 import android.os.Bundle;
+import android.text.TextUtils;
 
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.SendMessagesHelper;
@@ -19,6 +21,7 @@ import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.DialogsActivity;
 
 import java.io.File;
+import java.util.ArrayList;
 
 public final class FGFileSender {
 
@@ -59,8 +62,9 @@ public final class FGFileSender {
                 }
             }
             boolean queued = false;
+            CharSequence effectiveCaption = combineCaption(caption, message);
             for (MessagesStorage.TopicKey key : dialogs) {
-                queued |= send(account, file, caption, key, notify, scheduleDate, scheduleRepeatPeriod);
+                queued |= send(account, file, effectiveCaption, key, notify, scheduleDate, scheduleRepeatPeriod);
             }
             if (!queued) return false;
             if (topicsFragment != null) topicsFragment.finishFragment();
@@ -86,7 +90,17 @@ public final class FGFileSender {
         return message;
     }
 
-    private static boolean send(int account, File file, String caption, MessagesStorage.TopicKey key,
+    private static CharSequence combineCaption(String preset, CharSequence typed) {
+        boolean hasPreset = !TextUtils.isEmpty(preset);
+        boolean hasTyped = !TextUtils.isEmpty(typed);
+        if (!hasPreset) return hasTyped ? typed : null;
+        if (!hasTyped) return preset;
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(preset);
+        sb.append("\n\n").append(typed);
+        return sb;
+    }
+
+    private static boolean send(int account, File file, CharSequence caption, MessagesStorage.TopicKey key,
                                 boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
         if (file == null || !file.isFile() || !file.canRead() || file.length() == 0
                 || !FileLoader.checkUploadFileSize(account, file.length())) return false;
@@ -101,9 +115,16 @@ public final class FGFileSender {
         TLRPC.TL_documentAttributeFilename name = new TLRPC.TL_documentAttributeFilename();
         name.file_name = file.getName();
         document.attributes.add(name);
+        String captionText = null;
+        ArrayList<TLRPC.MessageEntity> entities = null;
+        if (!TextUtils.isEmpty(caption)) {
+            CharSequence[] arr = new CharSequence[]{caption};
+            entities = MediaDataController.getInstance(account).getEntities(arr, true);
+            captionText = arr[0] != null ? arr[0].toString() : caption.toString();
+        }
         instance.getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of(
-                document, null, file.getAbsolutePath(), key.dialogId, topic, topic, caption,
-                null, null, null, notify, scheduleDate, scheduleRepeatPeriod, 0, null, null, false));
+                document, null, file.getAbsolutePath(), key.dialogId, topic, topic, captionText,
+                entities, null, null, notify, scheduleDate, scheduleRepeatPeriod, 0, null, null, false));
         return true;
     }
 

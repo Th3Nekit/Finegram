@@ -165,6 +165,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                 checkMotion();
             }
             themeAnimationValue = Utilities.clamp(themeAnimationValue + AndroidUtilities.screenRefreshTime / 200, 1f, 0);
+            final Drawable frameOldBackground = oldBackgroundDrawable;
             for (int a = 0; a < 2; a++) {
                 Drawable drawable = a == 0 ? oldBackgroundDrawable : backgroundDrawable;
                 if (drawable == null) {
@@ -222,6 +223,10 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         int bottom = (int) (getRootView().getMeasuredHeight() - backgroundTranslationY + translationY);
                         drawable.setBounds(0, backgroundTranslationY, getMeasuredWidth(), backgroundTranslationY + bottom);
                         drawable.draw(canvas);
+                        if (a == 1 && (frameOldBackground == null ||
+                                frameOldBackground instanceof MotionBackgroundDrawable oldMotion && !oldMotion.hasPattern())) {
+                            checkSnowflake(canvas);
+                        }
                         if (bottomClip != 0) {
                             canvas.restore();
                         }

@@ -364,3 +364,95 @@ def dynamic_proxy(*interfaces):
     from java import dynamic_proxy as _dynamic_proxy
 
     return _dynamic_proxy(*interfaces)
+
+
+class AccountClient:
+
+    def __init__(self, account=None):
+        self.account = _account(account)
+
+    def send_request(self, request, callback=None):
+        return send_request(request, callback, self.account)
+
+    def get_account_instance(self):
+        return get_account_instance(self.account)
+
+    def get_user_config(self):
+        return get_user_config(self.account)
+
+    def get_messages_controller(self):
+        return get_messages_controller(self.account)
+
+    def get_contacts_controller(self):
+        return get_contacts_controller(self.account)
+
+    def get_media_data_controller(self):
+        return get_media_data_controller(self.account)
+
+    def get_connections_manager(self):
+        return get_connections_manager(self.account)
+
+    def get_current_datacenter_id(self):
+        return get_current_datacenter_id(self.account)
+
+    def get_messages_storage(self):
+        return get_messages_storage(self.account)
+
+    def get_send_messages_helper(self):
+        return get_send_messages_helper(self.account)
+
+    def get_file_loader(self):
+        return get_file_loader(self.account)
+
+    def get_download_controller(self):
+        return get_download_controller(self.account)
+
+    def get_notifications_controller(self):
+        return get_notifications_controller(self.account)
+
+    def get_notification_center(self):
+        return get_notification_center(self.account)
+
+    def get_location_controller(self):
+        return get_location_controller(self.account)
+
+    def get_secret_chat_helper(self):
+        return get_secret_chat_helper(self.account)
+
+    def get_notifications_settings(self):
+        return get_notifications_settings(self.account)
+
+    def get_media_controller(self):
+        return get_media_controller()
+
+    def get_last_fragment(self):
+        return get_last_fragment()
+
+    def send_message(self, params):
+        return send_message(params, self.account)
+
+    def send_text(self, peer, text, **extra):
+        return send_text(peer, text, self.account, **extra)
+
+    def send_document(self, peer, file_path, caption="", **extra):
+        return send_document(peer, file_path, caption, self.account, **extra)
+
+    def send_photo(self, peer, file_path, caption="", **extra):
+        return send_photo(peer, file_path, caption, self.account, **extra)
+
+    def send_video(self, peer, file_path, caption="", **extra):
+        return send_video(peer, file_path, caption, self.account, **extra)
+
+    def send_audio(self, peer, file_path, caption="", **extra):
+        return send_audio(peer, file_path, caption, self.account, **extra)
+
+    def edit_message(self, message_object, text):
+        return edit_message(message_object, text, self.account)
+
+    def observe_notifications(self, handler, *notification_ids, **kwargs):
+        kwargs.setdefault("account", self.account)
+        return observe_notifications(handler, *notification_ids, **kwargs)
+
+
+def get_client(account=None):
+    return AccountClient(account)

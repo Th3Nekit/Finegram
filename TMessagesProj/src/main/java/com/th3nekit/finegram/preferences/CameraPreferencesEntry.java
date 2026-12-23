@@ -730,6 +730,36 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
 
 
     @Override
+    public ArrayList<UItem> collectItemsForSearch() {
+        boolean saved = expandedCameraEnhancementsSection;
+        expandedCameraEnhancementsSection = true;
+        try {
+            return super.collectItemsForSearch();
+        } finally {
+            expandedCameraEnhancementsSection = saved;
+        }
+    }
+
+    @Override
+    public BaseCGPreferencesEntry openAtSetting(int itemId) {
+        if (itemId == opticalStabilisationRow || itemId == videoStabilisationRow
+                || itemId == continuousAutofocusRow || itemId == noiceReductionRow
+                || itemId == faceDetectionRow) {
+            expandedCameraEnhancementsSection = true;
+        }
+        return super.openAtSetting(itemId);
+    }
+
+    @Override
+    public void scrollToRow(String slug, Runnable unknown) {
+        if (java.util.Set.of("opticalStabilisation", "videoStabilisation", "continuousAutofocus", "noiceReduction", "faceDetection").contains(slug)) {
+            expandedCameraEnhancementsSection = true;
+            if (listView != null) updateRows(false);
+        }
+        super.scrollToRow(slug, unknown);
+    }
+
+    @Override
     protected String getKey() {
         return DeeplinkHelper.DeepLinksRepo.FG_Camera;
     }

@@ -206,7 +206,7 @@ public class SlideChooseView extends View {
 
     private void setOption(int index) {
         if (selectedIndex != index) {
-            AndroidUtilities.vibrateCursor(this);
+            com.th3nekit.finegram.core.ui.FGModernAndroidUI.hapticSegmentTick(this, false);
         }
         selectedIndex = index;
         if (callback != null) {
@@ -224,11 +224,117 @@ public class SlideChooseView extends View {
         lineSize = (getMeasuredWidth() - circleSize * optionsStr.length - gapSize * 2 * (optionsStr.length - 1) - sideSide * 2) / Math.max(1, optionsStr.length - 1);
     }
 
+    private final android.graphics.Path m3Path = new android.graphics.Path();
+    private final android.graphics.RectF m3Rect = new android.graphics.RectF();
+    private final float[] m3Radii = new float[8];
+
+    private void drawM3Track(Canvas canvas, float l, float t, float r, float b, float leftR, float rightR, Paint p) {
+        if (r - l <= AndroidUtilities.dpf2(1f)) {
+            return;
+        }
+        float maxR = Math.min((b - t) * 0.5f, (r - l) * 0.5f);
+        float lr = Math.min(leftR, maxR);
+        float rr = Math.min(rightR, maxR);
+        m3Radii[0] = m3Radii[1] = lr;
+        m3Radii[2] = m3Radii[3] = rr;
+        m3Radii[4] = m3Radii[5] = rr;
+        m3Radii[6] = m3Radii[7] = lr;
+        m3Rect.set(l, t, r, b);
+        m3Path.rewind();
+        m3Path.addRoundRect(m3Rect, m3Radii, android.graphics.Path.Direction.CW);
+        canvas.drawPath(m3Path, p);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         float selectedIndexAnimated = selectedIndexAnimatedHolder.set(selectedIndex);
         float movingAnimated = movingAnimatedHolder.set(moving ? 1 : 0);
         int cy = getMeasuredHeight() / 2 + AndroidUtilities.dp(11);
+
+        if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled() && optionsStr != null && optionsStr.length > 1) {
+            float firstCx = sideSide + circleSize / 2f;
+            float stepSpan = lineSize + gapSize * 2 + circleSize;
+            float lastCx = firstCx + stepSpan * (optionsStr.length - 1);
+            float thumbCx = firstCx + stepSpan * selectedIndexAnimated;
+
+            float trackHalf = AndroidUtilities.dpf2(4f);
+            float outerR = trackHalf;
+            float innerR = AndroidUtilities.dpf2(2f);
+            float handleHalfW = AndroidUtilities.lerp(AndroidUtilities.dpf2(2f), AndroidUtilities.dpf2(1.75f), movingAnimated);
+            float handleHalfH = AndroidUtilities.lerp(AndroidUtilities.dpf2(11f), AndroidUtilities.dpf2(13f), movingAnimated);
+            float gap = AndroidUtilities.dpf2(5f);
+
+            int activeColor = FinegramExtras.INSTANCE.getTransparentColor(getThemedColor(Theme.key_switchTrackChecked), allowSlide ? 1.0f : 0.5f);
+            int inactiveColor = FinegramExtras.INSTANCE.getTransparentColor(getThemedColor(Theme.key_switchTrack), allowSlide ? 0.55f : 0.25f);
+            if (android.graphics.Color.alpha(inactiveColor) < 42) {
+                inactiveColor = ColorUtils.setAlphaComponent(activeColor, 52);
+            }
+
+            float activeEnd = Math.min(lastCx, thumbCx - handleHalfW - gap);
+            float inactiveStart = Math.max(firstCx, thumbCx + handleHalfW + gap);
+
+            paint.setColor(activeColor);
+            if (activeEnd > firstCx) {
+                drawM3Track(canvas, firstCx, cy - trackHalf, activeEnd, cy + trackHalf, outerR, innerR, paint);
+            }
+            paint.setColor(inactiveColor);
+            if (lastCx > inactiveStart) {
+                drawM3Track(canvas, inactiveStart, cy - trackHalf, lastCx, cy + trackHalf, innerR, outerR, paint);
+            }
+
+            int onActiveDot = ColorUtils.setAlphaComponent(
+                    ColorUtils.calculateLuminance(activeColor) > 0.4 ? 0xFF14161A : 0xFFFFFFFF,
+                    allowSlide ? 140 : 70
+            );
+            int onInactiveDot = ColorUtils.setAlphaComponent(activeColor, allowSlide ? 130 : 65);
+            float dotR = AndroidUtilities.dpf2(1.75f);
+
+            for (int a = 0; a < optionsStr.length; a++) {
+                float cx = firstCx + stepSpan * a;
+                float t = Math.max(0, 1f - Math.abs(a - selectedIndexAnimated));
+                if (Math.abs(cx - thumbCx) > handleHalfW + gap + dotR) {
+                    paint.setColor(cx < thumbCx ? onActiveDot : onInactiveDot);
+                    canvas.drawCircle(cx, cy, dotR, paint);
+                }
+
+                int size = optionsSizes[a];
+                String text = optionsStr[a];
+                textPaint.setColor(FinegramExtras.INSTANCE.getTransparentColor(ColorUtils.blendARGB(getThemedColor(Theme.key_windowBackgroundWhiteGrayText), getThemedColor(Theme.key_windowBackgroundWhiteBlueText), t), allowSlide ? 1.0f : 0.5f));
+
+                if (leftDrawables != null) {
+                    canvas.save();
+                    if (a == 0) {
+                        canvas.translate(AndroidUtilities.dp(12), AndroidUtilities.dp(15.5f));
+                    } else if (a == optionsStr.length - 1) {
+                        canvas.translate(getMeasuredWidth() - size - AndroidUtilities.dp(22) - AndroidUtilities.dp(10), AndroidUtilities.dp(28) - AndroidUtilities.dp(12.5f));
+                    } else {
+                        canvas.translate(cx - size / 2f - AndroidUtilities.dp(10), AndroidUtilities.dp(28) - AndroidUtilities.dp(12.5f));
+                    }
+                    leftDrawables[a].setColorFilter(textPaint.getColor(), PorterDuff.Mode.MULTIPLY);
+                    leftDrawables[a].draw(canvas);
+                    canvas.restore();
+                    canvas.save();
+                    canvas.translate((leftDrawables[a].getIntrinsicWidth() / 2f) - AndroidUtilities.dp(a == 0 ? 3 : 2), 0);
+                }
+
+                if (a == 0) {
+                    canvas.drawText(text, AndroidUtilities.dp(22), AndroidUtilities.dp(28), textPaint);
+                } else if (a == optionsStr.length - 1) {
+                    canvas.drawText(text, getMeasuredWidth() - size - AndroidUtilities.dp(22), AndroidUtilities.dp(28), textPaint);
+                } else {
+                    canvas.drawText(text, cx - size / 2f, AndroidUtilities.dp(28), textPaint);
+                }
+
+                if (leftDrawables != null) {
+                    canvas.restore();
+                }
+            }
+
+            paint.setColor(activeColor);
+            m3Rect.set(thumbCx - handleHalfW, cy - handleHalfH, thumbCx + handleHalfW, cy + handleHalfH);
+            canvas.drawRoundRect(m3Rect, handleHalfW, handleHalfW, paint);
+            return;
+        }
 
         for (int a = 0; a < optionsStr.length; a++) {
             int cx = sideSide + (lineSize + gapSize * 2 + circleSize) * a + circleSize / 2;

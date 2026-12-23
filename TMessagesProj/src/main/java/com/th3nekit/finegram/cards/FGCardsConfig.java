@@ -230,15 +230,6 @@ public final class FGCardsConfig {
         prefs().edit().putInt("lastActivePillId", id).apply();
     }
 
-    public static boolean useCurrentLocation() {
-        return prefs().getBoolean("weatherUseCurrentLocation", true);
-    }
-
-    public static void setUseCurrentLocation(boolean v) {
-        prefs().edit().putBoolean("weatherUseCurrentLocation", v).apply();
-        notifySettingsChanged(FGCardType.WEATHER.id);
-    }
-
     public static String getCustomWeatherLocation() {
         return prefs().getString("weatherCustomLocation", null);
     }

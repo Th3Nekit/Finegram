@@ -4741,7 +4741,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setGroupSummary(true)
                     .setShowWhen(true)
                     .setWhen(((long) lastMessageObject.messageOwner.date) * 1000)
-                    .setColor(0xff11acfa);
+                    .setColor(com.th3nekit.finegram.core.ui.FGModernAndroidUI.getNotificationAccentColor());
 
             long[] vibrationPattern = null;
             Uri sound = null;
@@ -5732,7 +5732,7 @@ public class NotificationsController extends BaseController implements Notificat
                     .setContentText(text.toString())
                     .setAutoCancel(true)
                     .setNumber(dialogKey.story ? storyPushMessages.size() : messageObjects.size())
-                    .setColor(0xff11acfa)
+                    .setColor(com.th3nekit.finegram.core.ui.FGModernAndroidUI.getNotificationAccentColor())
                     .setGroupSummary(false)
                     .setWhen(date)
                     .setShowWhen(true)

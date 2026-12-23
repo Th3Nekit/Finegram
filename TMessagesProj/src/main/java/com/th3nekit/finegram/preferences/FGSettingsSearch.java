@@ -89,6 +89,8 @@ public final class FGSettingsSearch {
             return index;
         }
         ArrayList<Result> collected = new ArrayList<>();
+        collected.add(new Result(getString(R.string.FG_Menu_Media), getString(R.string.FG_Player_Title),
+                getString(R.string.FG_Player_Desc), 0, MusicPlayerPreferencesEntry::new));
         for (Screen screen : SCREENS) {
             try {
                 BaseCGPreferencesEntry fragment = screen.factory.create();

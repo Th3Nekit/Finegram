@@ -128,6 +128,8 @@
     <string name="FG_ExportSettings">Export settings</string>
     <string name="FG_ImportSettings">Import settings</string>
     <string name="FG_ImportSettingsAlert">Overwrite the settings\? Importing settings from unknown sources may result in the app not working.</string>
+    <string name="FG_ResetSettings">Reset settings</string>
+    <string name="FG_ResetSettingsAlert">Reset all Finegram settings to defaults\? Your accounts, chats and API keys will not be affected.</string>
     <string name="FG_OpenStickerPack">Tap to get the sticker</string>
     <string name="FG_OpenEmojiPack">Tap to get the emoji</string>
 
@@ -715,12 +717,12 @@
     <string name="FG_Bypass_Route_Tgws">Flowseal · H2</string>
     <string name="FG_Bypass_Route_Relay">Our server · VLESS</string>
     <string name="FG_Bypass_Route_Mixed">Automatic</string>
-    <string name="FG_Bypass_Route_Wayline">Wayline · H3/H2</string>
-    <string name="FG_Bypass_Route_Mixed_Desc">Wayline (HTTP/3 &amp; HTTP/2) handles messages, Flowseal H2 handles files. If one route is unavailable, the other takes over.</string>
-    <string name="FG_Bypass_Route_Wayline_Desc">All Telegram traffic uses Wayline HTTP/3 QUIC with automatic HTTP/2 fallback through our relay network.</string>
-    <string name="FG_Bypass_Route_Wayline_Short">HTTP/3 QUIC and HTTP/2</string>
+    <string name="FG_Bypass_Route_Wayline">Wayline · H2</string>
+    <string name="FG_Bypass_Route_Mixed_Desc">Wayline (HTTP/2) handles messages, Flowseal H2 handles files. If one route is unavailable, the other takes over.</string>
+    <string name="FG_Bypass_Route_Wayline_Desc">All Telegram traffic uses Wayline HTTP/2 through our relay network.</string>
+    <string name="FG_Bypass_Route_Wayline_Short">HTTP/2</string>
     <string name="FG_Bypass_Route_Tgws_Desc">Telegram traffic goes through Flowseal HTTP/2 workers over Cloudflare without using our relay servers.</string>
-    <string name="FG_Bypass_Route_Relay_Desc">Telegram data uses our VLESS server with verified TLS or Reality. If VLESS fails, Wayline HTTP/3 and HTTP/2 take over.</string>
+    <string name="FG_Bypass_Route_Relay_Desc">Telegram data uses our VLESS server with verified TLS or Reality. If VLESS fails, Wayline HTTP/2 takes over.</string>
     <string name="FG_Plugins_InstallConfirm">Install</string>
     <string name="FG_MessageMenuBehaviour">Behaviour</string>
     <string name="FG_MessageMenuUnifiedScroll">Keep menu size</string>
@@ -748,6 +750,12 @@
     <string name="FG_Plugins_Update">Update</string>
     <string name="FG_Plugins_Updated">Plugin updated</string>
     <string name="FG_Plugins_UpdateFailed">Could not update the plugin</string>
+    <string name="FG_Plugins_Updating">Updating…</string>
+    <string name="FG_Plugins_UpdatedCount">Plugins updated: %1$d of %2$d</string>
+    <string name="FG_Plugins_FilterAll">All</string>
+    <string name="FG_Plugins_FilterEnabled">Enabled</string>
+    <string name="FG_Plugins_FilterDisabled">Disabled</string>
+    <string name="FG_Plugins_FilterUpdates">With updates</string>
     <string name="FG_Plugins_UpdatesFound_one">%1$d plugin can be updated</string>
     <string name="FG_Plugins_UpdatesFound_other">%1$d plugins can be updated</string>
     <string name="FG_TextAnim">Typing animation</string>
@@ -777,6 +785,11 @@
     <string name="FG_Cards_HiddenHeader">Hidden cards</string>
     <string name="FG_Cards_GrantLocation">Grant access</string>
     <string name="FG_Cards_NameWeather">Weather</string>
+    <string name="FG_Cards_WeatherHere">My location</string>
+    <string name="FG_Cards_WeatherOther">Choose a city</string>
+    <string name="FG_Cards_WeatherCityHint">City name</string>
+    <string name="FG_Cards_WeatherNotFound">City not found</string>
+    <string name="FG_Cards_WeatherFailed">Search failed, check your connection</string>
     <string name="FG_Cards_NameGram">Gram</string>
     <string name="FG_Cards_NameBitcoin">Bitcoin</string>
     <string name="FG_Cards_NameUsd">US dollar</string>
@@ -1211,6 +1224,8 @@ Add it to the proxy list?</string>
     <string name="FG_GlassSolidStroke_Desc">Draw an even outline around glass panels.</string>
     <string name="FG_JoinedInput">One input capsule</string>
     <string name="FG_JoinedInput_Desc">Join the attachment button, text field and send button into one background in iOS input mode.</string>
+    <string name="FG_DynamicSendMerge">Merge send button on typing</string>
+    <string name="FG_DynamicSendMerge_Desc">Smoothly merge the send button into the input field while typing, keeping the attach button separate.</string>
     <string name="FG_MenuBeforeAttach">Menu before attachment</string>
     <string name="FG_MenuBeforeAttach_Desc">Place the bot menu to the left of the paperclip in iOS input mode.</string>
     <string name="FG_CustomDeletedMark">Custom deleted message label</string>

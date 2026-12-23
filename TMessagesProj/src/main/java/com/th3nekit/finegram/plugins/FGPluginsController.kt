@@ -537,6 +537,7 @@ object FGPluginsController {
 
     @JvmStatic
     fun rememberCrashFromStack(stack: String) {
+        if (stack.isEmpty()) return
         val marker = "finegram_plugin_"
         var from = stack.indexOf(marker)
         val blamed = LinkedHashSet<String>()
@@ -551,9 +552,15 @@ object FGPluginsController {
             }
             from = stack.indexOf(marker, end)
         }
-        if (blamed.isEmpty()) return
-
-        val guilty = installed().map { it.id }.filter { id -> blamed.contains(_module_suffix(id)) }
+        val lowerStack = stack.lowercase()
+        val guilty = installed().map { it.id }.filter { id ->
+            val lowerId = id.lowercase()
+            blamed.contains(_module_suffix(id))
+                || lowerStack.contains("/$lowerId.plugin")
+                || lowerStack.contains("/$lowerId.py")
+                || lowerStack.contains("\"$lowerId\"")
+                || (lowerId.length >= 6 && lowerStack.contains("plugin '$lowerId'"))
+        }
         if (guilty.isEmpty()) return
         val editor = preferences().edit()
         val all = suspectedOfCrash().toMutableSet()

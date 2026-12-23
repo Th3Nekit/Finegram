@@ -13,10 +13,10 @@ import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.FileLoader
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.UserConfig
-import org.telegram.messenger.Utilities
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
 import com.th3nekit.finegram.core.FinegramLogger
+import com.th3nekit.finegram.helpers.FGNetwork
 import com.th3nekit.finegram.helpers.network.NetworkHelper
 import java.io.File
 import java.net.HttpURLConnection
@@ -157,7 +157,7 @@ object FGPluginUpdates {
             done("")
             return
         }
-        Utilities.globalQueue.postRunnable {
+        FGNetwork.execute {
             fetch(plugin, source) { found ->
                 val version = if (found != null && isNewer(plugin.version, found.version)) found.version else ""
                 rememberFound(plugin.id, version)
@@ -192,7 +192,7 @@ object FGPluginUpdates {
             done(false)
             return
         }
-        Utilities.globalQueue.postRunnable {
+        FGNetwork.execute {
             fetch(plugin, source) { found ->
                 if (found == null || found.pluginId != plugin.id) {
                     AndroidUtilities.runOnUIThread { done(false) }

@@ -9,6 +9,7 @@ package com.th3nekit.finegram.store
 import com.th3nekit.finegram.core.FinegramLogger
 import com.th3nekit.finegram.core.configs.FinegramCoreConfig
 import com.th3nekit.finegram.core.icons.pack.IconPackManager
+import com.th3nekit.finegram.helpers.FGNetwork
 import com.th3nekit.finegram.plugins.FGPluginBundle
 import com.th3nekit.finegram.plugins.FGPluginsController
 import org.telegram.messenger.AndroidUtilities
@@ -36,35 +37,52 @@ object FGStoreInstaller {
         if (!running.add(item.id)) {
             return
         }
-        Utilities.globalQueue.postRunnable {
-            var ok = false
-            var temp: File? = null
-            try {
-                temp = tempFileFor(item)
-                if (FGStore.download(item, temp)) {
-                    if (FGStoreVerify.verify(item, temp) == FGStoreVerify.Result.MISMATCH) {
-                        FinegramLogger.e("FGStore", { "файл ${item.id} не совпал с описью" })
-                    } else {
-                        ok = when (item.kind) {
-                            FGStore.Kind.PLUGIN -> FGPluginsController.install(temp) != null
-                            FGStore.Kind.ICONS -> IconPackManager.install(temp) != null
-                        }
-                    }
-                }
-            } catch (e: Throwable) {
-                FinegramLogger.e("FGStore", { "установка ${item.id} не удалась" }, e)
-            } finally {
-                try {
-                    temp?.delete()
-                } catch (ignored: Throwable) {
-                }
+        FGNetwork.execute {
+            val file = downloadVerified(item)
+            if (file == null) {
                 running.remove(item.id)
-                val result = ok
                 if (done != null) {
-                    AndroidUtilities.runOnUIThread { done.onDone(result) }
+                    AndroidUtilities.runOnUIThread { done.onDone(false) }
+                }
+                return@execute
+            }
+            val installs = if (item.kind == FGStore.Kind.PLUGIN) FGPluginsController.queue else Utilities.globalQueue
+            installs.postRunnable {
+                var ok = false
+                try {
+                    ok = when (item.kind) {
+                        FGStore.Kind.PLUGIN -> FGPluginsController.install(file) != null
+                        FGStore.Kind.ICONS -> IconPackManager.install(file) != null
+                    }
+                } catch (e: Throwable) {
+                    FinegramLogger.e("FGStore", { "установка ${item.id} не удалась" }, e)
+                } finally {
+                    file.delete()
+                    running.remove(item.id)
+                    val result = ok
+                    if (done != null) {
+                        AndroidUtilities.runOnUIThread { done.onDone(result) }
+                    }
                 }
             }
         }
+    }
+
+    private fun downloadVerified(item: FGStore.Item): File? {
+        var temp: File? = null
+        try {
+            temp = tempFileFor(item)
+            if (FGStore.download(item, temp)) {
+                if (FGStoreVerify.verify(item, temp) != FGStoreVerify.Result.MISMATCH) {
+                    return temp
+                }
+                FinegramLogger.e("FGStore", { "файл ${item.id} не совпал с описью" })
+            }
+        } catch (e: Throwable) {
+            FinegramLogger.e("FGStore", { "файл ${item.id} не скачался" }, e)
+        }
+        temp?.delete()
+        return null
     }
 
     fun interface Prepared {
@@ -76,24 +94,10 @@ object FGStoreInstaller {
         if (!running.add(item.id)) {
             return
         }
-        Utilities.globalQueue.postRunnable {
-            var ready: File? = null
-            try {
-                val temp = tempFileFor(item)
-                if (FGStore.download(item, temp)) {
-                    if (FGStoreVerify.verify(item, temp) == FGStoreVerify.Result.MISMATCH) {
-                        FinegramLogger.e("FGStore", { "файл ${item.id} не совпал с описью" })
-                        temp.delete()
-                    } else {
-                        ready = temp
-                    }
-                }
-            } catch (e: Throwable) {
-                FinegramLogger.e("FGStore", { "файл ${item.id} не скачался" }, e)
-            } finally {
-                running.remove(item.id)
-                AndroidUtilities.runOnUIThread { done.onPrepared(ready) }
-            }
+        FGNetwork.execute {
+            val ready = downloadVerified(item)
+            running.remove(item.id)
+            AndroidUtilities.runOnUIThread { done.onPrepared(ready) }
         }
     }
 

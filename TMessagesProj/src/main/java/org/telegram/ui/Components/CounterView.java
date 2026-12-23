@@ -146,6 +146,9 @@ public class CounterView extends View {
 
 
         private void drawInternal(Canvas canvas) {
+            if (currentCount <= 0 && TextUtils.isEmpty(currentText)) {
+                return;
+            }
             float bgHeight = customHeight > 0 ? customHeight : AndroidUtilities.dp(radius * 2);
             float countTop = (lastH - bgHeight) / 2f;
 

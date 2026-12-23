@@ -33,6 +33,9 @@
     <string name="FG_ChatListSections_Margins_Wide">Широкие</string>
     <string name="FG_ChatListSections_Topics">Карточки в темах форумов</string>
     <string name="FG_OpenSavedLocal">Сохранённые</string>
+    <string name="FG_ProxyCheckAll">Проверить все</string>
+    <string name="FG_ProxyAddManual">Ввести вручную</string>
+    <string name="FG_ProxyAddLink">По ссылке (VLESS, Hysteria2)</string>
     <string name="FG_ProxyImportClipboard">Импорт из буфера</string>
     <string name="FG_ProxyImportDone">Добавлено прокси: %d</string>
     <string name="FG_ProxyImportEmpty">Новых ссылок на прокси в буфере не найдено</string>

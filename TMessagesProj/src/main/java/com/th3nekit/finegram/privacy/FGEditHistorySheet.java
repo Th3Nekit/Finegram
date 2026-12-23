@@ -56,16 +56,22 @@ public final class FGEditHistorySheet {
                 TextView enable = new TextView(context);
                 enable.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
                 enable.setTypeface(AndroidUtilities.bold());
-                enable.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+                enable.setTextColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimaryContainer(resourcesProvider));
+                enable.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider),
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false), 99f));
+                enable.setGravity(android.view.Gravity.CENTER);
                 enable.setText(getString(R.string.FG_EditHistoryEnable));
-                enable.setPadding(0, dp(6), 0, dp(6));
+                enable.setPadding(dp(16), dp(10), dp(16), dp(10));
                 enable.setOnClickListener(v -> {
                     com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.setKeepEdits(true);
                     enable.setText(getString(R.string.FG_EditHistoryEnabled));
                     enable.setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourcesProvider));
+                    enable.setBackground(Theme.createRoundRectDrawable(dp(99),
+                            com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider)));
                     enable.setClickable(false);
                 });
-                content.addView(enable, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 6, 0, 6, 8));
+                content.addView(enable, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 10));
             }
         } else {
             for (int i = 0; i < versions.size(); i++) {
@@ -92,8 +98,9 @@ public final class FGEditHistorySheet {
     private static void addEntry(Context context, LinearLayout parent, Theme.ResourcesProvider resourcesProvider, String label, String text) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(10), dp(14), dp(12));
-        card.setBackground(Theme.createRoundRectDrawable(dp(14), Theme.multAlpha(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider), 0.06f)));
+        card.setPadding(dp(16), dp(12), dp(16), dp(14));
+        card.setBackground(Theme.createRoundRectDrawable(dp(20),
+                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider)));
 
         TextView header = new TextView(context);
         header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);

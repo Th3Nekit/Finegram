@@ -76,8 +76,20 @@ public final class FGSplashDust {
                 iconAt[0] - rootAt[0] + iconView.getWidth(),
                 iconAt[1] - rootAt[1] + iconView.getHeight());
 
-        final int background = activity.getColor(org.telegram.messenger.R.color.fg_splash_background);
-        final DustView dust = new DustView(activity, icon, where, background);
+        int background = activity.getColor(org.telegram.messenger.R.color.fg_splash_background);
+        int accent = 0xFFB8A1FF;
+        try {
+            if (org.telegram.ui.ActionBar.Theme.getActiveTheme() != null && org.telegram.ui.ActionBar.Theme.getActiveTheme().isMonet()) {
+                boolean night = org.telegram.ui.ActionBar.Theme.isCurrentThemeNight();
+                background = activity.getColor(night ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_10);
+                accent = activity.getColor(night ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
+            } else {
+                accent = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(null);
+            }
+        } catch (Throwable ignored) {
+        }
+        final DustView dust = new DustView(activity, icon, where, background, accent);
+        dust.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         root.addView(dust, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -102,9 +114,11 @@ public final class FGSplashDust {
         private final PathInterpolator flight = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
 
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Bitmap icon;
         private final Rect where;
         private final int background;
+        private final int accent;
 
         private final int columns;
         private final int rows;
@@ -117,12 +131,17 @@ public final class FGSplashDust {
 
         private float progress;
 
-        DustView(Activity activity, Bitmap icon, Rect where, int background) {
+        DustView(Activity activity, Bitmap icon, Rect where, int background, int accent) {
             super(activity);
             this.icon = icon;
             this.where = where;
             this.background = background;
+            this.accent = accent;
             setWillNotDraw(false);
+            glowPaint.setShader(new android.graphics.RadialGradient(
+                    where.exactCenterX(), where.exactCenterY(), Math.max(1f, where.width() * 1.15f),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 92),
+                    0x00000000, android.graphics.Shader.TileMode.CLAMP));
 
             columns = GRID;
             rows = Math.max(1, Math.round(GRID * (float) where.height() / where.width()));
@@ -169,6 +188,8 @@ public final class FGSplashDust {
             if (cover > 0f) {
                 canvas.drawColor(androidx.core.graphics.ColorUtils.setAlphaComponent(
                         background, (int) (255 * cover)));
+                glowPaint.setAlpha((int) (255 * cover * (1f - progress * 0.6f)));
+                canvas.drawCircle(where.exactCenterX(), where.exactCenterY(), where.width() * (0.95f + 0.35f * progress), glowPaint);
             }
 
             final float tileWidth = (float) where.width() / columns;

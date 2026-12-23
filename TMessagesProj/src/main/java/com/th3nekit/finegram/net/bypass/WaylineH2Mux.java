@@ -20,6 +20,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.crypto.Cipher;
 import javax.net.ssl.SSLParameters;
@@ -58,8 +59,12 @@ public final class WaylineH2Mux {
     private static final byte[] PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
     private static final SecureRandom RNG = new SecureRandom();
 
-    private static final ConcurrentHashMap<String, List<H2Conn>> POOL = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<String, Object> DIAL_LOCKS = new ConcurrentHashMap<>();
+    private static final class PoolOwner {
+        final ConcurrentHashMap<String, List<H2Conn>> connections = new ConcurrentHashMap<>();
+        final ConcurrentHashMap<String, Object> dialLocks = new ConcurrentHashMap<>();
+    }
+
+    private static final AtomicReference<PoolOwner> POOL = new AtomicReference<>(new PoolOwner());
     private static volatile Thread reaperThread;
 
     private WaylineH2Mux() {
@@ -159,14 +164,15 @@ public final class WaylineH2Mux {
     }
 
     public static void closeAll() {
+        PoolOwner retired = POOL.getAndSet(new PoolOwner());
         List<H2Conn> all = new ArrayList<>();
-        for (List<H2Conn> list : POOL.values()) {
+        for (List<H2Conn> list : retired.connections.values()) {
             synchronized (list) {
                 all.addAll(list);
                 list.clear();
             }
         }
-        POOL.clear();
+        retired.connections.clear();
         for (H2Conn c : all) {
             c.closeQuiet();
         }
@@ -176,8 +182,10 @@ public final class WaylineH2Mux {
                                         long connectTimeoutMs, String caBundle) throws IOException {
         ensureReaper();
         String key = connectHost + "|" + sniHost + "|" + (caBundle == null ? "" : caBundle);
-        List<H2Conn> list = POOL.computeIfAbsent(key, k -> new ArrayList<>(4));
+        PoolOwner owner = POOL.get();
+        List<H2Conn> list = owner.connections.computeIfAbsent(key, k -> new ArrayList<>(4));
         synchronized (list) {
+            checkPoolOwner(owner);
             for (int i = list.size() - 1; i >= 0; i--) {
                 H2Conn c = list.get(i);
                 if (!c.isAlive()) {
@@ -191,31 +199,52 @@ public final class WaylineH2Mux {
                 }
             }
         }
-        Object lock = DIAL_LOCKS.computeIfAbsent(key, k -> new Object());
-        synchronized (lock) {
-            synchronized (list) {
-                for (int i = list.size() - 1; i >= 0; i--) {
-                    H2Conn c = list.get(i);
-                    if (!c.isAlive()) {
-                        list.remove(i);
-                        c.closeQuiet();
-                        continue;
-                    }
-                    if (c.hasCapacity()) {
-                        c.touch();
-                        return c;
+        Object lock = owner.dialLocks.computeIfAbsent(key, k -> new Object());
+        H2Conn fresh = null;
+        boolean accepted = false;
+        try {
+            synchronized (lock) {
+                synchronized (list) {
+                    checkPoolOwner(owner);
+                    for (int i = list.size() - 1; i >= 0; i--) {
+                        H2Conn c = list.get(i);
+                        if (!c.isAlive()) {
+                            list.remove(i);
+                            c.closeQuiet();
+                            continue;
+                        }
+                        if (c.hasCapacity()) {
+                            c.touch();
+                            return c;
+                        }
                     }
                 }
-            }
-            H2Conn fresh = H2Conn.connect(connectHost, sniHost, connectTimeoutMs, caBundle);
-            synchronized (list) {
-                while (list.size() >= MAX_POOL_CONNS_PER_KEY) {
-                    H2Conn drop = list.remove(0);
-                    drop.closeQuiet();
+                fresh = H2Conn.connect(connectHost, sniHost, connectTimeoutMs, caBundle);
+                synchronized (list) {
+                    checkPoolOwner(owner);
+                    if (!fresh.isAlive()) {
+                        throw new IOException("connection already closed");
+                    }
+                    while (list.size() >= MAX_POOL_CONNS_PER_KEY) {
+                        H2Conn drop = list.remove(0);
+                        drop.closeQuiet();
+                    }
+                    list.add(fresh);
+                    accepted = true;
                 }
-                list.add(fresh);
+                checkPoolOwner(owner);
+                return fresh;
             }
-            return fresh;
+        } finally {
+            if (fresh != null && !accepted) {
+                fresh.closeQuiet();
+            }
+        }
+    }
+
+    private static void checkPoolOwner(PoolOwner owner) throws IOException {
+        if (owner != POOL.get()) {
+            throw new IOException("connection pool retired");
         }
     }
 
@@ -235,7 +264,7 @@ public final class WaylineH2Mux {
                         return;
                     }
                     long now = System.currentTimeMillis();
-                    for (List<H2Conn> list : POOL.values()) {
+                    for (List<H2Conn> list : POOL.get().connections.values()) {
                         List<H2Conn> dead = null;
                         synchronized (list) {
                             for (int i = list.size() - 1; i >= 0; i--) {
@@ -722,6 +751,8 @@ public final class WaylineH2Mux {
 
         H2Stream newStream(String path, String authority, String sessionToken, String contentType) throws IOException {
             byte[] hpack = encodePostHeaders(path, authority, sessionToken, contentType);
+            IOException writeFailure;
+            boolean retire;
             synchronized (writeLock) {
                 if (!isAlive()) {
                     throw new IOException("h2 connection closed");
@@ -746,13 +777,18 @@ public final class WaylineH2Mux {
                         }
                     }
                     out.flush();
+                    touch();
+                    return st;
                 } catch (IOException e) {
+                    retire = closed.compareAndSet(false, true);
                     streams.remove(sid);
-                    throw e;
+                    writeFailure = e;
                 }
-                touch();
-                return st;
             }
+            if (retire) {
+                closeOwnedResources();
+            }
+            throw writeFailure;
         }
 
         private static byte[] encodePostHeaders(String path, String authority, String sessionToken, String contentType) {
@@ -1069,9 +1105,12 @@ public final class WaylineH2Mux {
         }
 
         void closeQuiet() {
-            if (!closed.compareAndSet(false, true)) {
-                return;
+            if (closed.compareAndSet(false, true)) {
+                closeOwnedResources();
             }
+        }
+
+        private void closeOwnedResources() {
             for (H2Stream st : streams.values()) {
                 st.markReset();
             }

@@ -43,14 +43,13 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 public class FGPluginCell extends FrameLayout implements Theme.Colorable {
     private boolean badgeAlert;
 
-    public static final int HEIGHT_DP = 72;
-    private static final int SIDE_DP = 0;
+    public static final int HEIGHT_DP = 76;
+    private static final int SIDE_DP = 14;
     private static final int INNER_DP = 14;
     private static final int ICON_DP = 46;
-    private static final int ICON_RADIUS_DP = 14;
-    private static final int CORNER_DP = 20;
+    private static final int ICON_RADIUS_DP = 15;
     private static final int TEXT_LEFT_DP = SIDE_DP + INNER_DP + ICON_DP + 14;
-    private static final int SWITCH_RIGHT_DP = SIDE_DP + 22;
+    private static final int SWITCH_RIGHT_DP = SIDE_DP + 18;
 
     private static final float DISABLED_ALPHA = 0.5f;
 
@@ -76,6 +75,7 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
     public FGPluginCell(@NonNull Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        setTag(RecyclerListView.TAG_NOT_SECTION);
         setLayoutDirection(LocaleController.isRTL ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
         setWillNotDraw(false);
         setClickable(false);
@@ -124,7 +124,7 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
         addView(checkBox, LayoutHelper.createFrameRelatively(39, 40, Gravity.END | Gravity.CENTER_VERTICAL,
                 0, 0, SWITCH_RIGHT_DP, 0));
 
-        cardColor = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        cardColor = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider);
     }
 
     @Override
@@ -172,9 +172,9 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
         if (TextUtils.isEmpty(data.badge)) {
             badgeView.setVisibility(GONE);
         } else {
-            final int badgeColor = data.badgeAlert
-                    ? Theme.getColor(Theme.key_text_RedBold, resourcesProvider)
-                    : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
+        final int badgeColor = data.badgeAlert
+                ? Theme.getColor(Theme.key_text_RedBold, resourcesProvider)
+                : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider);
             badgeView.setText(data.badge);
             badgeView.setTextColor(badgeColor);
             badgeView.setBackground(Theme.createRoundRectDrawable(dp(9), ColorUtils.setAlphaComponent(badgeColor, 34)));
@@ -190,7 +190,11 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
 
         checkBox.setChecked(data.enabled, false);
         setEnabledLook(data.enabled, false);
-        dividerPaint.setColor(Theme.getColor(Theme.key_divider, resourcesProvider));
+        cardColor = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider);
+        dividerPaint.setColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.outline(resourcesProvider));
+        setForeground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.rippleMask(
+                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.segmentRadii(first, last),
+                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false)));
         requestLayout();
         invalidate();
     }
@@ -199,10 +203,12 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
     public void updateColors() {
         nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         statusView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
-        final int badgeColor = Theme.getColor(badgeAlert ? Theme.key_text_RedBold
-                : Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
+        final int badgeColor = badgeAlert
+                ? Theme.getColor(Theme.key_text_RedBold, resourcesProvider)
+                : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider);
         badgeView.setTextColor(badgeColor);
         badgeView.setBackground(Theme.createRoundRectDrawable(dp(9), ColorUtils.setAlphaComponent(badgeColor, 34)));
+        cardColor = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider);
         dividerPaint.setColor(Theme.getColor(Theme.key_divider, resourcesProvider));
         invalidate();
     }
@@ -281,19 +287,20 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (!last) {
-            final float y = getMeasuredHeight() - Math.max(1, dp(0.5f));
-            canvas.drawRect(LocaleController.isRTL ? dp(SIDE_DP) : dp(TEXT_LEFT_DP), y,
-                    getMeasuredWidth() - dp(LocaleController.isRTL ? TEXT_LEFT_DP : SIDE_DP), getMeasuredHeight(), dividerPaint);
-        }
+        final float gap = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SEGMENT_GAP_DP) * 0.5f;
+        final float side = dp(SIDE_DP);
+        cardRect.set(side, first ? dp(2) : gap, getMeasuredWidth() - side, getMeasuredHeight() - (last ? dp(2) : gap));
+        final float[] r = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.segmentRadii(first, last);
+        cardPath.reset();
+        cardPath.addRoundRect(cardRect, r, Path.Direction.CW);
+        cardPaint.setColor(cardColor);
+        canvas.drawPath(cardPath, cardPaint);
     }
 
     @Override
     public void setPressed(boolean pressed) {
         super.setPressed(pressed);
-        animate().scaleX(pressed ? 0.98f : 1f).scaleY(pressed ? 0.98f : 1f)
-                .setDuration(pressed ? 100 : 160)
-                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.animatePress(this, pressed, 0.975f);
     }
 
     public static class Factory extends UItem.UItemFactory<FGPluginCell> {

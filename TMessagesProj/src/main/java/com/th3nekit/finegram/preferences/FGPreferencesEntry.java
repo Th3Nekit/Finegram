@@ -393,6 +393,7 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
 
         o.add(R.drawable.msg_instant_link_solar, getString(R.string.FG_ExportSettings), () -> BackupHelper.INSTANCE.backupSettings(this));
         o.add(R.drawable.msg_photo_settings_solar, getString(R.string.FG_ImportSettings), () -> BackupHelper.INSTANCE.importSettings(this));
+        o.add(R.drawable.msg_reset_solar, getString(R.string.FG_ResetSettings), true, () -> BackupHelper.INSTANCE.resetSettings(this));
         o.addGap();
         o.add(R.drawable.bug_solar, getString(R.string.FG_CopyReportDetails), () -> {
             AndroidUtilities.addToClipboard(CrashLogs.getReportMessage() + "\n\n#bug");

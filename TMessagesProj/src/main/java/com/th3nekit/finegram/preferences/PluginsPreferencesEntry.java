@@ -13,9 +13,15 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.Context;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.messenger.LocaleController;
@@ -23,19 +29,24 @@ import org.telegram.messenger.browser.Browser;
 import com.th3nekit.finegram.plugins.FGPluginUpdates;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import com.th3nekit.finegram.plugins.FGBundledPlugins;
 import com.th3nekit.finegram.plugins.FGDexPlugins;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 
@@ -49,6 +60,7 @@ import com.th3nekit.finegram.plugins.FGPluginShare;
 import com.th3nekit.finegram.plugins.FGPluginsController;
 import com.th3nekit.finegram.preferences.cells.FGPluginCell;
 import com.th3nekit.finegram.preferences.cells.FGPluginsHeroCell;
+import com.th3nekit.finegram.preferences.helpers.FGM3Expressive;
 
 public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
 
@@ -66,7 +78,25 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
 
     private final List<String> order = new ArrayList<>();
 
+    private static final int FILTER_ALL = 0;
+    private static final int FILTER_ENABLED = 1;
+    private static final int FILTER_DISABLED = 2;
+    private static final int FILTER_UPDATES = 3;
+    private static final int[] FILTER_TITLES = {
+            R.string.FG_Plugins_FilterAll, R.string.FG_Plugins_FilterEnabled,
+            R.string.FG_Plugins_FilterDisabled, R.string.FG_Plugins_FilterUpdates
+    };
+    private static final DispatchQueue listQueue = new DispatchQueue("fgPluginListQueue");
+
+    private Map<String, Integer> slowPlugins = Collections.emptyMap();
+    private boolean loaded;
+    private String query = "";
+    private int filter = FILTER_ALL;
+
     private FGPluginsHeroCell hero;
+    private LinearLayout installedHeader;
+    private TextView installedTitle;
+    private TextView filterView;
 
     @Override
     protected CharSequence getTitle() {
@@ -74,9 +104,124 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     @Override
+    public View createView(Context context) {
+        hero = null;
+        installedHeader = null;
+        query = "";
+        searchItem = actionBar.createMenu().addItem(1, R.drawable.msg_search)
+                .setIsSearchField(true)
+                .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+                    @Override
+                    public void onSearchCollapse() {
+                        search("");
+                    }
+
+                    @Override
+                    public void onTextChanged(EditText editText) {
+                        search(editText.getText().toString().trim().toLowerCase(Locale.getDefault()));
+                    }
+                });
+        searchItem.setSearchFieldHint(getString(R.string.Search));
+        return super.createView(context);
+    }
+
+    private void search(String text) {
+        if (query.equals(text)) return;
+        query = text;
+        updateRows(false);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        reload(false);
+    }
+
+    @Override
+    public void reloadRows() {
+        reload(true);
+    }
+
+    private void reload(boolean animated) {
+        listQueue.postRunnable(() -> {
+            final List<FGPluginsController.Plugin> python = FGPluginsController.INSTANCE.installed();
+            final List<FGDexPlugins.Plugin> dex = FGDexPlugins.INSTANCE.installed();
+            final Map<String, Integer> slow = FGPluginsController.INSTANCE.slowPlugins();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (isFinished) return;
+                plugins = python;
+                dexPlugins = dex;
+                slowPlugins = slow;
+                loaded = true;
+                updateRows(animated);
+            });
+        });
+    }
+
+    private boolean matches(String name, String author, boolean enabled, boolean hasUpdate) {
+        if (!query.isEmpty()) {
+            return name.toLowerCase(Locale.getDefault()).contains(query)
+                    || author.toLowerCase(Locale.getDefault()).contains(query);
+        }
+        switch (filter) {
+            case FILTER_ENABLED:
+                return enabled;
+            case FILTER_DISABLED:
+                return !enabled;
+            case FILTER_UPDATES:
+                return hasUpdate;
+            default:
+                return true;
+        }
+    }
+
+    private View installedHeader() {
+        if (installedHeader == null) {
+            final Context context = getContext();
+            installedHeader = new LinearLayout(context);
+            installedHeader.setGravity(Gravity.CENTER_VERTICAL);
+            installedHeader.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            installedHeader.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(8), AndroidUtilities.dp(14), 0);
+
+            installedTitle = new TextView(context);
+            installedTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            installedTitle.setTypeface(AndroidUtilities.bold());
+            installedTitle.setText(getString(R.string.FG_Plugins_Installed));
+            installedTitle.setGravity(LayoutHelper.getAbsoluteGravityStart());
+            installedHeader.addView(installedTitle, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+            filterView = new TextView(context);
+            filterView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            filterView.setTypeface(AndroidUtilities.bold());
+            filterView.setGravity(Gravity.CENTER);
+            filterView.setMinHeight(AndroidUtilities.dp(40));
+            filterView.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
+            filterView.setOnClickListener(this::showFilters);
+            installedHeader.addView(filterView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        }
+        installedTitle.setTextColor(FGM3Expressive.primary(getResourceProvider()));
+        filterView.setText(getString(FILTER_TITLES[filter]));
+        filterView.setTextColor(FGM3Expressive.onPrimaryContainer(getResourceProvider()));
+        filterView.setBackground(FGM3Expressive.pillSelector(FGM3Expressive.primaryContainer(getResourceProvider()),
+                FGM3Expressive.ripple(getResourceProvider(), false), 20f));
+        return installedHeader;
+    }
+
+    private void showFilters(View anchor) {
+        final ItemOptions options = ItemOptions.makeOptions(this, anchor);
+        for (int i = 0; i < FILTER_TITLES.length; i++) {
+            final int value = i;
+            options.addChecked(filter == i, getString(FILTER_TITLES[i]), () -> {
+                filter = value;
+                updateRows(true);
+            });
+        }
+        options.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT).show();
+    }
+
+    @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        plugins = FGPluginsController.INSTANCE.installed();
-        dexPlugins = FGDexPlugins.INSTANCE.installed();
+        if (!loaded) plugins = FGPluginsController.INSTANCE.installed();
         rememberOrder();
 
         final int total = plugins.size() + dexPlugins.size();
@@ -94,10 +239,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                 if (avatars.size() < 4) avatars.add(new FGPluginsHeroCell.AvatarSpec(plugin.getId(), null));
             }
         }
-        int updates = 0;
-        for (FGPluginsController.Plugin plugin : plugins) {
-            if (!FGPluginUpdates.knownUpdate(plugin.getId()).isEmpty()) updates++;
-        }
+        final int updates = outdatedPlugins().size();
 
         if (hero == null) {
             hero = new FGPluginsHeroCell(getContext(), getResourceProvider());
@@ -114,7 +256,12 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
 
                 @Override
                 public void onUpdates() {
-                    checkUpdates();
+                    final List<FGPluginsController.Plugin> outdated = outdatedPlugins();
+                    if (outdated.isEmpty()) {
+                        checkUpdates();
+                    } else {
+                        updateAll(outdated);
+                    }
                 }
             });
         }
@@ -123,8 +270,9 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                 : updates > 0
                     ? formatString(R.string.FG_Plugins_HeroStatsUpdates, enabled, updates)
                     : formatString(R.string.FG_Plugins_HeroStats, enabled);
-        final CharSequence updatesText = checkingUpdates
-                ? getString(R.string.FG_Plugins_Checking)
+        final CharSequence updatesText = updatingAll
+                ? getString(R.string.FG_Plugins_Updating)
+                : checkingUpdates ? getString(R.string.FG_Plugins_Checking)
                 : updates > 0 ? formatString(R.string.FG_Plugins_HeroUpdateCount, updates)
                 : getString(R.string.FG_Plugins_HeroUpdate);
         hero.set(total, LocaleController.formatPluralString("FG_Plugins_Word", total).replace(String.valueOf(total), "").trim(),
@@ -133,33 +281,47 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                 getString(R.string.FG_Plugins_HeroFile), R.drawable.msg_add,
                 updatesText, R.drawable.msg_download, updates > 0,
                 avatars);
-        items.add(UItem.asCustom(hero));
-        items.add(UItem.asShadow(null));
+        final boolean searching = !query.isEmpty();
+        if (!searching) items.add(UItem.asCustomShadow(hero));
 
-        if (com.th3nekit.finegram.plugins.FGSafeMode.isActive()) {
+        if (!searching && com.th3nekit.finegram.plugins.FGSafeMode.isActive()) {
             items.add(UItem.asHeader(getString(R.string.FG_SafeMode_Title)));
             items.add(UItem.asButton(SAFE_MODE_ROW, R.drawable.msg_retry, getString(R.string.FG_SafeMode_TurnOff)));
             items.add(UItem.asButton(SAFE_MODE_DISMISS_ROW, R.drawable.msg_cancel, getString(R.string.FG_SafeMode_Dismiss)));
-            items.add(UItem.asShadow(getString(R.string.FG_SafeMode_Desc)));
+            final java.util.Set<String> suspects = FGPluginsController.INSTANCE.suspectedOfCrash();
+            String safeDesc = getString(R.string.FG_SafeMode_Desc);
+            if (!suspects.isEmpty()) {
+                final List<String> names = new ArrayList<>();
+                for (FGPluginsController.Plugin p : plugins) {
+                    if (suspects.contains(p.getId())) {
+                        names.add(p.getName());
+                    }
+                }
+                if (names.isEmpty()) {
+                    names.addAll(suspects);
+                }
+                safeDesc = safeDesc + "\n\n" + android.text.TextUtils.join(", ", names);
+            }
+            items.add(UItem.asShadow(safeDesc));
         }
 
         if (total == 0) {
+            if (!loaded) return;
             items.add(UItem.asCenterShadow(getString(R.string.FG_Plugins_Empty)));
             addEngineNotice(items);
             addSecurityCheck(items);
             return;
         }
 
-        items.add(UItem.asHeader(getString(R.string.FG_Plugins_Installed)));
+        if (!searching) items.add(UItem.asCustomShadow(installedHeader()));
 
-        final Map<String, Integer> slowPlugins =
-                FGPluginsController.INSTANCE.slowPlugins();
-
+        final Set<String> suspected = FGPluginsController.INSTANCE.suspectedOfCrash();
         final Map<String, List<UItem>> rowsByKey = new HashMap<>();
         for (int i = 0; i < plugins.size(); i++) {
             final FGPluginsController.Plugin plugin = plugins.get(i);
             final String update = FGPluginUpdates.knownUpdate(plugin.getId());
-            final boolean crashed = FGPluginsController.INSTANCE.suspectedOfCrash().contains(plugin.getId());
+            if (!matches(plugin.getName(), plugin.getAuthor(), plugin.getEnabled(), !update.isEmpty())) continue;
+            final boolean crashed = suspected.contains(plugin.getId());
             final int slow = slowPlugins.getOrDefault(plugin.getId(), 0);
             final boolean clash = FGPluginsController.blockedByBypass(plugin.getId());
             final FGPluginCell.Factory.Data data = new FGPluginCell.Factory.Data(
@@ -180,6 +342,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
         }
         for (int i = 0; i < dexPlugins.size(); i++) {
             final FGDexPlugins.Plugin plugin = dexPlugins.get(i);
+            if (!matches(plugin.getName(), plugin.getAuthor(), plugin.getEnabled(), false)) continue;
             final FGPluginCell.Factory.Data data = new FGPluginCell.Factory.Data(
                     plugin.getId(), plugin.getName(),
                     subtitle(plugin.getDescription(), plugin.getVersion(), plugin.getAuthor()),
@@ -190,14 +353,16 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
         }
         final ArrayList<UItem> rows = new ArrayList<>();
         for (String key : FGPluginPins.pinnedFirst(order)) {
-            rows.addAll(rowsByKey.get(key));
+            rows.addAll(rowsByKey.getOrDefault(key, Collections.emptyList()));
         }
         for (int i = 0; i < rows.size(); i++) {
             final FGPluginCell.Factory.Data data = (FGPluginCell.Factory.Data) rows.get(i).object;
-            data.first = false;
+            data.first = i == 0;
             data.last = i == rows.size() - 1;
         }
         items.addAll(rows);
+        if (rows.isEmpty()) items.add(UItem.asCenterShadow(getString(R.string.NoResult)));
+        if (searching) return;
         items.add(UItem.asShadow(getString(R.string.FG_Plugins_PinHint)));
         addEngineNotice(items);
         addSecurityCheck(items);
@@ -301,19 +466,10 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                 () -> FGPluginShare.share(this, plugin.getId()));
         options.add(R.drawable.msg_log, getString(R.string.FG_Plugins_Log), this::showLog);
         if (!FGBundledPlugins.isBundled(plugin.getId())) {
-            options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-                FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
-                    try {
-                        FGPluginsController.INSTANCE.delete(plugin);
-                        FGPluginUpdates.forget(plugin.getId());
-                    } catch (Throwable error) {
-                        FileLog.e(error);
-                    }
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (!isFinished) updateRows(true);
-                    });
-                });
-            });
+            options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> confirmDelete(plugin.getName(), () -> {
+                FGPluginsController.INSTANCE.delete(plugin);
+                FGPluginUpdates.forget(plugin.getId());
+            }));
         }
         options.setScrimViewBackground(listView.getClipBackground(anchor)).show();
     }
@@ -329,19 +485,26 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                 () -> toggleDex(plugin));
         options.add(R.drawable.msg_share, getString(R.string.FG_Plugins_Share),
                 () -> FGPluginShare.share(this, plugin.getId()));
-        options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> {
-            FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
-                try {
-                    FGDexPlugins.INSTANCE.delete(plugin);
-                } catch (Throwable error) {
-                    FileLog.e(error);
-                }
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (!isFinished) updateRows(true);
-                });
-            });
-        });
+        options.add(R.drawable.msg_delete, getString(R.string.Delete), true, () -> confirmDelete(plugin.getName(), () -> FGDexPlugins.INSTANCE.delete(plugin)));
         options.setScrimViewBackground(listView.getClipBackground(anchor)).show();
+    }
+
+    private void confirmDelete(String name, Runnable delete) {
+        if (getParentActivity() == null) return;
+        showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(name)
+                .setMessage(getString(R.string.FG_Plugins_DeleteConfirm))
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.Delete), (dialog, which) -> FGPluginsController.INSTANCE.getQueue().postRunnable(() -> {
+                    try {
+                        delete.run();
+                    } catch (Throwable error) {
+                        FileLog.e(error);
+                    }
+                    AndroidUtilities.runOnUIThread(() -> reload(true));
+                }))
+                .makeRed(AlertDialog.BUTTON_POSITIVE)
+                .create());
     }
 
     private void addPinOption(ItemOptions options, String pinKey) {
@@ -349,7 +512,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
         options.add(pinned ? R.drawable.msg_unpin : R.drawable.msg_pin,
                 getString(pinned ? R.string.FG_Plugins_Unpin : R.string.FG_Plugins_Pin), () -> {
                     FGPluginPins.setPinned(pinKey, !pinned);
-                    updateRows(true);
+                    reload(true);
                 });
     }
 
@@ -424,7 +587,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
         if (item.id == SECURITY_CHECK_ROW) {
             boolean checked = !com.th3nekit.finegram.plugins.FGPluginSecuritySettings.checkOnInstall();
             com.th3nekit.finegram.plugins.FGPluginSecuritySettings.setCheckOnInstall(checked);
-            updateRows(true);
+            reload(true);
             return;
         }
         if (item.id == ENGINE_ROW) {
@@ -435,12 +598,12 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
             com.th3nekit.finegram.plugins.FGSafeMode.turnOff();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
                     getString(R.string.FG_SafeMode_Started)).show();
-            updateRows(true);
+            reload(true);
             return;
         }
         if (item.id == SAFE_MODE_DISMISS_ROW) {
             com.th3nekit.finegram.plugins.FGSafeMode.dismiss();
-            updateRows(true);
+            reload(true);
             return;
         }
 
@@ -492,7 +655,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                             formatString(R.string.FG_Plugins_Failed, plugin.getName())).show());
                 }
 
-                updateRows(false);
+                reload(false);
             });
         });
     }
@@ -515,7 +678,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
                                     formatString(R.string.FG_Plugins_Failed, plugin.getName())).show());
                 }
 
-                updateRows(false);
+                reload(false);
             });
         });
     }
@@ -621,20 +784,52 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private void reportInstalled(String name) {
-        updateRows(true);
+        reload(true);
         BulletinFactory.of(this).createSimpleBulletin(
                 R.raw.done, formatString(R.string.FG_Plugins_Installed_Toast, name)).show();
     }
 
     private boolean checkingUpdates;
+    private boolean updatingAll;
+
+    private List<FGPluginsController.Plugin> outdatedPlugins() {
+        final List<FGPluginsController.Plugin> outdated = new ArrayList<>();
+        for (FGPluginsController.Plugin plugin : plugins) {
+            if (!FGPluginUpdates.knownUpdate(plugin.getId()).isEmpty()) outdated.add(plugin);
+        }
+        return outdated;
+    }
+
+    private void updateAll(List<FGPluginsController.Plugin> outdated) {
+        if (updatingAll) return;
+        updatingAll = true;
+        updateRows(false);
+        updateNext(outdated, 0, 0);
+    }
+
+    private void updateNext(List<FGPluginsController.Plugin> outdated, int index, int updated) {
+        if (index < outdated.size()) {
+            FGPluginUpdates.update(outdated.get(index), ok -> {
+                updateNext(outdated, index + 1, ok ? updated + 1 : updated);
+                return kotlin.Unit.INSTANCE;
+            });
+            return;
+        }
+        updatingAll = false;
+        reload(true);
+        if (getParentActivity() != null) {
+            BulletinFactory.of(this).createSimpleBulletin(updated == outdated.size() ? R.raw.contact_check : R.raw.info,
+                    formatString(R.string.FG_Plugins_UpdatedCount, updated, outdated.size())).show();
+        }
+    }
 
     private void checkUpdates() {
-        if (checkingUpdates) return;
+        if (checkingUpdates || updatingAll) return;
         checkingUpdates = true;
-        updateRows(false);
+        reload(false);
         FGPluginUpdates.checkAll(true, found -> {
             checkingUpdates = false;
-            updateRows(true);
+            reload(true);
             if (getParentActivity() != null) {
                 BulletinFactory.of(this)
                         .createSimpleBulletin(R.raw.info,
@@ -649,7 +844,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
 
     private void updateOne(FGPluginsController.Plugin plugin) {
         FGPluginUpdates.update(plugin, ok -> {
-            updateRows(true);
+            reload(true);
             BulletinFactory.of(this)
                     .createSimpleBulletin(ok ? R.raw.contact_check : R.raw.error,
                             getString(ok ? R.string.FG_Plugins_Updated : R.string.FG_Plugins_UpdateFailed))

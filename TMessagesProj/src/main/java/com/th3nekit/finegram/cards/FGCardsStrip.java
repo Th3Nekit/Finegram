@@ -289,7 +289,6 @@ public class FGCardsStrip extends FrameLayout implements NotificationCenter.Noti
             p.setScaleX(1f);
             p.setScaleY(1f);
             p.setRotation(0f);
-            p.setStackDepth(pills.size() > 1 ? 1f : 0f);
             p.setTranslationX(0);
             p.setTranslationY(0);
         }
@@ -571,7 +570,6 @@ public class FGCardsStrip extends FrameLayout implements NotificationCenter.Noti
                 cur.setScaleX(1f);
                 cur.setScaleY(1f);
                 cur.setRotation(0f);
-                cur.setStackDepth(pills.size() > 1 ? 1f : 0f);
             }
             return;
         }
@@ -585,7 +583,6 @@ public class FGCardsStrip extends FrameLayout implements NotificationCenter.Noti
             cur.setScaleX(fullMotion ? 1f - 0.06f * p : 1f);
             cur.setScaleY(fullMotion ? 1f - 0.06f * p : 1f);
             cur.setAlpha(1f - p);
-            cur.setStackDepth(1f - p);
         }
         next.setPivotX(LocaleController.isRTL ? next.getWidth() : 0f);
         next.setPivotY(next.getHeight() * 0.5f);
@@ -595,7 +592,6 @@ public class FGCardsStrip extends FrameLayout implements NotificationCenter.Noti
         next.setScaleX(fullMotion ? 0.94f + 0.06f * p : 1f);
         next.setScaleY(fullMotion ? 0.94f + 0.06f * p : 1f);
         next.setAlpha(p);
-        next.setStackDepth(p);
         if (p >= 0.5f) setFrontCard(next);
         else if (cur != null) setFrontCard(cur);
     }

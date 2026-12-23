@@ -217,6 +217,9 @@ public class MessagesAndProfilesPreferencesEntry extends BaseFragment {
         }
 
         int positionOf(String slug) {
+            if ("profileMirror".equals(slug)) {
+                slug = "profileColorFade";
+            }
             if (slug == null || !slug.matches("[A-Za-z0-9]{1,64}")) {
                 return -1;
             }

@@ -97,7 +97,9 @@ public final class FGPluginIcon {
         final String trimmed = icon.trim();
         view.setTag(trimmed);
 
-        if (loadFromFile(view, trimmed, onShown) || loadFromResources(view, trimmed, onShown)) {
+        if (loadFromFile(view, trimmed, onShown)
+                || loadFromCustomEmojiId(view, trimmed, sizeDp, onShown)
+                || loadFromResources(view, trimmed, onShown)) {
             return;
         }
 
@@ -158,6 +160,59 @@ public final class FGPluginIcon {
         if (onShown != null) {
             onShown.run();
         }
+        return true;
+    }
+
+    private static long parseCustomEmojiId(String icon) {
+        String raw = icon;
+        if (raw.startsWith("tg://emoji?id=")) {
+            raw = raw.substring("tg://emoji?id=".length());
+            int amp = raw.indexOf('&');
+            if (amp >= 0) raw = raw.substring(0, amp);
+        }
+        if (raw.length() < 8 || raw.length() > 22) {
+            return 0L;
+        }
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c < '0' || c > '9') {
+                return 0L;
+            }
+        }
+        try {
+            return Long.parseLong(raw);
+        } catch (NumberFormatException ignored) {
+            return 0L;
+        }
+    }
+
+    private static boolean loadFromCustomEmojiId(BackupImageView view, String icon, int sizeDp, Runnable onShown) {
+        final long docId = parseCustomEmojiId(icon);
+        if (docId <= 0L) {
+            return false;
+        }
+        final int account = UserConfig.selectedAccount;
+        final String tag = icon;
+        org.telegram.ui.Components.AnimatedEmojiDrawable.getDocumentFetcher(account)
+                .fetchDocument(docId, document -> AndroidUtilities.runOnUIThread(() -> {
+                    if (document == null || !tag.equals(view.getTag())) {
+                        return;
+                    }
+                    final Drawable thumb = DocumentObject.getSvgThumb(document,
+                            Theme.key_windowBackgroundWhiteGrayIcon, 0.2f, 1f, null);
+                    view.setImage(ImageLocation.getForDocument(document), sizeDp + "_" + sizeDp, thumb, 0, document);
+                    final ImageReceiver receiver = view.getImageReceiver();
+                    receiver.setAllowStartAnimation(true);
+                    receiver.setAllowStartLottieAnimation(true);
+                    receiver.setAllowDecodeSingleFrame(true);
+                    receiver.setAutoRepeat(1);
+                    receiver.setAutoRepeatCount(0);
+                    receiver.startAnimation();
+                    view.setVisibility(BackupImageView.VISIBLE);
+                    if (onShown != null) {
+                        onShown.run();
+                    }
+                }));
         return true;
     }
 

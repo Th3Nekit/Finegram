@@ -2352,6 +2352,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             } else {
                 super.draw(canvas);
+                final int bgAlpha = getAlpha();
+                if (bgAlpha > 0 && centerImage != null) {
+                    final Rect b = getBounds();
+                    FGMediaGlow.draw(canvas, b.width(), b.height(), centerImage, bgAlpha / 255f);
+                }
             }
             if (getAlpha() != 0) {
                 if (drawRunnable != null) {
@@ -7955,6 +7960,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         setDoubleTapEnabled(true);
 
         ImageReceiver.ImageReceiverDelegate imageReceiverDelegate = (imageReceiver, set, thumb, memCache) -> {
+            if (imageReceiver == centerImage && set && windowView != null) {
+                windowView.invalidate();
+            }
             if (imageReceiver == centerImage && set && !thumb) {
                 if (!isCurrentVideo && (currentEditMode == EDIT_MODE_CROP || sendPhotoType == SELECT_TYPE_AVATAR || sendPhotoType == SELECT_TYPE_STICKER) && photoCropView != null) {
                     Bitmap bitmap = imageReceiver.getBitmap();
@@ -19880,8 +19888,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         currentCropScale = 1.0f;
         currentCropX = 0.0f;
         currentCropY = 0.0f;
-
-        FGMediaGlow.draw(canvas, containerView.getWidth(), containerView.getHeight(), centerImage);
 
         float currentTranslationY;
         float currentTranslationX;

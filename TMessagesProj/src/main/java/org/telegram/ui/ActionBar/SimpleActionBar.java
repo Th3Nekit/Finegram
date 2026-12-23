@@ -997,6 +997,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
 
     public void setBackButtonImage(int resId) {
+        if (resId == R.drawable.ic_ab_back) {
+            BackDrawable backDrawable = new BackDrawable(false);
+            setBackButtonDrawable(backDrawable);
+            return;
+        }
         setBackButtonDrawable(resId != 0 ? ContextCompat.getDrawable(getContext(), resId).mutate() : null);
     }
 

@@ -93,6 +93,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected int currentAccount = UserConfig.selectedAccount;
     protected ViewGroup containerView;
+    private com.th3nekit.finegram.helpers.ui.FGPredictiveBackHelper.Handle predictiveBackHandle;
 
     public final ContainerView container;
     protected boolean keyboardVisible;
@@ -136,13 +137,20 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private int cellType;
     private Integer selectedPos;
     protected SheetBackDrawable backDrawable = new SheetBackDrawable();
+    private boolean windowBlurEnabled;
+    private int lastWindowBlurRadius;
 
     protected static class SheetBackDrawable extends Drawable {
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private Utilities.Callback<Integer> onAlphaChange;
 
         public SheetBackDrawable() {
             bgPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC));
             bgPaint.setColor(0xFF000000);
+        }
+
+        public void setOnAlphaChange(Utilities.Callback<Integer> listener) {
+            onAlphaChange = listener;
         }
 
         public final Rect insets = new Rect();
@@ -177,6 +185,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         @Override
         public void setAlpha(int alpha) {
             bgPaint.setAlpha(alpha);
+            if (onAlphaChange != null) {
+                onAlphaChange.run(alpha);
+            }
             invalidateSelf();
         }
 
@@ -1667,6 +1678,25 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             params.height = ViewGroup.LayoutParams.MATCH_PARENT;
             AndroidUtilities.applyEdgeToEdgeLayoutParams(params);
             window.setAttributes(params);
+            windowBlurEnabled = dimBehind && com.th3nekit.finegram.core.ui.FGModernAndroidUI.isCrossWindowBlurSupported(getContext());
+            backDrawable.setOnAlphaChange(this::updateWindowBlurForAlpha);
+        }
+    }
+
+    private void updateWindowBlurForAlpha(int alpha) {
+        if (!windowBlurEnabled || attachedFragment != null || !dimBehind) {
+            return;
+        }
+        Window window = getWindow();
+        if (window == null) {
+            return;
+        }
+        float progress = dimBehindAlpha > 0 ? Math.min(1f, Math.max(0f, alpha / (float) dimBehindAlpha)) : 0f;
+        int maxRadius = Math.min(42, dp(14));
+        int radius = Math.round(maxRadius * progress);
+        if (radius != lastWindowBlurRadius) {
+            lastWindowBlurRadius = radius;
+            com.th3nekit.finegram.core.ui.FGModernAndroidUI.applyWindowBlurBehind(window, radius);
         }
     }
 
@@ -1754,6 +1784,16 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             onCreateInternal();
         } else {
             super.show();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && getWindow() != null && containerView != null) {
+                if (predictiveBackHandle != null) {
+                    predictiveBackHandle.detach();
+                }
+                predictiveBackHandle = com.th3nekit.finegram.helpers.ui.FGPredictiveBackHelper.attachSheet(
+                        getWindow().getOnBackInvokedDispatcher(),
+                        containerView,
+                        this::onBackPressed
+                );
+            }
         }
         setShowing(true);
         if (focusable) {
@@ -2061,6 +2101,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return;
         }
         dismissed = true;
+        if (predictiveBackHandle != null) {
+            predictiveBackHandle.detach();
+            predictiveBackHandle = null;
+        }
         cancelSheetAnimation();
         currentSheetAnimationType = 2;
         currentSheetAnimation = new AnimatorSet();
@@ -2180,6 +2224,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return;
         }
         dismissed = true;
+        if (predictiveBackHandle != null) {
+            predictiveBackHandle.detach();
+            predictiveBackHandle = null;
+        }
         if (simpleMenuOverlay != null) {
             simpleMenuOverlay.close(false);
         }
@@ -2351,6 +2399,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             attachedFragment.removeSheet(this);
             AndroidUtilities.removeFromParent(container);
         } else {
+            if (lastWindowBlurRadius != 0) {
+                lastWindowBlurRadius = 0;
+                com.th3nekit.finegram.core.ui.FGModernAndroidUI.applyWindowBlurBehind(getWindow(), 0);
+            }
             try {
                 super.dismiss();
             } catch (Exception e) {

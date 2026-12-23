@@ -83,6 +83,8 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.LinearSmoothScroller;
 
+import com.th3nekit.finegram.helpers.ui.FGMediaGridPinch;
+
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.ui.recyclerview.LinearSmoothScrollerCustom;
 import androidx.recyclerview.widget.RecyclerView;
@@ -1679,7 +1681,18 @@ public class EmojiView extends FrameLayout implements
         emojiItemAnimator.setChangeDuration(160);
         emojiItemAnimator.setMoveInterpolator(CubicBezierInterpolator.EASE_OUT);
         emojiGridView.setItemAnimator(emojiItemAnimator);
-        emojiGridView.setOnTouchListener((v, event) -> ContentPreviewViewer.getInstance().onTouch(event, emojiGridView, EmojiView.this.getMeasuredHeight(), null, contentPreviewViewerDelegate, resourcesProvider));
+        final FGMediaGridPinch emojiPinch = FGMediaGridPinch.forEmoji(context, emojiGridView, () -> {
+            if (emojiGridView != null && emojiLayoutManager != null && emojiGridView.getMeasuredWidth() > 0) {
+                int cols = Math.max(4, emojiGridView.getMeasuredWidth() / AndroidUtilities.dp(FGMediaGridPinch.emojiCellDp()));
+                if (emojiLayoutManager.getSpanCount() != cols) {
+                    emojiLayoutManager.setSpanCount(cols);
+                    emojiAdapter.notifyDataSetChanged();
+                    if (emojiSearchAdapter != null) emojiSearchAdapter.notifyDataSetChanged();
+                    emojiGridView.requestLayout();
+                }
+            }
+        });
+        emojiGridView.setOnTouchListener((v, event) -> emojiPinch.onTouch(event) || ContentPreviewViewer.getInstance().onTouch(event, emojiGridView, EmojiView.this.getMeasuredHeight(), null, contentPreviewViewerDelegate, resourcesProvider));
         emojiGridView.setOnItemLongClickListener((view, position) -> {
             if (view instanceof ImageViewEmoji) {
                 ImageViewEmoji viewEmoji = (ImageViewEmoji) view;
@@ -2079,7 +2092,21 @@ public class EmojiView extends FrameLayout implements
                 gifGridView.setAdapter(gifAdapter = new GifAdapter(context, true));
                 gifSearchAdapter = new GifAdapter(context);
                 gifGridView.setOnScrollListener(new TypedScrollListener(Type.GIFS));
-                gifGridView.setOnTouchListener((v, event) -> ContentPreviewViewer.getInstance().onTouch(event, gifGridView, 0, gifOnItemClickListener, contentPreviewViewerDelegate, resourcesProvider));
+                final FGMediaGridPinch gifPinch = FGMediaGridPinch.forGifs(context, gifGridView, () -> {
+                    if (gifLayoutManager != null) {
+                        gifLayoutManager.resetLayoutCache();
+                    }
+                    if (gifAdapter != null) {
+                        gifAdapter.notifyDataSetChanged();
+                    }
+                    if (gifSearchAdapter != null) {
+                        gifSearchAdapter.notifyDataSetChanged();
+                    }
+                    if (gifGridView != null) {
+                        gifGridView.requestLayout();
+                    }
+                });
+                gifGridView.setOnTouchListener((v, event) -> gifPinch.onTouch(event) || ContentPreviewViewer.getInstance().onTouch(event, gifGridView, 0, gifOnItemClickListener, contentPreviewViewerDelegate, resourcesProvider));
                 gifOnItemClickListener = (view, position) -> {
                     if (delegate == null) {
                         return;
@@ -2336,7 +2363,18 @@ public class EmojiView extends FrameLayout implements
             allTabs.add(stickersTabHolder);
             stickersSearchGridAdapter = new StickersSearchGridAdapter(context);
             stickersGridView.setAdapter(stickersGridAdapter = new StickersGridAdapter(context));
-            stickersGridView.setOnTouchListener((v, event) -> ContentPreviewViewer.getInstance().onTouch(event, stickersGridView, EmojiView.this.getMeasuredHeight(), stickersOnItemClickListener, contentPreviewViewerDelegate, resourcesProvider));
+            final FGMediaGridPinch stickersPinch = FGMediaGridPinch.forStickers(context, stickersGridView, () -> {
+                if (stickersGridAdapter != null) {
+                    stickersGridAdapter.notifyDataSetChanged();
+                }
+                if (stickersSearchGridAdapter != null) {
+                    stickersSearchGridAdapter.notifyDataSetChanged();
+                }
+                if (stickersGridView != null) {
+                    stickersGridView.requestLayout();
+                }
+            });
+            stickersGridView.setOnTouchListener((v, event) -> stickersPinch.onTouch(event) || ContentPreviewViewer.getInstance().onTouch(event, stickersGridView, EmojiView.this.getMeasuredHeight(), stickersOnItemClickListener, contentPreviewViewerDelegate, resourcesProvider));
             stickersOnItemClickListener = (view, position) -> {
                 String query = null;
                 if (stickersGridView.getAdapter() == stickersSearchGridAdapter) {
@@ -3009,7 +3047,7 @@ public class EmojiView extends FrameLayout implements
             ignoreLayout = true;
             int width = MeasureSpec.getSize(widthSpec);
             int wasSpanCount = emojiLayoutManager.getSpanCount();
-            emojiLayoutManager.setSpanCount(Math.max(1, width / AndroidUtilities.dp(AndroidUtilities.isTablet() ? 60 : 45)));
+            emojiLayoutManager.setSpanCount(Math.max(4, width / AndroidUtilities.dp(FGMediaGridPinch.emojiCellDp())));
             ignoreLayout = false;
             super.onMeasure(widthSpec, heightSpec);
             if (wasSpanCount != emojiLayoutManager.getSpanCount()) {
@@ -6905,7 +6943,7 @@ public class EmojiView extends FrameLayout implements
                 if (width == 0) {
                     width = AndroidUtilities.displaySize.x;
                 }
-                stickersPerRow = width / AndroidUtilities.dp(72);
+                stickersPerRow = Math.max(3, width / AndroidUtilities.dp(FGMediaGridPinch.stickerCellDp()));
             }
             int row = positionToRow.get(position, Integer.MIN_VALUE);
             if (row == Integer.MIN_VALUE) {
@@ -7164,7 +7202,7 @@ public class EmojiView extends FrameLayout implements
                 width = AndroidUtilities.displaySize.x;
             }
 
-            stickersPerRow = width / AndroidUtilities.dp(72);
+            stickersPerRow = Math.max(3, width / AndroidUtilities.dp(FGMediaGridPinch.stickerCellDp()));
             stickersLayoutManager.setSpanCount(stickersPerRow);
             rowStartPack.clear();
             packStartPosition.clear();
@@ -8824,7 +8862,7 @@ public class EmojiView extends FrameLayout implements
 
             final int listWidth = gifGridView.getMeasuredWidth();
             final int spanCount = gifLayoutManager.getSpanCount();
-            final int preferredRowSize = AndroidUtilities.dp(100);
+            final int preferredRowSize = AndroidUtilities.dp(FGMediaGridPinch.gifRowDp());
 
             int rowCount = 0;
             int spanLeft = spanCount;
@@ -9148,6 +9186,11 @@ public class EmojiView extends FrameLayout implements
                     return getSpanSizeForItem(position - (gifAdapter.addSearch ? 1 : 0));
                 }
             });
+        }
+
+        @Override
+        protected int getPreferredRowSize() {
+            return AndroidUtilities.dp(FGMediaGridPinch.gifRowDp());
         }
 
         @Override

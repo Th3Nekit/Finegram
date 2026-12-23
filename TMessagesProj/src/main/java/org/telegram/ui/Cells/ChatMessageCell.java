@@ -5235,17 +5235,53 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
+    private final Rect previewClipBounds = new Rect();
+
     public void drawForMessagePreview(Canvas canvas) {
         boolean previousFullyDraw = fullyDraw;
         int previousFirstBlock = firstVisibleBlockNum;
         int previousLastBlock = lastVisibleBlockNum;
-        fullyDraw = true;
+        int previousTotalBlocks = totalVisibleBlocksCount;
+        boolean culled = false;
+        if (currentMessageObject != null && currentMessageObject.textLayoutBlocks != null
+                && currentMessageObject.textLayoutBlocks.size() > 1
+                && canvas.getClipBounds(previewClipBounds)) {
+            float clipTop = previewClipBounds.top - getPaddingTopAnimated() - textY - dp(32);
+            float clipBottom = previewClipBounds.bottom - getPaddingTopAnimated() - textY + dp(32);
+            int newFirst = -1, newLast = -1, newCount = 0;
+            ArrayList<MessageObject.TextLayoutBlock> blocks = currentMessageObject.textLayoutBlocks;
+            for (int a = 0, n = blocks.size(); a < n; a++) {
+                MessageObject.TextLayoutBlock block = blocks.get(a);
+                float y = block.textYOffset(blocks, transitionParams);
+                float bottom = y + block.padTop + block.height(transitionParams) + block.padBottom;
+                if (bottom >= clipTop && y <= clipBottom) {
+                    if (newFirst == -1) {
+                        newFirst = a;
+                    }
+                    newLast = a;
+                    newCount++;
+                } else if (y > clipBottom) {
+                    break;
+                }
+            }
+            if (newFirst >= 0) {
+                fullyDraw = false;
+                firstVisibleBlockNum = newFirst;
+                lastVisibleBlockNum = newLast;
+                totalVisibleBlocksCount = newCount;
+                culled = true;
+            }
+        }
+        if (!culled) {
+            fullyDraw = true;
+        }
         try {
             draw(canvas);
         } finally {
             fullyDraw = previousFullyDraw;
             firstVisibleBlockNum = previousFirstBlock;
             lastVisibleBlockNum = previousLastBlock;
+            totalVisibleBlocksCount = previousTotalBlocks;
         }
     }
 
@@ -7285,10 +7321,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 } else if (messageObject.isWideModeSupported()) {
                     int defaultWidth = messageObject.textWidth + getExtraTextX() * 2 + (hasGamePreview || hasInvoicePreview ? dp(10) : 0);
 
-                    int bounds = dp(messageObject.getWideMessageBounds());
-                    int wideWidth = getParentWidth() - bounds;
+                    int bounds = dp(messageObject.getWideMessageBounds() / 2);
+                    int wideWidth = Math.max(dp(120), getParentWidth() - bounds - dp(31));
 
-                    backgroundWidth = Math.min(wideWidth, Math.max(backgroundWidth, defaultWidth));
+                    backgroundWidth = (messageObject.messageOwner != null && messageObject.messageOwner.post && wideWidth > 0)
+                            ? wideWidth
+                            : Math.min(wideWidth, Math.max(backgroundWidth, defaultWidth));
+                    availableTimeWidth = Math.max(dp(40), backgroundWidth);
                     messageObject.setForceDrawDirectShare(backgroundWidth < wideWidth);
                 } else {
                     backgroundWidth = messageObject.textWidth + getExtraTextX() * 2 + (hasGamePreview || hasInvoicePreview ? dp(10) : 0);
@@ -7348,9 +7387,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     if (currentMessageObject.isRepostPreview) {
                         linkPreviewMaxWidth = currentMessageObject.getMaxMessageTextWidth();
                     } else if (AndroidUtilities.isTablet()) {
-                        linkPreviewMaxWidth = AndroidUtilities.getMinTabletSide() - dp(80 + (isSideMenued ? 68 : drawAvatar ? 52 : 0));
+                        linkPreviewMaxWidth = AndroidUtilities.getMinTabletSide() - dp((messageObject.isWideModeSupported() ? messageObject.getWideMessageBounds() + 34 : 80) + (isSideMenued ? 68 : drawAvatar ? 52 : 0));
                     } else {
-                        linkPreviewMaxWidth = getParentWidth() - dp(80 + (isSideMenued ? 68 : drawAvatar ? 52 : 0));
+                        linkPreviewMaxWidth = getParentWidth() - dp((messageObject.isWideModeSupported() ? messageObject.getWideMessageBounds() + 34 : 80) + (isSideMenued ? 68 : drawAvatar ? 52 : 0));
                     }
                     if (drawSideButton != 0) {
                         linkPreviewMaxWidth -= dp(currentMessageObject.isSaved && currentMessageObject.isOutOwner() ? 25 : 20);
@@ -7470,7 +7509,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         type = webPage.type;
                         duration = webPage.duration;
                         if (site_name != null && photo != null && site_name.toString().toLowerCase().equals("instagram")) {
-                            linkPreviewMaxWidth = Math.max(AndroidUtilities.displaySize.y / 3, currentMessageObject.textWidth);
+                            int instaWidth = Math.max(AndroidUtilities.displaySize.y / 3, currentMessageObject.textWidth);
+                            linkPreviewMaxWidth = messageObject.isWideModeSupported() ? Math.min(linkPreviewMaxWidth, instaWidth) : instaWidth;
                         }
                         final boolean isSmallImageType = isSmallImageLinkPreviewType(type);
                         smallImage = !slideshow && (!drawInstantView || drawInstantViewType == 1 || drawInstantViewType == 29 || drawInstantViewType == 2 || drawInstantViewType == 9 || drawInstantViewType == 11 || drawInstantViewType == 25 || drawInstantViewType == 13 || drawInstantViewType == 18 || drawInstantViewType == 20 || drawInstantViewType == 22 || drawInstantViewType == INSTANT_BUTTON_TYPE_PROFILE || drawInstantViewType == INSTANT_BUTTON_TYPE_AI_STYLE) && document == null && isSmallImageType || (drawInstantViewType == 23 || drawInstantViewType == 24 || drawInstantViewType == 28) && stickers != null && !stickers.isEmpty();
@@ -8681,12 +8721,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                 photoImage.setForcePreview(messageObject.needDrawBluredPreview());
                 if (messageObject.type == MessageObject.TYPE_FILE) {
-                    if (currentPosition == null) {
+                    if (messageObject.isWideModeSupported() && !AndroidUtilities.isTablet()) {
+                        backgroundWidth = Math.max(dp(120), getParentWidth() - dp(messageObject.getWideMessageBounds() / 2));
+                    } else if (currentPosition == null) {
                         backgroundWidth = messageObject.getMaxMessageTextWidth();
                     } else {
-                        if (messageObject.isWideModeSupported()) {
-                            backgroundWidth = getParentWidth() - dp(currentMessagesGroup != null && currentMessagesGroup.hasCaption ? 60 : 40);
-                        } else if (AndroidUtilities.isTablet()) {
+                        if (AndroidUtilities.isTablet()) {
                             backgroundWidth = Math.min(AndroidUtilities.getMinTabletSide() - dp(50 + (isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : 0)), dp(300));
                         } else {
                             backgroundWidth = Math.min(getParentWidth() - dp(50 + (isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : 0)), dp(300));
@@ -8696,9 +8736,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     }
                     int maxTextWidth = 0;
-                    int maxWidth = backgroundWidth - dp(86 + (currentPosition == null ? 0 : messageObject.isWideModeSupported() ? 12 : 52));
+                    int maxWidth = backgroundWidth - dp(86 + (currentPosition == null ? 0 : messageObject.isWideModeSupported() ? 18 : 52));
                     if (currentPosition == null) {
-                        captionFullWidth = backgroundWidth - getExtraTextX() * 2;
+                        captionFullWidth = messageObject.isWideModeSupported()
+                                ? Math.max(dp(80), backgroundWidth - dp(34))
+                                : backgroundWidth - getExtraTextX() * 2;
                         currentCaption = messageObject.caption;
                         if (!TextUtils.isEmpty(currentCaption)) {
                             try {
@@ -8712,13 +8754,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         if (captionLayout != null) {
                             maxTextWidth = Math.max(captionLayout.textWidth, maxTextWidth);
                         }
-                        if (maxWidth > maxTextWidth) {
+                        if (!messageObject.isWideModeSupported() && maxWidth > maxTextWidth) {
                             maxWidth = Math.max(maxTextWidth, backgroundWidth - dp(86 + 52));
                         }
                     }
                     createDocumentLayout(maxWidth, messageObject);
                     if (currentPosition != null) {
-                        captionFullWidth = backgroundWidth - dp(41);
+                        captionFullWidth = messageObject.isWideModeSupported()
+                                ? Math.max(dp(80), backgroundWidth - dp(34))
+                                : backgroundWidth - dp(41);
                     }
 
                     if (docTitleLayout != null) {
@@ -8741,8 +8785,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     }
                     if (maxTextWidth > backgroundWidth && currentPosition == null) {
-                        backgroundWidth = maxTextWidth;
-                        maxWidth = maxTextWidth - dp(31);
+                        int capped = maxTextWidth;
+                        if (messageObject.isWideModeSupported() && !AndroidUtilities.isTablet()) {
+                            int maxWideBg = getParentWidth() - dp(messageObject.getWideMessageBounds() / 2);
+                            if (maxWideBg > dp(120)) {
+                                capped = Math.min(capped, maxWideBg);
+                            }
+                        }
+                        backgroundWidth = capped;
+                        maxWidth = Math.max(dp(80), capped - dp(31));
                     }
                     availableTimeWidth = maxWidth;
                     if (drawPhotoImage) {
@@ -11572,6 +11623,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (isCompactIn()) {
             backgroundWidth = maxWidth + dp(31);
+        }
+        if (currentMessageObject != null && currentMessageObject.isWideModeSupported() && !AndroidUtilities.isTablet()) {
+            int maxWideBg = getParentWidth() - dp(currentMessageObject.getWideMessageBounds() / 2);
+            if (maxWideBg > dp(120) && backgroundWidth > maxWideBg) {
+                backgroundWidth = maxWideBg;
+            }
+            availableTimeWidth = Math.max(dp(40), backgroundWidth - dp(31));
         }
     }
 

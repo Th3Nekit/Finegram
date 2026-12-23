@@ -52,6 +52,7 @@ public class MessageMenuItemsPreferencesEntry extends BaseCGPreferencesEntry {
 
         flag(main, getString(R.string.Reply), config::getShowReply, config::setShowReply);
         option(main, getString(R.string.Copy), ChatActivity.OPTION_COPY);
+        option(main, getString(R.string.FG_CopyExcerpt), ChatActivity.OPTION_COPY_EXCERPT);
         flag(main, getString(R.string.Forward), config::getShowForward, config::setShowForward);
         option(main, getString(R.string.Edit), ChatActivity.OPTION_EDIT);
         option(main, getString(R.string.PinMessage), ChatActivity.OPTION_PIN);
@@ -136,5 +137,10 @@ public class MessageMenuItemsPreferencesEntry extends BaseCGPreferencesEntry {
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         return false;
+    }
+
+    @Override
+    protected String getKey() {
+        return "cg_message_menu_items";
     }
 }

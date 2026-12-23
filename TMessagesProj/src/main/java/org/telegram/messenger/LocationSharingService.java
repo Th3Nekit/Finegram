@@ -32,6 +32,7 @@ public class LocationSharingService extends Service implements NotificationCente
     private NotificationCompat.Builder builder;
     private Handler handler;
     private Runnable runnable;
+    private int liveTickCounter;
 
     public LocationSharingService() {
         super();
@@ -44,6 +45,10 @@ public class LocationSharingService extends Service implements NotificationCente
         handler = new Handler();
         runnable = () -> {
             handler.postDelayed(runnable, 1000);
+            if (Build.VERSION.SDK_INT >= 36 && ++liveTickCounter >= 30) {
+                liveTickCounter = 0;
+                updateNotification(true);
+            }
             Utilities.stageQueue.postRunnable(() -> {
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                     LocationController.getInstance(a).update();
@@ -126,8 +131,75 @@ public class LocationSharingService extends Service implements NotificationCente
         builder.setTicker(text);
         builder.setContentText(text);
         if (post) {
-            NotificationManagerCompat.from(ApplicationLoader.applicationContext).notify(6, builder.build());
+            Notification notification = buildNotification(infos, text);
+            NotificationManagerCompat.from(ApplicationLoader.applicationContext).notify(6, notification);
         }
+    }
+
+    private Notification buildNotification(ArrayList<LocationController.SharingLocationInfo> infos, String text) {
+        if (Build.VERSION.SDK_INT < 36) {
+            return builder.build();
+        }
+        Context context = ApplicationLoader.applicationContext;
+        Intent intent2 = new Intent(context, LaunchActivity.class);
+        intent2.setAction("org.tmessages.openlocations");
+        intent2.addCategory(Intent.CATEGORY_LAUNCHER);
+        PendingIntent contentIntent = PendingIntent.getActivity(context, 0, intent2, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent stopIntent = new Intent(context, StopLiveLocationReceiver.class);
+        PendingIntent stopPending = PendingIntent.getBroadcast(context, 2, stopIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
+        NotificationsController.checkOtherNotificationsChannel();
+        Notification.Builder nativeBuilder = new Notification.Builder(context, NotificationsController.OTHER_NOTIFICATIONS_CHANNEL)
+                .setSmallIcon(R.drawable.live_loc)
+                .setContentTitle(com.th3nekit.finegram.core.ui.FGTitles.appName())
+                .setContentText(text)
+                .setTicker(text)
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setCategory(Notification.CATEGORY_LOCATION_SHARING)
+                .setColor(com.th3nekit.finegram.core.ui.FGModernAndroidUI.getNotificationAccentColor())
+                .addAction(new Notification.Action.Builder(null, LocaleController.getString(R.string.StopLiveLocation), stopPending).build());
+
+        int maxProgress = 10000;
+        int currentProgress = 0;
+        boolean indeterminate = true;
+        String chipText = null;
+        if (infos != null && !infos.isEmpty()) {
+            int maxRemaining = -1;
+            int totalPeriod = 0;
+            for (int i = 0; i < infos.size(); i++) {
+                LocationController.SharingLocationInfo info = infos.get(i);
+                if (info == null) continue;
+                int now = ConnectionsManager.getInstance(info.account).getCurrentTime();
+                int remaining = Math.max(0, info.stopTime - now);
+                if (info.period > 0 && info.period < 0x7FFFFFFF) {
+                    if (remaining > maxRemaining) {
+                        maxRemaining = remaining;
+                        totalPeriod = info.period;
+                    }
+                }
+            }
+            if (maxRemaining >= 0 && totalPeriod > 0) {
+                indeterminate = false;
+                currentProgress = (int) Math.min(maxProgress, Math.max(0L, ((long) maxRemaining * maxProgress) / totalPeriod));
+                if (maxRemaining >= 3600) {
+                    chipText = LocaleController.formatPluralString("ShortHoursAgo", (maxRemaining + 1800) / 3600);
+                } else {
+                    chipText = LocaleController.formatPluralString("ShortMinutesAgo", Math.max(1, (maxRemaining + 30) / 60));
+                }
+            }
+        }
+        com.th3nekit.finegram.core.ui.FGModernAndroidUI.applyLiveUpdateProgress(
+                nativeBuilder,
+                maxProgress,
+                currentProgress,
+                indeterminate,
+                chipText,
+                com.th3nekit.finegram.core.ui.FGModernAndroidUI.SEMANTIC_POSITIVE
+        );
+        return nativeBuilder.build();
     }
 
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -154,7 +226,28 @@ public class LocationSharingService extends Service implements NotificationCente
             }
 
             updateNotification(false);
-            if (!startForegroundCompat(builder.build())) {
+            ArrayList<LocationController.SharingLocationInfo> infos = getInfos();
+            String initialText = "";
+            if (infos.size() == 1) {
+                LocationController.SharingLocationInfo info = infos.get(0);
+                long dialogId = info.messageObject.getDialogId();
+                int currentAccount = info.messageObject.currentAccount;
+                String p;
+                String s;
+                if (DialogObject.isUserDialog(dialogId)) {
+                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    p = UserObject.getFirstName(user);
+                    s = LocaleController.getString(R.string.AttachLiveLocationIsSharing);
+                } else {
+                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    p = chat != null ? chat.title : "";
+                    s = LocaleController.getString(R.string.AttachLiveLocationIsSharingChat);
+                }
+                initialText = String.format(s, LocaleController.getString(R.string.AttachLiveLocation), p);
+            } else {
+                initialText = String.format(LocaleController.getString(R.string.AttachLiveLocationIsSharingChats), LocaleController.getString(R.string.AttachLiveLocation), LocaleController.formatPluralString("Chats", infos.size()));
+            }
+            if (!startForegroundCompat(buildNotification(infos, initialText))) {
                 showPausedNotification();
                 stopSelf();
                 return Service.START_NOT_STICKY;

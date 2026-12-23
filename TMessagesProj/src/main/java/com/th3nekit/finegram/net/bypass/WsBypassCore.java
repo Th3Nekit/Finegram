@@ -337,6 +337,7 @@ public final class WsBypassCore {
                 accept.start();
 
                 WaylineAuth.prefetchAsync();
+                TgwsDomains.refreshOnLaunchAsync();
 
                 FileLog.d("WsBypassCore started on " + LOCAL_PROXY_HOST + ":" + this.port);
                 return "";
@@ -377,7 +378,9 @@ public final class WsBypassCore {
 
     public void resetResilienceState() {
         TgwsRoute.clearCooldowns();
+        FlowsealH2.clearCircuitBreaker();
         WaylineRoute.clearCooldowns();
+        WaylineAuth.resetBackoff();
     }
 
     private void stopLocked() {
@@ -458,9 +461,11 @@ public final class WsBypassCore {
             }
         } finally {
             
-            if (Thread.currentThread() == acceptThread) {
-                running = false;
-                FileLog.d("WsBypassCore.acceptLoop exited; running cleared");
+            synchronized (lifecycleLock) {
+                if (Thread.currentThread() == acceptThread) {
+                    running = false;
+                    FileLog.d("WsBypassCore.acceptLoop exited; running cleared");
+                }
             }
         }
     }

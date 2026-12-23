@@ -286,19 +286,24 @@ public final class MusicPlayerSurface {
                 paint.setAlpha(Math.round(alpha * artworkProgress));
                 canvas.drawBitmap(artwork, null, bounds, paint);
             }
-            if (artworkFade == null || fadeBase != base || fadeHeight != height) {
-                artworkFade = new LinearGradient(0, 0, 0, Math.max(1, height),
-                        new int[] {ColorUtils.setAlphaComponent(base, 80), ColorUtils.setAlphaComponent(base, 0), base},
-                        new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP);
-                fadeBase = base;
-                fadeHeight = height;
-            }
-            bounds.set(0, 0, width, height);
-            paint.setAlpha(255);
-            paint.setShader(artworkFade);
-            canvas.drawRect(bounds, paint);
-            paint.setShader(null);
+            drawFade(canvas, width, height, base, 255);
         }
+    }
+
+    private void drawFade(Canvas canvas, float width, float height, int base, int alpha) {
+        if (artworkFade == null || fadeBase != base || fadeHeight != height) {
+            artworkFade = new LinearGradient(0, 0, 0, Math.max(1, height),
+                    new int[] {ColorUtils.setAlphaComponent(base, 80), ColorUtils.setAlphaComponent(base, 0), base},
+                    new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP);
+            fadeBase = base;
+            fadeHeight = height;
+        }
+        bounds.set(0, 0, width, height);
+        paint.setAlpha(alpha);
+        paint.setShader(artworkFade);
+        canvas.drawRect(bounds, paint);
+        paint.setShader(null);
+        paint.setAlpha(255);
     }
 
     private void drawLive(Canvas canvas, float width, float height, int base) {
@@ -317,27 +322,19 @@ public final class MusicPlayerSurface {
             float scale = 1.25f + .12f * (float) Math.sin(t / (i == 0 ? 6.5f : 8.5f) + phase);
             float dx = width * .14f * (float) Math.sin(t / (i == 0 ? 7f : 10f) + phase);
             float dy = height * .08f * (float) Math.cos(t / (i == 0 ? 8f : 11f) + phase);
-            matrix.reset();
-            matrix.postScale(side * scale / artwork.getWidth(), side * scale / artwork.getHeight());
+            matrix.setScale(side * scale / artwork.getWidth(), side * scale / artwork.getHeight());
             matrix.postTranslate(-side * scale / 2f, -side * scale / 2f);
             matrix.postRotate(angle + (i == 0 ? 0 : 180));
             matrix.postTranslate(width / 2f + dx, height * (i == 0 ? .38f : .62f) + dy);
-            paint.setAlpha(Math.round((i == 0 ? alpha : alpha * .55f) * artworkProgress));
+            float layerAlpha = i == 0 ? alpha : alpha * .55f;
+            if (previousArtwork != null && !previousArtwork.isRecycled()) {
+                paint.setAlpha(Math.round(layerAlpha * (1f - artworkProgress)));
+                canvas.drawBitmap(previousArtwork, matrix, paint);
+            }
+            paint.setAlpha(Math.round(layerAlpha * artworkProgress));
             canvas.drawBitmap(artwork, matrix, paint);
         }
-        if (artworkFade == null || fadeBase != base || fadeHeight != height) {
-            artworkFade = new LinearGradient(0, 0, 0, Math.max(1, height),
-                    new int[] {ColorUtils.setAlphaComponent(base, 80), ColorUtils.setAlphaComponent(base, 0), base},
-                    new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP);
-            fadeBase = base;
-            fadeHeight = height;
-        }
-        bounds.set(0, 0, width, height);
-        paint.setAlpha(200);
-        paint.setShader(artworkFade);
-        canvas.drawRect(bounds, paint);
-        paint.setShader(null);
-        paint.setAlpha(255);
+        drawFade(canvas, width, height, base, 200);
         if (moving) {
             owner.postInvalidateDelayed(33);
         }
@@ -349,9 +346,12 @@ public final class MusicPlayerSurface {
         float top = layout.panelTop * density;
         float bottom = (layout.panelBottom + extraQueueHeight) * density;
         if (panel == null || panelBase != base || panelAccent != accent || panelTop != top || panelBottom != bottom) {
-            int surface = ColorUtils.blendARGB(base, accent, .07f);
+            boolean light = ColorUtils.calculateLuminance(base) > .5;
+            int topTone = ColorUtils.blendARGB(base, accent, light ? .10f : .14f);
+            int botTone = ColorUtils.blendARGB(base, light ? Color.WHITE : accent, light ? .04f : .05f);
             panel = new LinearGradient(0, top, 0, bottom,
-                    ColorUtils.setAlphaComponent(surface, 224), ColorUtils.setAlphaComponent(base, 244), Shader.TileMode.CLAMP);
+                    ColorUtils.setAlphaComponent(topTone, light ? 236 : 232),
+                    ColorUtils.setAlphaComponent(botTone, 248), Shader.TileMode.CLAMP);
             panelBase = base;
             panelAccent = accent;
             panelTop = top;
@@ -361,13 +361,13 @@ public final class MusicPlayerSurface {
         bounds.set(side, top, width - side, bottom);
         paint.setAlpha(255);
         paint.setShader(panel);
-        canvas.drawRoundRect(bounds, 28 * density, 28 * density, paint);
+        canvas.drawRoundRect(bounds, 32 * density, 32 * density, paint);
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(density);
-        paint.setColor(ColorUtils.setAlphaComponent(ColorUtils.calculateLuminance(base) > .5 ? Color.BLACK : Color.WHITE, 28));
+        paint.setColor(ColorUtils.setAlphaComponent(ColorUtils.calculateLuminance(base) > .5 ? Color.BLACK : Color.WHITE, 24));
         bounds.inset(density / 2, density / 2);
-        canvas.drawRoundRect(bounds, 28 * density, 28 * density, paint);
+        canvas.drawRoundRect(bounds, 32 * density, 32 * density, paint);
         paint.setStyle(Paint.Style.FILL);
     }
 

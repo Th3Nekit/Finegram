@@ -70,7 +70,7 @@ public final class ProxySettingsSheet25 {
             direction(this);
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER_HORIZONTAL);
-            setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(20), AndroidUtilities.dp(28));
+            setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(24), AndroidUtilities.dp(20), AndroidUtilities.dp(24));
             LinearLayout route = new LinearLayout(context);
             direction(route);
             route.setGravity(Gravity.TOP);
@@ -110,10 +110,12 @@ public final class ProxySettingsSheet25 {
             LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             nameParams.topMargin = AndroidUtilities.dp(22);
             addView(name, nameParams);
-            status = text(context, 14, false);
+            status = text(context, 13, true);
             status.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-            statusParams.topMargin = AndroidUtilities.dp(8);
+            status.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(6), AndroidUtilities.dp(14), AndroidUtilities.dp(6));
+            LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+            statusParams.gravity = Gravity.CENTER_HORIZONTAL;
+            statusParams.topMargin = AndroidUtilities.dp(10);
             addView(status, statusParams);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
             route.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -133,81 +135,25 @@ public final class ProxySettingsSheet25 {
 
         @Override
         public void updateColors() {
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite);
-            int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText6);
+            int surface = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(null);
+            int accent = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(null);
+            int container = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(null);
+            int onContainer = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimaryContainer(null);
             int secondary = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2);
+            int statusColor = connected ? accent : (statusColorKey != 0 ? Theme.getColor(statusColorKey) : secondary);
             name.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            status.setTextColor(Theme.getColor(statusColorKey));
+            status.setTextColor(statusColor);
+            status.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(99), ColorUtils.setAlphaComponent(statusColor, Theme.isCurrentThemeDark() ? 48 : 30)));
             for (int i = 0; i < 3; i++) {
                 boolean active = i == 1 && proxyEnabled || i == 2 && connected;
-                symbols[i].setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(20), active ? tint(surface, accent, 0.12f) : surface));
-                glyphs[i].setColor(active ? accent : secondary);
-                labels[i].setTextColor(secondary);
+                symbols[i].setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(active ? 27 : 18), active ? container : surface));
+                glyphs[i].setColor(active ? onContainer : secondary);
+                labels[i].setTextColor(active ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText) : secondary);
             }
             for (Glyph arrow : arrows) {
-                arrow.setColor(secondary);
-                arrow.setAlpha(proxyEnabled ? 180 : 100);
+                arrow.setColor(proxyEnabled ? accent : secondary);
+                arrow.setAlpha(proxyEnabled ? 235 : 120);
             }
-        }
-    }
-
-    public static final class PanelHeader extends LinearLayout implements Themed {
-        private final View handle;
-        private final TextView heading;
-        private final TextView ping;
-
-        public PanelHeader(Context context) {
-            super(context);
-            direction(this);
-            setOrientation(VERTICAL);
-            setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(12), AndroidUtilities.dp(24), AndroidUtilities.dp(16));
-            handle = new View(context);
-            LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(AndroidUtilities.dp(32), AndroidUtilities.dp(4));
-            handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-            handleParams.bottomMargin = AndroidUtilities.dp(20);
-            addView(handle, handleParams);
-            LinearLayout row = new LinearLayout(context);
-            direction(row);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            heading = text(context, 17, true);
-            heading.setText(LocaleController.getString(R.string.FG_Proxy_ModeHeader));
-            row.addView(heading, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
-            ping = text(context, 22, true);
-            LinearLayout.LayoutParams pingParams = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-            pingParams.setMarginStart(AndroidUtilities.dp(12));
-            row.addView(ping, pingParams);
-            addView(row, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-            handle.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            updateColors();
-        }
-
-        public void bind(CharSequence latency) {
-            ping.setText(latency);
-            ping.setVisibility(latency == null || latency.length() == 0 ? GONE : VISIBLE);
-            updateColors();
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            LinearLayout row = (LinearLayout) heading.getParent();
-            int available = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
-            float needed = heading.getPaint().measureText(heading.getText().toString()) + ping.getPaint().measureText(ping.getText().toString()) + AndroidUtilities.dp(12);
-            boolean stacked = ping.getVisibility() == VISIBLE && needed > available;
-            row.setOrientation(stacked ? VERTICAL : HORIZONTAL);
-            LinearLayout.LayoutParams headingParams = (LinearLayout.LayoutParams) heading.getLayoutParams();
-            headingParams.width = stacked ? LayoutParams.MATCH_PARENT : 0;
-            headingParams.weight = stacked ? 0 : 1;
-            LinearLayout.LayoutParams pingParams = (LinearLayout.LayoutParams) ping.getLayoutParams();
-            pingParams.setMarginStart(stacked ? 0 : AndroidUtilities.dp(12));
-            pingParams.topMargin = stacked ? AndroidUtilities.dp(6) : 0;
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        }
-
-        @Override
-        public void updateColors() {
-            handle.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(2), Theme.getColor(Theme.key_divider)));
-            heading.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            ping.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText6));
         }
     }
 
@@ -222,10 +168,10 @@ public final class ProxySettingsSheet25 {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             proxy = new ToggleCell(context, true, true);
             bypass = new ToggleCell(context, true, true);
-            LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1);
-            first.setMarginEnd(AndroidUtilities.dp(12));
+            LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1);
+            first.setMarginEnd(AndroidUtilities.dp(10));
             addView(proxy, first);
-            addView(bypass, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
+            addView(bypass, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
         }
 
         public void bind(boolean proxyEnabled, boolean bypassEnabled, Runnable toggleProxy, Runnable toggleBypass) {
@@ -314,17 +260,28 @@ public final class ProxySettingsSheet25 {
         }
 
         @Override
+        public void setPressed(boolean pressed) {
+            super.setPressed(pressed);
+            if (primary) {
+                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.animatePress(this, pressed, 0.96f);
+            }
+        }
+
+        @Override
         public void updateColors() {
-            int accent = Theme.getColor(Theme.key_switchTrackChecked);
             boolean active = primary && toggle.isChecked();
             int foreground = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
             title.setTextColor(foreground);
             glyph.setColor(primary ? foreground : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
             if (primary) {
-                int surface = tint(Theme.getColor(Theme.key_windowBackgroundWhite), foreground, .07f);
-                int background = active ? tint(surface, accent, .22f) : surface;
-                setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(20), background, tint(background, foreground, .12f)));
-                glyph.setColor(active ? accent : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+                int background = active
+                        ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(null)
+                        : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(null);
+                setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(background,
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(null, false), 24f));
+                glyph.setColor(active
+                        ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimaryContainer(null)
+                        : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
                 toggle.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
             } else {
                 toggle.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
@@ -372,14 +329,26 @@ public final class ProxySettingsSheet25 {
         }
 
         @Override
+        public void setPressed(boolean pressed) {
+            super.setPressed(pressed);
+            com.th3nekit.finegram.preferences.helpers.FGM3Expressive.animatePress(this, pressed, 0.97f);
+        }
+
+        @Override
         public void updateColors() {
-            int surface = Theme.getColor(Theme.key_windowBackgroundWhite);
-            int foreground = Theme.getColor(destructive ? Theme.key_text_RedRegular : Theme.key_windowBackgroundWhiteBlueText6);
+            int surface = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(null);
+            int foreground = destructive
+                    ? Theme.getColor(Theme.key_text_RedRegular)
+                    : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimaryContainer(null);
             title.setTextColor(foreground);
             if (glyph != null) {
                 glyph.setColor(foreground);
             }
-            setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), tint(surface, foreground, destructive ? 0.06f : 0.07f)));
+            int fill = destructive
+                    ? tint(surface, foreground, 0.14f)
+                    : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(null);
+            setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(
+                    fill, ColorUtils.setAlphaComponent(foreground, 36), 99f));
         }
     }
 
@@ -397,7 +366,7 @@ public final class ProxySettingsSheet25 {
 
         @Override
         public void updateColors() {
-            setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+            setTextColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(null));
         }
     }
 

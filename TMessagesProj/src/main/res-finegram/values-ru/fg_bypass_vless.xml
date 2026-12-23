@@ -2,8 +2,8 @@
 <resources>
     <string name="FG_Bypass_Vless_Own">Наш сервер · VLESS</string>
     <string name="FG_Bypass_Vless_Mixed">Автоматически</string>
-    <string name="FG_Bypass_Vless_Own_Desc">Данные Telegram идут через наш VLESS-сервер с проверкой TLS или Reality. Если он не отвечает или не запускается, его заменяет Wayline (HTTP/3 и HTTP/2), пока VLESS не вернётся.</string>
-    <string name="FG_Bypass_Vless_Mixed_Desc">Сообщения идут через Wayline (HTTP/3 и HTTP/2), а файлы через Flowseal H2. Если один маршрут не отвечает, используется другой.</string>
+    <string name="FG_Bypass_Vless_Own_Desc">Данные Telegram идут через наш VLESS-сервер с проверкой TLS или Reality. Если он не отвечает или не запускается, его заменяет Wayline (HTTP/2), пока VLESS не вернётся.</string>
+    <string name="FG_Bypass_Vless_Mixed_Desc">Сообщения идут через Wayline (HTTP/2), а файлы через Flowseal H2. Если один маршрут не отвечает, используется другой.</string>
     <string name="FG_Bypass_Vless_Tgws_Desc">Данные Telegram идут через Flowseal HTTP/2. Этот источник не обращается к нашим серверам.</string>
     <string name="FG_Bypass_Vless_Fallback">VLESS не отвечает · работает Wayline</string>
     <string name="FG_Bypass_Vless_Unavailable">Недоступен</string>

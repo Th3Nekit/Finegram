@@ -422,6 +422,8 @@ class TelegramSettingsHelper(
             )
         )
 
+        items.add(UItem.asShadow(null))
+
         val pluginAnchor = SettingsHelper.asSpaceCG(0)
         pluginAnchor.id = -1
         pluginAnchor.transparent = true
@@ -436,9 +438,8 @@ class TelegramSettingsHelper(
             )
             giftsItem.`object` = "gifts"
             items.add(giftsItem)
+            items.add(UItem.asShadow(null))
         }
-
-        items.add(UItem.asShadow(null))
     }
 
     fun handleOnClick(item: UItem) {

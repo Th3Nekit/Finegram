@@ -3104,6 +3104,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         return customDate;
     }
 
+    public int getPillWidth() {
+        return textWidth > 0 ? textWidth + dp(24) : getMeasuredWidth();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.save();

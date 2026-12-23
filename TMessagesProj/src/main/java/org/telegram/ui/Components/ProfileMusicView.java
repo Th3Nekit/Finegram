@@ -20,11 +20,13 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -99,6 +101,28 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
     private boolean seeking;
     private float seekProgress;
     private MessagesController.SavedMusicList ownList;
+    private boolean ignoreBlur;
+    private int cardStyle = -1;
+    private MessagesController.PeerColor peerColor;
+    private float coverAngle;
+    private long coverFrame;
+    private final Path wavePath = new Path();
+    private final Paint chevronPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path chevronPath = new Path();
+    private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable capsuleGlass;
+    private float capsuleGlassRadius;
+    private CharSequence lastTitle, lastAuthor;
+    private boolean capsuleText;
+    private final Path liquidPath = new Path();
+    private final Paint liquidEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float liquidProgress, liquidAlpha, liquidPhase;
+    private long liquidFrame;
+    private final TextPaint timePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final int touchSlop;
+    private String timeText = "";
+    private int timeWidth;
+    private boolean powerSave, capsuleTouch;
+    private float touchX, touchY;
 
     public void setOwnList(MessagesController.SavedMusicList list) {
         ownList = list;
@@ -110,14 +134,104 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
     }
 
     private float seekAt(float x) {
-        float start = dp(layout.progressLeft), end = dp(layout.progressRight);
+        boolean capsule = FinegramPlayerConfig.capsuleProfileCard();
+        float start = capsule ? capsuleTrackLeft() : dp(layout.progressLeft);
+        float end = capsule ? capsuleTrackRight() : dp(layout.progressRight);
         float value = Math.max(0f, Math.min(1f, (x - start) / Math.max(1f, end - start)));
         return LocaleController.isRTL ? 1f - value : value;
     }
 
+    private float capsuleTrackLeft() {
+        return LocaleController.isRTL ? rect.left : rect.left + dp(42);
+    }
+
+    private float capsuleTrackRight() {
+        return LocaleController.isRTL ? rect.right - dp(42) : rect.right;
+    }
+
+    private void finishSeek() {
+        seeking = false;
+        MessageObject message = MediaController.getInstance().getPlayingMessageObject();
+        if (message != null && selectedTrack) {
+            MediaController.getInstance().seekToProgress(message, seekProgress);
+            progress = seekProgress;
+        }
+        updateTime();
+        invalidate();
+    }
+
+    private boolean capsuleSeekTouch(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touchX = event.getX();
+                touchY = event.getY();
+                capsuleTouch = selectedTrack && FinegramPlayerConfig.INSTANCE.getProfileProgress() != FinegramPlayerConfig.PROGRESS_NONE;
+                if (capsuleTouch && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (!seeking) {
+                    if (!capsuleTouch) return false;
+                    float dx = Math.abs(event.getX() - touchX), dy = Math.abs(event.getY() - touchY);
+                    if (dy > touchSlop && dy >= dx) {
+                        capsuleTouch = false;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                        return false;
+                    }
+                    if (dx <= touchSlop) return false;
+                    seeking = true;
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                }
+                seekProgress = seekAt(event.getX());
+                updateTime();
+                invalidate();
+                return true;
+            case MotionEvent.ACTION_UP:
+                capsuleTouch = false;
+                if (!seeking) return false;
+                finishSeek();
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                capsuleTouch = false;
+                if (!seeking) return false;
+                seeking = false;
+                updateTime();
+                invalidate();
+                return true;
+        }
+        return seeking;
+    }
+
+    private void updateTime() {
+        MessageObject message = MediaController.getInstance().getPlayingMessageObject();
+        String text = "";
+        int width = 0;
+        if (selectedTrack && message != null && FinegramPlayerConfig.capsuleProfileCard()) {
+            int duration = (int) message.getDuration();
+            if (duration > 0) {
+                int elapsed = Math.min(duration, seeking ? Math.round(duration * seekProgress) : message.audioProgressSec);
+                timePaint.setTextSize(AndroidUtilities.dp(12) * getResources().getConfiguration().fontScale);
+                text = AndroidUtilities.formatShortDuration(elapsed) + " / -" + AndroidUtilities.formatShortDuration(duration - elapsed);
+                String widest = AndroidUtilities.formatShortDuration(duration).replaceAll("\\d", "0");
+                width = (int) Math.ceil(timePaint.measureText(widest + " / -" + widest)) + dp(8);
+            }
+        }
+        if (!text.equals(timeText)) {
+            timeText = text;
+            invalidate();
+        }
+        if (timeWidth != width) {
+            timeWidth = width;
+            requestLayout();
+        }
+    }
+
     private boolean seekTouch(MotionEvent event) {
+        if (FinegramPlayerConfig.capsuleProfileCard()) return capsuleSeekTouch(event);
         int action = event.getActionMasked();
-        boolean allowed = layout != null && selectedTrack && !FinegramPlayerConfig.capsuleProfileCard()
+        boolean allowed = layout != null && selectedTrack
                 && FinegramPlayerConfig.INSTANCE.getProfileProgress() != FinegramPlayerConfig.PROGRESS_NONE;
         if (!allowed) {
             if (seeking && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
@@ -145,11 +259,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
                 return true;
             case MotionEvent.ACTION_UP:
                 if (!seeking) return false;
-                seeking = false;
-                MessageObject message = MediaController.getInstance().getPlayingMessageObject();
-                if (message != null) MediaController.getInstance().seekToProgress(message, seekProgress);
-                progress = seekProgress;
-                invalidate();
+                finishSeek();
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 if (!seeking) return false;
@@ -159,22 +269,6 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         }
         return seeking;
     }
-    private boolean ignoreBlur;
-    private int cardStyle = -1;
-    private MessagesController.PeerColor peerColor;
-    private float coverAngle;
-    private long coverFrame;
-    private final Path wavePath = new Path();
-    private final Paint chevronPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path chevronPath = new Path();
-    private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable capsuleGlass;
-    private float capsuleGlassRadius;
-    private CharSequence lastTitle, lastAuthor;
-    private boolean capsuleText;
-    private final Path liquidPath = new Path();
-    private final Paint liquidEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float liquidProgress, liquidAlpha, liquidPhase;
-    private long liquidFrame;
 
     public ProfileMusicView(Context context, Theme.ResourcesProvider resourcesProvider) {
         this(context, UserConfig.selectedAccount, resourcesProvider);
@@ -185,6 +279,9 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         this.currentAccount = currentAccount;
         this.resourcesProvider = resourcesProvider;
         powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        timePaint.setTypeface(AndroidUtilities.bold());
+        timePaint.setFontFeatureSettings("tnum");
         setWillNotDraw(false);
         setClickable(true);
         setFocusable(true);
@@ -287,7 +384,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         }
         if (FinegramPlayerConfig.capsuleProfileCard()) {
             setMeasuredDimension(width, dp(60));
-            titleView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(32 + 48 + 30)), MeasureSpec.AT_MOST),
+            titleView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(32 + 48 + 30) - timeWidth), MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.AT_MOST));
             playButton.measure(MeasureSpec.makeMeasureSpec(dp(32), MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(dp(32), MeasureSpec.EXACTLY));
@@ -312,7 +409,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         }
         if (FinegramPlayerConfig.capsuleProfileCard()) {
             boolean rtl = LocaleController.isRTL;
-            float capsuleWidth = dp(48 + 30) + titleView.getMeasuredWidth();
+            float capsuleWidth = dp(48 + 30) + timeWidth + titleView.getMeasuredWidth();
             float capsuleLeft = (getWidth() - capsuleWidth) / 2f;
             float capsuleTop = (getHeight() - dp(44)) / 2f;
             rect.set(capsuleLeft, capsuleTop, capsuleLeft + capsuleWidth, capsuleTop + dp(44));
@@ -618,6 +715,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
 
     private void updatePlayback() {
         boolean wasPlaying = playing, wasSelected = selectedTrack;
+        powerSave = powerManager != null && powerManager.isPowerSaveMode();
         float previousProgress = progress;
         MediaController controller = MediaController.getInstance();
         MessageObject message = controller.getPlayingMessageObject();
@@ -630,10 +728,12 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
                 && ProfileMusicLayout.isCurrentTrack(currentAccount, document.id, message.currentAccount, current.id);
         playing = selectedTrack && !controller.isMessagePaused() && !controller.isDownloadingCurrentMessage();
         progress = selectedTrack ? Math.max(0f, Math.min(1f, message.audioProgress)) : 0f;
+        stockView.setPlaybackState(selectedTrack, playing, progress);
         boolean animate = wasPlaying != playing && canAnimateMotion();
         playPause.setPause(playing, animate);
         playBackground.setCorner(playing && cardStyle != FinegramPlayerConfig.CARD_CAPSULE ? 0f : 1f, animate);
         playButton.setContentDescription(getString(playing ? R.string.AccActionPause : R.string.AccActionPlay));
+        updateTime();
         if (!canAnimateMotion()) stopAnimation();
         if (isShown() && (wasPlaying != playing || wasSelected != selectedTrack || previousProgress != progress)) invalidate();
     }
@@ -641,7 +741,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
     private boolean motionEnabled() {
         return SharedConfig.animationsEnabled() && !LiteMode.isPowerSaverApplied()
                 && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
-                && (powerManager == null || !powerManager.isPowerSaveMode());
+                && !powerSave;
     }
 
     private boolean canAnimateMotion() {
@@ -730,16 +830,26 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         return handled;
     }
 
+    private float appearance() {
+        return Math.min(1f, currentHeight / Math.max(1, getMeasuredHeight()));
+    }
+
+    private int saveVisible(Canvas canvas, float alpha) {
+        float bottom = Math.min(currentHeight, getHeight());
+        int save = alpha >= 1f ? canvas.save() : canvas.saveLayerAlpha(0, 0, getWidth(), bottom, (int) (255 * alpha));
+        canvas.clipRect(0, 0, getWidth(), bottom);
+        return save;
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
         if (FinegramPlayerConfig.stockProfileCard()) {
             if (document != null) super.dispatchDraw(canvas);
             return;
         }
-        float alpha = Math.min(1f, currentHeight / Math.max(1, getMeasuredHeight()));
+        float alpha = appearance();
         if (alpha <= 0f || document == null) return;
-        int save = canvas.saveLayerAlpha(0, 0, getWidth(), Math.min(currentHeight, getHeight()), (int) (255 * alpha));
-        canvas.clipRect(0, 0, getWidth(), Math.min(currentHeight, getHeight()));
+        int save = saveVisible(canvas, alpha);
         super.dispatchDraw(canvas);
         canvas.restoreToCount(save);
     }
@@ -757,9 +867,8 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         boolean equalizer = FinegramPlayerConfig.INSTANCE.getProfileEqualizer();
         boolean moving = playing && motionAllowed && (artworkBlur != null && (cardStyle == FinegramPlayerConfig.CARD_ARTWORK || cardStyle == FinegramPlayerConfig.CARD_VIVID)
                 || roundCover || equalizer || progressStyle == FinegramPlayerConfig.PROGRESS_WAVE);
-        float alpha = Math.min(1f, currentHeight / Math.max(1, getMeasuredHeight()));
-        int save = canvas.saveLayerAlpha(0, 0, getWidth(), Math.min(currentHeight, getHeight()), (int) (255 * alpha));
-        canvas.clipRect(0, 0, getWidth(), Math.min(currentHeight, getHeight()));
+        float alpha = appearance();
+        int save = saveVisible(canvas, alpha);
         clipPath.rewind();
         clipPath.addRoundRect(rect, dp(24), dp(24), Path.Direction.CW);
         canvas.clipPath(clipPath);
@@ -835,14 +944,14 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         canvas.restoreToCount(save);
         if (moving && !framePosted) {
             framePosted = true;
-            postDelayed(animationFrame, 40);
+            postOnAnimation(animationFrame);
         } else if (!moving) {
             stopAnimation();
         }
     }
 
     private void drawCapsule(Canvas canvas) {
-        float alpha = Math.min(1f, currentHeight / Math.max(1, getMeasuredHeight()));
+        float alpha = appearance();
         if (alpha <= 0f || rect.isEmpty()) {
             if (capsuleGlass != null) capsuleGlass.setAlpha(0);
             return;
@@ -874,6 +983,12 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         cover.draw(canvas);
         cover.setAlpha(1f);
         float chevronX = LocaleController.isRTL ? rect.left + dp(16) : rect.right - dp(16);
+        if (!timeText.isEmpty()) {
+            timePaint.setColor(Theme.multAlpha(textColor, .75f * alpha));
+            float textWidth = timePaint.measureText(timeText);
+            float textX = LocaleController.isRTL ? rect.left + dp(26) : rect.right - dp(26) - textWidth;
+            canvas.drawText(timeText, textX, rect.centerY() - (timePaint.ascent() + timePaint.descent()) / 2f, timePaint);
+        }
         chevronPaint.setColor(Theme.multAlpha(textColor, .6f * alpha));
         chevronPaint.setStrokeWidth(AndroidUtilities.dpf2(1.6f));
         save = canvas.save();
@@ -883,7 +998,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         canvas.restoreToCount(save);
         if (needFrame && !framePosted && canAnimateMotion()) {
             framePosted = true;
-            postDelayed(animationFrame, 32);
+            postOnAnimation(animationFrame);
         }
     }
 
@@ -894,17 +1009,18 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         liquidFrame = now;
         boolean motion = canAnimateMotion();
         float targetAlpha = show ? 1f : 0f;
+        float shown = seeking ? seekProgress : progress;
         if (!motion) {
             liquidAlpha = targetAlpha;
-            liquidProgress = progress;
+            liquidProgress = shown;
         } else {
             liquidAlpha = liquidAlpha < targetAlpha ? Math.min(targetAlpha, liquidAlpha + dt / 260f)
                     : Math.max(targetAlpha, liquidAlpha - dt / 260f);
-            if (Math.abs(progress - liquidProgress) > .25f) {
-                liquidProgress = progress;
+            if (seeking || Math.abs(shown - liquidProgress) > .25f) {
+                liquidProgress = shown;
             } else {
-                liquidProgress += (progress - liquidProgress) * Math.min(1f, dt / 180f);
-                if (Math.abs(progress - liquidProgress) < .0005f) liquidProgress = progress;
+                liquidProgress += (shown - liquidProgress) * Math.min(1f, dt / 180f);
+                if (Math.abs(shown - liquidProgress) < .0005f) liquidProgress = shown;
             }
             if (playing) liquidPhase = (liquidPhase + dt / 1700f) % 1f;
         }
@@ -940,7 +1056,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
                 rtl ? edgeX + amplitude * 2 + inset : rect.right, rect.bottom - inset);
         canvas.drawPath(liquidPath, liquidEdgePaint);
         canvas.restoreToCount(save);
-        return liquidAlpha != targetAlpha || liquidProgress != progress || playing && motion;
+        return liquidAlpha != targetAlpha || liquidProgress != shown || playing && motion;
     }
 
     private void drawArtwork(Canvas canvas, boolean moving) {
@@ -974,12 +1090,13 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
             canvas.drawCircle(cx, cy, dp(4), paint);
             paint.setColor(Theme.multAlpha(textColor, .35f));
             canvas.drawCircle(cx, cy, dp(1.6f), paint);
+        } else {
+            drawSquareCover(canvas);
         }
-        if (round) {
-            if (equalizer && selectedTrack) drawEqualizer(canvas, moving ? now : 0);
-            return;
-        }
-        int save = canvas.save();
+        if (equalizer && selectedTrack) drawEqualizer(canvas, round, moving ? now : 0);
+    }
+
+    private void drawSquareCover(Canvas canvas) {
         trackRect.offset(0, dp(4));
         paint.setColor(Theme.multAlpha(Color.BLACK, .08f));
         canvas.drawRoundRect(trackRect, dp(15), dp(15), paint);
@@ -995,13 +1112,9 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         paint.setColor(Theme.multAlpha(Color.WHITE, Theme.isCurrentThemeDark() ? .16f : .64f));
         canvas.drawRoundRect(trackRect, dp(14), dp(14), paint);
         paint.setStyle(Paint.Style.FILL);
-        canvas.restoreToCount(save);
-        if (FinegramPlayerConfig.INSTANCE.getProfileEqualizer() && selectedTrack) {
-            drawEqualizer(canvas, moving ? now : 0);
-        }
     }
 
-    private void drawEqualizer(Canvas canvas, long now) {
+    private void drawEqualizer(Canvas canvas, boolean round, long now) {
         float size = dp(layout.coverSize);
         float left = dp(layout.coverLeft), top = dp(layout.coverTop);
         float barWidth = dp(3.2f), gap = dp(2.6f);
@@ -1009,7 +1122,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         float baseX = left + (size - total) / 2f;
         float bottom = top + size / 2f + dp(8);
         paint.setColor(Theme.multAlpha(Color.BLACK, .32f));
-        if (FinegramPlayerConfig.INSTANCE.getProfileRoundCover()) {
+        if (round) {
             canvas.drawCircle(left + size / 2f, top + size / 2f, size / 2f, paint);
         } else {
             artworkRect.set(left, top, left + size, top + size);

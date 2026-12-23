@@ -741,9 +741,17 @@ final class RoundVideoCameraController {
                 CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES
         );
         Range<Integer> fpsRange = null;
-        if (activeFrameRate == RoundVideoSession.FrameRate.FPS_60
-                && supportsFrameDuration(map, pair.recording, 60)) {
-            fpsRange = findBestFpsRange(ranges, 60);
+        if (activeFrameRate == RoundVideoSession.FrameRate.FPS_60) {
+            final boolean supportsFastFrameDuration;
+            try {
+                supportsFastFrameDuration = supportsFrameDuration(map, pair.recording, 60);
+            } catch (IllegalArgumentException rejected) {
+                diagnostics.log("lens frame duration rejected for selected output");
+                return null;
+            }
+            if (supportsFastFrameDuration) {
+                fpsRange = findBestFpsRange(ranges, 60);
+            }
         }
         if (fpsRange == null) {
             fpsRange = findBestFpsRange(ranges, 30);

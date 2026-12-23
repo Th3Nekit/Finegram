@@ -178,7 +178,8 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
 
         boolean isHeaderView = isHeaderView(viewType);
         boolean isDividerView = isDividerView(viewType);
-        boolean headerActsAsBoundary = isHeaderView && !config.headerBackgroundEnabled;
+        boolean headerActsAsBoundary = isHeaderView && (!config.headerBackgroundEnabled
+                || com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled());
 
         if ((isDividerView || headerActsAsBoundary) || isOctoPreferencesHeader(viewType)) {
             holder.itemView.setBackgroundColor(Color.TRANSPARENT);
@@ -201,20 +202,23 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
         boolean isLastInGroup = position == getItemCount() - 1 || isNextItemBoundary;
 
 
-        int cornerRadius = dp(config.cornerRadiusDp);
+        boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        int cornerRadius = dp(expressive ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP : config.cornerRadiusDp);
+        int innerRadius = expressive ? dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_INNER_RADIUS_DP) : 0;
+        boolean prevIsHeader = position > 0 && isHeaderView(previousItemViewType);
         int topLeft, topRight = 0, bottomLeft = 0, bottomRight = 0;
 
         if (isHeaderView) {
             topLeft = topRight = cornerRadius;
+            bottomLeft = bottomRight = isLastInGroup ? cornerRadius : 0;
         } else if (isFirstInGroup && isLastInGroup) {
             topLeft = topRight = bottomLeft = bottomRight = cornerRadius;
         } else if (isFirstInGroup) {
             topLeft = topRight = cornerRadius;
+            bottomLeft = bottomRight = innerRadius;
         } else {
-            topLeft = 0;
-            if (isLastInGroup) {
-                bottomLeft = bottomRight = cornerRadius;
-            }
+            topLeft = topRight = prevIsHeader ? 0 : innerRadius;
+            bottomLeft = bottomRight = isLastInGroup ? cornerRadius : innerRadius;
         }
 
         int backgroundColor = getBackgroundColor();
@@ -284,13 +288,16 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public static void applyMd3Margins(View itemView, int position, boolean isLastChild, boolean isNextItemBoundary, boolean fromRecyclerView) {
+        boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
         int bottomMargin = 0;
-        int sideMargin = dp(config.sidePaddingDp);
+        int sideMargin = dp(expressive ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP : config.sidePaddingDp);
 
         boolean isFirstChild = position == 0;
 
         if (isLastChild || isNextItemBoundary) {
             bottomMargin = dp(config.innerGapDp);
+        } else if (expressive && !isHeaderView(itemView) && !isDividerView(itemView)) {
+            bottomMargin = dp(1.5f);
         }
 
         if (fromRecyclerView) {
@@ -373,11 +380,15 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     protected static boolean isBoundaryView(@NonNull View view) {
-        return !mustIgnoreView(view) && (isDividerView(view) || (isHeaderView(view) && !config.headerBackgroundEnabled));
+        boolean unboxedHeader = !config.headerBackgroundEnabled
+                || com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        return !mustIgnoreView(view) && (isDividerView(view) || (isHeaderView(view) && unboxedHeader));
     }
 
     private boolean isBoundaryView(int viewType) {
-        return !mustIgnoreView(viewType) && (isDividerView(viewType) || (isHeaderView(viewType) && !config.headerBackgroundEnabled));
+        boolean unboxedHeader = !config.headerBackgroundEnabled
+                || com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        return !mustIgnoreView(viewType) && (isDividerView(viewType) || (isHeaderView(viewType) && unboxedHeader));
     }
 
     protected static boolean isDividerView(@NonNull View view) {
@@ -438,12 +449,12 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public static class Md3Config {
-        public int sidePaddingDp = 12;
+        public int sidePaddingDp = 14;
         public int firstTopPaddingDp = 12;
         public int innerGapDp = 0;
-        public int cornerRadiusDp = 16;
+        public int cornerRadiusDp = 24;
 
-        public boolean useRipple = false;
+        public boolean useRipple = true;
         public boolean headerBackgroundEnabled = true;
 
         @Nullable
@@ -451,27 +462,11 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public static int getBackgroundColor() {
-        if (shouldUseCustomColors()) {
-            if (config.resourcesProvider == null) {
-                return ColorUtils.blendARGB(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon), Theme.getColor(Theme.key_dialogBackground), 0.9f);
-            } else {
-                return Theme.getColor(Theme.key_windowBackgroundWhite, config.resourcesProvider);
-            }
-        } else {
-            return Theme.getColor(Theme.key_windowBackgroundWhite, config.resourcesProvider);
-        }
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(config.resourcesProvider);
     }
 
     public static int getBackgroundColor(Theme.ResourcesProvider resourcesProvider) {
-        if (shouldUseCustomColors()) {
-            if (resourcesProvider == null) {
-                return ColorUtils.blendARGB(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon), Theme.getColor(Theme.key_dialogBackground), 0.9f);
-            } else {
-                return Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-            }
-        } else {
-            return Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        }
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider);
     }
 
     public static boolean shouldUseCustomColors() {
@@ -543,7 +538,8 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
 
             boolean isHeaderView = isHeaderView(child);
             boolean isDividerView = isDividerView(child);
-            boolean headerActsAsBoundary = isHeaderView && !config.headerBackgroundEnabled;
+            boolean headerActsAsBoundary = isHeaderView && (!config.headerBackgroundEnabled
+                || com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled());
 
             if ((isDividerView || headerActsAsBoundary) || isOctoPreferencesHeader(child)) {
                 child.setBackgroundColor(Color.TRANSPARENT);

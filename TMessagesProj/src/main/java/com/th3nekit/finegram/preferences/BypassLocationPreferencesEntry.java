@@ -117,4 +117,9 @@ public class BypassLocationPreferencesEntry extends BaseCGPreferencesEntry {
         }
         updateRows(true);
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_bypass_location";
+    }
 }

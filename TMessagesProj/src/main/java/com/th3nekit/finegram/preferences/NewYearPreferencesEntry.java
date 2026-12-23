@@ -31,6 +31,7 @@ public class NewYearPreferencesEntry extends BaseCGPreferencesEntry {
     private final int fireworksRow = 12;
     private final int snowHeaderRow = 13;
     private final int snowChatsRow = 14;
+    private final int eventTypeRow = 15;
 
     @Override
     protected CharSequence getTitle() {
@@ -50,6 +51,7 @@ public class NewYearPreferencesEntry extends BaseCGPreferencesEntry {
                 .setChecked(NewYear.active()).slug("newyear"));
         items.add(SettingsHelper.asSwitchCG(seasonRow, getString(R.string.FG_NY_Season), getString(R.string.FG_NY_Season_Desc))
                 .setChecked(config.getSeasonOnly()).slug("season"));
+        items.add(UItem.asButton(eventTypeRow, getString(R.string.FG_EventType), getEventTypeLabel()).slug("eventType"));
         items.add(UItem.asShadow(NewYear.active() ? null : getString(R.string.FG_NY_Inactive)));
 
         items.add(UItem.asHeader(getString(R.string.FG_NY_Header_Main)));
@@ -86,6 +88,22 @@ public class NewYearPreferencesEntry extends BaseCGPreferencesEntry {
     protected void onClick(UItem item, View view, int position, float x, float y) {
         FinegramNewYearConfig config = FinegramNewYearConfig.INSTANCE;
         boolean value;
+        if (item.id == eventTypeRow) {
+            ArrayList<String> titles = new ArrayList<>();
+            titles.add(getString(R.string.QualityAuto));
+            titles.add(getString(R.string.FG_Event_NewYear));
+            titles.add(getString(R.string.FG_Event_Valentine));
+            titles.add(getString(R.string.FG_Event_Halloween));
+            titles.add(getString(R.string.FG_CustomFontOff));
+            com.th3nekit.finegram.helpers.ui.PopupHelper.show(titles, getString(R.string.FG_EventType),
+                    config.getEventType(), getContext(), i -> {
+                config.setEventType(i);
+                NewYear.changed();
+                updateRows(true);
+                if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
+            });
+            return;
+        }
         if (item.id == snowHeaderRow) {
             com.th3nekit.finegram.core.configs.FinegramAppearanceConfig appearance = com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE;
             appearance.setDrawSnowInActionBar(!appearance.getDrawSnowInActionBar());
@@ -132,5 +150,15 @@ public class NewYearPreferencesEntry extends BaseCGPreferencesEntry {
         SettingsHelper.updateCheckState(view, value);
         NewYear.changed();
         if (item.id == enabledRow || item.id == seasonRow) updateRows(true);
+    }
+
+    private String getEventTypeLabel() {
+        return switch (FinegramNewYearConfig.INSTANCE.getEventType()) {
+            case FinegramNewYearConfig.EVENT_NEW_YEAR -> getString(R.string.FG_Event_NewYear);
+            case FinegramNewYearConfig.EVENT_VALENTINE -> getString(R.string.FG_Event_Valentine);
+            case FinegramNewYearConfig.EVENT_HALLOWEEN -> getString(R.string.FG_Event_Halloween);
+            case FinegramNewYearConfig.EVENT_NONE -> getString(R.string.FG_CustomFontOff);
+            default -> getString(R.string.QualityAuto);
+        };
     }
 }

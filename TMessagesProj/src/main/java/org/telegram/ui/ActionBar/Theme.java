@@ -3844,7 +3844,7 @@ public class Theme {
             themeInfo.assetName = "monet_dark.attheme";
             themeInfo.previewBackgroundColor = MonetHelper.getColor("n1_900");
             themeInfo.previewInColor = MonetHelper.getColor("n2_800");
-            themeInfo.previewOutColor = MonetHelper.getColor("a1_100");
+            themeInfo.previewOutColor = MonetHelper.getColor("a1_700");
             themeInfo.sortIndex = 7;
             themes.add(themeInfo);
             themesDict.put("Monet Dark", themeInfo);
@@ -3854,7 +3854,7 @@ public class Theme {
             themeInfo.assetName = "monet_dark.attheme";
             themeInfo.previewBackgroundColor = MonetHelper.getColor("n1_1000");
             themeInfo.previewInColor = MonetHelper.getColor("n2_800");
-            themeInfo.previewOutColor = MonetHelper.getColor("a1_100");
+            themeInfo.previewOutColor = MonetHelper.getColor("a1_700");
             themeInfo.sortIndex = 8;
             themes.add(themeInfo);
             themesDict.put("Monet AMOLED", themeInfo);

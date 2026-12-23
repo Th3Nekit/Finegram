@@ -72,4 +72,9 @@ public class HiddenPeoplePreferencesEntry extends BaseCGPreferencesEntry {
         return getString(entry.hideDialog
                 ? R.string.FG_Shadowban_Dialog : R.string.FG_Shadowban_Groups);
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_hidden_people";
+    }
 }

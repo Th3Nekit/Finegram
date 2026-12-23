@@ -26,12 +26,15 @@ public final class WaylineAuth {
     private static final long REFRESH_MARGIN_SEC = 3600L;
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 6000;
+    private static final long[] FAIL_BACKOFF_MS = {10_000L, 20_000L, 45_000L};
     private static final SecureRandom RNG = new SecureRandom();
     private static final Object LOCK = new Object();
     private static final AtomicBoolean prefetching = new AtomicBoolean(false);
 
     private static volatile String cachedSession;
     private static volatile long cachedExpirySec;
+    private static volatile long nextRetryAtMs;
+    private static volatile int consecutiveFails;
 
     private WaylineAuth() {
     }
@@ -56,11 +59,17 @@ public final class WaylineAuth {
         worker.start();
     }
 
+    static void resetBackoff() {
+        consecutiveFails = 0;
+        nextRetryAtMs = 0L;
+    }
+
     static void invalidate(String rejectedSession) {
         synchronized (LOCK) {
             if (!rejectedSession.equals(cachedSession)) return;
             cachedSession = null;
             cachedExpirySec = 0L;
+            nextRetryAtMs = 0L;
             SharedPreferences.Editor ed = FGBypassConfig.editor();
             ed.remove(PREF_SESSION);
             ed.remove(PREF_EXPIRY);
@@ -78,6 +87,10 @@ public final class WaylineAuth {
             if (ready != null) {
                 return ready;
             }
+            long nowMs = android.os.SystemClock.elapsedRealtime();
+            if (nowMs < nextRetryAtMs) {
+                throw new IOException("wayline auth backoff");
+            }
             IOException lastErr = null;
             long uid = resolveUid();
             String installId = DomainPool.installId();
@@ -85,11 +98,15 @@ public final class WaylineAuth {
                 try {
                     SessionResult res = requestSession(url, uid, installId, System.currentTimeMillis() / 1000L, true);
                     saveSession(res.session, res.expiry);
+                    resetBackoff();
                     return res.session;
                 } catch (IOException e) {
                     lastErr = e;
                 }
             }
+            int idx = Math.min(consecutiveFails, FAIL_BACKOFF_MS.length - 1);
+            consecutiveFails = Math.min(consecutiveFails + 1, FAIL_BACKOFF_MS.length);
+            nextRetryAtMs = android.os.SystemClock.elapsedRealtime() + FAIL_BACKOFF_MS[idx];
             throw lastErr != null ? lastErr : new IOException("wayline auth unavailable");
         }
     }

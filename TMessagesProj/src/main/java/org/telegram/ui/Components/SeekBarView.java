@@ -255,13 +255,16 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     boolean captured;
     float sx, sy;
+    private int lastHapticBucket = -1;
     boolean onTouch(MotionEvent ev) {
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             sx = ev.getX();
             sy = ev.getY();
+            lastHapticBucket = -1;
             return true;
         } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
             captured = false;
+            lastHapticBucket = -1;
             if (ev.getAction() == MotionEvent.ACTION_UP) {
                 final ViewConfiguration vc = ViewConfiguration.get(getContext());
                 if (Math.abs(ev.getY() - sy) < vc.getScaledTouchSlop()) {
@@ -349,6 +352,14 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
                         } else {
                             setSeekBarDrag(false, (float) thumbX / (float) (getMeasuredWidth() - selectorWidth));
                         }
+                    }
+                    int maxThumb = getMeasuredWidth() - selectorWidth;
+                    if (maxThumb > 0) {
+                        int bucket = Math.round(((float) thumbX / (float) maxThumb) * 20f);
+                        if (lastHapticBucket != -1 && bucket != lastHapticBucket) {
+                            com.th3nekit.finegram.core.ui.FGModernAndroidUI.hapticSegmentTick(this, true);
+                        }
+                        lastHapticBucket = bucket;
                     }
                     if (Build.VERSION.SDK_INT >= 21 && hoverDrawable != null) {
                         hoverDrawable.setHotspot(ev.getX(), ev.getY());
@@ -489,10 +500,17 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         innerPaint1.setColor(getThemedColor(Theme.key_player_progressBackground));
 
         float centerY = getMeasuredHeight() / 2f;
-        float left = selectorWidth / 2f, right = getMeasuredWidth() - selectorWidth / 2;
+        float left = selectorWidth / 2f, right = getMeasuredWidth() - selectorWidth / 2f;
         float top = centerY - AndroidUtilities.dp(lineWidthDp) / 2f, bottom = centerY + AndroidUtilities.dp(lineWidthDp) / 2f;
 
         boolean wave = wavyProgress && !twoSided;
+        boolean expressive = !wave && (timestamps == null || timestamps.isEmpty())
+                && com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        if (expressive) {
+            drawExpressiveSlider(canvas, thumbX, centerY, left, right);
+            drawTimestampLabel(canvas);
+            return;
+        }
         waveEnd = left + thumbX - dp(8);
         boolean animateWave = wave && musicWave.beginFrame(SystemClock.elapsedRealtime(), wavePlaying && !pressed,
                 isAttachedToWindow() && isShown() && hasWindowFocus() && SharedConfig.animationsEnabled()
@@ -581,6 +599,133 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             postInvalidateOnAnimation();
         } else if (animateWave) {
             postInvalidateDelayed(33);
+        }
+    }
+
+    private final Path m3TrackPath = new Path();
+    private final float[] m3Radii = new float[8];
+
+    private void drawExpressiveTrackSegment(Canvas canvas, float l, float t, float r, float b, float leftR, float rightR, Paint paint) {
+        if (r - l <= AndroidUtilities.dpf2(1f)) {
+            return;
+        }
+        float maxR = Math.min((b - t) * 0.5f, (r - l) * 0.5f);
+        float lr = Math.min(leftR, maxR);
+        float rr = Math.min(rightR, maxR);
+        m3Radii[0] = m3Radii[1] = lr;
+        m3Radii[2] = m3Radii[3] = rr;
+        m3Radii[4] = m3Radii[5] = rr;
+        m3Radii[6] = m3Radii[7] = lr;
+        rect.set(l, t, r, b);
+        m3TrackPath.rewind();
+        m3TrackPath.addRoundRect(rect, m3Radii, Path.Direction.CW);
+        canvas.drawPath(m3TrackPath, paint);
+    }
+
+    private void drawExpressiveSlider(Canvas canvas, int thumbX, float centerY, float left, float right) {
+        float trackHalf = AndroidUtilities.dpf2(4.25f);
+        float tTop = centerY - trackHalf;
+        float tBot = centerY + trackHalf;
+        float outerR = trackHalf;
+        float innerR = AndroidUtilities.dpf2(2f);
+        float thumbCenter = left + thumbX;
+
+        boolean needInvalidate = false;
+        long now = SystemClock.elapsedRealtime();
+        long dt = now - lastUpdateTime;
+        if (dt > 18) dt = 16;
+        lastUpdateTime = now;
+
+        float targetPress = pressed ? 1f : 0f;
+        float targetRad = AndroidUtilities.dp(pressed ? 8 : 6);
+        if (currentRadius != targetRad) {
+            float step = AndroidUtilities.dp(1) * (dt / 60.0f);
+            if (currentRadius < targetRad) {
+                currentRadius = Math.min(targetRad, currentRadius + step);
+            } else {
+                currentRadius = Math.max(targetRad, currentRadius - step);
+            }
+            needInvalidate = true;
+        }
+        float pressFrac = Utilities.clamp((currentRadius - AndroidUtilities.dp(6)) / Math.max(1f, AndroidUtilities.dp(2)), 0f, 1f);
+        if (transitionProgress < 1f) {
+            transitionProgress = Math.min(1f, transitionProgress + dt / 225f);
+            if (transitionProgress < 1f) needInvalidate = true;
+        }
+
+        float handleHalfW = AndroidUtilities.lerp(AndroidUtilities.dpf2(2f), AndroidUtilities.dpf2(1.75f), pressFrac);
+        float handleHalfH = AndroidUtilities.lerp(AndroidUtilities.dpf2(12f), AndroidUtilities.dpf2(13.5f), pressFrac);
+        float gap = AndroidUtilities.dpf2(5f);
+
+        float leftSegEnd = Math.min(right, thumbCenter - handleHalfW - gap);
+        float rightSegStart = Math.max(left, thumbCenter + handleHalfW + gap);
+
+        int bgColor = getThemedColor(Theme.key_player_progressBackground);
+        if (android.graphics.Color.alpha(bgColor) < 48) {
+            bgColor = ColorUtils.setAlphaComponent(outerPaint1.getColor(), 56);
+        }
+        innerPaint1.setColor(bgColor);
+
+        if (twoSided) {
+            float mid = (left + right) * 0.5f;
+            if (leftSegEnd > left) {
+                drawExpressiveTrackSegment(canvas, left, tTop, leftSegEnd, tBot, outerR, innerR, innerPaint1);
+            }
+            if (right > rightSegStart) {
+                drawExpressiveTrackSegment(canvas, rightSegStart, tTop, right, tBot, innerR, outerR, innerPaint1);
+            }
+            if (thumbCenter > mid) {
+                float aL = mid;
+                float aR = Math.min(right, thumbCenter - handleHalfW - gap);
+                if (aR > aL) {
+                    drawExpressiveTrackSegment(canvas, aL, tTop, aR, tBot, innerR, innerR, outerPaint1);
+                }
+            } else if (thumbCenter < mid) {
+                float aL = Math.max(left, thumbCenter + handleHalfW + gap);
+                float aR = mid;
+                if (aR > aL) {
+                    drawExpressiveTrackSegment(canvas, aL, tTop, aR, tBot, innerR, innerR, outerPaint1);
+                }
+            }
+        } else {
+            if (right > rightSegStart) {
+                drawExpressiveTrackSegment(canvas, rightSegStart, tTop, right, tBot, innerR, outerR, innerPaint1);
+            }
+            if (bufferedProgress > 0) {
+                innerPaint1.setColor(getThemedColor(Theme.key_player_progressCachedBackground));
+                float bufRight = Math.min(right, left + bufferedProgress * (right - left));
+                if (bufRight > rightSegStart) {
+                    drawExpressiveTrackSegment(canvas, rightSegStart, tTop, bufRight, tBot, innerR, outerR, innerPaint1);
+                }
+            }
+            if (leftSegEnd > left) {
+                if (minProgress >= 0) {
+                    float minX = Math.min(leftSegEnd, left + minProgress * (right - left));
+                    int wasAlpha = outerPaint1.getAlpha();
+                    outerPaint1.setAlpha((int) (0.50f * wasAlpha));
+                    drawExpressiveTrackSegment(canvas, left, tTop, minX, tBot, outerR, innerR, outerPaint1);
+                    outerPaint1.setAlpha(wasAlpha);
+                    if (leftSegEnd > minX) {
+                        drawExpressiveTrackSegment(canvas, minX, tTop, leftSegEnd, tBot, innerR, innerR, outerPaint1);
+                    }
+                } else {
+                    drawExpressiveTrackSegment(canvas, left, tTop, leftSegEnd, tBot, outerR, innerR, outerPaint1);
+                }
+            }
+        }
+
+        if (hoverDrawable != null && (pressed || pressFrac > 0.01f)) {
+            int dx = (int) (thumbCenter - AndroidUtilities.dp(16));
+            int dy = (int) (centerY - AndroidUtilities.dp(16));
+            hoverDrawable.setBounds(dx, dy, dx + AndroidUtilities.dp(32), dy + AndroidUtilities.dp(32));
+            hoverDrawable.draw(canvas);
+        }
+
+        rect.set(thumbCenter - handleHalfW, centerY - handleHalfH, thumbCenter + handleHalfW, centerY + handleHalfH);
+        canvas.drawRoundRect(rect, handleHalfW, handleHalfW, outerPaint1);
+
+        if (needInvalidate) {
+            postInvalidateOnAnimation();
         }
     }
 

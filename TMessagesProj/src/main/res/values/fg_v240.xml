@@ -33,6 +33,9 @@
     <string name="FG_ChatListSections_Margins_Wide">Wide</string>
     <string name="FG_ChatListSections_Topics">Cards in forum topics</string>
     <string name="FG_OpenSavedLocal">Saved</string>
+    <string name="FG_ProxyCheckAll">Check all</string>
+    <string name="FG_ProxyAddManual">Enter manually</string>
+    <string name="FG_ProxyAddLink">By link (VLESS, Hysteria2)</string>
     <string name="FG_ProxyImportClipboard">Import from clipboard</string>
     <string name="FG_ProxyImportDone">Imported proxies: %d</string>
     <string name="FG_ProxyImportEmpty">No new proxy links found in clipboard</string>

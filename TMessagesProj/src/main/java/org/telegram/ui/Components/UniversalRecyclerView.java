@@ -440,6 +440,7 @@ public class UniversalRecyclerView extends RecyclerListView {
         super.setSections(
             view -> {
                 if (view.getParent() != this) return false;
+                if (java.util.Objects.equals(view.getTag(), TAG_NOT_SECTION)) return false;
                 final ViewHolder viewHolder = getChildViewHolder(view);
                 return !UniversalAdapter.isShadow(viewHolder.getItemViewType());
             },

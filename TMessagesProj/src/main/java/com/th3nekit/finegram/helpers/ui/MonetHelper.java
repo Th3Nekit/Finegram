@@ -128,6 +128,18 @@ public class MonetHelper {
                 return adaptHue(primaryColor, Color.GREEN);
             }
         }
+        if (rawColor.startsWith("m3_")) {
+            boolean dark = Theme.isCurrentThemeDark();
+            return switch (rawColor) {
+                case "m3_surface" -> context.getColor(dark ? (amoled ? android.R.color.system_neutral1_1000 : android.R.color.system_neutral1_900) : android.R.color.system_neutral1_50);
+                case "m3_surface_container" -> context.getColor(dark ? android.R.color.system_neutral2_800 : android.R.color.system_neutral1_0);
+                case "m3_surface_container_high" -> context.getColor(dark ? android.R.color.system_neutral2_700 : android.R.color.system_neutral2_100);
+                case "m3_primary" -> context.getColor(dark ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
+                case "m3_primary_container" -> context.getColor(dark ? android.R.color.system_accent1_700 : android.R.color.system_accent1_100);
+                case "m3_on_primary_container" -> context.getColor(dark ? android.R.color.system_accent1_100 : android.R.color.system_accent1_900);
+                default -> 0;
+            };
+        }
         var group = rawColor.charAt(0) == 'a' ? 1 : 2;
         var palette = Integer.parseInt(rawColor.substring(1, 2));
         var alphaStart = rawColor.indexOf("_", 3);
@@ -150,6 +162,14 @@ public class MonetHelper {
         }
         try {
             var color = context.getColor(id);
+            if (group == 2 && shade >= 700 && shade < 1000) {
+                double[] oklch = OKLCH.rgb2oklch(OKLCH.rgb(color));
+                double maxChroma = palette == 1 ? 0.012 : 0.018;
+                if (oklch[1] > maxChroma) {
+                    oklch[1] = maxChroma;
+                    color = OKLCH.rgb(OKLCH.oklch2rgb(oklch));
+                }
+            }
             if (alpha != -1) {
                 color = ColorUtils.setAlphaComponent(color, alpha);
             }
@@ -162,20 +182,30 @@ public class MonetHelper {
 
     @SuppressLint("NewApi")
     public static int getSettingsIconBackgroundColor(int original) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme().isMonet()) {
-            return Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader);
-        } else {
-            return original;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme() != null && Theme.getActiveTheme().isMonet()) {
+            try {
+                boolean dark = Theme.isCurrentThemeDark();
+                return ApplicationLoader.applicationContext.getColor(
+                        dark ? android.R.color.system_accent1_700 : android.R.color.system_accent1_100);
+            } catch (Throwable ignored) {
+                return Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader);
+            }
         }
+        return original;
     }
 
     @SuppressLint("NewApi")
     public static int getSettingsIconForegroundColor(int original) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme().isMonet()) {
-            return Theme.getColor(Theme.key_windowBackgroundWhite);
-        } else {
-            return original;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme() != null && Theme.getActiveTheme().isMonet()) {
+            try {
+                boolean dark = Theme.isCurrentThemeDark();
+                return ApplicationLoader.applicationContext.getColor(
+                        dark ? android.R.color.system_accent1_100 : android.R.color.system_accent1_700);
+            } catch (Throwable ignored) {
+                return Theme.getColor(Theme.key_windowBackgroundWhite);
+            }
         }
+        return original;
     }
 
     private static class OverlayChangeReceiver extends BroadcastReceiver {

@@ -447,7 +447,7 @@ public class CherryZoomSliderView extends View {
         float tenths = normalized * 10f;
 
         if (normalized < 1f) {
-            return (float) Math.floor(tenths) / 10f;
+            return (float) Math.floor(tenths + 1.0E-3f) / 10f;
         }
 
         final float floor = (float) Math.floor(tenths);
@@ -1277,6 +1277,15 @@ public class CherryZoomSliderView extends View {
         return velocityTracker.getXVelocity();
     }
 
+    public boolean isTouchInInteractiveArea(float localX, float localY) {
+        if (!isEnabled() || toggleStops.length == 0) return false;
+        updateLayoutBounds();
+        if (!expanded && (minusButtonBounds.contains(localX, localY) || plusButtonBounds.contains(localX, localY))) {
+            return true;
+        }
+        return (expanded ? rulerTouchBounds : compactTouchBounds).contains(localX, localY);
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (!isEnabled() || toggleStops.length == 0) return false;
@@ -1504,6 +1513,26 @@ public class CherryZoomSliderView extends View {
         return stops;
     }
 
+    private float[] deduplicateDisplayStops(float[] stops, float unit) {
+        if (stops.length <= 1) return stops;
+        final ArrayList<Float> result = new ArrayList<>(stops.length);
+        String lastLabel = null;
+        for (float stop : stops) {
+            final String label = formatZoomNumber(stop);
+            if (label.equals(lastLabel)) {
+                if (Math.abs(stop - unit) <= 1.0E-4f) {
+                    result.set(result.size() - 1, stop);
+                }
+                continue;
+            }
+            result.add(stop);
+            lastLabel = label;
+        }
+        final float[] deduped = new float[result.size()];
+        for (int i = 0; i < result.size(); i++) deduped[i] = result.get(i);
+        return deduped;
+    }
+
     private static float[] buildToggleStops(boolean frontFace, float min, float max, float unit) {
         return boundStops(frontFace
                 ? new float[]{min, unit, 2f * unit}
@@ -1641,15 +1670,15 @@ public class CherryZoomSliderView extends View {
 
         minZoom = minRatio;
         maxZoom = maxRatio;
+        displayNormalizationFactor = unit;
         final float[] lensBreakpoints = frontFace ? null : cameraXController.getZoomShortcuts();
         if (lensBreakpoints != null && lensBreakpoints.length > 0) {
-            toggleStops = boundStops(lensBreakpoints, minRatio, maxRatio, true);
-            rulerStops = boundStops(lensBreakpoints, minRatio, maxRatio, true);
+            toggleStops = deduplicateDisplayStops(boundStops(lensBreakpoints, minRatio, maxRatio, true), unit);
+            rulerStops = deduplicateDisplayStops(boundStops(lensBreakpoints, minRatio, maxRatio, true), unit);
         } else {
-            toggleStops = buildToggleStops(frontFace, minRatio, maxRatio, unit);
-            rulerStops = buildRulerStops(minRatio, maxRatio, unit);
+            toggleStops = deduplicateDisplayStops(buildToggleStops(frontFace, minRatio, maxRatio, unit), unit);
+            rulerStops = deduplicateDisplayStops(buildRulerStops(minRatio, maxRatio, unit), unit);
         }
-        displayNormalizationFactor = unit;
         rebuildScale();
 
         zoom = clamp(cameraXController.getZoomRatio(), minRatio, maxRatio);

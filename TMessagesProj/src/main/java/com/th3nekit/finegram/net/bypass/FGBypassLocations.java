@@ -148,21 +148,18 @@ public final class FGBypassLocations {
 
     public static void measureAll(Runnable whenDone) {
         final List<Location> locations = all();
-        final java.util.concurrent.atomic.AtomicInteger left =
-                new java.util.concurrent.atomic.AtomicInteger(locations.size());
-        for (Location location : locations) {
-            final String id = location.id;
-            final String host = location.relayHost;
-            new Thread(() -> {
-                PING.put(host, WaylineRoute.measureLocation(id, 2500));
-                if (left.decrementAndGet() == 0 && whenDone != null) {
-                    org.telegram.messenger.AndroidUtilities.runOnUIThread(whenDone);
-                }
-            }, "fg-ping-" + host).start();
+        if (locations.isEmpty()) {
+            if (whenDone != null) whenDone.run();
+            return;
         }
-        if (locations.isEmpty() && whenDone != null) {
-            whenDone.run();
-        }
+        new Thread(() -> {
+            for (Location location : locations) {
+                PING.put(location.relayHost, WaylineRoute.measureLocation(location.id, 2500));
+            }
+            if (whenDone != null) {
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(whenDone);
+            }
+        }, "fg-ping-seq").start();
     }
 
     private static int measure(String host) {

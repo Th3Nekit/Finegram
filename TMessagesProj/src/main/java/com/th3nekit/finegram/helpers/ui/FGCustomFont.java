@@ -42,6 +42,9 @@ public final class FGCustomFont {
     private static final String KEY_ENABLED = "FG_CustomFont";
     private static final String KEY_NAME = "FG_CustomFontName";
     private static final String KEY_BOLD_NAME = "FG_CustomFontBoldName";
+    private static final String KEY_REGULAR_WEIGHT = "FG_CustomFontRegularWeight";
+    private static final String KEY_BOLD_WEIGHT = "FG_CustomFontBoldWeight";
+    private static final String KEY_FALLBACK_NAME = "FG_CustomFontFallbackName";
     private static final long MAX_SIZE = 60L * 1024 * 1024;
     private static final int MAX_FILES = 24;
 
@@ -79,8 +82,14 @@ public final class FGCustomFont {
 
         public Typeface get(int weight, boolean italic) {
             int w = weight <= 0 ? 400 : weight;
-            if (w > 400 && w < 600) {
-                w = mediumWeight;
+            int regOverride = getRegularWeight();
+            int boldOverride = getBoldWeight();
+            if (w <= 400 && regOverride > 0) {
+                w = regOverride;
+            } else if (w >= 600 && boldOverride > 0) {
+                w = boldOverride;
+            } else if (w > 400 && w < 600) {
+                w = boldOverride > 0 ? Math.max(400, boldOverride - 100) : mediumWeight;
             }
             w = Math.max(100, Math.min(1000, w));
             final int key = w * 2 + (italic ? 1 : 0);
@@ -149,6 +158,44 @@ public final class FGCustomFont {
 
     private static File dir() {
         return new File(ApplicationLoader.applicationContext.getFilesDir(), "fg_fonts");
+    }
+
+    private static File fallbackDir() {
+        return new File(ApplicationLoader.applicationContext.getFilesDir(), "fg_fonts_fallback");
+    }
+
+    private static List<File> fallbackFiles() {
+        File[] list = fallbackDir().listFiles((d, name) -> name.endsWith(".font"));
+        List<File> files = new ArrayList<>();
+        if (list != null) {
+            Arrays.sort(list, (a, b) -> a.getName().compareTo(b.getName()));
+            for (File f : list) {
+                if (f.isFile() && f.length() > 0) {
+                    files.add(f);
+                }
+            }
+        }
+        return files;
+    }
+
+    public static int getRegularWeight() {
+        return prefs().getInt(KEY_REGULAR_WEIGHT, 0);
+    }
+
+    public static void setRegularWeight(int weight) {
+        prefs().edit().putInt(KEY_REGULAR_WEIGHT, weight).apply();
+    }
+
+    public static int getBoldWeight() {
+        return prefs().getInt(KEY_BOLD_WEIGHT, 0);
+    }
+
+    public static void setBoldWeight(int weight) {
+        prefs().edit().putInt(KEY_BOLD_WEIGHT, weight).apply();
+    }
+
+    public static String getFallbackName() {
+        return fallbackFiles().isEmpty() ? null : prefs().getString(KEY_FALLBACK_NAME, null);
     }
 
     private static List<File> fontFiles() {
@@ -310,7 +357,12 @@ public final class FGCustomFont {
             return null;
         }
         try {
-            return new Typeface.CustomFallbackBuilder(builder.build())
+            Typeface.CustomFallbackBuilder customBuilder = new Typeface.CustomFallbackBuilder(builder.build());
+            FontFamily fallbackFamily = buildFallbackFamily();
+            if (fallbackFamily != null) {
+                customBuilder.addCustomFallback(fallbackFamily);
+            }
+            return customBuilder
                     .setSystemFallback("sans-serif")
                     .setStyle(new FontStyle(FontStyle.FONT_WEIGHT_NORMAL, FontStyle.FONT_SLANT_UPRIGHT))
                     .build();
@@ -318,6 +370,43 @@ public final class FGCustomFont {
             FinegramLogger.e(e);
             return null;
         }
+    }
+
+    private static FontFamily buildFallbackFamily() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return null;
+        }
+        List<File> fbs = fallbackFiles();
+        if (fbs.isEmpty()) {
+            return null;
+        }
+        List<Face> parsed = new ArrayList<>();
+        for (File file : fbs) {
+            parsed.addAll(parse(file));
+        }
+        List<Spec> specs = specs(parsed);
+        FontFamily.Builder builder = null;
+        Set<Integer> keys = new HashSet<>();
+        for (Spec spec : specs) {
+            int key = spec.weight * 2 + (spec.italic ? 1 : 0);
+            if (keys.contains(key)) continue;
+            try {
+                Font.Builder fb = new Font.Builder(spec.file)
+                        .setTtcIndex(spec.ttcIndex)
+                        .setWeight(spec.weight)
+                        .setSlant(spec.italic ? FontStyle.FONT_SLANT_ITALIC : FontStyle.FONT_SLANT_UPRIGHT);
+                if (spec.variation != null) {
+                    fb.setFontVariationSettings(spec.variation);
+                }
+                Font font = fb.build();
+                if (builder == null) builder = new FontFamily.Builder(font);
+                else builder.addFont(font);
+                keys.add(key);
+            } catch (Throwable e) {
+                FinegramLogger.e(e);
+            }
+        }
+        return builder != null ? builder.build() : null;
     }
 
     private static Typeface buildSingle(Spec spec) {
@@ -783,10 +872,144 @@ public final class FGCustomFont {
         }
     }
 
+    public static int importFiles(List<File> sourceFiles, String familyOverride, boolean replace) {
+        if (sourceFiles == null || sourceFiles.isEmpty()) {
+            return RESULT_INVALID;
+        }
+        File d = dir();
+        if (!d.isDirectory() && !d.mkdirs()) {
+            return RESULT_INVALID;
+        }
+        List<File> staged = new ArrayList<>();
+        try {
+            int index = 0;
+            for (File src : sourceFiles) {
+                if (src == null || !src.isFile() || parse(src).isEmpty()) {
+                    continue;
+                }
+                File tmp = new File(d, "dl_" + (index++) + ".tmp");
+                try (java.io.FileInputStream in = new java.io.FileInputStream(src);
+                     FileOutputStream out = new FileOutputStream(tmp)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, read);
+                    }
+                    out.getFD().sync();
+                }
+                staged.add(tmp);
+            }
+            if (staged.isEmpty()) {
+                return RESULT_INVALID;
+            }
+            List<File> existing = replace ? new ArrayList<>() : fontFiles();
+            List<File> candidate = new ArrayList<>(existing);
+            candidate.addAll(staged);
+            Loaded loaded = load(candidate);
+            if (loaded == null) {
+                return RESULT_INVALID;
+            }
+            if (replace) {
+                for (File old : fontFiles()) {
+                    old.delete();
+                }
+            }
+            int next = 0;
+            for (File tmp : staged) {
+                File target;
+                do {
+                    target = new File(d, String.format(Locale.US, "face_%02d.font", next++));
+                } while (target.exists());
+                if (!tmp.renameTo(target)) {
+                    return RESULT_INVALID;
+                }
+            }
+            SharedPreferences.Editor editor = prefs().edit();
+            editor.putBoolean(KEY_ENABLED, true);
+            editor.remove(KEY_BOLD_NAME);
+            String finalName = familyOverride != null && !familyOverride.isEmpty() ? familyOverride : loaded.family;
+            if (finalName != null) {
+                editor.putString(KEY_NAME, finalName);
+            }
+            editor.apply();
+            return RESULT_OK;
+        } catch (Throwable e) {
+            FinegramLogger.e(e);
+            return RESULT_INVALID;
+        } finally {
+            for (File tmp : staged) {
+                if (tmp.exists()) {
+                    tmp.delete();
+                }
+            }
+        }
+    }
+
+    public static int importFallback(Context context, List<Uri> uris) {
+        if (uris == null || uris.isEmpty()) {
+            return RESULT_INVALID;
+        }
+        File d = fallbackDir();
+        if (!d.isDirectory() && !d.mkdirs()) {
+            return RESULT_INVALID;
+        }
+        List<File> staged = new ArrayList<>();
+        try {
+            long total = 0;
+            int idx = 0;
+            for (Uri uri : uris) {
+                File tmp = new File(d, "fb_" + (idx++) + ".tmp");
+                staged.add(tmp);
+                try (InputStream in = context.getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(tmp)) {
+                    if (in == null) return RESULT_INVALID;
+                    byte[] buf = new byte[64 * 1024];
+                    int read;
+                    while ((read = in.read(buf)) > 0) {
+                        total += read;
+                        if (total > MAX_SIZE) return RESULT_TOO_BIG;
+                        out.write(buf, 0, read);
+                    }
+                    out.getFD().sync();
+                }
+                if (parse(tmp).isEmpty()) return RESULT_INVALID;
+            }
+            Loaded loaded = load(staged);
+            if (loaded == null) return RESULT_INVALID;
+            for (File old : fallbackFiles()) {
+                old.delete();
+            }
+            int next = 0;
+            for (File tmp : staged) {
+                File target = new File(d, String.format(Locale.US, "fb_%02d.font", next++));
+                if (!tmp.renameTo(target)) return RESULT_INVALID;
+            }
+            prefs().edit().putString(KEY_FALLBACK_NAME, loaded.family != null ? loaded.family : "Custom").apply();
+            return RESULT_OK;
+        } catch (Throwable e) {
+            FinegramLogger.e(e);
+            return RESULT_INVALID;
+        } finally {
+            for (File tmp : staged) {
+                if (tmp.exists()) tmp.delete();
+            }
+        }
+    }
+
+    public static void clearFallback() {
+        for (File f : fallbackFiles()) {
+            f.delete();
+        }
+        prefs().edit().remove(KEY_FALLBACK_NAME).apply();
+    }
+
     public static void reset() {
         for (File f : fontFiles()) {
             f.delete();
         }
-        prefs().edit().remove(KEY_NAME).remove(KEY_BOLD_NAME).putBoolean(KEY_ENABLED, false).apply();
+        clearFallback();
+        prefs().edit().remove(KEY_NAME).remove(KEY_BOLD_NAME)
+                .remove(KEY_REGULAR_WEIGHT).remove(KEY_BOLD_WEIGHT)
+                .putBoolean(KEY_ENABLED, false).apply();
     }
 }

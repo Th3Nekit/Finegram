@@ -1501,6 +1501,17 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             }
         }
 
+        if (!blurredNativeBackground && (params.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0
+                && com.th3nekit.finegram.core.ui.FGModernAndroidUI.isCrossWindowBlurSupported(getContext())) {
+            windowBlurEnabled = true;
+            if (!animatesWindow && params.dimAmount > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                int radius = Math.min(36, dp(12));
+                params.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                params.setBlurBehindRadius(radius);
+                lastWindowBlurRadius = radius;
+            }
+        }
+
         window.setAttributes(params);
 
         return rootView;
@@ -1776,6 +1787,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private void dismissWindow() {
         exiting = false;
         AndroidUtilities.cancelRunOnUIThread(exitTimeout);
+        if (lastWindowBlurRadius != 0) {
+            lastWindowBlurRadius = 0;
+            com.th3nekit.finegram.core.ui.FGModernAndroidUI.applyWindowBlurBehind(getWindow(), 0);
+        }
         try {
             super.dismiss();
         } catch (Throwable ignore) {
@@ -1797,6 +1812,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
     private View windowContentView;
     private float windowDim;
+    private boolean windowBlurEnabled;
+    private int lastWindowBlurRadius;
     private AnimatorSet windowAnimator;
     private ValueAnimator dimAnimator;
     private boolean exiting, exitAnimationEnded, exitKeyboardHidden;
@@ -1845,7 +1862,16 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         final ValueAnimator animator = dimAnimator = ValueAnimator.ofFloat(window.getAttributes().dimAmount, dim);
         animator.addUpdateListener(a -> {
             if (dimAnimator == animator) {
-                window.setDimAmount((float) a.getAnimatedValue());
+                float curDim = (float) a.getAnimatedValue();
+                window.setDimAmount(curDim);
+                if (windowBlurEnabled && windowDim > 0f) {
+                    int maxRadius = Math.min(36, dp(12));
+                    int radius = Math.round(maxRadius * Math.min(1f, Math.max(0f, curDim / windowDim)));
+                    if (radius != lastWindowBlurRadius) {
+                        lastWindowBlurRadius = radius;
+                        com.th3nekit.finegram.core.ui.FGModernAndroidUI.applyWindowBlurBehind(window, radius);
+                    }
+                }
             }
         });
         animator.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(CubicBezierInterpolator.EASE_BOTH);

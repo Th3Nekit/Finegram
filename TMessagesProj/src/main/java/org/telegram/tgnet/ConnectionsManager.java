@@ -67,6 +67,7 @@ import java.net.NetworkInterface;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -147,6 +148,7 @@ public class ConnectionsManager extends BaseController {
     public final static int RequestFlagSmallDownload = 131072;
     public final static int RequestFlagDownloadByteBudget = 262144;
 
+    public final static int ConnectionStateUnknown = 0;
     public final static int ConnectionStateConnecting = 1;
     public final static int ConnectionStateWaitingForNetwork = 2;
     public final static int ConnectionStateConnected = 3;
@@ -232,18 +234,25 @@ public class ConnectionsManager extends BaseController {
 
     private static int lastClassGuid = 1;
 
-    private static final ConnectionsManager[] Instance = new ConnectionsManager[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final AtomicReferenceArray<ConnectionsManager> Instance = new AtomicReferenceArray<>(UserConfig.MAX_ACCOUNT_COUNT);
     public static ConnectionsManager getInstance(int num) {
-        ConnectionsManager localInstance = Instance[num];
+        ConnectionsManager localInstance = Instance.get(num);
         if (localInstance == null) {
             synchronized (ConnectionsManager.class) {
-                localInstance = Instance[num];
+                localInstance = Instance.get(num);
                 if (localInstance == null) {
-                    Instance[num] = localInstance = new ConnectionsManager(num);
+                    localInstance = new ConnectionsManager(num);
+                    Instance.set(num, localInstance);
                 }
             }
         }
         return localInstance;
+    }
+
+    public static int getCachedConnectionState(int account) {
+        if (account < 0 || account >= Instance.length()) return ConnectionStateUnknown;
+        ConnectionsManager manager = Instance.get(account);
+        return manager != null ? manager.getConnectionState() : ConnectionStateUnknown;
     }
 
     public ConnectionsManager(int instance) {

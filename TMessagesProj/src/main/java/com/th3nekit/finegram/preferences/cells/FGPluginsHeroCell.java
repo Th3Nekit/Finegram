@@ -66,7 +66,10 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
 
     private final Theme.ResourcesProvider resourcesProvider;
     private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF cardRect = new RectF();
+    private int glowWidth;
+    private int glowAccent;
 
     private final LinearLayout content;
     private final FrameLayout top;
@@ -81,16 +84,18 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
 
     private Delegate delegate;
     private boolean introPlayed;
+    private String stackKey;
 
     public FGPluginsHeroCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        setTag(org.telegram.ui.Components.RecyclerListView.TAG_NOT_SECTION);
         setLayoutDirection(LocaleController.isRTL ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
         setWillNotDraw(false);
 
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(18));
+        content.setPadding(dp(30), dp(22), dp(30), dp(22));
         addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         top = new FrameLayout(context);
@@ -172,7 +177,7 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
     }
 
     private int accent() {
-        return Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider);
     }
 
     public void set(int total, CharSequence word, CharSequence stats,
@@ -188,23 +193,27 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
         statsView.setText(stats);
         statsView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
 
-        styleChip(storeChip, store, storeIcon, false, accent);
+        styleChip(storeChip, store, storeIcon, true, accent);
         styleChip(installChip, install, installIcon, false, accent);
-        styleChip(updatesChip, updates, updatesIcon, false, accent);
+        styleChip(updatesChip, updates, updatesIcon, updatesHighlighted, accent);
 
         fillStack(avatars);
         invalidate();
     }
 
     private int chipForeground(boolean filled) {
-        return Theme.getColor(filled ? Theme.key_featuredStickers_buttonText : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        return filled
+                ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimary(resourcesProvider)
+                : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
     }
 
     private Drawable chipBackground(boolean filled, int accent) {
-        final int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        return Theme.createSimpleSelectorRoundRectDrawable(dp(18),
-                filled ? accent : ColorUtils.setAlphaComponent(text, 20),
-                ColorUtils.setAlphaComponent(filled ? Color.WHITE : text, 40));
+        int fill = filled
+                ? accent
+                : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider);
+        int ripple = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, filled);
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(fill, ripple,
+                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CHIP_RADIUS_DP);
     }
 
     private void styleChip(TextView chip, CharSequence text, int icon, boolean filled, int accent) {
@@ -244,6 +253,12 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
     }
 
     private void fillStack(List<AvatarSpec> avatars) {
+        final StringBuilder key = new StringBuilder();
+        if (avatars != null) {
+            for (AvatarSpec spec : avatars) key.append(spec.id).append('|').append(spec.icon).append('\n');
+        }
+        if (key.toString().equals(stackKey)) return;
+        stackKey = key.toString();
         stackView.removeAllViews();
         final int count = Math.min(MAX_AVATARS, avatars == null ? 0 : avatars.size());
         stackView.setVisibility(count == 0 ? GONE : VISIBLE);
@@ -270,8 +285,7 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
     }
 
     private int sectionColor() {
-        return ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider),
-                accent(), 0.05f);
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider);
     }
 
     @Override
@@ -302,10 +316,22 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        cardRect.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
-        final float radius = dp(16);
-        cardPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+        float inset = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP);
+        cardRect.set(inset, dp(6), getMeasuredWidth() - inset, getMeasuredHeight() - dp(4));
+        final float radius = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.HERO_RADIUS_DP);
+        cardPaint.setColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider));
         canvas.drawRoundRect(cardRect, radius, radius, cardPaint);
+        final int curAccent = accent();
+        if (glowWidth != getMeasuredWidth() || glowAccent != curAccent) {
+            glowWidth = getMeasuredWidth();
+            glowAccent = curAccent;
+            glowPaint.setShader(new android.graphics.RadialGradient(
+                    cardRect.right - dp(44), cardRect.top + dp(34),
+                    Math.max(1f, cardRect.width() * 0.58f),
+                    new int[]{ColorUtils.setAlphaComponent(curAccent, 52), Color.TRANSPARENT},
+                    new float[]{0f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+        }
+        canvas.drawRoundRect(cardRect, radius, radius, glowPaint);
     }
 
     @Override

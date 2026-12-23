@@ -902,12 +902,18 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         drawBubbles(canvas, br, cPr, sr, alpha);
     }
 
+    private final Path bubbleClipPath = new Path();
+
     private void drawBubbles(Canvas canvas, float br, float cPr, float sr, int alpha) {
         if (type == TYPE_STORY) {
             return;
         }
         canvas.save();
-        if (isTop) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && transitionProgress >= 0.99f && flipVerticalProgress <= 0.01f && !rect.isEmpty()) {
+            bubbleClipPath.rewind();
+            bubbleClipPath.addRoundRect(rect, radius, radius, Path.Direction.CW);
+            canvas.clipOutPath(bubbleClipPath);
+        } else if (isTop) {
             canvas.clipRect(0, 0, getMeasuredWidth(), AndroidUtilities.lerp(rect.top, getMeasuredHeight(), CubicBezierInterpolator.DEFAULT.getInterpolation(flipVerticalProgress)) - (int) Math.ceil(rect.height() / 2f * (1f - transitionProgress)) + 1);
         } else {
             canvas.clipRect(0, AndroidUtilities.lerp(rect.bottom, 0, CubicBezierInterpolator.DEFAULT.getInterpolation(flipVerticalProgress)) - (int) Math.ceil(rect.height() / 2f * (1f - transitionProgress)) - 1, getMeasuredWidth(), AndroidUtilities.lerp(getMeasuredHeight() + dp(8), getPaddingTop() - expandSize(), CubicBezierInterpolator.DEFAULT.getInterpolation(flipVerticalProgress)));

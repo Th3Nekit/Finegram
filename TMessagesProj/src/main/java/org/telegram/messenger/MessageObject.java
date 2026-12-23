@@ -1525,7 +1525,7 @@ public class MessageObject {
             final boolean wide = !isDocuments && wideProbe.isWideModeSupported() && !AndroidUtilities.isTablet();
             if (wide) {
                 final int side = Math.max(1, Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y));
-                maxSizeWidth = Math.max(800, 1000 - (int) Math.ceil(AndroidUtilities.dp(wideProbe.getWideMessageBounds() - 9) * 1000f / side));
+                maxSizeWidth = Math.max(800, 1000 - (int) Math.ceil(AndroidUtilities.dp(wideProbe.getWideMessageBounds()) * 1000f / side));
                 firstSpanAdditionalSize = 1000 - maxSizeWidth;
             } else if (needShare) {
                 maxSizeWidth -= 50;
@@ -8249,7 +8249,11 @@ public class MessageObject {
             entities.add(entityItalic);
             return addEntitiesToText(text, entities, isOutOwner(), true, photoViewer, useManualParse);
         } else {
-            return addEntitiesToText(text, MessagesFilterHelper.INSTANCE.addSpoilerEntities(this, getEntities()), isOutOwner(), true, photoViewer, useManualParse);
+            boolean res = addEntitiesToText(text, MessagesFilterHelper.INSTANCE.addSpoilerEntities(this, getEntities()), isOutOwner(), true, photoViewer, useManualParse);
+            if (!photoViewer) {
+                com.th3nekit.finegram.chats.inline.FGInlineHighlights.apply(text);
+            }
+            return res;
         }
     }
 
@@ -8851,13 +8855,13 @@ public class MessageObject {
             }
         } else if (maxWidth == 0) {
             final boolean needDrawAvatarInternal = needDrawAvatarInternal();
-            maxWidth = generatedWithMinSize - dp(type == TYPE_ARTICLE ? 40 : isWideModeSupported() ? getWideMessageBounds() : 80);
+            maxWidth = generatedWithMinSize - dp(type == TYPE_ARTICLE ? 40 : isWideModeSupported() ? getWideMessageBounds() + 34 : 80);
             if (sideMenuEnabled) {
                 maxWidth -= dp(type == TYPE_ARTICLE ? ChatActivity.SIDE_MENU_WIDTH + 52 - 48 : 64);
             } else if (needDrawAvatarInternal && !isOutOwner() && !messageOwner.isThreadMessage) {
                 maxWidth -= dp(52);
             }
-            if (needDrawShareButton() && (isSaved || !isOutOwner())) {
+            if (needDrawShareButton() && (isSaved || !isOutOwner()) && !isWideModeSupported()) {
                 maxWidth -= dp(isSaved && isOutOwner() ? 40 : 14);
             }
             if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
@@ -14157,14 +14161,7 @@ public class MessageObject {
     }
 
     public int getWideMessageBounds() {
-        if (messageOwner != null && messageOwner.media != null && messageOwner.media.document != null) {
-            CharSequence caption = ChatsHelper.getInstance(currentAccount).getMessageContent(this);
-            boolean hasCaption = caption != null && caption.length() > 0;
-            if (hasCaption) {
-                return 60;
-            }
-        }
-        return 40;
+        return 18;
     }
 
 }

@@ -72,7 +72,44 @@ public class ProfilePillView extends View {
     }
 
     private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint eqPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF eqRect = new RectF();
     private final Path clipPath = new Path();
+    private boolean playbackSelected;
+    private boolean playbackPlaying;
+    private float playbackProgress;
+    private float animatedProgress;
+    private long lastProgressFrame;
+    private boolean eqFramePosted;
+    private final Runnable eqFrameRunnable = () -> {
+        eqFramePosted = false;
+        if (playbackPlaying && isShown()) {
+            invalidate();
+        }
+    };
+
+    public void setPlaybackState(boolean selected, boolean playing, float progress) {
+        float clamped = Utilities.clamp01(progress);
+        boolean changed = playbackSelected != selected || playbackPlaying != playing
+                || Math.abs(playbackProgress - clamped) > 0.001f;
+        playbackSelected = selected;
+        playbackPlaying = playing;
+        playbackProgress = clamped;
+        if (!selected) {
+            animatedProgress = 0f;
+            lastProgressFrame = 0;
+        } else if (Math.abs(clamped - animatedProgress) > 0.25f || animatedProgress == 0f) {
+            animatedProgress = clamped;
+        }
+        if (!playing && eqFramePosted) {
+            removeCallbacks(eqFrameRunnable);
+            eqFramePosted = false;
+        }
+        if (changed) {
+            invalidate();
+        }
+    }
 
     private final ButtonBounce bounce = new ButtonBounce(this);
 
@@ -281,8 +318,31 @@ public class ProfilePillView extends View {
         final float cy = getHeight() / 2f;
 
         final int iconSz = dp(13);
-        icon.setBounds(0, (int) cy - iconSz / 2, iconSz, (int) cy + iconSz / 2);
-        icon.draw(canvas);
+        if (playbackSelected) {
+            eqPaint.setColor(Theme.multAlpha(textColor, alpha));
+            float barW = dpf2(2.2f);
+            float gap = dpf2(1.8f);
+            float totalW = barW * 3 + gap * 2;
+            float startX = (iconSz - totalW) / 2f;
+            float maxH = dp(10.5f);
+            long now = android.os.SystemClock.uptimeMillis();
+            for (int i = 0; i < 3; i++) {
+                float level = playbackPlaying && SharedConfig.animationsEnabled()
+                        ? 0.30f + 0.70f * Math.abs((float) Math.sin(now / (180f + i * 43f) + i * 1.4f))
+                        : (i == 1 ? 0.55f : 0.32f);
+                float h = maxH * level;
+                float bx = startX + i * (barW + gap);
+                eqRect.set(bx, cy - h / 2f, bx + barW, cy + h / 2f);
+                canvas.drawRoundRect(eqRect, barW / 2f, barW / 2f, eqPaint);
+            }
+            if (playbackPlaying && SharedConfig.animationsEnabled() && isShown() && !eqFramePosted) {
+                eqFramePosted = true;
+                postDelayed(eqFrameRunnable, 33);
+            }
+        } else {
+            icon.setBounds(0, (int) cy - iconSz / 2, iconSz, (int) cy + iconSz / 2);
+            icon.draw(canvas);
+        }
 
         canvas.translate(dp(16.6f), 0);
         this.author.draw(canvas, 0, cy, textColor, alpha);
@@ -378,11 +438,50 @@ public class ProfilePillView extends View {
 
         canvas.save();
         canvas.clipPath(clipPath);
+        if (glass != null && modernPill) {
+            boolean lightPill = parentExpanded < 0.8f && isButtonColorLight();
+            progressPaint.setColor(Theme.multAlpha(Color.BLACK, (lightPill ? 0.06f : 0.28f) * alpha));
+            canvas.drawRect(rect, progressPaint);
+        }
+        if (playbackSelected) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (lastProgressFrame != 0 && SharedConfig.animationsEnabled()) {
+                float dt = Math.min(64f, now - lastProgressFrame);
+                animatedProgress += (playbackProgress - animatedProgress) * Math.min(1f, dt / 150f);
+                if (Math.abs(playbackProgress - animatedProgress) < 0.001f) {
+                    animatedProgress = playbackProgress;
+                }
+            } else {
+                animatedProgress = playbackProgress;
+            }
+            lastProgressFrame = now;
+            float fillW = rect.width() * Utilities.clamp01(animatedProgress);
+            if (fillW > 0.5f) {
+                boolean lightPill = parentExpanded < 0.8f && isButtonColorLight();
+                progressPaint.setColor(Theme.multAlpha(lightPill ? Color.BLACK : Color.WHITE, (lightPill ? 0.14f : 0.24f) * alpha));
+                if (LocaleController.isRTL) {
+                    canvas.drawRect(rect.right - fillW, rect.top, rect.right, rect.bottom, progressPaint);
+                } else {
+                    canvas.drawRect(rect.left, rect.top, rect.left + fillW, rect.bottom, progressPaint);
+                }
+            }
+            if (Math.abs(playbackProgress - animatedProgress) >= 0.001f && isShown() && !eqFramePosted) {
+                eqFramePosted = true;
+                postDelayed(eqFrameRunnable, 33);
+            }
+        }
         canvas.translate(rect.left + dp(8), modernPill ? rect.centerY() - getHeight() / 2f : 0);
         drawContent(canvas, alpha);
 
         canvas.restore();
 
         canvas.restore();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(eqFrameRunnable);
+        eqFramePosted = false;
+        super.onDetachedFromWindow();
     }
 }

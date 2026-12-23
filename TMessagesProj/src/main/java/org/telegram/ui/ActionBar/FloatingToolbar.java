@@ -608,7 +608,14 @@ public final class FloatingToolbar {
             if (mPopupWindow.isShowing()) {
                 mPopupWindow.update(mCoordsOnWindow.x, mCoordsOnWindow.y, mPopupWindow.getWidth(), mPopupWindow.getHeight());
             } else {
-                mPopupWindow.showAtLocation(mParent, Gravity.NO_GRAVITY, mCoordsOnWindow.x, mCoordsOnWindow.y);
+                if (mParent == null || !mParent.isAttachedToWindow() || mParent.getWindowToken() == null) {
+                    return;
+                }
+                try {
+                    mPopupWindow.showAtLocation(mParent, Gravity.NO_GRAVITY, mCoordsOnWindow.x, mCoordsOnWindow.y);
+                } catch (android.view.WindowManager.BadTokenException ignored) {
+                    return;
+                }
             }
             setTouchableSurfaceInsetsComputer();
             runShowAnimation();

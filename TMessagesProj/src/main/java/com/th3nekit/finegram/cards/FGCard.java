@@ -61,7 +61,6 @@ public abstract class FGCard extends FrameLayout {
     protected final Theme.ResourcesProvider resourcesProvider;
 
     private static final int CHIP_HEIGHT_DP = 32;
-    private static final int STACK_INSET_DP = 4;
     private static final int CORNER_RADIUS_DP = 12;
 
     private static final int CHIP_PADDING_DP = 10;
@@ -73,10 +72,6 @@ public abstract class FGCard extends FrameLayout {
     private static final TimeInterpolator RESIZE_INTERPOLATOR = CubicBezierInterpolator.EASE_OUT_QUINT;
 
     private final LinearLayout content;
-    private final Paint backFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint backStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF backRect = new RectF();
-    private float stackDepth = 1f;
     protected final ImageView iconView;
     protected final AnimatedTextView textView;
     private final CardBackground background;
@@ -116,8 +111,6 @@ public abstract class FGCard extends FrameLayout {
         setClipToPadding(false);
         setMinimumHeight(AndroidUtilities.dp(44));
         setMinimumWidth(AndroidUtilities.dp(44));
-        backStroke.setStyle(Paint.Style.STROKE);
-        backStroke.setStrokeWidth(AndroidUtilities.dpf2(0.7f));
 
         background = new CardBackground(0xff2b2b2b, 0xff202020,
                 Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
@@ -141,9 +134,7 @@ public abstract class FGCard extends FrameLayout {
             if (r - l != or - ol || b - t != ob - ot) v.invalidateOutline();
         });
         int chipGravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
-        addView(content, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, CHIP_HEIGHT_DP, chipGravity,
-                LocaleController.isRTL ? STACK_INSET_DP : 0, 5,
-                LocaleController.isRTL ? 0 : STACK_INSET_DP, 7));
+        addView(content, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, CHIP_HEIGHT_DP, chipGravity, 0, 5, 0, 7));
 
         iconView = new ImageView(context);
         iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
@@ -303,11 +294,6 @@ public abstract class FGCard extends FrameLayout {
         resolvedForeground = fg = colors.foreground;
         background.setColors(colors.top, colors.bottom, fg);
         textView.setTextColor(fg);
-        int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        int tint = colorMode == FGCardsConfig.COLOR_MODE_PALETTE ? colors.top
-                : flat ? Theme.getColor(Theme.key_dialogButton, resourcesProvider) : brandTop;
-        backFill.setColor(ColorUtils.blendARGB(base, tint, 0.10f));
-        backStroke.setColor(Theme.multAlpha(fg, 0.15f));
         invalidate();
         if (iconVisible) iconView.setColorFilter(fg);
         onColorsApplied(fg);
@@ -422,8 +408,6 @@ public abstract class FGCard extends FrameLayout {
         int gravity = Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         if (lp != null) {
             lp.gravity = gravity;
-            lp.leftMargin = AndroidUtilities.dp(LocaleController.isRTL ? STACK_INSET_DP : 0);
-            lp.rightMargin = AndroidUtilities.dp(LocaleController.isRTL ? 0 : STACK_INSET_DP);
             content.setLayoutParams(lp);
         }
     }
@@ -444,7 +428,7 @@ public abstract class FGCard extends FrameLayout {
     }
 
     private void applyMaxChipWidth() {
-        int chrome = content.getPaddingLeft() + content.getPaddingRight() + AndroidUtilities.dp(STACK_INSET_DP);
+        int chrome = content.getPaddingLeft() + content.getPaddingRight();
         if (iconVisible) chrome += AndroidUtilities.dp(ICON_SIZE_DP + ICON_GAP_DP); 
         int textMax = maxChipWidth > 0 ? Math.max(1, maxChipWidth - chrome) : 0;
         if (appliedTextMaxWidth == textMax) return;
@@ -558,7 +542,6 @@ public abstract class FGCard extends FrameLayout {
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        drawStackLayers(canvas);
         super.dispatchDraw(canvas);
         LoadingDrawable ld = loadingDrawable;
         if (ld != null && (loading || ld.isDisappearing()) && !ld.isDisappeared()) {
@@ -577,30 +560,6 @@ public abstract class FGCard extends FrameLayout {
             ld.setBounds(loadingRect);
             ld.draw(canvas);
             invalidate();
-        }
-    }
-
-    void setStackDepth(float depth) {
-        depth = Math.max(0f, Math.min(1f, depth));
-        if (stackDepth == depth) return;
-        stackDepth = depth;
-        invalidate();
-    }
-
-    private void drawStackLayers(Canvas canvas) {
-        if (content.getWidth() <= 0 || stackDepth <= 0f) return;
-        float direction = LocaleController.isRTL ? -1f : 1f;
-        float radius = AndroidUtilities.dp(CORNER_RADIUS_DP);
-        for (int layer = 2; layer >= 1; layer--) {
-            float x = direction * AndroidUtilities.dp(2 * layer);
-            float y = AndroidUtilities.dp(layer);
-            backRect.set(content.getLeft() + x, content.getTop() + y,
-                    content.getRight() + x, content.getBottom() + y - AndroidUtilities.dp(2));
-            int alpha = Math.round(255 * stackDepth * (layer == 1 ? 0.72f : 0.42f));
-            backFill.setAlpha(alpha);
-            backStroke.setAlpha(Math.round(alpha * 0.22f));
-            canvas.drawRoundRect(backRect, radius, radius, backFill);
-            canvas.drawRoundRect(backRect, radius, radius, backStroke);
         }
     }
 

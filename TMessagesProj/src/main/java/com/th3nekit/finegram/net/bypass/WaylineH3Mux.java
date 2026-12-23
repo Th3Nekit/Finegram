@@ -32,6 +32,7 @@ import javax.crypto.Cipher;
 
 public final class WaylineH3Mux {
 
+    private static final boolean H3_ENABLED = false;
     private static final int MAX_CONSECUTIVE_FAILS = 2;
     private static final long COOLDOWN_MS = 45_000L;
     private static final SecureRandom RNG = new SecureRandom();
@@ -51,7 +52,7 @@ public final class WaylineH3Mux {
     }
 
     public static boolean isSupported() {
-        return Build.VERSION.SDK_INT >= 34 && !engineInitFailed && getEngine() != null;
+        return H3_ENABLED && Build.VERSION.SDK_INT >= 34 && !engineInitFailed && getEngine() != null;
     }
 
     public static boolean inCooldown() {
@@ -68,8 +69,8 @@ public final class WaylineH3Mux {
         if (obfsInit64 == null || obfsInit64.length < 64) {
             throw new IllegalArgumentException("obfsInit64 must be >= 64 bytes");
         }
-        if (Build.VERSION.SDK_INT < 34) {
-            throw new IOException("http3 requires android 14+");
+        if (!H3_ENABLED || Build.VERSION.SDK_INT < 34) {
+            throw new IOException("http3 disabled on tcp-only relay");
         }
         if (inCooldown()) {
             throw new IOException("h3 in cooldown");
@@ -151,8 +152,6 @@ public final class WaylineH3Mux {
                     storage.mkdirs();
                 }
                 invokeOpt(builderCls, builder, "setStoragePath", new Class<?>[]{String.class}, storage.getAbsolutePath());
-                Method addHint = builderCls.getMethod("addQuicHint", String.class, int.class, int.class);
-                addHint.invoke(builder, "ams.th3web.com", 443, 443);
                 Object built = builderCls.getMethod("build").invoke(builder);
                 engineInstance = built;
                 return built;

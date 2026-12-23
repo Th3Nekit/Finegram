@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_NetworkStatus_LocalReady">Local proxy ready</string>
+    <string name="FG_NetworkStatus_Telegram">Telegram (this account): %1$s. This status does not identify the route.</string>
+    <string name="FG_NetworkStatus_TelegramConnected">connected</string>
+    <string name="FG_NetworkStatus_TelegramConnecting">connecting</string>
+    <string name="FG_NetworkStatus_TelegramWaiting">waiting for network</string>
+    <string name="FG_NetworkStatus_TelegramUnknown">unknown</string>
+</resources>

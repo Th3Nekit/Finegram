@@ -79,6 +79,9 @@ public final class MessageMenuPreviewLayout extends FrameLayout {
             @Override
             protected void onScrollChanged(int x, int y, int oldX, int oldY) {
                 super.onScrollChanged(x, y, oldX, oldY);
+                if (reactions != null) {
+                    reactions.setTranslationY(-y);
+                }
                 listener.scroll(-y);
             }
         };
@@ -161,6 +164,7 @@ public final class MessageMenuPreviewLayout extends FrameLayout {
             int x = reactionsX - position[0];
             y = reactionsY - position[1];
             reactions.layout(x, y, x + reactionsWidth, y + reactionsHeight);
+            reactions.setTranslationY(-scroller.getScrollY());
         }
     }
 

@@ -31,6 +31,7 @@ public final class FGButtonGlass {
 
     private Object node;
     private boolean ready;
+    private boolean recording;
     private boolean unavailable;
     private float nodeTop;
     private Bitmap overlay;
@@ -43,13 +44,16 @@ public final class FGButtonGlass {
 
     public void begin(Canvas canvas, Backdrop backdrop, int width, float offsetY, float top, float height) {
         ready = false;
-        if (backdrop == null || unavailable || width <= 0 || Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated()) return;
+        if (recording || backdrop == null || unavailable || width <= 0 || Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated()) return;
+        recording = true;
         try {
             record(backdrop, width, offsetY, top, height);
             ready = true;
         } catch (Throwable e) {
             unavailable = true;
             FileLog.e(e);
+        } finally {
+            recording = false;
         }
     }
 
@@ -78,7 +82,7 @@ public final class FGButtonGlass {
 
     public void draw(Canvas canvas, RectF bounds, float radius, int color, float alpha) {
         if (alpha <= 0f || bounds.isEmpty()) return;
-        if (ready && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated()) drawBlur(canvas, bounds, radius, alpha);
+        if (ready && !recording && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated()) drawBlur(canvas, bounds, radius, alpha);
         fillPaint.setColor(color);
         fillPaint.setAlpha((int) (Color.alpha(color) * alpha));
         canvas.drawRoundRect(bounds, radius, radius, fillPaint);

@@ -25,6 +25,7 @@ object FinegramAppearanceConfig {
     private val sharedPreferences: SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
 
     var classicAppearance by sharedPreferences.boolean("FG_ClassicAppearance", false)
+    var expressiveStyle by sharedPreferences.boolean("FG_M3Expressive", true)
 
     var centerTitle by sharedPreferences.boolean("AP_CenterTitle", true)
     var headerTitleMarquee by sharedPreferences.boolean("FG_HeaderTitleMarquee", true)

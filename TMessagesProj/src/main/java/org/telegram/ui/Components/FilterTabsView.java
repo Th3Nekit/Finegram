@@ -20,10 +20,6 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
-import android.graphics.Shader;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -35,6 +31,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -189,7 +186,8 @@ public class FilterTabsView extends FrameLayout {
         }
 
         public boolean setTitle(String newTitle, ArrayList<TLRPC.MessageEntity> newEntities, boolean noanimate) {
-            if (TextUtils.equals(title, newTitle)) {
+            boolean hasCustom = newEntities != null && !newEntities.isEmpty();
+            if (!hasCustom && TextUtils.equals(title, newTitle) && this.noanimate == noanimate && !(title instanceof Spanned && ((Spanned) title).getSpans(0, title.length(), AnimatedEmojiSpan.class).length > 0)) {
                 return false;
             }
             title = (verticalIconTabs || tabMode != FinegramAppearanceConfig.TAB_TYPE_ICON) ? new SpannableStringBuilder(newTitle) : "";
@@ -451,7 +449,7 @@ public class FilterTabsView extends FrameLayout {
                 textX = textX * changeProgress + animateFromTextX * (1f - changeProgress);
             }
 
-            if (!TextUtils.equals(currentTab.title, currentText)) {
+            if (!sameTabTitle(currentTab.title, currentText)) {
                 currentText = currentTab.title;
                 textLayout = new StaticLayout(currentText, textPaint, dp(400), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false);
                 textLayoutEmojis = AnimatedEmojiSpan.update(currentTab.noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, textLayoutEmojis, textLayout);
@@ -838,7 +836,7 @@ public class FilterTabsView extends FrameLayout {
                 changed = true;
             }
 
-            if (lastTitle != null && !currentTab.title.equals(lastTitle)) {
+            if (lastTitle != null && !sameTabTitle(currentTab.title, lastTitle)) {
                 boolean animateOut;
                 CharSequence maxStr;
                 CharSequence substring;
@@ -853,7 +851,9 @@ public class FilterTabsView extends FrameLayout {
                 }
                 int startFrom = AndroidUtilities.charSequenceIndexOf(maxStr, substring);
                 if (startFrom >= 0) {
-                    CharSequence text = Emoji.replaceEmoji(maxStr, textPaint.getFontMetricsInt(), false);
+                    CharSequence text = (maxStr instanceof Spanned && ((Spanned) maxStr).getSpans(0, maxStr.length(), AnimatedEmojiSpan.class).length > 0)
+                            ? maxStr
+                            : Emoji.replaceEmoji(maxStr, textPaint.getFontMetricsInt(), false);
                     SpannableStringBuilder inStr = new SpannableStringBuilder(text);
                     SpannableStringBuilder stabeStr = new SpannableStringBuilder(text);
                     if (startFrom != 0) {
@@ -1506,45 +1506,6 @@ public class FilterTabsView extends FrameLayout {
 
     BlurredBackgroundDrawable blurredBackgroundDrawable;
     private BlurredBackgroundDrawable glassSelectorDrawable;
-    private final Paint folderRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path folderRimPath = new Path();
-    private final Matrix folderRimMatrix = new Matrix();
-    private LinearGradient folderRimGradient;
-    private float folderRimScroll;
-
-    public void onContentScrolled(int dy) {
-        if (glassSelectorDrawable == null || dy == 0) return;
-        folderRimScroll = (folderRimScroll + dy / dpf2(240)) % (float) (Math.PI * 2);
-        updateFolderRimPosition();
-        invalidate();
-    }
-
-    private void updateFolderRimPosition() {
-        if (folderRimGradient == null) return;
-        float phase = (float) Math.sin(folderRimScroll);
-        folderRimMatrix.setTranslate(getWidth() * 0.2f * phase, 0);
-        folderRimGradient.setLocalMatrix(folderRimMatrix);
-        folderRimPaint.setAlpha(100 + Math.round(25 * phase));
-    }
-
-    private void updateFolderRim() {
-        if (getWidth() <= dp(50)) return;
-        int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        int highlight = ColorUtils.blendARGB(base, Color.WHITE, 0.85f);
-        folderRimGradient = new LinearGradient(0, 0, getWidth(), 0,
-                new int[]{ColorUtils.setAlphaComponent(highlight, 30), highlight, ColorUtils.setAlphaComponent(highlight, 30)},
-                new float[]{0, 0.5f, 1}, Shader.TileMode.CLAMP);
-        folderRimPaint.setShader(folderRimGradient);
-        folderRimPaint.setStyle(Paint.Style.STROKE);
-        folderRimPaint.setStrokeWidth(dpf2(0.8f));
-        folderRimPath.rewind();
-        folderRimPath.moveTo(dpf2(9.5f), dp(25));
-        folderRimPath.quadTo(dpf2(9.5f), dpf2(9.5f), dp(25), dpf2(9.5f));
-        folderRimPath.lineTo(getWidth() - dp(25), dpf2(9.5f));
-        folderRimPath.quadTo(getWidth() - dpf2(9.5f), dpf2(9.5f), getWidth() - dpf2(9.5f), dp(25));
-        updateFolderRimPosition();
-    }
-
     public void setBlurredBackground(BlurredBackgroundDrawable drawable) {
         setBackground(blurredBackgroundDrawable = drawable);
     }
@@ -1559,7 +1520,6 @@ public class FilterTabsView extends FrameLayout {
         drawable.setThickness(dp(5));
         drawable.setIntensity(1f);
         drawable.setCallback(this);
-        updateFolderRim();
         invalidate();
     }
 
@@ -1658,6 +1618,27 @@ public class FilterTabsView extends FrameLayout {
 
     public void resetTabId() {
         selectedTabId = -1;
+    }
+
+    private static boolean sameTabTitle(CharSequence a, CharSequence b) {
+        if (a == b) return true;
+        if (!TextUtils.equals(a, b)) return false;
+        AnimatedEmojiSpan[] sa = a instanceof Spanned ? ((Spanned) a).getSpans(0, a.length(), AnimatedEmojiSpan.class) : null;
+        AnimatedEmojiSpan[] sb = b instanceof Spanned ? ((Spanned) b).getSpans(0, b.length(), AnimatedEmojiSpan.class) : null;
+        int la = sa == null ? 0 : sa.length;
+        int lb = sb == null ? 0 : sb.length;
+        if (la != lb) return false;
+        if (la == 0) return true;
+        Spanned spa = (Spanned) a;
+        Spanned spb = (Spanned) b;
+        for (int i = 0; i < la; i++) {
+            if (sa[i].getDocumentId() != sb[i].getDocumentId()
+                    || spa.getSpanStart(sa[i]) != spb.getSpanStart(sb[i])
+                    || spa.getSpanEnd(sa[i]) != spb.getSpanEnd(sb[i])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public CharSequence text(String t, ArrayList<TLRPC.MessageEntity> e)  {
@@ -1947,7 +1928,6 @@ public class FilterTabsView extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        updateFolderRim();
         clipPath.rewind();
         if (verticalIconTabs) {
             clipPath.addRoundRect(dp(8), dp(8), w - dp(8), h - dp(8),
@@ -1963,9 +1943,6 @@ public class FilterTabsView extends FrameLayout {
         canvas.save();
         canvas.clipPath(clipPath);
         super.dispatchDraw(canvas);
-        if (glassSelectorDrawable != null && folderRimGradient != null) {
-            canvas.drawPath(folderRimPath, folderRimPaint);
-        }
         if (unreadOnlyBannerProgress > 0 && unreadOnlyBanner != null) {
             final int wasAlpha = Theme.dividerPaint.getAlpha();
             Theme.dividerPaint.setAlpha((int) (wasAlpha * unreadOnlyBannerProgress));
@@ -1988,7 +1965,6 @@ public class FilterTabsView extends FrameLayout {
         listView.setSelectorDrawableColor(Theme.getColor(selectorColorKey, resourcesProvider));
         listView.invalidateViews();
         listView.invalidate();
-        updateFolderRim();
         if (unreadOnlyBanner != null) {
             unreadOnlyBanner.updateColors();
         }

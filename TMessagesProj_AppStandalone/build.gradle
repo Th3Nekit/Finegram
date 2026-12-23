@@ -68,6 +68,8 @@ tasks.configureEach { task ->
     }
 }
 
+def splitAbis = ['arm64-v8a', 'armeabi-v7a']
+
 android {
     compileSdk 36
     buildToolsVersion = '36.0.0'
@@ -199,8 +201,71 @@ android {
         enable true
         reset()
         //noinspection ChromeOsAbiSupport
-        include "arm64-v8a", "armeabi-v7a"
+        include(*splitAbis)
         universalApk true
+    }
+}
+
+def compactApk = { File apk, String abi ->
+    def foreign = splitAbis - abi
+    def isForeign = { String name ->
+        name.startsWith('assets/chaquopy/') && foreign.any {
+            name.contains("/bootstrap-native/$it/") || name.endsWith("-${it}.imy")
+        }
+    }
+    def run = { List<String> command, Map<String, String> environment = [:] ->
+        def builder = new ProcessBuilder(command).redirectErrorStream(true)
+        builder.environment().putAll(environment)
+        def process = builder.start()
+        def output = process.inputStream.text
+        if (process.waitFor() != 0) {
+            throw new GradleException("${new File(command[0]).name}: $output")
+        }
+    }
+    def tools = new File(androidComponents.sdkComponents.sdkDirectory.get().asFile, "build-tools/${android.buildToolsVersion}")
+    def zipalign = new File(tools, org.gradle.internal.os.OperatingSystem.current().isWindows() ? 'zipalign.exe' : 'zipalign')
+    def trimmed = new File(apk.parentFile, "${apk.name}.trimmed")
+    def aligned = new File(apk.parentFile, "${apk.name}.aligned")
+    def before = apk.length()
+
+    new java.util.zip.ZipFile(apk).withCloseable { source ->
+        new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(trimmed))).withCloseable { target ->
+            target.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
+            source.entries().each { entry ->
+                if (isForeign(entry.name)) return
+                def copy = new java.util.zip.ZipEntry(entry.name)
+                copy.setTime(entry.time)
+                copy.setMethod(entry.method)
+                if (entry.method == java.util.zip.ZipEntry.STORED) {
+                    copy.setSize(entry.size)
+                    copy.setCompressedSize(entry.size)
+                    copy.setCrc(entry.crc)
+                }
+                target.putNextEntry(copy)
+                source.getInputStream(entry).withCloseable { target << it }
+                target.closeEntry()
+            }
+        }
+    }
+    run([zipalign.path, '-f', '-P', '16', '4', trimmed.path, aligned.path])
+    def signing = android.signingConfigs.release
+    run([new File(System.getProperty('java.home'), 'bin/java').path, '-jar', new File(tools, 'lib/apksigner.jar').path, 'sign',
+         '--ks', signing.storeFile.path, '--ks-key-alias', signing.keyAlias,
+         '--ks-pass', 'env:FG_STORE_PASSWORD', '--key-pass', 'env:FG_KEY_PASSWORD',
+         '--v1-signing-enabled', 'false', '--v3-signing-enabled', 'false', '--v4-signing-enabled', 'false',
+         '--out', apk.path, aligned.path],
+            [FG_STORE_PASSWORD: signing.storePassword, FG_KEY_PASSWORD: signing.keyPassword])
+    trimmed.delete()
+    aligned.delete()
+    println "${apk.name}: ${before.intdiv(1024)} -> ${apk.length().intdiv(1024)} KB"
+}
+
+tasks.matching { it.name == 'packageAfatStandalone' }.configureEach {
+    doLast {
+        def apkDir = layout.buildDirectory.dir('outputs/apk/afat/standalone').get().asFile
+        splitAbis.each { abi ->
+            apkDir.listFiles()?.findAll { it.name.endsWith("-${abi}.apk") }?.each { compactApk(it, abi) }
+        }
     }
 }
 

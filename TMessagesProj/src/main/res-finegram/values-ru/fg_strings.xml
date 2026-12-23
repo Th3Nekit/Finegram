@@ -126,6 +126,8 @@
     <string name="FG_ExportSettings">Экспорт настроек</string>
     <string name="FG_ImportSettings">Импорт настроек</string>
     <string name="FG_ImportSettingsAlert">Настройки клиента будут заменены. Файл из чужих рук может сделать клиент непригодным для работы.</string>
+    <string name="FG_ResetSettings">Сбросить настройки</string>
+    <string name="FG_ResetSettingsAlert">Сбросить все настройки Finegram к значениям по умолчанию\? Аккаунты, чаты и API-ключи останутся нетронутыми.</string>
     <string name="FG_OpenStickerPack">Нажмите для открытия стикера</string>
     <string name="FG_OpenEmojiPack">Нажмите для открытия эмодзи</string>
 
@@ -710,12 +712,12 @@
     <string name="FG_Bypass_Route_Tgws">Flowseal · H2</string>
     <string name="FG_Bypass_Route_Relay">Наш сервер · VLESS</string>
     <string name="FG_Bypass_Route_Mixed">Автоматически</string>
-    <string name="FG_Bypass_Route_Wayline">Wayline · H3/H2</string>
-    <string name="FG_Bypass_Route_Mixed_Desc">Сообщения идут через Wayline (HTTP/3 и HTTP/2), файлы через Flowseal H2. Если один маршрут недоступен, используется другой.</string>
-    <string name="FG_Bypass_Route_Wayline_Desc">Весь трафик Telegram идёт через Wayline HTTP/3 QUIC с автоматическим откатом на HTTP/2.</string>
-    <string name="FG_Bypass_Route_Wayline_Short">HTTP/3 QUIC и HTTP/2</string>
+    <string name="FG_Bypass_Route_Wayline">Wayline · H2</string>
+    <string name="FG_Bypass_Route_Mixed_Desc">Сообщения идут через Wayline (HTTP/2), файлы через Flowseal H2. Если один маршрут недоступен, используется другой.</string>
+    <string name="FG_Bypass_Route_Wayline_Desc">Весь трафик Telegram идёт через Wayline HTTP/2.</string>
+    <string name="FG_Bypass_Route_Wayline_Short">HTTP/2</string>
     <string name="FG_Bypass_Route_Tgws_Desc">Трафик Telegram идёт через Flowseal HTTP/2 и Cloudflare без обращения к нашим серверам.</string>
-    <string name="FG_Bypass_Route_Relay_Desc">Трафик идёт через наш VLESS-сервер с TLS или Reality. Если он не отвечает, временно включается Wayline (HTTP/3 и HTTP/2).</string>
+    <string name="FG_Bypass_Route_Relay_Desc">Трафик идёт через наш VLESS-сервер с TLS или Reality. Если он не отвечает, временно включается Wayline (HTTP/2).</string>
     <string name="FG_Plugins_InstallConfirm">Установить</string>
     <string name="FG_MessageMenuBehaviour">Поведение</string>
     <string name="FG_MessageMenuUnifiedScroll">Сохранять размер меню</string>
@@ -743,6 +745,12 @@
     <string name="FG_Plugins_Update">Обновить</string>
     <string name="FG_Plugins_Updated">Плагин обновлён</string>
     <string name="FG_Plugins_UpdateFailed">Не удалось обновить плагин</string>
+    <string name="FG_Plugins_Updating">Обновление…</string>
+    <string name="FG_Plugins_UpdatedCount">Обновлено плагинов: %1$d из %2$d</string>
+    <string name="FG_Plugins_FilterAll">Все</string>
+    <string name="FG_Plugins_FilterEnabled">Включённые</string>
+    <string name="FG_Plugins_FilterDisabled">Выключенные</string>
+    <string name="FG_Plugins_FilterUpdates">С обновлением</string>
     <string name="FG_Plugins_UpdatesFound_one">Можно обновить %1$d плагин</string>
     <string name="FG_Plugins_UpdatesFound_few">Можно обновить %1$d плагина</string>
     <string name="FG_Plugins_UpdatesFound_many">Можно обновить %1$d плагинов</string>
@@ -774,6 +782,11 @@
     <string name="FG_Cards_HiddenHeader">Скрытые карточки</string>
     <string name="FG_Cards_GrantLocation">Дать доступ</string>
     <string name="FG_Cards_NameWeather">Погода</string>
+    <string name="FG_Cards_WeatherHere">Моё местоположение</string>
+    <string name="FG_Cards_WeatherOther">Выбрать город</string>
+    <string name="FG_Cards_WeatherCityHint">Название города</string>
+    <string name="FG_Cards_WeatherNotFound">Город не найден</string>
+    <string name="FG_Cards_WeatherFailed">Не удалось найти, проверьте интернет</string>
     <string name="FG_Cards_NameGram">Gram</string>
     <string name="FG_Cards_NameBitcoin">Биткоин</string>
     <string name="FG_Cards_NameUsd">Доллар США</string>
@@ -1211,6 +1224,8 @@
     <string name="FG_GlassSolidStroke_Desc">Равномерная обводка по всему контуру стеклянных плашек.</string>
     <string name="FG_JoinedInput">Единая плашка ввода</string>
     <string name="FG_JoinedInput_Desc">Объединять скрепку, поле ввода и кнопку отправки одним фоном в режиме iOS.</string>
+    <string name="FG_DynamicSendMerge">Слияние кнопки отправки при вводе</string>
+    <string name="FG_DynamicSendMerge_Desc">Плавно объединять кнопку отправки с полем ввода при наборе текста, оставляя скрепку отдельной.</string>
     <string name="FG_MenuBeforeAttach">Меню перед скрепкой</string>
     <string name="FG_MenuBeforeAttach_Desc">Располагать меню бота слева от скрепки в режиме ввода iOS.</string>
     <string name="FG_CustomDeletedMark">Своя подпись удалённых</string>

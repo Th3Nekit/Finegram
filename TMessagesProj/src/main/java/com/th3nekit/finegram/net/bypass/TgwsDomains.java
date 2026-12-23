@@ -44,21 +44,26 @@ public final class TgwsDomains {
             "zaftuzsftqdq.com",
     };
 
-    private static final String MIRROR_URL = "https://th3web.com/finegram/ws-domains.txt";
+    private static final String[] REMOTE_SOURCES = {
+            "https://raw.githubusercontent.com/Flowseal/tg-ws-proxy/main/.github/cfproxy-domains.txt",
+            "https://raw.githubusercontent.com/oruviyex18/AndMTProto/main/.github/cfproxy-domains.txt",
+            "https://raw.githubusercontent.com/spatiumstas/tg-ws-proxy-go/main-go/.github/cfproxy-domains.txt",
+            "https://th3web.com/finegram/ws-domains.txt",
+    };
 
-    private static final String UPSTREAM_URL =
-            "https://raw.githubusercontent.com/Flowseal/tg-ws-proxy/main/.github/cfproxy-domains.txt";
+    private static final String GITHUB_RAW_FALLBACK_IP = "185.199.109.133";
 
     private static final String KEY_LIST = "tgws_domains";
     private static final String KEY_FETCHED = "tgws_domains_at";
 
-    private static final long REFRESH_INTERVAL_MS = 6L * 60 * 60 * 1000;
+    private static final long REFRESH_INTERVAL_MS = 2L * 60 * 60 * 1000;
 
     private static final int FETCH_TIMEOUT_MS = 5_000;
 
     private static final int MIN_VALID = 3;
 
     private static final AtomicBoolean fetching = new AtomicBoolean(false);
+    private static final AtomicBoolean launchRefreshDone = new AtomicBoolean(false);
 
     private static volatile List<String> cached;
 
@@ -138,25 +143,56 @@ public final class TgwsDomains {
         return decoded.length() > ".co.uk".length() ? decoded : null;
     }
 
+    public static void refreshOnLaunchAsync() {
+        if (!launchRefreshDone.compareAndSet(false, true)) {
+            refreshIfStale();
+            return;
+        }
+        startRefresh(FGBypassConfig.prefs(), System.currentTimeMillis());
+    }
+
     public static void refreshIfStale() {
         SharedPreferences prefs = FGBypassConfig.prefs();
         long last = prefs.getLong(KEY_FETCHED, 0);
         long now = System.currentTimeMillis();
         if (now - last < REFRESH_INTERVAL_MS && now >= last) return;
+        startRefresh(prefs, now);
+    }
+
+    private static void startRefresh(SharedPreferences prefs, long now) {
         if (!fetching.compareAndSet(false, true)) return;
         final Thread worker = new Thread(() -> {
             try {
-                String body = fetch(MIRROR_URL);
-                if (parse(body).size() < MIN_VALID) {
-                    body = fetch(UPSTREAM_URL);
-                }
-                List<String> parsed = parse(body);
-                if (parsed.size() >= MIN_VALID) {
-                    synchronized (TgwsDomains.class) {
-                        cached = parsed;
+                LinkedHashSet<String> merged = new LinkedHashSet<>();
+                String nonce = Long.toHexString(System.nanoTime());
+                for (String baseUrl : REMOTE_SOURCES) {
+                    String url = baseUrl.contains("raw.githubusercontent.com")
+                            ? baseUrl + "?r=" + nonce : baseUrl;
+                    String body = fetch(url);
+                    List<String> parsed = parse(body);
+                    if (parsed.size() < MIN_VALID && baseUrl.contains("raw.githubusercontent.com")) {
+                        body = fetchViaIp(url, GITHUB_RAW_FALLBACK_IP);
+                        parsed = parse(body);
                     }
-                    prefs.edit().putString(KEY_LIST, body).putLong(KEY_FETCHED, now).apply();
-                    WsBypassCore.dbg("tgws: обновлён список, доменов " + parsed.size());
+                    if (parsed.size() >= MIN_VALID) {
+                        merged.addAll(parsed);
+                        if (merged.size() >= 20 && baseUrl.contains("Flowseal/tg-ws-proxy")) {
+                            break;
+                        }
+                    }
+                }
+                if (merged.size() >= MIN_VALID) {
+                    merged.addAll(parse(join(BUILT_IN)));
+                    List<String> finalList = new ArrayList<>(merged);
+                    synchronized (TgwsDomains.class) {
+                        cached = finalList;
+                    }
+                    StringBuilder persisted = new StringBuilder(finalList.size() * 20);
+                    for (String d : finalList) {
+                        persisted.append(d).append('\n');
+                    }
+                    prefs.edit().putString(KEY_LIST, persisted.toString()).putLong(KEY_FETCHED, now).apply();
+                    WsBypassCore.dbg("tgws: обновлён список, доменов " + finalList.size());
                 } else {
                     WsBypassCore.dbg("tgws: список не обновлён");
                 }
@@ -171,6 +207,48 @@ public final class TgwsDomains {
             worker.start();
         } catch (Throwable t) {
             fetching.set(false);
+        }
+    }
+
+    private static String fetchViaIp(String url, String ip) {
+        java.net.Socket raw = null;
+        javax.net.ssl.SSLSocket ssl = null;
+        try {
+            URL u = new URL(url);
+            String host = u.getHost();
+            String path = u.getPath() + (u.getQuery() != null ? "?" + u.getQuery() : "");
+            raw = new java.net.Socket();
+            raw.connect(new java.net.InetSocketAddress(ip, 443), FETCH_TIMEOUT_MS);
+            raw.setSoTimeout(FETCH_TIMEOUT_MS);
+            ssl = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault())
+                    .createSocket(raw, host, 443, true);
+            ssl.startHandshake();
+            if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.getSession())) {
+                return "";
+            }
+            java.io.OutputStream out = ssl.getOutputStream();
+            out.write(("GET " + path + " HTTP/1.0\r\nHost: " + host
+                    + "\r\nAccept: text/plain\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            try (InputStream in = ssl.getInputStream()) {
+                byte[] chunk = new byte[4096];
+                int read;
+                while ((read = in.read(chunk)) > 0 && buffer.size() < 64 * 1024) {
+                    buffer.write(chunk, 0, read);
+                }
+            }
+            String full = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+            int sep = full.indexOf("\r\n\r\n");
+            if (sep < 0) return "";
+            String header = full.substring(0, sep);
+            if (!header.contains(" 200 ")) return "";
+            return full.substring(sep + 4);
+        } catch (Throwable ignored) {
+            return "";
+        } finally {
+            try { if (ssl != null) ssl.close(); } catch (Throwable ignored) {}
+            try { if (raw != null) raw.close(); } catch (Throwable ignored) {}
         }
     }
 

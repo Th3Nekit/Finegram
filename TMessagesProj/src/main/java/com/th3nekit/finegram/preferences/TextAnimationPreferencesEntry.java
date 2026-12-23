@@ -128,4 +128,9 @@ public class TextAnimationPreferencesEntry extends BaseCGPreferencesEntry {
             updateRows(true);
         }
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_text_animation";
+    }
 }

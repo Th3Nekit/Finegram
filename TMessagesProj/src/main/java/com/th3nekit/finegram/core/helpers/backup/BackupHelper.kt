@@ -15,8 +15,10 @@ import android.content.DialogInterface
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.edit
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import org.json.JSONArray
 import org.json.JSONObject
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController.getString
@@ -112,6 +114,56 @@ object BackupHelper {
         }
     }
 
+    fun resetSettings(fragment: BaseFragment?) {
+        val context = fragment?.context ?: return
+        resetSettings(context)
+    }
+
+    fun resetSettings(context: Context) {
+        AlertDialog.Builder(context).apply {
+            setTitle(getString(R.string.FG_ResetSettings))
+            setMessage(getString(R.string.FG_ResetSettingsAlert))
+            setNegativeButton(getString(R.string.Cancel), null)
+            setPositiveButton(getString(R.string.Reset)) { _, _ ->
+                resetSettingsConfirmed(context)
+            }
+            val dialog = show()
+            val button = dialog.getButton(DialogInterface.BUTTON_POSITIVE) as? TextView
+            button?.setTextColor(Theme.getColor(Theme.key_text_RedBold))
+        }
+    }
+
+    private fun resetSettingsConfirmed(context: Context) {
+        try {
+            val mainPrefs = context.getSharedPreferences(MAIN_PREFS, Activity.MODE_PRIVATE)
+            val mainKeys = mainPrefs.all.keys.toList()
+            mainPrefs.edit(commit = true) {
+                for (key in mainKeys) {
+                    if (isOwnKey(key)) {
+                        remove(key)
+                    }
+                }
+            }
+            for (name in DEDICATED_PREFS) {
+                context.getSharedPreferences(name, Activity.MODE_PRIVATE).edit(commit = true) {
+                    clear()
+                }
+            }
+
+            val dialog = AlertDialog(context, 0)
+            dialog.setTitle(FGTitles.appName())
+            dialog.setMessage(getString(R.string.FG_RestartToApply))
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
+            dialog.setPositiveButton(getString(R.string.BotUnblock)) { _, _ ->
+                AppRestartHelper.restartApp(context)
+            }
+            dialog.show()
+        } catch (e: Exception) {
+            handleError(context, e)
+        }
+    }
+
     private fun importSettingsConfirmed(file: File, context: Context) {
         try {
             val json = readJsonObjectWithGson(file)
@@ -120,6 +172,8 @@ object BackupHelper {
             val dialog = AlertDialog(context, 0)
             dialog.setTitle(FGTitles.appName())
             dialog.setMessage(getString(R.string.FG_RestartToApply))
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
             dialog.setPositiveButton(getString(R.string.BotUnblock)) { _, _ ->
                 AppRestartHelper.restartApp(context)
             }
@@ -156,30 +210,75 @@ object BackupHelper {
     }
 
     private fun restoreSharedPreferences(json: JsonObject, context: Context) {
-        for ((spName, data) in json.entrySet()) {
+        val spEntries = json.entrySet()
+        for ((spName, data) in spEntries) {
+            if (!data.isJsonObject) continue
+            val isMain = spName == MAIN_PREFS
+            val isDedicated = spName in DEDICATED_PREFS
+            if (!isMain && !isDedicated) continue
+
             val prefs = context.getSharedPreferences(spName, Activity.MODE_PRIVATE)
-            prefs.edit {
+            val existingKeys = prefs.all.keys.toList()
+            prefs.edit(commit = true) {
+                if (isMain) {
+                    for (existing in existingKeys) {
+                        if (isOwnKey(existing)) {
+                            remove(existing)
+                        }
+                    }
+                } else {
+                    clear()
+                }
                 for ((keyRaw, valueElement) in data.asJsonObject.entrySet()) {
-                    var key = keyRaw
-                    val plain = key.removeSuffix("_long").removeSuffix("_float")
-                    if (!isOwnKey(plain)) continue
-                    val value = valueElement.asJsonPrimitive
+                    val plain = keyRaw.removeSuffix("_long").removeSuffix("_float")
+                    if (isMain && !isOwnKey(plain)) continue
+                    if (spName == PREFS_OWED_REPLIES && plain.startsWith("dismissed_")) continue
+                    writeJsonValue(this, keyRaw, plain, valueElement)
+                }
+            }
+        }
+    }
+
+    private fun writeJsonValue(
+        editor: android.content.SharedPreferences.Editor,
+        keyRaw: String,
+        plain: String,
+        element: JsonElement
+    ) {
+        if (element.isJsonNull) return
+        runCatching {
+            when {
+                element.isJsonArray -> {
+                    val set = LinkedHashSet<String>()
+                    for (item in element.asJsonArray) {
+                        if (!item.isJsonNull && item.isJsonPrimitive) {
+                            set.add(item.asString)
+                        }
+                    }
+                    editor.putStringSet(plain, set)
+                }
+                element.isJsonPrimitive -> {
+                    val value = element.asJsonPrimitive
                     when {
-                        value.isBoolean -> putBoolean(key, value.asBoolean)
+                        value.isBoolean -> editor.putBoolean(plain, value.asBoolean)
                         value.isNumber -> {
+                            val rawText = value.asString
                             when {
-                                key.endsWith("_long") -> {
-                                    key = key.removeSuffix("_long")
-                                    putLong(key, value.asLong)
+                                keyRaw.endsWith("_long") -> editor.putLong(plain, value.asLong)
+                                keyRaw.endsWith("_float") -> editor.putFloat(plain, value.asFloat)
+                                rawText.contains('.') || rawText.contains('e') || rawText.contains('E') ->
+                                    editor.putFloat(plain, value.asFloat)
+                                else -> {
+                                    val asLong = value.asLong
+                                    if (asLong in Int.MIN_VALUE..Int.MAX_VALUE) {
+                                        editor.putInt(plain, asLong.toInt())
+                                    } else {
+                                        editor.putLong(plain, asLong)
+                                    }
                                 }
-                                key.endsWith("_float") -> {
-                                    key = key.removeSuffix("_float")
-                                    putFloat(key, value.asFloat)
-                                }
-                                else -> putInt(key, value.asInt)
                             }
                         }
-                        else -> putString(key, value.asString)
+                        else -> editor.putString(plain, value.asString)
                     }
                 }
             }
@@ -204,34 +303,68 @@ object BackupHelper {
         } catch (_: Exception) {}
     }
 
+    private const val MAIN_PREFS = "mainconfig"
+    private const val PREFS_OWED_REPLIES = "fg_owed_replies"
+
+    private val DEDICATED_PREFS = listOf(
+        "finegram_cards",
+        "finegram_drawer",
+        "finegram_profile_pills",
+        "fg_ghost_exceptions",
+        PREFS_OWED_REPLIES
+    )
+
     private val OWN_PREFIXES = listOf("FG_", "CP_", "AP_", "SP_", "EP_")
+
+    private val EXTRA_MAIN_KEYS = setOf(
+        "replacePunctuationMarks",
+        "editTextSuggestionsFix",
+        "audioSource",
+        "sendVideosMaxQuality",
+        "translationKeyboardTarget",
+        "translationTarget",
+        "translationTargetGemini"
+    )
 
     private val SECRET_KEYS = setOf("CP_GeminiApiKey")
 
     private fun isOwnKey(key: String): Boolean =
-        key !in SECRET_KEYS && OWN_PREFIXES.any { key.startsWith(it) }
+        key !in SECRET_KEYS && (key in EXTRA_MAIN_KEYS || OWN_PREFIXES.any { key.startsWith(it) })
 
     private fun backupSettingsJson(context: Context): String {
         val json = JSONObject()
-        spToJSON("mainconfig", json, context)
+        spToJSON(MAIN_PREFS, json, context, filterOwn = true)
+        for (name in DEDICATED_PREFS) {
+            spToJSON(name, json, context, filterOwn = false)
+        }
         return json.toString(4)
     }
 
-    private fun spToJSON(name: String, target: JSONObject, context: Context) {
+    private fun spToJSON(name: String, target: JSONObject, context: Context, filterOwn: Boolean) {
         val prefs = context.getSharedPreferences(name, Activity.MODE_PRIVATE)
         val jsonPrefs = JSONObject()
 
         for ((keyRaw, value) in prefs.all) {
-            var key = keyRaw
-            if (!isOwnKey(key)) continue
+            if (value == null) continue
+            if (filterOwn && !isOwnKey(keyRaw)) continue
+            if (name == PREFS_OWED_REPLIES && keyRaw.startsWith("dismissed_")) continue
             when (value) {
-                is Long -> key += "_long"
-                is Float -> key += "_float"
+                is Long -> jsonPrefs.put("${keyRaw}_long", value)
+                is Float -> jsonPrefs.put("${keyRaw}_float", value.toDouble())
+                is Set<*> -> {
+                    val arr = JSONArray()
+                    for (item in value) {
+                        if (item is String) arr.put(item)
+                    }
+                    jsonPrefs.put(keyRaw, arr)
+                }
+                else -> jsonPrefs.put(keyRaw, value)
             }
-            jsonPrefs.put(key, value)
         }
 
-        target.put(name, jsonPrefs)
+        if (filterOwn || jsonPrefs.length() > 0) {
+            target.put(name, jsonPrefs)
+        }
     }
 
 }

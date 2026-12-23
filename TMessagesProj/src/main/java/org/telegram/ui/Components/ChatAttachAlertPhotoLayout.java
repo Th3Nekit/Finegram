@@ -1395,7 +1395,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 context, resourcesProvider, true);
         cherryZoomControlView.hideImmediately();
         container.addView(cherryZoomControlView, LayoutHelper.createFrame(
-                LayoutHelper.WRAP_CONTENT, 56, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 0, 0, 0, 130));
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 0, 0, 0, 126));
         zoomControlView.setDelegate(zoom -> {
             if (cameraView != null) {
                 cameraView.setZoom(cameraZoom = zoom);
@@ -2385,6 +2385,14 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (zoomControlView.getTag() != null && hitRect.contains((int) event.getX(), (int) event.getY())) {
                 return false;
             }
+            if (cherryZoomControlView != null && cherryZoomControlView.getVisibility() == View.VISIBLE) {
+                cherryZoomControlView.getHitRect(hitRect);
+                if (hitRect.contains((int) event.getX(), (int) event.getY())
+                        && cherryZoomControlView.isTouchInInteractiveArea(
+                                event.getX() - hitRect.left, event.getY() - hitRect.top)) {
+                    return false;
+                }
+            }
             if (!takingPhoto && !dragging) {
                 if (event.getPointerCount() == 2) {
                     pinchStartDistance = (float) Math.hypot(event.getX(1) - event.getX(0), event.getY(1) - event.getY(0));
@@ -2406,7 +2414,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                             pinchStartDistance = newDistance;
                             zoomWas = true;
                         }
-                    } else if (cameraView instanceof CameraXView && cherryZoomControlView != null) {
+                    } else if (cameraView instanceof CameraXView && cherryZoomControlView != null
+                            && FinegramCameraConfig.INSTANCE.getLensSwitcher()) {
                         final float factor = newDistance / pinchStartDistance;
                         pinchStartDistance = newDistance;
                         cherryZoomControlView.scaleZoom(factor);
@@ -2456,6 +2465,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                                         ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(recordTime, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(zoomControlView, View.ALPHA, 0.0f),
+                                        ObjectAnimator.ofFloat(cherryZoomControlView, View.ALPHA, 0.0f),
+                                        ObjectAnimator.ofFloat(lensSwitcher, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(lockAnimationView, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(evControlView, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(flashModeButton[0], View.ALPHA, 0.0f),
@@ -2465,6 +2476,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                                     animatorSet.playTogether(
                                         ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(zoomControlView, View.ALPHA, 0.0f),
+                                        ObjectAnimator.ofFloat(cherryZoomControlView, View.ALPHA, 0.0f),
+                                        ObjectAnimator.ofFloat(lensSwitcher, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(evControlView, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(effectSelector, View.ALPHA, 0.0f),
                                         ObjectAnimator.ofFloat(lockAnimationView, View.ALPHA, 0.0f),
@@ -2498,6 +2511,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                                 animatorSet.playTogether(
                                         ObjectAnimator.ofFloat(cameraView, View.TRANSLATION_Y, 0.0f),
                                         ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 1.0f),
+                                        ObjectAnimator.ofFloat(cherryZoomControlView, View.ALPHA, 1.0f),
                                         ObjectAnimator.ofFloat(recordTime, View.ALPHA, 1.0f),
                                         ObjectAnimator.ofFloat(lockAnimationView, View.ALPHA, 1.0f)
                                 );
@@ -2507,6 +2521,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                                     ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 1.0f),
                                     ObjectAnimator.ofFloat(counterTextView, View.ALPHA, 1.0f),
                                     ObjectAnimator.ofFloat(zoomControlView, View.ALPHA, 1.0f),
+                                    ObjectAnimator.ofFloat(cherryZoomControlView, View.ALPHA, 1.0f),
+                                    ObjectAnimator.ofFloat(lensSwitcher, View.ALPHA, lensSwitcher.getVisibility() == View.VISIBLE ? 1.0f : 0.0f),
                                     ObjectAnimator.ofFloat(evControlView, View.ALPHA, 1.0f),
                                     ObjectAnimator.ofFloat(effectSelector, View.ALPHA, 1.0f),
                                     ObjectAnimator.ofFloat(flashModeButton[0], View.ALPHA, 1.0f),
@@ -2784,7 +2800,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void showZoomControls(boolean show, boolean animated) {
-        if (show && CameraXUtils.isCurrentCameraCameraX() && cameraView instanceof CameraXView) {
+        if (show && CameraXUtils.isCurrentCameraCameraX() && cameraView instanceof CameraXView
+                && FinegramCameraConfig.INSTANCE.getLensSwitcher()) {
             return;
         }
         if (zoomControlView.getTag() != null && show || zoomControlView.getTag() == null && !show) {
@@ -2960,8 +2977,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 ((CameraXView) cameraView).rebind();
             }
             if (cherryZoomControlView != null) {
-                zoomControlView.setVisibility(View.GONE);
-                cherryZoomControlView.refreshCameraZoom((CameraXView) cameraView);
+                if (FinegramCameraConfig.INSTANCE.getLensSwitcher()) {
+                    zoomControlView.setVisibility(View.GONE);
+                    cherryZoomControlView.refreshCameraZoom((CameraXView) cameraView);
+                } else {
+                    cherryZoomControlView.unbindCamera();
+                }
             }
         } else if (cherryZoomControlView != null) {
             cherryZoomControlView.unbindCamera();
@@ -3107,6 +3128,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return;
         }
         boolean available = cameraOpened
+                && !isCameraXBackend()
                 && FinegramCameraConfig.INSTANCE.getLensSwitcher()
                 && cameraView instanceof com.th3nekit.finegram.camera.CameraZoomTarget
                 && AndroidUtilities.displaySize.x < AndroidUtilities.displaySize.y;
@@ -3142,7 +3164,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             com.th3nekit.finegram.camera.CameraZoomTarget camera =
                     (com.th3nekit.finegram.camera.CameraZoomTarget) cameraView;
             if (cherryZoomControlView != null && cameraView instanceof CameraXView && cameraOpened) {
-                cherryZoomControlView.refreshCameraZoom(camera);
+                if (FinegramCameraConfig.INSTANCE.getLensSwitcher()) {
+                    cherryZoomControlView.refreshCameraZoom(camera);
+                } else {
+                    cherryZoomControlView.unbindCamera();
+                }
             }
             if (!camera.isZoomReady()) return;
             float ratio = camera.getZoomRatio();
@@ -4294,7 +4320,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             return;
         }
         if (id == sticker) {
-            FinegramMessagesConfig.INSTANCE.setPhotoAsSticker(true);
             if (parentAlert.editingMessageObject == null && parentAlert.baseFragment instanceof ChatActivity && ((ChatActivity) parentAlert.baseFragment).isInScheduleMode()) {
                 AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) parentAlert.baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                     parentAlert.delegate.didPressedButton(9, true, notify, scheduleDate, scheduleRepeatPeriod, 0, parentAlert.isCaptionAbove(), false, 0);
@@ -5175,6 +5200,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         } else if (view == lensSwitcher) {
             lensSwitcher.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dp(48), View.MeasureSpec.EXACTLY));
             return true;
+        } else if (view == cherryZoomControlView) {
+            cherryZoomControlView.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST));
+            return true;
         } else if (view == evControlView) {
             if (isPortrait) {
                 evControlView.measure(View.MeasureSpec.makeMeasureSpec(dp(50), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dp(300), View.MeasureSpec.EXACTLY));
@@ -5268,6 +5298,22 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 lensSwitcher.layout(0, bottom - dp(126 + 96 + 38 + 54) - navbar, width, bottom - dp(126 + 96 + 38 + 6) - navbar);
             } else {
                 lensSwitcher.layout(0, bottom - dp(126 + 54) - navbar, width, bottom - dp(126 + 6) - navbar);
+            }
+            return true;
+        } else if (view == cherryZoomControlView) {
+            int cw = cherryZoomControlView.getMeasuredWidth();
+            int ch = cherryZoomControlView.getMeasuredHeight();
+            if (isPortrait) {
+                int cx = (width - cw) / 2;
+                int cb = cameraPhotoRecyclerView.getVisibility() == View.VISIBLE
+                        ? bottom - dp(126 + 96 + 38) - navbar
+                        : bottom - dp(126) - navbar;
+                cherryZoomControlView.layout(cx, cb - ch, cx + cw, cb);
+            } else {
+                int panelWidth = dp(126) + (cameraPhotoRecyclerView.getVisibility() == View.VISIBLE ? dp(96) : 0) + navbar;
+                int cx = Math.max(0, (right - panelWidth - cw) / 2);
+                int cb = bottom - dp(12) - navbar;
+                cherryZoomControlView.layout(cx, cb - ch, cx + cw, cb);
             }
             return true;
         } else if (view == lockAnimationView) {

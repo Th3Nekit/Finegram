@@ -464,6 +464,11 @@
     <string name="FG_Cards_HiddenHeader">Hidden cards</string>
     <string name="FG_Cards_GrantLocation">Grant access</string>
     <string name="FG_Cards_NameWeather">Weather</string>
+    <string name="FG_Cards_WeatherHere">Моє місцезнаходження</string>
+    <string name="FG_Cards_WeatherOther">Вибрати місто</string>
+    <string name="FG_Cards_WeatherCityHint">Назва міста</string>
+    <string name="FG_Cards_WeatherNotFound">Місто не знайдено</string>
+    <string name="FG_Cards_WeatherFailed">Не вдалося знайти, перевірте інтернет</string>
     <string name="FG_Cards_NameGram">Gram</string>
     <string name="FG_Cards_NameBitcoin">Bitcoin</string>
     <string name="FG_Cards_NameUsd">US dollar</string>

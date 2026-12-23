@@ -2,8 +2,8 @@
 <resources>
     <string name="FG_Bypass_Vless_Own">Our server · VLESS</string>
     <string name="FG_Bypass_Vless_Mixed">Automatic</string>
-    <string name="FG_Bypass_Vless_Own_Desc">Telegram data uses our VLESS server with verified TLS or Reality. If it does not respond or fails to start, Wayline (HTTP/3 &amp; HTTP/2) takes over until VLESS is back.</string>
-    <string name="FG_Bypass_Vless_Mixed_Desc">Messages use Wayline (HTTP/3 &amp; HTTP/2) and files go through Flowseal H2. If one route does not respond, the other takes over.</string>
+    <string name="FG_Bypass_Vless_Own_Desc">Telegram data uses our VLESS server with verified TLS or Reality. If it does not respond or fails to start, Wayline (HTTP/2) takes over until VLESS is back.</string>
+    <string name="FG_Bypass_Vless_Mixed_Desc">Messages use Wayline (HTTP/2) and files go through Flowseal H2. If one route does not respond, the other takes over.</string>
     <string name="FG_Bypass_Vless_Tgws_Desc">Telegram data uses Flowseal HTTP/2 workers. This source does not request access to our relay servers.</string>
     <string name="FG_Bypass_Vless_Fallback">VLESS not responding · Wayline in use</string>
     <string name="FG_Bypass_Vless_Unavailable">Unavailable</string>

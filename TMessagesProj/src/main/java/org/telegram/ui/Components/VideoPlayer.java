@@ -45,6 +45,7 @@ import androidx.media3.datasource.TransferListener;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.Renderer;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
@@ -61,6 +62,7 @@ import androidx.media3.exoplayer.dash.DashMediaSource;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
 import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException;
 import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.LoopingMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
@@ -75,7 +77,9 @@ import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 import androidx.media3.common.VideoSize;
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer;
 import androidx.media3.exoplayer.video.SurfaceNotValidException;
+import androidx.media3.exoplayer.video.VideoRendererEventListener;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -172,6 +176,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     public boolean allowMultipleInstances;
 
     private boolean triedReinit;
+    private boolean preferSoftwareVideoDecoder;
 
     private Uri currentUri;
 
@@ -260,9 +265,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             if (audioVisualizerDelegate != null) {
                 factory = new AudioVisualizerRenderersFactory(ApplicationLoader.applicationContext);
             } else {
-                factory = new DefaultRenderersFactory(ApplicationLoader.applicationContext);
+                factory = new AdaptiveVideoRenderersFactory(ApplicationLoader.applicationContext);
             }
             factory.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
+            factory.setEnableDecoderFallback(true);
 
             ExoPlayer.Builder builder = new ExoPlayer.Builder(ApplicationLoader.applicationContext).setRenderersFactory(factory)
                     .setTrackSelector(trackSelector)
@@ -1692,7 +1698,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 }
             }
             TextureView currentTextureView = textureView;
-            if (!triedReinit && currentTextureView != null
+            if (!preferSoftwareVideoDecoder
+                    && (cause instanceof MediaCodecDecoderException || cause instanceof MediaCodecRenderer.DecoderInitializationException)) {
+                preferSoftwareVideoDecoder = true;
+                rebuildPlayerWithSoftwareVideoDecoder(failedPlayer);
+            } else if (!triedReinit && currentTextureView != null
                     && (cause instanceof MediaCodecRenderer.DecoderInitializationException || cause instanceof SurfaceNotValidException)) {
                 triedReinit = true;
                 if (currentTextureView.getParent() instanceof ViewGroup) {
@@ -1735,6 +1745,50 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             recover.run();
         } else {
             new Handler(applicationLooper).post(recover);
+        }
+    }
+
+    private void rebuildPlayerWithSoftwareVideoDecoder(ExoPlayer failedPlayer) {
+        Runnable rebuild = () -> {
+            if (player != failedPlayer) {
+                return;
+            }
+            boolean playWhenReady = mixedAudio ? mixedPlayWhenReady : failedPlayer.getPlayWhenReady();
+            long position = Math.max(0, failedPlayer.getCurrentPosition());
+            float volume = failedPlayer.getVolume();
+            PlaybackParameters playbackParameters = failedPlayer.getPlaybackParameters();
+            int repeatMode = failedPlayer.getRepeatMode();
+            AudioAttributes audioAttributes = failedPlayer.getAudioAttributes();
+            failedPlayer.removeAnalyticsListener(this);
+            failedPlayer.removeListener(this);
+            failedPlayer.removeVideoListener(this);
+            failedPlayer.release();
+            player = null;
+            ensurePlayerCreated();
+            if (player == null) {
+                return;
+            }
+            player.setVolume(volume);
+            player.setPlaybackParameters(playbackParameters);
+            player.setRepeatMode(repeatMode);
+            player.setAudioAttributes(audioAttributes, handleAudioFocus);
+            if (videoQualities != null && !videoQualities.isEmpty()) {
+                preparePlayer(videoQualities, videoQualityToSelect);
+            } else if (loopingMediaSource) {
+                preparePlayerLoop(videoUri, videoType, audioUri, audioType);
+            } else {
+                preparePlayer(videoUri, videoType);
+            }
+            if (position > 0) {
+                player.seekTo(position);
+            }
+            setPlayWhenReady(playWhenReady);
+        };
+        Looper applicationLooper = failedPlayer.getApplicationLooper();
+        if (Looper.myLooper() == applicationLooper) {
+            rebuild.run();
+        } else {
+            new Handler(applicationLooper).post(rebuild);
         }
     }
 
@@ -1787,7 +1841,81 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         return repeatCount;
     }
 
-    private class AudioVisualizerRenderersFactory extends DefaultRenderersFactory {
+    private class AdaptiveVideoRenderersFactory extends DefaultRenderersFactory {
+
+        public AdaptiveVideoRenderersFactory(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void buildVideoRenderers(
+                Context context,
+                @ExtensionRendererMode int extensionRendererMode,
+                MediaCodecSelector mediaCodecSelector,
+                boolean enableDecoderFallback,
+                Handler eventHandler,
+                VideoRendererEventListener eventListener,
+                long allowedVideoJoiningTimeMs,
+                ArrayList<Renderer> out) {
+            int startIndex = out.size();
+            super.buildVideoRenderers(
+                    context,
+                    extensionRendererMode,
+                    mediaCodecSelector,
+                    enableDecoderFallback,
+                    eventHandler,
+                    eventListener,
+                    allowedVideoJoiningTimeMs,
+                    out);
+            for (int i = startIndex; i < out.size(); i++) {
+                if (out.get(i) instanceof MediaCodecVideoRenderer) {
+                    MediaCodecVideoRenderer.Builder builder = new MediaCodecVideoRenderer.Builder(context)
+                            .setCodecAdapterFactory(getCodecAdapterFactory())
+                            .setMediaCodecSelector(mediaCodecSelector)
+                            .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+                            .setEnableDecoderFallback(enableDecoderFallback)
+                            .setEventHandler(eventHandler)
+                            .setEventListener(eventListener)
+                            .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY);
+                    out.set(i, new MediaCodecVideoRenderer(builder) {
+                        @Override
+                        protected java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> getDecoderInfos(
+                                MediaCodecSelector selector,
+                                Format format,
+                                boolean requiresSecureDecoder) throws MediaCodecUtil.DecoderQueryException {
+                            java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> infos =
+                                    super.getDecoderInfos(selector, format, requiresSecureDecoder);
+                            boolean smallOrUnaligned = format.width > 0 && format.height > 0
+                                    && ((format.width <= 256 && format.height <= 256)
+                                    || ((format.width < 256 || format.height < 256)
+                                    && (format.width % 32 != 0 || format.height % 32 != 0)));
+                            if ((!preferSoftwareVideoDecoder && !smallOrUnaligned) || infos.size() <= 1) {
+                                return infos;
+                            }
+                            ArrayList<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> software = new ArrayList<>();
+                            ArrayList<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> hardware = new ArrayList<>();
+                            for (int k = 0; k < infos.size(); k++) {
+                                androidx.media3.exoplayer.mediacodec.MediaCodecInfo info = infos.get(k);
+                                if (info.softwareOnly || !info.hardwareAccelerated) {
+                                    software.add(info);
+                                } else {
+                                    hardware.add(info);
+                                }
+                            }
+                            if (software.isEmpty()) {
+                                return infos;
+                            }
+                            software.addAll(hardware);
+                            return software;
+                        }
+                    });
+                    break;
+                }
+            }
+        }
+    }
+
+    private class AudioVisualizerRenderersFactory extends AdaptiveVideoRenderersFactory {
 
         public AudioVisualizerRenderersFactory(Context context) {
             super(context);

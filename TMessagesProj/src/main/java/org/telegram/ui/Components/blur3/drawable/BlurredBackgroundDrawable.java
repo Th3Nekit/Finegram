@@ -560,7 +560,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
         void drawShadows(Canvas canvas, Paint paint, boolean useInAppKeyboardOptimization) {
             if (useInAppKeyboardOptimization && !hasArrow()) {
-                final float bottom = MathUtils.clamp(boundsWithPadding.top + radii[0] * 2,
+                final float bottom = MathUtils.clamp(boundsWithPadding.top + radii[0] * 2f,
                         boundsWithPadding.top, boundsWithPadding.bottom);
 
                 canvas.save();
@@ -1220,6 +1220,9 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 source.draw(c, sL, sT, sR, sB);
                 c.restore();
             }
+            if (liquidGlassEffect == null && Color.alpha(backgroundColor) != 0) {
+                c.drawColor(backgroundColor);
+            }
             renderNodeFill.endRecording();
 
             c = renderNode.beginRecording();
@@ -1227,9 +1230,6 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 c.drawColor(backgroundColor);
             } else {
                 c.drawRenderNode(renderNodeFill);
-                if (liquidGlassEffect == null && Color.alpha(backgroundColor) != 0) {
-                    c.drawColor(backgroundColor);
-                }
             }
             renderNode.endRecording();
         }

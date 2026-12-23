@@ -127,6 +127,7 @@ public class FilterCreateActivity extends BaseFragment {
     private boolean hasUserChanged;
 
     private boolean nameChangedManually;
+    private boolean iconChangedManually;
 
     private MessagesController.DialogFilter filter;
     private boolean creatingNew;
@@ -993,7 +994,9 @@ public class FilterCreateActivity extends BaseFragment {
         if (folderTagsHeader != null) {
             folderTagsHeader.setPreviewText(AnimatedEmojiSpan.cloneSpans(newFilterName, -1, folderTagsHeader.getPreviewTextPaint().getFontMetricsInt(), .5f), false);
         }
-        newFilterEmoticon = newEmoticon;
+        if (!iconChangedManually) {
+            newFilterEmoticon = newEmoticon;
+        }
         RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(nameRow);
         if (holder != null) {
             adapter.onViewAttachedToWindow(holder);
@@ -1512,6 +1515,7 @@ public class FilterCreateActivity extends BaseFragment {
                             protected void onItemClick(String emoticon) {
                                 super.onItemClick(emoticon);
                                 newFilterEmoticon = emoticon;
+                                iconChangedManually = !TextUtils.isEmpty(emoticon);
                                 adapter.notifyItemChanged(nameRow);
                                 nameEditTextCell.setIcon(FolderIconHelper.getTabIcon(newFilterEmoticon), true);
                                 checkDoneButton(true);

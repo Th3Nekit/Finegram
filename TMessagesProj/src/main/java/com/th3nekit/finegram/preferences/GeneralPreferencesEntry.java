@@ -83,9 +83,13 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
 
     private final int customFontRow = 23;
     private final int customFontPreviewRow = 24;
+    private final int googleFontsRow = 25;
+    private final int customFontWeightsRow = 26;
+    private final int customFontFallbackRow = 27;
 
     private static final int REQUEST_FONT = 7311;
     private static final int REQUEST_FONT_ADD = 7312;
+    private static final int REQUEST_FONT_FALLBACK = 7313;
     private static final int[][] FONT_PREVIEW_STYLES = {{400, 0}, {500, 0}, {700, 0}, {400, 1}, {700, 1}};
     private static final int[] FONT_PREVIEW_NAMES = {R.string.FG_CustomFontRegular, R.string.FG_CustomFontMedium,
             R.string.FG_CustomFontBold, R.string.FG_CustomFontItalic, R.string.FG_CustomFontBoldItalic};
@@ -261,7 +265,12 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
         .slug("systemFonts"));
         items.add(UItem.asButton(tabledModeRow, getString(R.string.AP_Tablet_Mode), getTabletModeValue()).slug("tabletMode"));
         items.add(UItem.asButton(customFontRow, getString(R.string.FG_CustomFont), getCustomFontValue()).slug("customFont"));
+        items.add(UItem.asButton(googleFontsRow, R.drawable.msg_search, getString(R.string.FG_GoogleFonts_Title), getString(R.string.FG_GoogleFonts_Open)).slug("googleFonts"));
         if (FGCustomFont.isEnabled()) {
+            items.add(UItem.asButton(customFontWeightsRow, getString(R.string.FG_CustomFontWeights), getCustomFontWeightsValue()).slug("fontWeights"));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                items.add(UItem.asButton(customFontFallbackRow, getString(R.string.FG_CustomFontFallback), getCustomFontFallbackValue()).slug("fontFallback"));
+            }
             items.add(UItem.asCustom(customFontPreviewRow, getFontPreview()));
         }
         items.add(UItem.asShadow(getString(R.string.FG_CustomFont_Desc)));
@@ -384,6 +393,16 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
             showRestartBulletin();
         } else if (item.id == customFontRow) {
             showCustomFontMenu();
+        } else if (item.id == googleFontsRow) {
+            com.th3nekit.finegram.helpers.ui.FGGoogleFontsCatalog.showPicker(this, () -> {
+                fontPreviewLoaded = FGCustomFont.preview();
+                updateRows(true);
+                showRestartBulletin();
+            });
+        } else if (item.id == customFontWeightsRow) {
+            showFontWeightsMenu();
+        } else if (item.id == customFontFallbackRow) {
+            showFallbackFontMenu();
         } else if (item.id == tabledModeRow) {
             showTabletModeSelector(() -> {
                 SettingsHelper.updateButtonValue(view, getTabletModeValue());
@@ -570,10 +589,68 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
         }
     }
 
+    private String getCustomFontWeightsValue() {
+        int reg = FGCustomFont.getRegularWeight();
+        int bold = FGCustomFont.getBoldWeight();
+        if (reg == 0 && bold == 0) {
+            return getString(R.string.QualityAuto);
+        }
+        return (reg == 0 ? "400" : String.valueOf(reg)) + " / " + (bold == 0 ? "700" : String.valueOf(bold));
+    }
+
+    private String getCustomFontFallbackValue() {
+        String name = FGCustomFont.getFallbackName();
+        return name != null ? name : getString(R.string.FG_CustomFontOff);
+    }
+
+    private void showFontWeightsMenu() {
+        CharSequence[] items = new CharSequence[]{
+                getString(R.string.QualityAuto) + " (400 / 700)",
+                "300 / 600",
+                "400 / 600",
+                "400 / 700",
+                "500 / 700",
+                "500 / 800"
+        };
+        int[][] pairs = {{0, 0}, {300, 600}, {400, 600}, {400, 700}, {500, 700}, {500, 800}};
+        org.telegram.ui.ActionBar.AlertDialog.Builder builder = new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), getResourceProvider());
+        builder.setTitle(getString(R.string.FG_CustomFontWeights));
+        builder.setItems(items, (dialog, which) -> {
+            FGCustomFont.setRegularWeight(pairs[which][0]);
+            FGCustomFont.setBoldWeight(pairs[which][1]);
+            fontPreviewLoaded = FGCustomFont.preview();
+            updateRows(true);
+            showRestartBulletin();
+        });
+        showDialog(builder.create());
+    }
+
+    private void showFallbackFontMenu() {
+        ArrayList<CharSequence> titles = new ArrayList<>();
+        titles.add(getString(R.string.FG_CustomFontPick));
+        boolean hasFallback = FGCustomFont.getFallbackName() != null;
+        if (hasFallback) {
+            titles.add(getString(R.string.FG_CustomFontReset));
+        }
+        org.telegram.ui.ActionBar.AlertDialog.Builder builder = new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), getResourceProvider());
+        builder.setTitle(getString(R.string.FG_CustomFontFallback));
+        builder.setItems(titles.toArray(new CharSequence[0]), (dialog, which) -> {
+            if (which == 0) {
+                pickFontFile(REQUEST_FONT_FALLBACK);
+            } else {
+                FGCustomFont.clearFallback();
+                fontPreviewLoaded = FGCustomFont.preview();
+                updateRows(true);
+                showRestartBulletin();
+            }
+        });
+        showDialog(builder.create());
+    }
+
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
-        if (requestCode != REQUEST_FONT && requestCode != REQUEST_FONT_ADD) {
+        if (requestCode != REQUEST_FONT && requestCode != REQUEST_FONT_ADD && requestCode != REQUEST_FONT_FALLBACK) {
             return;
         }
         if (resultCode != android.app.Activity.RESULT_OK || data == null) {
@@ -596,9 +673,10 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
             return;
         }
         final boolean replace = requestCode == REQUEST_FONT;
+        final boolean isFallback = requestCode == REQUEST_FONT_FALLBACK;
         final Context context = ApplicationLoader.applicationContext;
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
-            final int result = FGCustomFont.importFont(context, uris, replace);
+            final int result = isFallback ? FGCustomFont.importFallback(context, uris) : FGCustomFont.importFont(context, uris, replace);
             final FGCustomFont.Loaded loaded = result == FGCustomFont.RESULT_OK ? FGCustomFont.preview() : null;
             AndroidUtilities.runOnUIThread(() -> {
                 if (result == FGCustomFont.RESULT_OK) {
@@ -820,6 +898,37 @@ if (chat != null) {
         popup[0].showAsDropDown(anchor, 0, -anchor.getMeasuredHeight() / 2,
                 android.view.Gravity.TOP | android.view.Gravity.RIGHT);
         popup[0].dimBehind();
+    }
+
+    @Override
+    public ArrayList<UItem> collectItemsForSearch() {
+        boolean saved = expandedArchiveStoriesSection;
+        expandedArchiveStoriesSection = true;
+        try {
+            return super.collectItemsForSearch();
+        } finally {
+            expandedArchiveStoriesSection = saved;
+        }
+    }
+
+    @Override
+    public BaseCGPreferencesEntry openAtSetting(int itemId) {
+        if (itemId == archiveStoriesUsersRow || itemId == archiveStoriesChannelsRow) {
+            expandedArchiveStoriesSection = true;
+        }
+        return super.openAtSetting(itemId);
+    }
+
+    @Override
+    public void scrollToRow(String slug, Runnable unknown) {
+        if ("archiveStoriesUsers".equals(slug) || "archiveStoriesChannels".equals(slug)) {
+            expandedArchiveStoriesSection = true;
+            if (listView != null) updateRows(false);
+        }
+        if (("fontWeights".equals(slug) || "fontFallback".equals(slug)) && !FGCustomFont.isEnabled()) {
+            slug = "customFont";
+        }
+        super.scrollToRow(slug, unknown);
     }
 
     @Override

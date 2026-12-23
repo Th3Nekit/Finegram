@@ -900,9 +900,13 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
 
     private void drawArc(Canvas canvas, RectF oval, float startAngle, float sweepAngle, boolean useCenter, Paint paint) {
         boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId);
-        if (isForum) {
-            float r = oval.height() * 0.32f;
-            if (Math.abs(sweepAngle) == 360) {
+        float maxR = Math.min(oval.width(), oval.height()) / 2f;
+        float customR = com.th3nekit.finegram.core.ui.FGAvatars.cornersForChat(Math.min(oval.width(), oval.height()), isForum, true);
+        if (isForum || customR < maxR - 1f) {
+            float r = isForum
+                    ? Math.min(maxR, customR <= 0f ? oval.height() * 0.32f : customR + dp(2))
+                    : (customR <= 0f ? dp(2) : Math.min(maxR, customR + dp(2)));
+            if (Math.abs(sweepAngle) >= 359.5f) {
                 canvas.drawRoundRect(oval, r, r, paint);
                 return;
             }

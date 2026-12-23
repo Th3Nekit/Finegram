@@ -1678,6 +1678,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         boolean showFolders = getMessagesController() != null && getMessagesController().dialogFilters != null && getMessagesController().dialogFilters.size() > 1;
 
         if (showFolders) {
+            final DialogsActivity folderDialogs = dialogsActivity;
+            final var folderTabs = folderDialogs == null ? null : folderDialogs.getFilterTabsView();
+            final int selectedFolderId = folderTabs == null ? -1 : folderTabs.getCurrentTabStableId();
             ActionBarMenuSubItem selectedItemView = null;
 
             o.add(R.drawable.msg2_folder, getString(R.string.FilterEditAll), () -> presentFragment(new FoldersPreferencesEntry()));
@@ -1701,9 +1704,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
                 CharSequence title = folder.isDefault() ? getString(R.string.AllChats) : folder.name;
 
-                final String tabTitle = title.toString();
-                final String tabTitle2 = dialogsActivity.getFilterTabsView().getSelectedTabTitle();
-                boolean selectedFolder = !TextUtils.isEmpty(tabTitle) && !TextUtils.isEmpty(tabTitle2) && TextUtils.equals(tabTitle, tabTitle2);
+                final boolean selectedFolder = selectedFolderId == (folder.isDefault() ? 0 : folder.localId);
 
                 ActionBarMenuSubItem folderItem = new ActionBarMenuSubItem(getParentActivity(), 2, false, false, null);
                 folderItem.setChecked(selectedFolder);
@@ -1745,7 +1746,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     if (selectedFolder) {
                         return;
                     }
-                    AndroidUtilities.runOnUIThread(() -> dialogsActivity.scrollToFolder(folder.id), 100);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (folderDialogs != null && dialogsActivity == folderDialogs) {
+                            folderDialogs.scrollToFolder(folder.id);
+                        }
+                    }, 100);
                 });
 
                 if (selectedFolder) {

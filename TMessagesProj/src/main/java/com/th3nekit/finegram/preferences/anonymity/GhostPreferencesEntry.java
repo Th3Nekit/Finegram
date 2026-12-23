@@ -112,4 +112,9 @@ public class GhostPreferencesEntry extends BaseCGPreferencesEntry {
         final int count = FGGhostExceptions.count();
         return count == 0 ? getString(R.string.FG_Off) : String.valueOf(count);
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_ghost";
+    }
 }

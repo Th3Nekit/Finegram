@@ -120,6 +120,7 @@ public class ChatActivityHelper extends BaseController {
     public final static int OPTION_TEXT_MENTION = 2003;
     public final static int OPTION_SELECT_BETWEEN = 2004;
     public final static int OPTION_SAVE_MESSAGE_CHAT = 2005;
+    public final static int OPTION_SAVE_MESSAGE_CHAT_NO_AUTHOR = 2076;
     public final static int OPTION_FOR_ADMINS_REACTIONS = 2006;
     public final static int OPTION_FOR_ADMINS_PERMISSIONS = 2007;
     public final static int OPTION_FOR_ADMINS_ADMINISTRATORS = 2008;
@@ -638,9 +639,11 @@ public class ChatActivityHelper extends BaseController {
                 });
                 break;
             }
-            case OPTION_SAVE_MESSAGE_CHAT: {
+            case OPTION_SAVE_MESSAGE_CHAT:
+            case OPTION_SAVE_MESSAGE_CHAT_NO_AUTHOR: {
                 try {
                     long chatID = ChatsHelper2.INSTANCE.getCustomChatID();
+                    boolean hideAuthor = option == OPTION_SAVE_MESSAGE_CHAT_NO_AUTHOR;
 
                     ArrayList<MessageObject> messages = new ArrayList<>();
                     if (selectedObjectGroup != null) {
@@ -648,7 +651,11 @@ public class ChatActivityHelper extends BaseController {
                     } else {
                         messages.add(selectedObject);
                     }
-                    chatActivity.getChatsHelper().forwardMessages(chatActivity, messages, false, true, 0, chatID);
+                    chatActivity.getChatsHelper().forwardMessages(chatActivity, messages, hideAuthor, true, 0, chatID);
+                    if (hideAuthor && BulletinFactory.canShowBulletin(chatActivity)) {
+                        BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.saved_messages, getString(R.string.FG_SavedWithoutAuthor)).show();
+                        break;
+                    }
                     chatActivity.createUndoView();
                     if (chatActivity.getUndoView() == null) {
                         return;

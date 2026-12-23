@@ -12,11 +12,28 @@ import javax.crypto.Cipher;
 
 public final class FlowsealH2 {
 
-    private static final int MAX_REPLAY_ATTEMPTS = 3;
+    private static final int MAX_REPLAY_ATTEMPTS = 2;
+    private static final int MAX_PROBE_CANDIDATES = 4;
+    private static final long PROBE_CONNECT_TIMEOUT_MS = 3_500L;
+    private static final long ROUTE_DEADLINE_MS = 8_000L;
+    private static final long CIRCUIT_BREAKER_MS = 45_000L;
     private static final int MAX_PACKET_SIZE = 4 * 1024 * 1024;
     private static final SecureRandom RNG = new SecureRandom();
+    private static volatile long circuitOpenUntilMs;
 
     private FlowsealH2() {
+    }
+
+    static void clearCircuitBreaker() {
+        circuitOpenUntilMs = 0L;
+    }
+
+    static boolean isCircuitOpen() {
+        return android.os.SystemClock.elapsedRealtime() < circuitOpenUntilMs;
+    }
+
+    private static void openCircuit() {
+        circuitOpenUntilMs = android.os.SystemClock.elapsedRealtime() + CIRCUIT_BREAKER_MS;
     }
 
     public static int probe(String host, long timeoutMs) {
@@ -60,7 +77,7 @@ public final class FlowsealH2 {
                                             int dc, CryptoCtx ctx, int protoKind, byte[] firstPlain,
                                             BooleanSupplier cancelled, Runnable onDownlink,
                                             byte[][] outUnsentPlain) {
-        if (candidates == null || candidates.isEmpty()) {
+        if (candidates == null || candidates.isEmpty() || isCircuitOpen()) {
             if (outUnsentPlain != null) {
                 outUnsentPlain[0] = firstPlain;
             }
@@ -84,20 +101,40 @@ public final class FlowsealH2 {
 
         TgwsRoute.Candidate chosen = null;
         byte[] firstReply = null;
+        long routeDeadline = android.os.SystemClock.elapsedRealtime() + ROUTE_DEADLINE_MS;
+        int attempts = 0;
         for (TgwsRoute.Candidate c : candidates) {
+            if (attempts >= MAX_PROBE_CANDIDATES) {
+                break;
+            }
             if (cancelled != null && cancelled.getAsBoolean()) {
                 return false;
             }
-            try {
-                firstReply = exchange(c.host, c.host, firstPacket, 8_000L, null);
-                chosen = c;
+            long remaining = routeDeadline - android.os.SystemClock.elapsedRealtime();
+            if (remaining < 800L) {
                 break;
+            }
+            attempts++;
+            long stepTimeout = Math.min(PROBE_CONNECT_TIMEOUT_MS, remaining);
+            try {
+                WaylineH2Mux.PostResponse resp = WaylineH2Mux.post(
+                        c.host, c.host, "/api", firstPacket, stepTimeout, stepTimeout, null);
+                if (resp.status == 200) {
+                    firstReply = resp.body != null ? resp.body : new byte[0];
+                    circuitOpenUntilMs = 0L;
+                    chosen = c;
+                    break;
+                }
+                TgwsRoute.recordFailure(c.base, resp.status);
             } catch (IOException e) {
                 int code = e instanceof WaylineTunnel.Refused ? ((WaylineTunnel.Refused) e).code : 0;
                 TgwsRoute.recordFailure(c.base, code);
             }
         }
         if (chosen == null) {
+            if (attempts >= MAX_PROBE_CANDIDATES || android.os.SystemClock.elapsedRealtime() >= routeDeadline) {
+                openCircuit();
+            }
             if (outUnsentPlain != null) {
                 outUnsentPlain[0] = reader.snapshotAll();
             }

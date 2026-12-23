@@ -7,7 +7,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.os.SystemClock;
 import android.graphics.Path;
 import android.view.MotionEvent;
 import android.view.View;
@@ -443,12 +442,13 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         setScaleY(lerp(1, 1.019f, factor));
     }, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
 
+    private static final long HELD_MENU_DELAY = 550;
+
     private float touchDownX;
     private float touchDownY;
     private boolean dragCandidate;
     private boolean dragMoved;
     private boolean consumeUntilUp;
-    private long touchDownTime;
     private float holdX;
     private float holdY;
     private final HashMap<View, View.OnLongClickListener> tabLongActions = new HashMap<>();
@@ -466,9 +466,13 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         else tabLongActions.put(tab, action);
         tab.setOnLongClickListener(v -> {
             if (!isEnabled() || v.getParent() != this || !v.isEnabled()) return false;
-            if (!dragCandidate) return action != null && action.onLongClick(v);
+            if (action != null) {
+                consumeUntilUp = dragCandidate;
+                dragCandidate = false;
+                return action.onLongClick(v);
+            }
+            if (!dragCandidate) return false;
             startDrag(touchDownX, touchDownY);
-            scheduleHeldMenu(touchDownX, touchDownY, Math.max(1, 1000 - (SystemClock.uptimeMillis() - touchDownTime)));
             return true;
         });
     }
@@ -511,7 +515,6 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             case MotionEvent.ACTION_DOWN:
                 touchDownX = event.getX();
                 touchDownY = event.getY();
-                touchDownTime = SystemClock.uptimeMillis();
                 dragCandidate = findChildUnder(this, touchDownX, touchDownY) != null;
                 dragMoved = false;
                 break;
@@ -547,7 +550,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         AndroidUtilities.cancelRunOnUIThread(restoreDrawSelector);
         setSkipDrawSelector(true);
         checkLongMove(x, y, true, false);
-        scheduleHeldMenu(x, y, 1000);
+        scheduleHeldMenu(x, y, HELD_MENU_DELAY);
         animatorIsScaled.setValue(true, true);
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
         invalidate();
@@ -609,7 +612,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
                 checkPivot(this, event.getX(), event.getY());
                 checkLongMove(event.getX(), event.getY(), false, false);
                 if (previousTarget != lastLongSelectedView || Math.abs(event.getX() - holdX) > slop || Math.abs(event.getY() - holdY) > slop) {
-                    scheduleHeldMenu(event.getX(), event.getY(), 1000);
+                    scheduleHeldMenu(event.getX(), event.getY(), HELD_MENU_DELAY);
                 }
                 break;
             case MotionEvent.ACTION_UP:

@@ -658,6 +658,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         public boolean discardLivePhoto;
         public boolean canDeleteAfter;
         public boolean forceImage;
+        public boolean sendAsGallerySticker;
         public boolean updateStickersOrder;
         public boolean hasMediaSpoilers;
         public TLRPC.VideoSize emojiMarkup;
@@ -11161,7 +11162,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 workers = new HashMap<>();
                 for (int a = 0; a < count; a++) {
                     final SendingMediaInfo info = media.get(a);
-                    info.highQuality = FinegramExtras.largePhotosSupported() && !FinegramMessagesConfig.INSTANCE.getPhotoAsSticker();
+                    info.highQuality = FinegramExtras.largePhotosSupported() && !info.sendAsGallerySticker && !FinegramMessagesConfig.INSTANCE.getPhotoAsSticker();
                     if (info.searchImage == null && !info.isVideo && info.videoEditedInfo == null) {
                         if (info.originalPhotoEntry != null && info.highQuality) {
                             info.originalPhotoEntry.rebuildPhoto(true);
@@ -11179,7 +11180,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
                         boolean isWebP = false;
                         if (tempPath != null && info.ttl <= 0 && (tempPath.endsWith(".gif") || (isWebP = tempPath.endsWith(".webp")))) {
-                            if (media.size() <= 1 && (!isWebP || shouldSendWebPAsSticker(tempPath, null)) && TextUtils.isEmpty(info.caption)) {
+                            if (media.size() <= 1 && (!isWebP || info.sendAsGallerySticker || shouldSendWebPAsSticker(tempPath, null)) && TextUtils.isEmpty(info.caption)) {
                                 continue;
                             } else {
                                 info.forceImage = true;
@@ -11188,7 +11189,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             continue;
                         } else if (tempPath == null && info.uri != null) {
                             if (MediaController.isGif(info.uri) || (isWebP = MediaController.isWebp(info.uri))) {
-                                if (media.size() <= 1 && (!isWebP || shouldSendWebPAsSticker(null, info.uri)) && TextUtils.isEmpty(info.caption)) {
+                                if (media.size() <= 1 && (!isWebP || info.sendAsGallerySticker || shouldSendWebPAsSticker(null, info.uri)) && TextUtils.isEmpty(info.caption)) {
                                     continue;
                                 } else {
                                     info.forceImage = true;
@@ -11975,7 +11976,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("total send time = " + (System.currentTimeMillis() - beginTime));
             }
-            FinegramMessagesConfig.INSTANCE.setPhotoAsSticker(false);
+            if (!media.get(0).sendAsGallerySticker) {
+                FinegramMessagesConfig.INSTANCE.setPhotoAsSticker(false);
+            }
         });
     }
 

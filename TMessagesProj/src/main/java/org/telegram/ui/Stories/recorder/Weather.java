@@ -138,6 +138,10 @@ public class Weather {
 
 
     public static Runnable fetch(double lat, double lng, Utilities.Callback<State> whenFetched) {
+        return fetch(lat, lng, true, whenFetched);
+    }
+
+    public static Runnable fetch(double lat, double lng, boolean cache, Utilities.Callback<State> whenFetched) {
         if (whenFetched == null) return null;
 
         final Date date = new Date();
@@ -188,8 +192,10 @@ public class Weather {
                         state.emoji = emoji;
                         state.temperature = temp;
 
-                        cacheKey = key;
-                        cacheValue = state;
+                        if (cache) {
+                            cacheKey = key;
+                            cacheValue = state;
+                        }
 
                         whenFetched.run(state);
                         return;

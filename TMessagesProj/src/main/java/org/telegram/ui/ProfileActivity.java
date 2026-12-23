@@ -840,10 +840,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return null;
             }
 
-            if (avatarContainer.getScaleX() > collapsedAvatarDp() / 100f && closing) {
-                return null;
-            }
-
             TLRPC.FileLocation photoBig = null;
             if (userId != 0) {
                 TLRPC.User user = getMessagesController().getUser(userId);
@@ -872,15 +868,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (matches) {
                 BackupImageView anchorView = avatarImage;
                 boolean fromCarousel = false;
-                if (carouselMatchIndex >= 0 && avatarsViewPager != null && avatarsViewPager.getVisibility() == View.VISIBLE) {
-                    if (carouselMatchIndex != avatarsViewPager.getRealPosition()) {
+                if (avatarsViewPager != null && avatarsViewPager.getVisibility() == View.VISIBLE
+                        && (carouselMatchIndex >= 0 || avatarsViewPager.getRealPosition() == 0)) {
+                    if (carouselMatchIndex >= 0 && carouselMatchIndex != avatarsViewPager.getRealPosition()) {
                         avatarsViewPager.setCurrentRealPosition(carouselMatchIndex, false);
                     }
                     BackupImageView carouselView = avatarsViewPager.getCurrentItemView();
-                    if (carouselView != null) {
+                    if (carouselView != null && carouselView.getImageReceiver().hasImageSet()) {
                         anchorView = carouselView;
                         fromCarousel = true;
                     }
+                }
+                if (!fromCarousel && avatarContainer.getScaleX() > collapsedAvatarDp() / 100f && closing) {
+                    return null;
                 }
                 int[] coords = new int[2];
                 anchorView.getLocationInWindow(coords);
@@ -897,10 +897,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 object.thumb = object.imageReceiver.getBitmapSafe();
                 object.size = -1;
                 object.radius = anchorView.getImageReceiver().getRoundRadius(true);
-                object.scale = fromCarousel ? 1f : avatarContainer.getScaleX();
+                object.scale = fromCarousel ? avatarsViewPager.getScaleX() : avatarContainer.getScaleX();
                 object.canEdit = userId == getUserConfig().clientUserId;
                 object.fadeIn = !fromCarousel && avatarContainer.getScaleX() > collapsedAvatarDp() / 100f;
-                object.keepImageReceiverVisible = fromCarousel;
+                object.keepImageReceiverVisible = false;
                 return object;
             }
             return null;
@@ -909,6 +909,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         @Override
         public void willHidePhotoViewer() {
             avatarImage.getImageReceiver().setVisible(true, true);
+            if (avatarsViewPager != null) {
+                BackupImageView carouselView = avatarsViewPager.getCurrentItemView();
+                if (carouselView != null) {
+                    carouselView.getImageReceiver().setVisible(true, true);
+                }
+            }
         }
 
         @Override
@@ -1627,6 +1633,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
 
     private void drawBackdropCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha) {
+        if (profileModern) {
+            RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha, resourcesProvider);
+            return;
+        }
         final float colored = getBackdropProgress();
         if (colored < 1f) {
             RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha * (1f - colored), resourcesProvider);
@@ -1806,10 +1816,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             colorFadeSource = color1;
             if (profileModern) {
                 final boolean light = !hasColorById && !Theme.isCurrentThemeDark();
-                final int fill = light ? 0xB3FFFFFF : 0x0EFFFFFF;
+                final int fill = light ? 0xB3FFFFFF : 0x3A000000;
+                final int pillColor = light ? btnColor : ColorUtils.blendARGB(btnColor, Color.BLACK, 0.48f);
                 if (actionsView != null) actionsView.setActionsColor(fill, false);
-                if (musicView != null) musicView.setButtonColor(btnColor, hasColorById);
-                if (balanceView != null) balanceView.setButtonColor(btnColor, hasColorById);
+                if (musicView != null) musicView.setButtonColor(pillColor, false);
+                if (balanceView != null) balanceView.setButtonColor(pillColor, false);
                 if (buttonsGlass != null) buttonsGlass.setButtonColor(fill, false);
             } else if (actionsView != null) {
                 actionsView.setActionsColor(btnColor, hasColorById);
@@ -3739,6 +3750,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             private boolean ignoreLayout;
             private Paint grayPaint = new Paint();
+            private final Paint modernBackdropFadePaint = new Paint();
+            private final Matrix modernBackdropFadeMatrix = new Matrix();
+            private LinearGradient modernBackdropFadeGradient;
+            private int modernBackdropFadeColor;
 
 
             private void drawScreenBackground(Canvas canvas) {
@@ -3747,12 +3762,46 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
 
+                final int pageBg = getThemedColor(Theme.key_windowBackgroundGray);
                 final float colored = backdrop.isReady() ? backdropProgress : 0f;
+                if (profileModern) {
+                    grayPaint.setColor(Theme.multAlpha(pageBg, transition));
+                    canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), grayPaint);
+                    final float headerColored = colored * (1f - Utilities.clamp01(photoExpandValue() * 0.9f));
+                    if (headerColored > 0f) {
+                        final int headerBottom = (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0)
+                                + ActionBar.getCurrentActionBarHeight()
+                                + Math.max(0, Math.round(extraHeight));
+                        final int fadeHeight = dp(96);
+                        final int fadeTop = Math.max(0, headerBottom - dp(36));
+                        final int fadeBottom = Math.min(getMeasuredHeight(), fadeTop + fadeHeight);
+                        if (fadeBottom > 0) {
+                            canvas.save();
+                            canvas.clipRect(0, 0, getMeasuredWidth(), fadeBottom);
+                            backdrop.draw(canvas, headerColored);
+                            canvas.restore();
+                            if (modernBackdropFadeGradient == null || modernBackdropFadeColor != pageBg) {
+                                modernBackdropFadeColor = pageBg;
+                                int rgb = pageBg & 0xFFFFFF;
+                                modernBackdropFadeGradient = new LinearGradient(0, 0, 0, 1,
+                                        new int[]{rgb, rgb | 0x66000000, rgb | 0xCC000000, rgb | 0xFF000000},
+                                        new float[]{0f, 0.4f, 0.75f, 1f}, Shader.TileMode.CLAMP);
+                                modernBackdropFadePaint.setShader(modernBackdropFadeGradient);
+                            }
+                            modernBackdropFadeMatrix.setScale(1f, Math.max(1f, fadeBottom - fadeTop));
+                            modernBackdropFadeMatrix.postTranslate(0, fadeTop);
+                            modernBackdropFadeGradient.setLocalMatrix(modernBackdropFadeMatrix);
+                            modernBackdropFadePaint.setAlpha(Math.round(0xFF * transition));
+                            canvas.drawRect(0, fadeTop, getMeasuredWidth(), fadeBottom, modernBackdropFadePaint);
+                        }
+                    }
+                    return;
+                }
                 if (colored < 1f) {
 
                     final float grayAlpha = Utilities.clamp01((transition - colored) / (1f - colored));
                     if (grayAlpha > 0f) {
-                        grayPaint.setColor(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundGray), grayAlpha));
+                        grayPaint.setColor(Theme.multAlpha(pageBg, grayAlpha));
                         canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), grayPaint);
                     }
                 }
@@ -6727,7 +6776,24 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         iBlur3Capture = (c, p) -> {
             final ViewGroup root = (ViewGroup) fragmentView;
             final float colored = getBackdropProgress();
-            if (colored > 0f) {
+            if (profileModern) {
+                captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                captureFillPaint.setAlpha(255);
+                c.drawRect(p.left, p.top, p.right, p.bottom, captureFillPaint);
+                final float headerColored = colored * (1f - Utilities.clamp01(photoExpandValue() * 0.9f));
+                if (headerColored > 0f) {
+                    final int headerBottom = (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0)
+                            + ActionBar.getCurrentActionBarHeight()
+                            + Math.max(0, Math.round(extraHeight));
+                    final float clipBottom = Math.min(p.bottom, headerBottom + dp(48));
+                    if (clipBottom > p.top) {
+                        c.save();
+                        c.clipRect(p.left, p.top, p.right, clipBottom);
+                        backdrop.draw(c, headerColored);
+                        c.restore();
+                    }
+                }
+            } else if (colored > 0f) {
                 backdrop.draw(c, colored);
             }
             final float mediaProgress = sharedMediaLayout != null && sharedMediaLayout.getParent() == listView ? mediaHeaderAnimationProgress : 0f;
@@ -9155,7 +9221,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             loadingUsers = false;
-            saveScrollPosition();
             updateListAnimated(true);
         }), delay));
         getConnectionsManager().bindRequestToGuid(reqId, classGuid);
@@ -15589,9 +15654,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         isFragmentPhoneNumber = phoneNumber != null && phoneNumber.matches("888\\d{8}");
                         if (isFragmentPhoneNumber && !TextUtils.isEmpty(phoneNumber)) {
-                            text = PhoneFormat.getInstance().format("+ " + user.phone);
+                            text = PhoneFormat.getInstance().format("+ " + phoneNumber);
                         }
-                        detailCell.setTextAndValue(text, modernLabel(LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile)), false);
+                        String phoneLabel = LocaleController.getString(isFragmentPhoneNumber ? R.string.AnonymousNumber : R.string.PhoneMobile);
+                        if (!isFragmentPhoneNumber && !FinegramAppearanceConfig.INSTANCE.getProfileHidePhoneNumber()) {
+                            String phoneCountry = com.th3nekit.finegram.helpers.PhoneCountryHelper.describe(phoneNumber);
+                            if (!TextUtils.isEmpty(phoneCountry)) {
+                                phoneLabel = phoneLabel + " · " + phoneCountry;
+                            }
+                        }
+                        detailCell.setTextAndValue(text, modernLabel(phoneLabel), false);
                     } else if (position == noteRow) {
                         final TLRPC.UserFull userInfo = getMessagesController().getUserFull(userId);
                         if (userInfo == null) return;
@@ -17574,11 +17646,37 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (updateOnlineCount) {
             updateOnlineCount(false);
         }
-        saveScrollPosition();
+        final SparseIntArray visibleRowOffsets = new SparseIntArray();
+        final int oldHeaderHeight = getHeaderExtraHeight();
+        if (!savedScrollToSharedMedia) {
+            savedScrollPosition = RecyclerView.NO_POSITION;
+            for (int i = 0; i < listView.getChildCount(); i++) {
+                View child = listView.getChildAt(i);
+                int position = listView.getChildAdapterPosition(child);
+                if (position >= 0 && position < diffCallback.getOldListSize()) {
+                    visibleRowOffsets.put(position, child.getTop());
+                }
+            }
+        }
         updateRowsIds();
         diffCallback.fillPositions(diffCallback.newPositionToItem);
         try {
-            DiffUtil.calculateDiff(diffCallback).dispatchUpdatesTo(listAdapter);
+            DiffUtil.DiffResult diff = DiffUtil.calculateDiff(diffCallback);
+            diff.dispatchUpdatesTo(listAdapter);
+            if (!savedScrollToSharedMedia) {
+                int top = Integer.MAX_VALUE;
+                for (int i = 0; i < visibleRowOffsets.size(); i++) {
+                    int oldPosition = visibleRowOffsets.keyAt(i);
+                    int position = diff.convertOldPositionToNew(oldPosition);
+                    int oldTop = visibleRowOffsets.valueAt(i);
+                    if (position != RecyclerView.NO_POSITION && oldTop < top) {
+                        top = oldTop;
+                        savedScrollPosition = position;
+                        savedScrollOffset = oldPosition == 0 && !allowPullingDown
+                                ? Math.min(oldTop, oldHeaderHeight) : oldTop;
+                    }
+                }
+            }
         } catch (Exception e) {
             FileLog.e(e);
             listAdapter.notifyDataSetChanged();

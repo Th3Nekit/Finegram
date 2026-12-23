@@ -371,6 +371,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private float storiesOverscroll;
     private boolean storiesOverscrollCalled;
     private boolean wasDrawn;
+    private boolean heavyPausedByScroll;
     public boolean hasMainTabs;
 
     public MessagesStorage.TopicKey getOpenedDialogId() {
@@ -971,7 +972,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
-            glassEngine.invalidate();
             if (invalidateScrollY && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment()) && progressToActionMode == 0) {
                 invalidateScrollY = false;
                 int firstItemPosition = hasHiddenArchive() && viewPages[0].dialogsType == DIALOGS_TYPE_DEFAULT ? 1 : 0;
@@ -3046,6 +3046,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public void onFragmentDestroy() {
         cancelStoriesVisibilityAnimations();
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
+        if (heavyPausedByScroll) {
+            heavyPausedByScroll = false;
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 512);
+        }
         endListViews();
         super.onFragmentDestroy();
         if (observersGroup != null) {
@@ -4663,6 +4667,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         wasManualScroll = false;
                         disableActionBarScrolling = false;
+                        if (heavyPausedByScroll) {
+                            heavyPausedByScroll = false;
+                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 512);
+                        }
                         if (waitingForScrollFinished) {
                             waitingForScrollFinished = false;
                             if (updatePullAfterScroll) {
@@ -4672,15 +4680,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             viewPage.dialogsAdapter.notifyDataSetChanged();
                         }
                         checkAutoscrollToStories(viewPage);
+                    } else if (FinegramChatsConfig.INSTANCE.getPauseAnimationsOnScroll() && !heavyPausedByScroll) {
+                        heavyPausedByScroll = true;
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 512);
                     }
                     if (!isPaused) listViewTick();
                 }
 
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                    if (filterTabsView != null && recyclerView == viewPages[0].listView) {
-                        filterTabsView.onContentScrolled(dy);
-                    }
                     viewPage.dialogsItemAnimator.onListScroll(-dy);
                     int firstVisiblePosition = -1;
                     int lastVisiblePosition = -1;
@@ -4696,9 +4704,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                     checkListLoad(viewPage);
-                    invalidateScrollY = true;
-                    if (fragmentView != null) {
-                        fragmentView.invalidate();
+                    final int headerItemPos = hasHiddenArchive() && viewPage.dialogsType == DIALOGS_TYPE_DEFAULT ? 1 : 0;
+                    if (fixScrollYAfterArchiveOpened
+                            || firstVisiblePosition <= headerItemPos
+                            || scrollYOffset > -getMaxScrollYOffset()) {
+                        invalidateScrollY = true;
+                        if (fragmentView != null) {
+                            fragmentView.invalidate();
+                        }
                     }
                     if (initialDialogsType != DIALOGS_TYPE_WIDGET && wasManualScroll && recyclerView.getChildCount() > 0) {
                         if (firstVisiblePosition != RecyclerView.NO_POSITION) {
@@ -4745,12 +4758,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                         float currentTranslation = scrollYOffset;
                         float newTranslation = currentTranslation - dy;
-                        boolean applyScrollY = true;
-                        applyScrollY = false;
-                        invalidateScrollY = true;
-                        if (fragmentView != null) {
-                            fragmentView.invalidate();
-                        }
+                        boolean applyScrollY = false;
                         if (applyScrollY) {
                             int maxScrollYOffset = getMaxScrollYOffset();
                             if (!(filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && !foldersAtBottom && animatorFilterTabsVisible.getValue())) {
@@ -5850,6 +5858,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         checkUi_searchFieldStyle();
 
         glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
+        if (scrollableViewNoiseSuppressor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            glassEngine.addNoiseSuppressor(scrollableViewNoiseSuppressor);
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, this::onApplyWindowInsets);
         return fragmentView;
@@ -7523,6 +7534,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onPause() {
         super.onPause();
+        if (heavyPausedByScroll) {
+            heavyPausedByScroll = false;
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 512);
+        }
         endListViews();
         if (storiesBulletin != null) {
             storiesBulletin.hide();

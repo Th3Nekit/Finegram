@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="FG_NetworkStatus_LocalReady">Локальный прокси готов</string>
+    <string name="FG_NetworkStatus_Telegram">Telegram (этот аккаунт): %1$s. По этому статусу нельзя определить маршрут.</string>
+    <string name="FG_NetworkStatus_TelegramConnected">подключён</string>
+    <string name="FG_NetworkStatus_TelegramConnecting">подключается</string>
+    <string name="FG_NetworkStatus_TelegramWaiting">ожидает сеть</string>
+    <string name="FG_NetworkStatus_TelegramUnknown">неизвестно</string>
+</resources>

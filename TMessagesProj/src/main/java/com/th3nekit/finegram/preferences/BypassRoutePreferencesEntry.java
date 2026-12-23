@@ -14,12 +14,12 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.Utilities;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 
 import java.util.ArrayList;
 
+import com.th3nekit.finegram.helpers.FGNetwork;
 import com.th3nekit.finegram.net.bypass.FGBypassConfig;
 import com.th3nekit.finegram.net.bypass.FGBypassController;
 import com.th3nekit.finegram.net.bypass.TgwsRoute;
@@ -126,7 +126,7 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
                 || FGBypassConfig.source != FGBypassConfig.SOURCE_TGWS) return;
         measuring = true;
         updateRows(false);
-        Utilities.globalQueue.postRunnable(() -> {
+        FGNetwork.execute(() -> {
             final int tgws = TgwsRoute.measure(MEASURE_DC);
             AndroidUtilities.runOnUIThread(() -> {
                 tgwsPing = tgws;
@@ -159,5 +159,10 @@ public class BypassRoutePreferencesEntry extends BaseCGPreferencesEntry {
         }
         updateRows(true);
         measure();
+    }
+
+    @Override
+    protected String getKey() {
+        return "cg_bypass_route";
     }
 }

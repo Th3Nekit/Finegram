@@ -182,13 +182,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         if (underKeyboardBackgroundDrawable != null) {
             int leftBottomRadius = 0;
             int rightBottomRadius = 0;
-            if (Build.VERSION.SDK_INT >= 31) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 final WindowInsets insets = getRootWindowInsets();
                 if (insets != null) {
-                    final RoundedCorner bottomLeft = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
-                    final RoundedCorner bottomRight = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
-                    leftBottomRadius = bottomLeft == null ? 0 : bottomLeft.getRadius();
-                    rightBottomRadius = bottomRight == null ? 0 : bottomRight.getRadius();
+                    final RoundedCorner bl = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT);
+                    final RoundedCorner br = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT);
+                    leftBottomRadius = bl != null ? bl.getRadius() : 0;
+                    rightBottomRadius = br != null ? br.getRadius() : 0;
                 }
             }
             underKeyboardBackgroundDrawable.setRadius(dp(INPUT_KEYBOARD_RADIUS), dp(INPUT_KEYBOARD_RADIUS), rightBottomRadius, leftBottomRadius, true);
@@ -221,6 +221,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
     private float inputBubbleHeight;
     private int inputBubbleHeightRound;
+
     public void setInputBubbleHeight(float height) {
         inputBubbleHeight = height;
         inputBubbleHeightRound = Math.round(inputBubbleHeight);
@@ -292,18 +293,18 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
         }
 
 
-        if (leftBubbleDrawable != null && leftBubbleSet) {
+        if (leftBubbleDrawable != null && leftBubbleSet && leftBubbleAlpha > 0) {
             int bTop = blurTop + (int) bubbleInputTranlationY + inputBubbleHeightRound - BUBBLE_BUTTON_SIZE;
             tmpRect2.set(leftBubbleLeft, bTop, leftBubbleRight, bTop + BUBBLE_BUTTON_SIZE);
             leftBubbleDrawable.setBounds(tmpRect2);
-            leftBubbleDrawable.setAlpha(sideBubblesAlpha);
+            leftBubbleDrawable.setAlpha(leftBubbleAlpha);
             leftBubbleDrawable.draw(canvas);
         }
-        if (rightBubbleDrawable != null && rightBubbleSet) {
+        if (rightBubbleDrawable != null && rightBubbleSet && rightBubbleAlpha > 0) {
             int bTop = blurTop + (int) bubbleInputTranlationY + inputBubbleHeightRound - BUBBLE_BUTTON_SIZE;
             tmpRect2.set(rightBubbleLeft, bTop, rightBubbleRight, bTop + BUBBLE_BUTTON_SIZE);
             rightBubbleDrawable.setBounds(tmpRect2);
-            rightBubbleDrawable.setAlpha(sideBubblesAlpha);
+            rightBubbleDrawable.setAlpha(rightBubbleAlpha);
             rightBubbleDrawable.draw(canvas);
         }
 
@@ -415,7 +416,8 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     public BlurredBackgroundDrawable rightBubbleDrawable;
 
     private final int BUBBLE_BUTTON_SIZE = dp(44);
-    private int sideBubblesAlpha = 255;
+    private int leftBubbleAlpha = 255;
+    private int rightBubbleAlpha = 255;
 
     public void setLeftBubbleDrawable(BlurredBackgroundDrawable drawable) {
         leftBubbleDrawable = drawable;
@@ -446,8 +448,13 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     }
 
     public void setSideBubblesAlpha(int alpha) {
-        if (sideBubblesAlpha != alpha) {
-            sideBubblesAlpha = alpha;
+        setSideBubblesAlpha(alpha, alpha);
+    }
+
+    public void setSideBubblesAlpha(int leftAlpha, int rightAlpha) {
+        if (leftBubbleAlpha != leftAlpha || rightBubbleAlpha != rightAlpha) {
+            leftBubbleAlpha = leftAlpha;
+            rightBubbleAlpha = rightAlpha;
             invalidate();
         }
     }

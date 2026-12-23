@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Properties;
@@ -158,12 +159,27 @@ final class FGUpdateTransfer {
     }
 
     private HttpURLConnection open(Cancellation cancellation, long offset, String etag) throws Exception {
+        try {
+            return openWithProxy(cancellation, offset, etag, null);
+        } catch (IOException directError) {
+            if (cancellation.isCancelled()) {
+                throw directError;
+            }
+            Proxy socks = FGUpdateHttp.activeSocksProxy();
+            if (socks == null) {
+                throw directError;
+            }
+            return openWithProxy(cancellation, offset, etag, socks);
+        }
+    }
+
+    private HttpURLConnection openWithProxy(Cancellation cancellation, long offset, String etag, Proxy proxy) throws Exception {
         URL target = new URL(url);
         for (int redirects = 0; redirects <= 5; redirects++) {
             cancellation.check();
             String protocol = target.getProtocol();
             if (!"https".equals(protocol)) throw new IOException("Invalid update protocol");
-            HttpURLConnection connection = (HttpURLConnection) target.openConnection();
+            HttpURLConnection connection = FGUpdateHttp.openConnection(target, proxy);
             cancellation.connection = connection;
             connection.setConnectTimeout(12_000);
             connection.setReadTimeout(20_000);

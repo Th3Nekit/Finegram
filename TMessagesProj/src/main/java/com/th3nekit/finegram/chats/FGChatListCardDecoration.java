@@ -46,6 +46,7 @@ public class FGChatListCardDecoration extends RecyclerView.ItemDecoration {
     private MessagesController cachedMessagesController;
     private int lastConfigSig = -1;
     private boolean decorInvalidatePosted = false;
+    private boolean collectedInDraw = false;
 
     public FGChatListCardDecoration(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
         this(currentAccount, resourcesProvider, false, null);
@@ -242,6 +243,7 @@ public class FGChatListCardDecoration extends RecyclerView.ItemDecoration {
         canvas.drawRect(0, 0, parent.getWidth(), parent.getHeight(), grayPaint);
 
         collectSortedChildren(parent);
+        collectedInDraw = true;
         int n = sortedChildren.size();
         if (n == 0) {
             return;
@@ -292,9 +294,13 @@ public class FGChatListCardDecoration extends RecyclerView.ItemDecoration {
     @Override
     public void onDrawOver(@NonNull Canvas canvas, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
         if (!isActive()) {
+            collectedInDraw = false;
             return;
         }
-        collectSortedChildren(parent);
+        if (!collectedInDraw) {
+            collectSortedChildren(parent);
+        }
+        collectedInDraw = false;
         int n = sortedChildren.size();
         if (n == 0) {
             return;

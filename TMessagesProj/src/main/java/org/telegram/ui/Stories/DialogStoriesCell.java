@@ -2284,6 +2284,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     public void setTitleOverlayText(CharSequence titleOverlayText, boolean showEmojiStatus) {
         showTitleEmojiStatus = titleOverlayText != null && showEmojiStatus;
+        overlayTextId = 0;
         if (titleOverlayText != null) {
             hasOverlayText = true;
 
@@ -2294,10 +2295,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             ellipsizeSpanAnimator.addView(dialogsTitleView);
 
         } else {
-            hasOverlayText = false;
-            overlayTextId = 0;
+            CharSequence fallbackTitle = TextUtils.isEmpty(currentTitle)
+                    ? com.th3nekit.finegram.core.ui.FGTitles.dialogsTitle()
+                    : currentTitle;
+            hasOverlayText = !TextUtils.isEmpty(fallbackTitle);
 
-            titleView.setText(currentTitle, !LocaleController.isRTL);
+            titleView.setText(fallbackTitle, !LocaleController.isRTL);
             ellipsizeSpanAnimator.removeView(titleView);
         }
 

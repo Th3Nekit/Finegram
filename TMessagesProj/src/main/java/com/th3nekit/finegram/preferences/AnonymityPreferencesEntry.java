@@ -91,4 +91,9 @@ public class AnonymityPreferencesEntry extends BaseCGPreferencesEntry {
         if (FinegramPrivacyConfig.INSTANCE.getPseudoForward()) on++;
         return on == 0 ? getString(R.string.FG_Off) : on + "/3";
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_anonymity";
+    }
 }

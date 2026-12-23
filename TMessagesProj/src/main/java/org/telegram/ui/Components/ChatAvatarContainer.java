@@ -1054,19 +1054,16 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         int l;
         if (isCentered()) {
             int centerX = getWidth() / 2;
+            int minLeft = leftPadding + backButtonContentOffset + (isPreviewMode() ? dp(15) : 0);
+            int maxRight = avatarLeft - dp(16);
 
             l = centerX - titleTextView.getMeasuredWidth() / 2;
 
-            int maxRight = avatarLeft - dp(16);
             if (l + titleTextView.getMeasuredWidth() > maxRight) {
                 l = maxRight - titleTextView.getMeasuredWidth();
             }
 
-            l = Math.max(leftPadding, l);
-
-            if (isPreviewMode()) {
-                l += dp(15);
-            }
+            l = Math.max(minLeft, l);
         } else {
             l = leftPadding + (avatarImageView.getVisibility() == VISIBLE
                     ? dp(glassMode ? 49.66f : 55)
@@ -1447,7 +1444,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             return;
         }
         if (com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getHideActionBarStatus()
-                && parentFragment.getChatMode() == ChatActivity.MODE_DEFAULT) {
+                && (parentFragment.getChatMode() == ChatActivity.MODE_DEFAULT || parentFragment.getChatMode() == ChatActivity.MODE_SUGGESTIONS)) {
             if (getSubtitleTextView().getVisibility() != GONE) {
                 getSubtitleTextView().setVisibility(GONE);
                 requestLayout();
@@ -1601,6 +1598,12 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     isOnline[0] = false;
                     newStatus = FinegramDebugConfig.INSTANCE.getOldTimeStyle() ? LocaleController.formatUserStatus(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null) : LocaleController.formatUserStatusIOS(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null);
                     useOnlineColor = isOnline[0];
+                    if (!TextUtils.isEmpty(user.phone) && !FinegramAppearanceConfig.INSTANCE.getProfileHidePhoneNumber()) {
+                        String phoneCountry = com.th3nekit.finegram.helpers.PhoneCountryHelper.describe(user.phone);
+                        if (!TextUtils.isEmpty(phoneCountry) && !TextUtils.isEmpty(newStatus)) {
+                            newStatus = newStatus + " · " + phoneCountry;
+                        }
+                    }
                 }
                 newSubtitle = newStatus;
             } else {
@@ -1943,6 +1946,22 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     private void updateCurrentConnectionState() {
+        final boolean hideConnState = parentFragment != null && (
+                (com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getHideActionBarStatus()
+                        && (parentFragment.getChatMode() == ChatActivity.MODE_DEFAULT || parentFragment.getChatMode() == ChatActivity.MODE_SUGGESTIONS))
+                || (UserObject.isUserSelf(parentFragment.getCurrentUser())
+                        && parentFragment.getChatMode() == ChatActivity.MODE_DEFAULT
+                        && !showingSavedMessagesHint)
+        );
+        if (hideConnState) {
+            View sv = getSubtitleTextView();
+            if (sv != null && sv.getVisibility() != GONE) {
+                sv.setVisibility(GONE);
+                requestLayout();
+                checkActionBar(true);
+            }
+            return;
+        }
         String title = null;
         if (currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork) {
             title = getString(R.string.WaitingForNetwork);
@@ -2142,23 +2161,25 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     }
 
     public void setBackButtonContentOffset(int offset) {
-        offset = isCentered() ? 0 : Math.max(0, offset);
+        offset = Math.max(0, offset);
         if (backButtonContentOffset == offset) {
             return;
         }
         backButtonContentOffset = offset;
-        avatarImageView.setTranslationX(offset);
-        titleTextView.setTranslationX(offset);
-        if (subtitleTextView != null) subtitleTextView.setTranslationX(offset);
-        if (animatedSubtitleTextView != null) animatedSubtitleTextView.setTranslationX(offset);
-        if (timeItem != null) timeItem.setTranslationX(offset);
-        if (communityItem != null) communityItem.setTranslationX(offset);
-        if (starBgItem != null) starBgItem.setTranslationX(offset);
-        if (starFgItem != null) starFgItem.setTranslationX(offset);
-        SimpleTextView largerTitle = titleTextLargerCopyView.get();
-        if (largerTitle != null) largerTitle.setTranslationX(offset);
-        SimpleTextView largerSubtitle = subtitleTextLargerCopyView.get();
-        if (largerSubtitle != null) largerSubtitle.setTranslationX(offset);
+        if (!isCentered()) {
+            avatarImageView.setTranslationX(offset);
+            titleTextView.setTranslationX(offset);
+            if (subtitleTextView != null) subtitleTextView.setTranslationX(offset);
+            if (animatedSubtitleTextView != null) animatedSubtitleTextView.setTranslationX(offset);
+            if (timeItem != null) timeItem.setTranslationX(offset);
+            if (communityItem != null) communityItem.setTranslationX(offset);
+            if (starBgItem != null) starBgItem.setTranslationX(offset);
+            if (starFgItem != null) starFgItem.setTranslationX(offset);
+            SimpleTextView largerTitle = titleTextLargerCopyView.get();
+            if (largerTitle != null) largerTitle.setTranslationX(offset);
+            SimpleTextView largerSubtitle = subtitleTextLargerCopyView.get();
+            if (largerSubtitle != null) largerSubtitle.setTranslationX(offset);
+        }
         requestLayout();
     }
 

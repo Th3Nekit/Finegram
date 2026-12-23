@@ -18,6 +18,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.view.accessibility.AccessibilityNodeInfo;
 
@@ -39,6 +40,7 @@ public class FGCardRow extends FrameLayout {
     private final FrameLayout badge;
     private final ImageView badgeIcon;
     private final TextView title;
+    private final TextView value;
     private final Switch switchView;
 
     private int pillId = -1;
@@ -69,7 +71,17 @@ public class FGCardRow extends FrameLayout {
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        addView(title, textParams);
+
+        value = new TextView(context);
+        value.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        value.setMaxLines(1);
+        value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        texts.addView(value, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        addView(texts, textParams);
 
         switchView = new Switch(context, rp);
         switchView.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked,
@@ -93,7 +105,7 @@ public class FGCardRow extends FrameLayout {
         this.listener = l;
     }
 
-    public void bind(FGCardsRegistry.CardInfo info, boolean active, boolean clickable) {
+    public void bind(FGCardsRegistry.CardInfo info, CharSequence details, boolean active, boolean clickable) {
         this.pillId = info.id;
         this.active = active;
 
@@ -109,9 +121,13 @@ public class FGCardRow extends FrameLayout {
         title.setText(info.getName());
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp));
 
+        value.setText(details);
+        value.setVisibility(details == null ? GONE : VISIBLE);
+        value.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, rp));
+
         switchView.setChecked(active, false);
         switchView.setContentDescription(info.getName());
-        setContentDescription(info.getName());
+        setContentDescription(details == null ? info.getName() : info.getName() + ", " + details);
 
         setClickable(clickable);
         setBackground(clickable ? Theme.getSelectorDrawable(false, rp) : null);
@@ -119,6 +135,7 @@ public class FGCardRow extends FrameLayout {
         float alpha = active ? 1f : 0.55f;
         badge.setAlpha(alpha);
         title.setAlpha(alpha);
+        value.setAlpha(alpha);
     }
 
     @Override

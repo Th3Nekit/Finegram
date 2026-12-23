@@ -125,7 +125,7 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
 
             @Override
             public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint, boolean top) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null || iBlur3SourceGlassFrosted.inRecording()) {
                     canvas.drawRect(rectTmp, blurScrimPaint);
                     return;
                 }
@@ -141,7 +141,7 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
                 blurScrimPaint.setAlpha(oldScrimAlpha);
             }
         };
-        contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+        contentView.setBackgroundColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.canvas(getResourceProvider()));
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onSettingLongClick);
         attachClassicHint();
@@ -168,7 +168,11 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             listView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> blur3Dirty = true);
         }
-        listView.setSections();
+        listView.setSections(
+                AndroidUtilities.dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP),
+                AndroidUtilities.dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP),
+                false
+        );
         listView.setPadding(0, needActionBarPadding() ? ActionBar.getCurrentActionBarHeight() : AndroidUtilities.dp(16), 0, 0);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
@@ -326,8 +330,14 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
             listView.post(() -> {
                 try {
                     if (getParentActivity() != null && getFragmentView() != null) {
+                        String msg;
+                        try {
+                            msg = LocaleController.getString(R.string.FG_UnknownSettingsOption);
+                        } catch (Throwable ignored) {
+                            msg = LocaleController.isRTL ? "Option not found" : "There is no such Finegram Settings option.";
+                        }
                         BulletinFactory.of(BaseCGPreferencesEntry.this)
-                                .createErrorBulletin(LocaleController.getString(R.string.FG_UnknownSettingsOption))
+                                .createErrorBulletin(msg)
                                 .show();
                     } else if (fallback != null) {
                         fallback.run();
@@ -601,7 +611,7 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
 
     private void updateSettingsColors() {
         if (contentView == null || actionBar == null) return;
-        contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+        contentView.setBackgroundColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.canvas(getResourceProvider()));
         actionBar.setTitleColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         actionBar.setItemsColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), false);
         actionBar.setItemsBackgroundColor(getThemedColor(Theme.key_listSelector), false);

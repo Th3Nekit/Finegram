@@ -2,6 +2,9 @@ package org.telegram.ui.Components.blur3.drawable.color;
 
 import androidx.core.graphics.ColorUtils;
 
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
+import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import android.graphics.Color;
 
@@ -88,14 +91,21 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
         return cachedDark;
     }
 
+    private static final int DEFAULT_GLASS_OPACITY = 85;
+
+    private static int effectiveGlassOpacity() {
+        return FinegramAppearanceConfig.INSTANCE.getClassicAppearance()
+            ? DEFAULT_GLASS_OPACITY : FinegramChatsConfig.INSTANCE.getGlassOpacity();
+    }
+
     private int themeGeneration = ThemeBind.generation();
-    private int lastGlassOpacity = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassOpacity();
+    private int lastGlassOpacity = effectiveGlassOpacity();
     private boolean lastGlassLightOutline = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassLightOutline();
 
 
     private void checkThemeGeneration() {
         final int generation = ThemeBind.generation();
-        final int opacity = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassOpacity();
+        final int opacity = effectiveGlassOpacity();
         final boolean lightOutline = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassLightOutline();
         final boolean compactGlass = isCompactGlass();
         if (themeGeneration != generation || lastGlassOpacity != opacity || lastGlassLightOutline != lightOutline || cachedCompactGlass != compactGlass) {
@@ -108,8 +118,8 @@ public class BlurredBackgroundColorProviderThemed implements BlurredBackgroundCo
     public void updateColors() {
         themeGeneration = ThemeBind.generation();
         final int color = Theme.getColor(backgroundColorId, resourcesProvider);
-        final int customOpacity = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassOpacity();
-        final float effectiveAlpha = customOpacity == 85 ? alpha : Math.max(0.25f, Math.min(1f, alpha * (customOpacity / 85f)));
+        final int customOpacity = effectiveGlassOpacity();
+        final float effectiveAlpha = customOpacity == DEFAULT_GLASS_OPACITY ? alpha : Math.max(0.25f, Math.min(1f, alpha * (customOpacity / (float) DEFAULT_GLASS_OPACITY)));
         backgroundColor = Theme.multAlpha(color, effectiveAlpha);
 
         cachedDark = AndroidUtilities.computePerceivedBrightness(color) < .721f;

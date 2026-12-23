@@ -379,7 +379,7 @@ public class MessagesStorage extends BaseController {
                     }
                 }
                 try {
-                    database.executeFast("CREATE TABLE IF NOT EXISTS dialog_filter_cherry(id INTEGER PRIMARY KEY, ord INTEGER, unread_count INTEGER, flags INTEGER, title TEXT, emoticon TEXT)").stepThis().dispose();
+                    database.executeFast("CREATE TABLE IF NOT EXISTS dialog_filter_cherry(id INTEGER PRIMARY KEY, ord INTEGER, unread_count INTEGER, flags INTEGER, title TEXT, color INTEGER DEFAULT -1, entities BLOB, noanimate INTEGER, emoticon TEXT)").stepThis().dispose();
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -4045,6 +4045,18 @@ public class MessagesStorage extends BaseController {
         }
     }
 
+    private static boolean hasCustomEmojiEntity(ArrayList<TLRPC.MessageEntity> entities) {
+        if (entities == null || entities.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < entities.size(); i++) {
+            if (entities.get(i) instanceof TLRPC.TL_messageEntityCustomEmoji) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private ArrayList<Long> toPeerIds(ArrayList<TLRPC.InputPeer> inputPeers) {
         ArrayList<Long> array = new ArrayList<Long>();
         if (inputPeers == null) {
@@ -4127,14 +4139,17 @@ public class MessagesStorage extends BaseController {
                         filtersToDelete.remove(newFilter.id);
                         boolean changed = false;
                         boolean unreadChanged = false;
-                        if (!TextUtils.equals(filter.name, newFilter.title.text) || !MediaDataController.entitiesEqual(filter.entities, newFilter.title.entities)) {
+                        boolean preserveLocalCustomEmoji = TextUtils.equals(filter.name, newFilter.title.text)
+                                && !hasCustomEmojiEntity(newFilter.title.entities)
+                                && hasCustomEmojiEntity(filter.entities);
+                        if (!TextUtils.equals(filter.name, newFilter.title.text) || (!preserveLocalCustomEmoji && !MediaDataController.entitiesEqual(filter.entities, newFilter.title.entities))) {
                             changed = true;
                             filter.name = newFilter.title.text;
                             filter.entities = newFilter.title.entities;
                         }
-                        if (filter.title_noanimate != newFilter.title_noanimate) {
+                        if (!preserveLocalCustomEmoji && filter.title_noanimate != newFilter.title_noanimate) {
                             changed = true;
-                            filter.title_noanimate= newFilter.title_noanimate;
+                            filter.title_noanimate = newFilter.title_noanimate;
                         }
                         if (!TextUtils.equals(filter.emoticon, newFilter.emoticon)) {
                             changed = true;

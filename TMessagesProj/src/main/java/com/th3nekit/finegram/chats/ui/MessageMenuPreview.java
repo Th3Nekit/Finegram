@@ -54,7 +54,7 @@ public final class MessageMenuPreview {
                 || !Float.isFinite(availableWidth) || width <= 0 || menuWidth <= 0
                 || stacked.menuHeight <= 0) return stacked;
         return new MessageMenuPreview(stacked.offset, stacked.menuTop, stacked.menuHeight, stacked.visibleBottom,
-                0, menuLeft(left, right, menuWidth, viewportLeft, viewportRight, outgoing), false);
+                0, actionMenuLeft(left, right, menuWidth, viewportLeft, viewportRight, outgoing), false);
     }
 
     public static float scroll(float current, float delta, float contentHeight, float visibleHeight) {
@@ -66,6 +66,18 @@ public final class MessageMenuPreview {
     public static float menuLeft(float bubbleLeft, float bubbleRight, float menuWidth,
                                  float viewportLeft, float viewportRight, boolean outgoing) {
         float left = outgoing ? bubbleRight - menuWidth : bubbleLeft;
+        return Math.max(viewportLeft, Math.min(left, viewportRight - menuWidth));
+    }
+
+    public static float actionMenuLeft(float bubbleLeft, float bubbleRight, float menuWidth,
+                                       float viewportLeft, float viewportRight, boolean outgoing) {
+        float left;
+        if (outgoing) {
+            left = bubbleRight - menuWidth;
+        } else {
+            float rightShift = org.telegram.messenger.AndroidUtilities.dp(24);
+            left = Math.max(bubbleLeft + rightShift, bubbleRight - menuWidth);
+        }
         return Math.max(viewportLeft, Math.min(left, viewportRight - menuWidth));
     }
 }

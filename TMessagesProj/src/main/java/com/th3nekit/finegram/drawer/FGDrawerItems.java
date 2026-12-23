@@ -73,6 +73,23 @@ public final class FGDrawerItems {
     }
 
     public static int iconOf(int item) {
+        int event = com.th3nekit.finegram.newyear.NewYear.resolvedEventType();
+        if (event == com.th3nekit.finegram.core.configs.FinegramNewYearConfig.EVENT_NEW_YEAR) {
+            switch (item) {
+                case ITEM_SAVED: return R.drawable.msg_gift_premium;
+                case ITEM_PLUGINS: return R.drawable.filled_gift_simple;
+            }
+        } else if (event == com.th3nekit.finegram.core.configs.FinegramNewYearConfig.EVENT_VALENTINE) {
+            switch (item) {
+                case ITEM_SAVED: return R.drawable.msg_reactions_filled;
+                case ITEM_PLUGINS: return R.drawable.msg_gift_premium;
+            }
+        } else if (event == com.th3nekit.finegram.core.configs.FinegramNewYearConfig.EVENT_HALLOWEEN) {
+            switch (item) {
+                case ITEM_SAVED: return R.drawable.filled_fire;
+                case ITEM_PLUGINS: return R.drawable.msg_mask;
+            }
+        }
         switch (item) {
             case ITEM_ARCHIVE: return R.drawable.msg_archive;
             case ITEM_CONTACTS: return R.drawable.msg_contacts;

@@ -72,4 +72,9 @@ public class UnlockPreferencesEntry extends BaseCGPreferencesEntry {
             MessagesController.invalidateLocalPremiumCapabilities();
         }
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_unlock";
+    }
 }

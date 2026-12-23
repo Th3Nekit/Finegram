@@ -8,6 +8,7 @@
 
 package com.th3nekit.finegram.preferences;
 
+import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.view.View;
@@ -15,6 +16,8 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.ProxyListActivity;
@@ -39,14 +42,9 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
 
     private final FGBypassController controller = FGBypassController.getInstance();
 
-    private boolean pollScheduled;
-
-    private final Runnable poll = () -> {
-        pollScheduled = false;
-        if (FGBypassConfig.enabled) {
-            updateRows(false);
-        }
-    };
+    private Runnable statusReloader;
+    private Runnable statusPoll;
+    private NotificationCenter telegramStateObserver;
 
     @Override
     protected String getKey() {
@@ -60,7 +58,6 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
 
     @Override
     public boolean onFragmentCreate() {
-        controller.setSettingsReloader(() -> updateRows(false));
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.proxySettingsChanged);
         return super.onFragmentCreate();
     }
@@ -68,21 +65,63 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
     @Override
     public void onResume() {
         super.onResume();
-        controller.setSettingsReloader(() -> updateRows(false));
+        stopObservingStatus();
+        statusReloader = new Runnable() {
+            @Override
+            public void run() {
+                if (statusReloader == this) {
+                    updateRows(false);
+                }
+            }
+        };
+        controller.setSettingsReloader(statusReloader);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.activeAccountChanged);
         updateRows(false);
     }
 
     @Override
+    public void onPause() {
+        stopObservingStatus();
+        super.onPause();
+    }
+
+    private void stopObservingStatus() {
+        Runnable reloader = statusReloader;
+        statusReloader = null;
+        if (reloader != null) {
+            controller.removeSettingsReloader(reloader);
+            NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.activeAccountChanged);
+        }
+        cancelStatusPoll();
+        observeTelegramState(false);
+    }
+
+    private void observeTelegramState(boolean enabled) {
+        NotificationCenter next = enabled ? getNotificationCenter() : null;
+        if (telegramStateObserver == next) return;
+        if (telegramStateObserver != null) {
+            telegramStateObserver.removeObserver(this, NotificationCenter.didUpdateConnectionState);
+        }
+        telegramStateObserver = next;
+        if (next != null) {
+            next.addObserver(this, NotificationCenter.didUpdateConnectionState);
+        }
+    }
+
+    @Override
     public void onFragmentDestroy() {
-        controller.setSettingsReloader(null);
-        AndroidUtilities.cancelRunOnUIThread(poll);
+        stopObservingStatus();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxySettingsChanged);
         super.onFragmentDestroy();
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.proxySettingsChanged) {
+        if (statusReloader == null) return;
+        if (id == NotificationCenter.proxySettingsChanged || id == NotificationCenter.activeAccountChanged
+                || (id == NotificationCenter.didUpdateConnectionState && telegramStateObserver != null
+                    && FGBypassConfig.enabled && account == getCurrentAccount()
+                    && account == UserConfig.selectedAccount)) {
             updateRows(false);
         }
     }
@@ -90,16 +129,36 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         final boolean enabled = FGBypassConfig.enabled;
+        final boolean renderStatus = adapter != null && statusReloader != null;
+        final String state = enabled && renderStatus ? controller.getConnectionState() : FGBypassController.STATE_OFF;
+        final CharSequence subtitle = enabled && !renderStatus ? null : statusText(state);
 
-        items.add(SettingsHelper.asSwitchCG(enabledRow, getString(R.string.FG_Bypass_Enable), statusText())
+        items.add(SettingsHelper.asSwitchCG(enabledRow, getString(R.string.FG_Bypass_Enable), subtitle)
                 .setChecked(enabled)
         );
+        final boolean showTelegramState = enabled && renderStatus
+                && (FGBypassController.STATE_RUNNING.equals(state)
+                    || FGBypassController.STATE_STARTING.equals(state)
+                    || FGBypassController.STATE_FAILED.equals(state));
+        final int fragmentAccount = getCurrentAccount();
+        final boolean readTelegramState = showTelegramState && fragmentAccount == UserConfig.selectedAccount
+                && getUserConfig().isClientActivated();
+        if (adapter != null) {
+            observeTelegramState(readTelegramState);
+        }
+        if (showTelegramState) {
+            int telegramState = readTelegramState
+                    ? ConnectionsManager.getCachedConnectionState(fragmentAccount)
+                    : ConnectionsManager.ConnectionStateUnknown;
+            items.add(UItem.asShadow(formatString(R.string.FG_NetworkStatus_Telegram,
+                    getString(telegramStateText(telegramState)))));
+        }
         items.add(UItem.asButton(locationRow, R.drawable.fg_globe_24, getString(R.string.FG_Bypass_Location),
                 locationText()));
         items.add(UItem.asButton(routeRow, R.drawable.fg_route_24, getString(R.string.FG_Bypass_Route),
                 routeText()));
         items.add(UItem.asButton(proxyRow, R.drawable.fg_server_24, getString(R.string.FG_Bypass_OpenProxy)));
-        if (FGBypassController.STATE_PROXY.equals(controller.getConnectionState())) {
+        if (FGBypassController.STATE_PROXY.equals(state)) {
             items.add(UItem.asShadow(getString(R.string.FG_Bypass_Proxy_Pause_Desc)));
         }
         items.add(UItem.asShadow(getString(R.string.FG_Bypass_Desc)));
@@ -119,31 +178,46 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
         items.add(UItem.asShadow(getString(R.string.FG_NetworkSpeed_Desc)));
 
 
-        if (enabled) {
-            String state = controller.getConnectionState();
-            boolean settled = FGBypassController.STATE_RUNNING.equals(state)
-                    || FGBypassController.STATE_FAILED.equals(state)
-                    || FGBypassController.STATE_VPN.equals(state)
-                    || FGBypassController.STATE_PROXY.equals(state);
-            if (!settled) {
+        boolean settled = FGBypassController.STATE_RUNNING.equals(state)
+                || FGBypassController.STATE_FAILED.equals(state)
+                || FGBypassController.STATE_VPN.equals(state)
+                || FGBypassController.STATE_PROXY.equals(state);
+        if (adapter != null) {
+            if (enabled && !settled && renderStatus) {
                 schedulePoll();
+            } else {
+                cancelStatusPoll();
             }
         }
     }
 
     private void schedulePoll() {
-        if (pollScheduled) return;
-        pollScheduled = true;
-        AndroidUtilities.runOnUIThread(poll, 1000);
+        if (statusPoll != null) return;
+        statusPoll = new Runnable() {
+            @Override
+            public void run() {
+                if (statusPoll != this) return;
+                statusPoll = null;
+                if (statusReloader != null && FGBypassConfig.enabled) {
+                    updateRows(false);
+                }
+            }
+        };
+        AndroidUtilities.runOnUIThread(statusPoll, 1000);
     }
 
-    private CharSequence statusText() {
-        if (!FGBypassConfig.enabled) {
-            return getString(R.string.FG_Bypass_Status_Off);
+    private void cancelStatusPoll() {
+        Runnable poll = statusPoll;
+        statusPoll = null;
+        if (poll != null) {
+            AndroidUtilities.cancelRunOnUIThread(poll);
         }
-        switch (controller.getConnectionState()) {
+    }
+
+    private CharSequence statusText(String state) {
+        switch (state) {
             case FGBypassController.STATE_RUNNING:
-                return getString(R.string.FG_Bypass_Status_On);
+                return getString(R.string.FG_NetworkStatus_LocalReady);
             case FGBypassController.STATE_STARTING:
                 return getString(R.string.FG_Bypass_Connecting);
             case FGBypassController.STATE_FAILED:
@@ -154,6 +228,21 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
                 return getString(R.string.FG_Bypass_Status_Vpn);
             default:
                 return getString(R.string.FG_Bypass_Status_Off);
+        }
+    }
+
+    private static int telegramStateText(int state) {
+        switch (state) {
+            case ConnectionsManager.ConnectionStateConnected:
+            case ConnectionsManager.ConnectionStateUpdating:
+                return R.string.FG_NetworkStatus_TelegramConnected;
+            case ConnectionsManager.ConnectionStateConnecting:
+            case ConnectionsManager.ConnectionStateConnectingToProxy:
+                return R.string.FG_NetworkStatus_TelegramConnecting;
+            case ConnectionsManager.ConnectionStateWaitingForNetwork:
+                return R.string.FG_NetworkStatus_TelegramWaiting;
+            default:
+                return R.string.FG_NetworkStatus_TelegramUnknown;
         }
     }
 

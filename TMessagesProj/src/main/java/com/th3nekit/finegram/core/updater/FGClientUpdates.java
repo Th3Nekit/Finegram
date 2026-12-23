@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.Proxy;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,7 @@ import java.util.Map;
 
 import com.th3nekit.finegram.core.configs.FinegramCoreConfig;
 import com.th3nekit.finegram.core.helpers.FGResourcesHelper;
+import com.th3nekit.finegram.helpers.FGNetwork;
 
 public final class FGClientUpdates {
 
@@ -258,7 +260,7 @@ public final class FGClientUpdates {
             AndroidUtilities.runOnUIThread(callback);
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        FGNetwork.execute(() -> {
             try {
                 readManifest();
             } catch (Exception ignored) {
@@ -268,7 +270,7 @@ public final class FGClientUpdates {
     }
 
     private static JSONObject readManifest() throws Exception {
-        final JSONObject root = new JSONObject(readText(MANIFEST_URL));
+        final JSONObject root = new JSONObject(readManifestText());
         final JSONObject release = root.optJSONObject("release");
         final JSONObject beta = root.optJSONObject("beta");
         rememberChangelog(release);
@@ -291,7 +293,7 @@ public final class FGClientUpdates {
     }
 
     public static void check(Callback callback) {
-        Utilities.globalQueue.postRunnable(() -> {
+        FGNetwork.execute(() -> {
             Update update = null;
             String error = null;
             try {
@@ -407,10 +409,20 @@ public final class FGClientUpdates {
         FGUpdateDownload.install(apk, activity, resourcesProvider);
     }
 
-    private static String readText(String url) throws Exception {
+    private static String readManifestText() throws Exception {
+        try {
+            return readText(MANIFEST_URL, null);
+        } catch (Exception directError) {
+            Proxy socks = FGUpdateHttp.activeSocksProxy();
+            if (socks == null) throw directError;
+            return readText(MANIFEST_URL, socks);
+        }
+    }
+
+    private static String readText(String url, Proxy proxy) throws Exception {
         HttpURLConnection connection = null;
         try {
-            connection = open(url);
+            connection = open(url, proxy);
             String length = connection.getHeaderField("Content-Length");
             if (length != null) {
                 long declared = Long.parseLong(length.trim());
@@ -432,11 +444,11 @@ public final class FGClientUpdates {
         }
     }
 
-    private static HttpURLConnection open(String url) throws Exception {
+    private static HttpURLConnection open(String url, Proxy proxy) throws Exception {
         URL target = new URL(url);
         for (int redirects = 0; redirects <= 5; redirects++) {
             if (!"https".equals(target.getProtocol())) throw new IOException("Invalid manifest protocol");
-            HttpURLConnection connection = (HttpURLConnection) target.openConnection();
+            HttpURLConnection connection = FGUpdateHttp.openConnection(target, proxy);
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setInstanceFollowRedirects(false);

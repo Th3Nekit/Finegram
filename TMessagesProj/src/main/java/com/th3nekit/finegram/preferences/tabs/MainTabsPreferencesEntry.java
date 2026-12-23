@@ -206,12 +206,13 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramAppearanceConfig.INSTANCE.setShowMainTabs(next);
             if (next && FinegramAppearanceConfig.INSTANCE.getSideDrawer() && !FinegramAppearanceConfig.INSTANCE.getBottomTabsWithDrawer()) {
                 FinegramAppearanceConfig.INSTANCE.setBottomTabsWithDrawer(true);
-                postUpdateTabsNotification();
             }
             SettingsHelper.updateCheckState(view, next);
 
             if (!next) {
                 resetMainTabsOrder();
+            } else {
+                postUpdateTabsNotification();
             }
             updateRows(true);
 

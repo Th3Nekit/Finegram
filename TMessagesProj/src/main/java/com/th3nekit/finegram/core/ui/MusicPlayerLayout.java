@@ -1,7 +1,8 @@
 package com.th3nekit.finegram.core.ui;
 
 public final class MusicPlayerLayout {
-    public static final int LYRICS_BUTTON_WIDTH = 64;
+    public static final int LYRICS_BUTTON_WIDTH = 48;
+    public static final int SPEED_BUTTON_WIDTH = 56;
     public static final int COMPACT_LYRICS_LEFT = 76;
     public static final int COMPACT_QUEUE_LEFT = COMPACT_LYRICS_LEFT + LYRICS_BUTTON_WIDTH + 8;
 
@@ -92,10 +93,9 @@ public final class MusicPlayerLayout {
 
     public static ToolRow toolRow(int width, int minimumQueueWidth, int lyricsWidth) {
         int side = contentSideInset(width);
-        int speedWidth = 72;
         int optionsWidth = 48;
         int gap = 8;
-        int lyricsLeft = side + speedWidth + gap;
+        int lyricsLeft = side + SPEED_BUTTON_WIDTH + gap;
         int optionsLeft = lyricsLeft + (lyricsWidth > 0 ? lyricsWidth + gap : 0);
         int queueStart = optionsLeft + optionsWidth + gap;
         int inlineQueueWidth = Math.max(0, width - side - queueStart);

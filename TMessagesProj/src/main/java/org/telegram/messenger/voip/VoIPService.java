@@ -4108,20 +4108,39 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
 			Intent endIntent = new Intent(this, VoIPActionsReceiver.class);
 			endIntent.setAction(getPackageName() + ".END_CALL");
-			if (isConference()) {
-				builder.addAction(R.drawable.ic_call_end_white_24dp, LocaleController.getString(R.string.VoipConferenceLeave), PendingIntent.getBroadcast(this, 0, endIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+			PendingIntent endPendingIntent = PendingIntent.getBroadcast(this, 0, endIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isConference() && groupCall == null) {
+				Person.Builder callerBuilder = new Person.Builder()
+						.setName(TextUtils.isEmpty(name) ? LocaleController.getString(R.string.VoipOutgoingCall) : name)
+						.setImportant(true);
+				if (photo != null) {
+					callerBuilder.setIcon(Icon.createWithBitmap(photo));
+				}
+				builder.setStyle(Notification.CallStyle.forOngoingCall(callerBuilder.build(), endPendingIntent));
+				builder.setCategory(Notification.CATEGORY_CALL);
+				builder.setUsesChronometer(true);
+				builder.setWhen(System.currentTimeMillis() - Math.max(0L, getCallDuration()));
+			} else if (isConference()) {
+				builder.addAction(R.drawable.ic_call_end_white_24dp, LocaleController.getString(R.string.VoipConferenceLeave), endPendingIntent);
 			} else if (groupCall != null) {
-				builder.addAction(R.drawable.ic_call_end_white_24dp, ChatObject.isChannelOrGiga(chat) ? LocaleController.getString(R.string.VoipChannelLeaveAlertTitle) : LocaleController.getString(R.string.VoipGroupLeaveAlertTitle), PendingIntent.getBroadcast(this, 0, endIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+				builder.addAction(R.drawable.ic_call_end_white_24dp, ChatObject.isChannelOrGiga(chat) ? LocaleController.getString(R.string.VoipChannelLeaveAlertTitle) : LocaleController.getString(R.string.VoipGroupLeaveAlertTitle), endPendingIntent);
 			} else {
-				builder.addAction(R.drawable.ic_call_end_white_24dp, LocaleController.getString(R.string.VoipEndCall), PendingIntent.getBroadcast(this, 0, endIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+				builder.addAction(R.drawable.ic_call_end_white_24dp, LocaleController.getString(R.string.VoipEndCall), endPendingIntent);
 			}
 			builder.setPriority(Notification.PRIORITY_MAX);
 		}
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
-			builder.setShowWhen(false);
+			if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || isConference() || groupCall != null) {
+				builder.setShowWhen(false);
+			}
 		}
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-			builder.setColor(0xff282e31);
+		if (Build.VERSION.SDK_INT >= 36) {
+			builder.setColor(com.th3nekit.finegram.core.ui.FGModernAndroidUI.getNotificationAccentColor());
+			com.th3nekit.finegram.core.ui.FGModernAndroidUI.applyPromotedOngoing(builder, null);
+		} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			builder.setColor(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+					? com.th3nekit.finegram.core.ui.FGModernAndroidUI.getNotificationAccentColor()
+					: 0xff282e31);
 			builder.setColorized(true);
 		} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
 			builder.setColor(0xff2ca5e0);

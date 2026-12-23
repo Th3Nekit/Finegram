@@ -197,4 +197,9 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
         }
         if (preview != null) preview.refresh();
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_player";
+    }
 }

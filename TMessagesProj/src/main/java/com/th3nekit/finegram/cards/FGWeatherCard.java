@@ -28,6 +28,10 @@ import java.lang.ref.WeakReference;
 public class FGWeatherCard extends FGCard {
 
     private static final String PLACEHOLDER = "—";
+    private static final long CITY_FRESH_MS = 15 * 60 * 1000;
+
+    private static Weather.State cityState;
+    private static long cityStateTime;
 
     private boolean needsPermission;
     private int requestGeneration;
@@ -36,7 +40,7 @@ public class FGWeatherCard extends FGCard {
     public FGWeatherCard(Context context, Theme.ResourcesProvider resourcesProvider, int iconRes) {
         super(context, resourcesProvider);
         setIconVisible(false);
-        Weather.State cached = Weather.getCached();
+        Weather.State cached = cachedState();
         if (cached != null) {
             setText(render(cached), false);
         } else {
@@ -69,9 +73,19 @@ public class FGWeatherCard extends FGCard {
         double[] custom = customLocation();
         if (custom != null) {
             showWeatherState();
-            Weather.State cached = Weather.getCached();
-            if (cached != null) setText(render(cached), true); else startLoading();
-            Weather.fetch(custom[0], custom[1], state -> {
+            boolean fresh = cityState != null && System.currentTimeMillis() - cityStateTime < CITY_FRESH_MS;
+            Weather.State cached = cachedState();
+            showCached(cached);
+            if (cached != null && fresh && !force) {
+                stopLoading();
+                markDataUpdated();
+                return;
+            }
+            Weather.fetch(custom[0], custom[1], false, state -> {
+                if (state != null) {
+                    cityState = state;
+                    cityStateTime = System.currentTimeMillis();
+                }
                 FGWeatherCard card = cardRef.get();
                 if (card != null) card.onFetched(generation, state);
             });
@@ -84,8 +98,7 @@ public class FGWeatherCard extends FGCard {
         }
 
         showWeatherState();
-        Weather.State cached = Weather.getCached();
-        if (cached != null) setText(render(cached), true); else startLoading();
+        showCached(cachedState());
         Weather.fetch(false, state -> {
             FGWeatherCard card = cardRef.get();
             if (card != null) card.onFetched(generation, state);
@@ -99,7 +112,7 @@ public class FGWeatherCard extends FGCard {
         if (state != null) {
             showWeatherState();
             setText(render(state), true);
-        } else if (Weather.getCached() == null) {
+        } else if (cachedState() == null) {
             setText(PLACEHOLDER, true);
         }
         stopLoading();
@@ -120,8 +133,23 @@ public class FGWeatherCard extends FGCard {
                 + LocaleController.getString(R.string.FG_Cards_GrantLocation));
     }
 
+    private void showCached(Weather.State cached) {
+        if (cached != null) {
+            setText(render(cached), true);
+        } else {
+            setText(PLACEHOLDER, true);
+            startLoading();
+        }
+    }
+
+    private static Weather.State cachedState() {
+        double[] custom = customLocation();
+        if (custom == null) return Weather.getCached();
+        return cityState != null && cityState.lat == custom[0] && cityState.lng == custom[1] ? cityState : null;
+    }
+
     public static CharSequence liveValueText() {
-        Weather.State cached = Weather.getCached();
+        Weather.State cached = cachedState();
         return cached != null ? render(cached) : null;
     }
 

@@ -2904,7 +2904,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             } catch (Exception e) {
                                                 FileLog.e(e);
                                             }
-                                            return factory.createErrorBulletin(LocaleController.getString(R.string.FG_UnknownSettingsOption));
+                                            String msg;
+                                            try {
+                                                msg = LocaleController.getString(R.string.FG_UnknownSettingsOption);
+                                            } catch (Throwable ignored) {
+                                                msg = "There is no such Finegram Settings option.";
+                                            }
+                                            return factory.createErrorBulletin(msg);
                                         }), progress);
                                     } else if ((url.startsWith("tg:search") || url.startsWith("tg://search"))) {
                                         url = url.replace("tg:search", "tg://telegram.org").replace("tg://search", "tg://telegram.org");

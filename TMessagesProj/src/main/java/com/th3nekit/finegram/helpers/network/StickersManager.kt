@@ -14,59 +14,60 @@ import androidx.core.util.component1
 import androidx.core.util.component2
 import android.graphics.Matrix
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.MessageObject
 import java.io.File
-import java.io.FileOutputStream
 import kotlin.math.roundToInt
 import androidx.core.graphics.scale
 import org.telegram.messenger.UserConfig
 import com.th3nekit.finegram.chats.helpers.ChatsHelper
-import com.th3nekit.finegram.core.FinegramLogger
 
 object StickersManager {
+    private const val MAX_EDGE = 2560
 
-    fun getStickerFileFromImage(originalPath: String): File {
-        val dotIndex = originalPath.lastIndexOf('.')
-        val basePath = if (dotIndex != -1) originalPath.take(dotIndex) else originalPath
-        val webpFile = File("$basePath.webp")
+    private fun decodeBounded(originalPath: String): Bitmap? {
+        if (!File(originalPath).isFile) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(originalPath, bounds)
+        val sample = FGStickerOutput.sampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE)
+        if (sample == 0) return null
+        return BitmapFactory.decodeFile(originalPath, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
 
-        try {
-            val MAX_SIZE = 2560
-            var bmp = BitmapFactory.decodeFile(originalPath)
-            if (bmp != null) {
-                val width = bmp.width
-                val height = bmp.height
-
-                if (width > MAX_SIZE || height > MAX_SIZE) {
-                    val scale = minOf(MAX_SIZE.toFloat() / width, MAX_SIZE.toFloat() / height)
-                    val newWidth = (width * scale).roundToInt()
-                    val newHeight = (height * scale).roundToInt()
-                    bmp = bmp.scale(newWidth, newHeight)
-                }
-
-                val (rotate, flip) = AndroidUtilities.getImageOrientation(originalPath)
-
-                if (rotate != 0 || flip != 0) {
-                    val matrix = Matrix()
-                    if (flip == 1) {
-                        matrix.postScale(-1f, 1f)
-                        matrix.postTranslate(bmp.width.toFloat(), 0f)
-                    }
-                    if (rotate != 0) {
-                        matrix.postRotate(rotate.toFloat())
-                    }
-                    bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
-                }
-
-                FileOutputStream(webpFile).use { out ->
-                    bmp.compress(Bitmap.CompressFormat.WEBP, 50, out)
-                }
-            }
-        } catch (e: Exception) {
-            FinegramLogger.e(e)
+    private fun writeWebp(bitmap: Bitmap): File? =
+        FGStickerOutput.write(ApplicationLoader.applicationContext.cacheDir) { output ->
+            bitmap.compress(Bitmap.CompressFormat.WEBP, 50, output)
         }
 
-        return webpFile
+    fun getStickerFileFromImage(originalPath: String): File? {
+        return try {
+            var bmp = decodeBounded(originalPath) ?: return null
+            val width = bmp.width
+            val height = bmp.height
+            if (width > MAX_EDGE || height > MAX_EDGE) {
+                val scale = minOf(MAX_EDGE.toFloat() / width, MAX_EDGE.toFloat() / height)
+                val newWidth = (width * scale).roundToInt().coerceAtLeast(1)
+                val newHeight = (height * scale).roundToInt().coerceAtLeast(1)
+                bmp = bmp.scale(newWidth, newHeight)
+            }
+
+            val (rotate, flip) = AndroidUtilities.getImageOrientation(originalPath)
+            if (rotate != 0 || flip != 0) {
+                val matrix = Matrix()
+                if (flip == 1) {
+                    matrix.postScale(-1f, 1f)
+                    matrix.postTranslate(bmp.width.toFloat(), 0f)
+                }
+                if (rotate != 0) {
+                    matrix.postRotate(rotate.toFloat())
+                }
+                bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+            }
+
+            writeWebp(bmp)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun addMessageToClipboardAsSticker(selectedObject: MessageObject, callback: Runnable?) {
@@ -75,23 +76,13 @@ object StickersManager {
 
         Thread {
             try {
-                val image = BitmapFactory.decodeFile(path) ?: return@Thread
-
-                val dotIndex = path.lastIndexOf('.')
-                val basePath = if (dotIndex != -1) path.take(dotIndex) else path
-                val file = File("$basePath.webp")
-
-                FileOutputStream(file).use { stream ->
-                    image.compress(Bitmap.CompressFormat.WEBP, 50, stream)
-                }
-
+                val image = decodeBounded(path) ?: return@Thread
+                val file = writeWebp(image) ?: return@Thread
                 AndroidUtilities.runOnUIThread {
                     ChatsHelper.addFileToClipboard(file, callback)
                 }
-            } catch (e: Exception) {
-                FinegramLogger.e(e)
+            } catch (_: Exception) {
             }
         }.start()
     }
-
 }

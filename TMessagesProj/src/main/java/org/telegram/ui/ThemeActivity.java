@@ -311,12 +311,19 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         private int endFontSize = 30;
 
         private TextPaint textPaint;
+        private Paint expressiveCardPaint;
         private int lastWidth;
+        private final boolean expressiveStyle;
 
         public TextSizeCell(Context context) {
             super(context);
 
             setWillNotDraw(false);
+            expressiveStyle = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+            if (expressiveStyle) {
+                setTag(RecyclerListView.TAG_NOT_SECTION);
+                expressiveCardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            }
 
             textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             textPaint.setTextSize(dp(16));
@@ -345,7 +352,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 }
             });
             sizeBar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.LEFT | Gravity.TOP, 5, 5, 39, 0));
+            int sideInset = expressiveStyle ? (int) com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP : 0;
+            addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.LEFT | Gravity.TOP, 5 + sideInset, expressiveStyle ? 7 : 5, 39 + sideInset, 0));
 
             final boolean showCompactMode = BuildVars.DEBUG_PRIVATE_VERSION;
             compactModeCell = new TextCheckCell(context);
@@ -364,20 +372,40 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
             });
             if (showCompactMode) {
-                addView(compactModeCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP, 0, 48, 0, 0));
+                addView(compactModeCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP, sideInset, 48, sideInset, 0));
             }
 
             messagesCell = new ThemePreviewMessagesCell(context, parentLayout, 0);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
                 messagesCell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }
-            addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 53 + (showCompactMode ? 50 : 0), 0, 0));
+            if (expressiveStyle) {
+                messagesCell.setClipToOutline(true);
+                messagesCell.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, android.graphics.Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP));
+                    }
+                });
+                addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, sideInset, 62 + (showCompactMode ? 50 : 0), sideInset, 10));
+            } else {
+                addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 53 + (showCompactMode ? 50 : 0), 0, 0));
+            }
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
+            if (expressiveStyle && expressiveCardPaint != null) {
+                float inset = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP);
+                float radius = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP);
+                float cardBottom = dp(52 + (BuildVars.DEBUG_PRIVATE_VERSION ? 50 : 0));
+                expressiveCardPaint.setColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(null));
+                AndroidUtilities.rectTmp.set(inset, 0, getMeasuredWidth() - inset, cardBottom);
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, radius, radius, expressiveCardPaint);
+            }
             textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
-            canvas.drawText("" + SharedConfig.fontSize, getMeasuredWidth() - dp(39), dp(28), textPaint);
+            float valueRight = expressiveStyle ? dp(39 + com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP) : dp(39);
+            canvas.drawText("" + SharedConfig.fontSize, getMeasuredWidth() - valueRight, dp(expressiveStyle ? 31 : 28), textPaint);
         }
 
         @Override
@@ -2895,7 +2923,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-        themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        if (!com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
+            themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, TextCheckCell.class, HeaderCell.class, BrightnessControlCell.class, ThemeTypeCell.class, TextSizeCell.class, BubbleRadiusCell.class, ChatListCell.class, NotificationsCheckCell.class, ThemesHorizontalListCell.class, TintRecyclerListView.class, TextCell.class, PeerColorActivity.ChangeNameColorCell.class, SwipeGestureSettingsView.class, DefaultThemesPreviewCell.class, AppIconsSelectorCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        }
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 

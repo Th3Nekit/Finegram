@@ -7,12 +7,12 @@
 package com.th3nekit.finegram.store
 
 import com.th3nekit.finegram.core.FinegramLogger
+import com.th3nekit.finegram.helpers.FGNetwork
 import org.json.JSONArray
 import org.json.JSONObject
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController
-import org.telegram.messenger.Utilities
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -74,6 +74,8 @@ object FGStore {
         val url: String,
         val updatedAt: Long,
         val downloads: Int,
+        val views: Int = 0,
+        val channel: String = "",
         val category: Category,
         val hash: String,
         val signature: String,
@@ -119,7 +121,7 @@ object FGStore {
         if (!loading.compareAndSet(false, true)) {
             return
         }
-        Utilities.globalQueue.postRunnable {
+        FGNetwork.execute {
             try {
                 if (items.isEmpty()) {
                     readFromDisk()
@@ -290,6 +292,8 @@ object FGStore {
             url = url,
             updatedAt = o.optLong("updated_at", 0),
             downloads = o.optInt("downloads", 0),
+            views = o.optInt("views", 0),
+            channel = o.optString("channel", o.optString("channel_url", "")).trim(),
             category = if (icons) Category.ICONS
                 else Category.of(o.optString("status", o.optString("category", ""))),
             hash = o.optString("hash", ""),

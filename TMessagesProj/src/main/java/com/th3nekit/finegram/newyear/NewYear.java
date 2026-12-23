@@ -47,6 +47,26 @@ public final class NewYear {
     public static boolean giftBox() { return active() && FinegramNewYearConfig.INSTANCE.getGiftBox(); }
     public static boolean frostLetters() { return active() && FinegramNewYearConfig.INSTANCE.getFrostLetters() && motion(); }
 
+    public static int resolvedEventType() {
+        int pref = FinegramNewYearConfig.INSTANCE.getEventType();
+        if (pref != FinegramNewYearConfig.EVENT_AUTO) {
+            return pref;
+        }
+        Calendar cal = Calendar.getInstance();
+        int m = cal.get(Calendar.MONTH);
+        int d = cal.get(Calendar.DAY_OF_MONTH);
+        if (m == Calendar.DECEMBER && d >= 15 || m == Calendar.JANUARY && d <= 14) {
+            return FinegramNewYearConfig.EVENT_NEW_YEAR;
+        }
+        if (m == Calendar.FEBRUARY && d >= 13 && d <= 15) {
+            return FinegramNewYearConfig.EVENT_VALENTINE;
+        }
+        if (m == Calendar.OCTOBER && d >= 29 || m == Calendar.NOVEMBER && d <= 1) {
+            return FinegramNewYearConfig.EVENT_HALLOWEEN;
+        }
+        return FinegramNewYearConfig.EVENT_NONE;
+    }
+
     public static void changed() {
         seasonCheckedAt = -1;
     }

@@ -1358,6 +1358,7 @@ public class DownloadController extends BaseController implements NotificationCe
             listenerInProgress = false;
             processLaterArrays();
             checkDownloadFinished(fileName, canceled);
+            com.th3nekit.finegram.core.ui.FGDownloadLiveNotifier.onStateChanged(true);
         } else if (id == NotificationCenter.fileLoaded || id == NotificationCenter.httpFileDidLoad) {
             listenerInProgress = true;
             String fileName = (String) args[0];
@@ -1383,6 +1384,7 @@ public class DownloadController extends BaseController implements NotificationCe
             listenerInProgress = false;
             processLaterArrays();
             checkDownloadFinished(fileName, 0);
+            com.th3nekit.finegram.core.ui.FGDownloadLiveNotifier.onStateChanged(true);
         } else if (id == NotificationCenter.fileLoadProgressChanged) {
             listenerInProgress = true;
             String fileName = (String) args[0];
@@ -1399,6 +1401,7 @@ public class DownloadController extends BaseController implements NotificationCe
             }
             listenerInProgress = false;
             processLaterArrays();
+            com.th3nekit.finegram.core.ui.FGDownloadLiveNotifier.onStateChanged(false);
         } else if (id == NotificationCenter.fileUploadProgressChanged) {
             listenerInProgress = true;
             String fileName = (String) args[0];
@@ -1532,6 +1535,7 @@ public class DownloadController extends BaseController implements NotificationCe
                 });
             }
             getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
+            com.th3nekit.finegram.core.ui.FGDownloadLiveNotifier.onStateChanged(true);
         });
     }
 
@@ -1563,6 +1567,7 @@ public class DownloadController extends BaseController implements NotificationCe
                     putToUnviewedDownloads(parentObject);
                 }
                 getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
+                com.th3nekit.finegram.core.ui.FGDownloadLiveNotifier.onStateChanged(true);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     try {
                         String req = String.format(Locale.ENGLISH, "UPDATE downloading_documents SET state = 1, date = %d WHERE hash = %d AND id = %d", System.currentTimeMillis(), parentObject.getDocument().dc_id,  parentObject.getDocument().id);
@@ -1597,6 +1602,7 @@ public class DownloadController extends BaseController implements NotificationCe
             }
             if (removed) {
                 getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
+                com.th3nekit.finegram.core.ui.FGDownloadLiveNotifier.onStateChanged(true);
                 if (reason == 0) {
                     final boolean keptDeleted = parentObject.deleted || com.th3nekit.finegram.privacy.FGDeletedStore.isDeleted(
                             parentObject.currentAccount, parentObject.getDialogId(), parentObject.getId());

@@ -3410,11 +3410,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         hideRoundFrame();
         isDrawingWasReady = aspectRatioFrameLayout != null && aspectRatioFrameLayout.isDrawingReady();
         currentTextureView = textureView;
+        currentAspectRatioFrameLayout = aspectRatioFrameLayout;
+        currentTextureViewContainer = container;
         if (roundPip == null) {
             videoPlayer.setTextureView(currentTextureView);
         }
-        currentAspectRatioFrameLayout = aspectRatioFrameLayout;
-        currentTextureViewContainer = container;
         if (currentAspectRatioFrameLayoutReady && currentAspectRatioFrameLayout != null) {
             currentAspectRatioFrameLayout.setAspectRatio(currentAspectRatioFrameLayoutRatio, currentAspectRatioFrameLayoutRotation);
         }
@@ -3595,7 +3595,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 if (currentAspectRatioFrameLayout != null && !currentAspectRatioFrameLayout.isDrawingReady()) {
                     isDrawingWasReady = true;
                     currentAspectRatioFrameLayout.setDrawingReady(true);
-                    currentTextureViewContainer.setTag(1);
+                    if (currentTextureViewContainer != null) {
+                        currentTextureViewContainer.setTag(1);
+                    }
                 }
             }
 
@@ -3887,7 +3889,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     if (currentAspectRatioFrameLayout != null && !currentAspectRatioFrameLayout.isDrawingReady()) {
                         isDrawingWasReady = true;
                         currentAspectRatioFrameLayout.setDrawingReady(true);
-                        currentTextureViewContainer.setTag(1);
+                        if (currentTextureViewContainer != null) {
+                            currentTextureViewContainer.setTag(1);
+                        }
 
                     }
                     if (videoPlayer != null && CastSync.isActive()) {

@@ -86,6 +86,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int owedReplyRow = 51;
     private final int glassLightOutlineRow = 52, glassOpacityRow = 53;
     private final int chatListSectionsRow = 54, chatListSectionPinnedRow = 55, chatListSectionUnreadRow = 56, chatListSectionRadiusRow = 57, chatListSectionMarginsRow = 58, chatListSectionsInTopicsRow = 59;
+    private final int inlineHighlightsRow = 60, interactiveHideKbdRow = 61, hidePinnedInChannelsRow = 62, dynamicSendMergeRow = 63;
 
     private boolean expandedHeaderSettingsSection = false;
     private boolean expandedBottomBarSettingsSection = false;
@@ -147,6 +148,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                         getString(R.string.FG_LiquidGlass_Desc))
                 .setChecked(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance() && isGlassBlurOn())
                 .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+                .slug("liquidGlass")
         );
         if (!FinegramAppearanceConfig.INSTANCE.getClassicAppearance() && isGlassBlurOn()) {
             items.add(SettingsHelper.asSwitchCG(glassLightOutlineRow,
@@ -167,7 +169,7 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                                 org.telegram.ui.ActionBar.ThemeBind.updateAll();
                                 if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
                             }
-                    ).setId(glassOpacityRow)
+                    ).setId(glassOpacityRow).slug("glassOpacity")
             );
         }
         items.add(
@@ -272,6 +274,9 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             items.add(SettingsHelper.asSwitchCG(joinedInputRow, getString(R.string.FG_JoinedInput), getString(R.string.FG_JoinedInput_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getJoinedInputBubbles())
                     .setEnabled(FinegramChatsConfig.INSTANCE.getIOSMessageInputField()).slug("joinedInput"));
+            items.add(SettingsHelper.asSwitchCG(dynamicSendMergeRow, getString(R.string.FG_DynamicSendMerge), getString(R.string.FG_DynamicSendMerge_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getDynamicSendMerge())
+                    .setEnabled(FinegramChatsConfig.INSTANCE.getIOSMessageInputField() && !FinegramChatsConfig.INSTANCE.getJoinedInputBubbles()).slug("dynamicSendMerge"));
             items.add(SettingsHelper.asSwitchCG(menuBeforeAttachRow, getString(R.string.FG_MenuBeforeAttach), getString(R.string.FG_MenuBeforeAttach_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getMenuBeforeAttach())
                     .setEnabled(FinegramChatsConfig.INSTANCE.getIOSMessageInputField()).slug("menuBeforeAttach"));
@@ -388,9 +393,26 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                         getString(R.string.FG_Ink_Setting_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getInvisibleInk())
         .slug("invisibleInk"));
+        items.add(SettingsHelper.asSwitchCG(inlineHighlightsRow,
+                        getString(R.string.FG_InlineHighlights),
+                        getString(R.string.FG_InlineHighlights_Desc))
+                .setChecked(FinegramChatsConfig.INSTANCE.getInlineHighlights())
+        .slug("inlineHighlights"));
+        items.add(SettingsHelper.asSwitchCG(hidePinnedInChannelsRow,
+                        getString(R.string.FG_HidePinnedInChannels),
+                        getString(R.string.FG_HidePinnedInChannels_Desc))
+                .setChecked(FinegramChatsConfig.INSTANCE.getHidePinnedInChannels())
+        .slug("hidePinnedInChannels"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.CP_HideKbdOnScroll)));
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            items.add(SettingsHelper.asSwitchCG(interactiveHideKbdRow,
+                            getString(R.string.FG_InteractiveHideKeyboard),
+                            getString(R.string.FG_InteractiveHideKeyboard_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getInteractiveHideKeyboard())
+            .slug("hideKeyboardOnScroll"));
+        }
         items.add(
                 UItem.asIntSlideView(
                         hideKbdSliderRow,
@@ -479,9 +501,11 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramChatsConfig.INSTANCE.setGlassSolidStroke(!FinegramChatsConfig.INSTANCE.getGlassSolidStroke());
             updateRows(true);
             if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
-        } else if (item.id == joinedInputRow || item.id == menuBeforeAttachRow) {
+        } else if (item.id == joinedInputRow || item.id == dynamicSendMergeRow || item.id == menuBeforeAttachRow) {
             if (item.id == joinedInputRow) {
                 FinegramChatsConfig.INSTANCE.setJoinedInputBubbles(!FinegramChatsConfig.INSTANCE.getJoinedInputBubbles());
+            } else if (item.id == dynamicSendMergeRow) {
+                FinegramChatsConfig.INSTANCE.setDynamicSendMerge(!FinegramChatsConfig.INSTANCE.getDynamicSendMerge());
             } else {
                 FinegramChatsConfig.INSTANCE.setMenuBeforeAttach(!FinegramChatsConfig.INSTANCE.getMenuBeforeAttach());
             }
@@ -683,6 +707,17 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == weekdayNearDateRow) {
             FinegramChatsConfig.INSTANCE.setWeekdayNearDate(!FinegramChatsConfig.INSTANCE.getWeekdayNearDate());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getWeekdayNearDate());
+        } else if (item.id == inlineHighlightsRow) {
+            FinegramChatsConfig.INSTANCE.setInlineHighlights(!FinegramChatsConfig.INSTANCE.getInlineHighlights());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getInlineHighlights());
+            getParentLayout().rebuildAllFragmentViews(false, false);
+        } else if (item.id == interactiveHideKbdRow) {
+            FinegramChatsConfig.INSTANCE.setInteractiveHideKeyboard(!FinegramChatsConfig.INSTANCE.getInteractiveHideKeyboard());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getInteractiveHideKeyboard());
+        } else if (item.id == hidePinnedInChannelsRow) {
+            FinegramChatsConfig.INSTANCE.setHidePinnedInChannels(!FinegramChatsConfig.INSTANCE.getHidePinnedInChannels());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getHidePinnedInChannels());
+            getParentLayout().rebuildAllFragmentViews(false, false);
         } else if (item.id == vibrateInChatsRow) {
             showVibrationSelector(() -> {
                 try {
@@ -728,14 +763,31 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     public BaseCGPreferencesEntry openAtSetting(int itemId) {
-        if (itemId == joinedInputRow || itemId == menuBeforeAttachRow || itemId == iOSMessageInputField || itemId == swipeDictationRow) expandedBottomBarSettingsSection = true;
+        if (itemId == centerTitleRow || itemId == centerTitleAdaptiveWidthRow || itemId == unreadBadgeRow
+                || itemId == iOSUnreadBadgeRow || itemId == headerAutoHideRow || itemId == hideActionBarStatusRow
+                || itemId == headerRadiusRow) {
+            expandedHeaderSettingsSection = true;
+        }
+        if (itemId == joinedInputRow || itemId == dynamicSendMergeRow || itemId == menuBeforeAttachRow
+                || itemId == iOSMessageInputField || itemId == swipeDictationRow || itemId == sendAsChannelButtonRow
+                || itemId == hideBottomBarRow || itemId == recentEmojisStickersRow) {
+            expandedBottomBarSettingsSection = true;
+        }
         return super.openAtSetting(itemId);
     }
 
     @Override
     public void scrollToRow(String slug, Runnable unknown) {
-        if (java.util.Set.of("centerTitle", "adaptiveWidth", "unreadBadge", "unreadBadgeIOS", "chatMenuShortcuts").contains(slug)) expandedHeaderSettingsSection = true;
-        if (java.util.Set.of("iosInputField", "joinedInput", "menuBeforeAttach", "hideSendAs", "hideBottomBar", "recentsCounter").contains(slug)) expandedBottomBarSettingsSection = true;
+        if (java.util.Set.of("centerTitle", "adaptiveWidth", "centerTitleAdaptiveWidth", "unreadBadge", "unreadBadgeIOS", "iOSUnreadBadge", "headerAutoHide", "hideActionBarStatus", "headerRadius", "chatMenuShortcuts").contains(slug)) {
+            expandedHeaderSettingsSection = true;
+        }
+        if (java.util.Set.of("iosInputField", "iOSMessageInputField", "joinedInput", "dynamicSendMerge", "menuBeforeAttach", "dictation", "swipeDictation", "hideSendAs", "sendAsChannelButton", "hideBottomBar", "recentsCounter", "recentEmojisStickers").contains(slug)) {
+            expandedBottomBarSettingsSection = true;
+        }
+        if (("glassLightOutline".equals(slug) || "glassOpacity".equals(slug))
+                && (FinegramAppearanceConfig.INSTANCE.getClassicAppearance() || !isGlassBlurOn())) {
+            slug = "liquidGlass";
+        }
         if (listView != null) updateRows(false);
         super.scrollToRow(slug, unknown);
     }

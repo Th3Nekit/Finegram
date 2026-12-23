@@ -726,8 +726,6 @@ public class Switch extends View implements Theme.Colorable {
     }
 
     private void vibrateChecked() {
-        try {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-        } catch (Exception ignore) {}
+        com.th3nekit.finegram.core.ui.FGModernAndroidUI.hapticToggle(this, isChecked);
     }
 }

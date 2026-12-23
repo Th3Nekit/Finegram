@@ -60,12 +60,7 @@ public final class RawWebSocket {
     private static final long MAX_WS_FRAME_BYTES = 16L * 1024L * 1024L;
     private static final long MAX_WS_MESSAGE_BYTES = 16L * 1024L * 1024L;
     private static final String WS_ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    
-    /**
-     * Пять минут здесь стояли не зря — данные могут не идти долго, — но ровно столько же
-     * висело и оборванное соединение. Теперь живость проверяет keep-alive, а этот срок
-     * нужен только как последняя защита от вечного ожидания.
-     */
+
     private static final int IDLE_READ_TIMEOUT_MS = 70 * 1000;
 
     private static final SecureRandom RNG = new SecureRandom();
@@ -80,13 +75,6 @@ public final class RawWebSocket {
             },
             new ThreadPoolExecutor.AbortPolicy());
 
-    /**
-     * Последние удачные адреса релеев.
-     *
-     * На плохой мобильной сети системный DNS отвечает секундами, а адрес релея не меняется
-     * месяцами. Если свежий ответ не пришёл быстро, берём прошлый, а запрос дорабатывает
-     * в фоне и обновляет запись.
-     */
     private static final java.util.concurrent.ConcurrentHashMap<String, CachedAddresses> DNS_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final long DNS_STALE_MAX_MS = 6 * 60 * 60 * 1000L;
@@ -114,22 +102,8 @@ public final class RawWebSocket {
     private final Object lock = new Object();
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private volatile long lastIoMs = System.currentTimeMillis();
-    /** Когда собеседник последний раз отозвался на наш ping. */
     private volatile long lastPongMs = System.currentTimeMillis();
-    /**
-     * Метка последнего полученного понга.
-     *
-     * По правилам протокола ответ обязан вернуть то же содержимое, что было в вопросе.
-     * Без этой проверки свежий ответ не отличить от старого, пролежавшего в буфере, —
-     * а отложенные соединения никто не читает, и такие там копятся.
-     */
     private volatile long lastPongToken;
-    /**
-     * Когда от собеседника в последний раз пришёл хоть какой-то кадр.
-     *
-     * Отдельно от lastIoMs: та отметка обновляется и при отправке, поэтому живость
-     * собеседника ею не подтвердить — мы могли говорить в пустоту.
-     */
     private volatile long lastInboundMs = System.currentTimeMillis();
     private boolean fragmentedMessageOpen;
     private long fragmentedMessageBytes;
@@ -274,7 +248,6 @@ public final class RawWebSocket {
         for (int i = 0; i < addresses.length; i++) {
             InetAddress address = addresses[i];
             checkPermit(permit);
-            // Нерабочий IPv6 не должен съедать всё время: каждому адресу своя доля.
             int remaining = remainingMillis(deadlineNanos);
             int left = addresses.length - i;
             int budget = left <= 1 ? remaining : Math.min(remaining, Math.max(MIN_ADDRESS_BUDGET_MS, remaining / left));
@@ -450,8 +423,6 @@ public final class RawWebSocket {
                 continue;
             }
             if (opcode == OPCODE_PONG) {
-                // Единственное доказательство, что на том конце кто-то жив: обычные данные
-                // могут не идти минутами, а оборванный туннель молчит точно так же.
                 lastPongMs = System.currentTimeMillis();
                 lastPongToken = tokenOf(payload);
                 continue;
@@ -501,20 +472,6 @@ public final class RawWebSocket {
         }
     }
 
-    /**
-     * Спрашивает и ждёт ответа.
-     *
-     * Нужно перед тем, как отдать простоявшее соединение под новую работу: оборванное
-     * ничем не отличается от целого, пока в него не напишешь, а записанное в мёртвый
-     * сокет письмо пропадает молча — именно так сообщения и зависали с часиками.
-     *
-     * Ответ на ping разбирается внутри чтения и отмечается временем, поэтому ждём
-     * не его самого, а короткой тишины после: пришёл ответ — соединение живо.
-     *
-     * Зовётся только для простаивающих соединений: у работающего кадры читает свой
-     * поток, и вмешиваться в него отсюда нельзя.
-     */
-    /** Восемь байтов метки: столько влезает в понг и хватает, чтобы не совпасть случайно. */
     private static long tokenOf(byte[] payload) {
         if (payload == null || payload.length < 8) {
             return 0L;
@@ -530,7 +487,6 @@ public final class RawWebSocket {
         if (closed.get()) {
             return false;
         }
-        // Метка своя на каждый вопрос: иначе ответом сойдёт понг, пришедший до него.
         long token = System.nanoTime();
         if (token == 0L) {
             token = 1L;
@@ -544,8 +500,6 @@ public final class RawWebSocket {
         }
         try {
             sock.setSoTimeout(Math.max(1, timeoutMs));
-            // Данных здесь быть не должно: соединение ещё не отдавали в работу. Если
-            // они всё же пришли, доставить их некому — такое соединение не берём.
             final byte[] unexpected = recv();
             if (unexpected != null) {
                 return false;
@@ -563,13 +517,6 @@ public final class RawWebSocket {
         }
     }
 
-    /** Сколько прошло с последнего ответа на ping, в миллисекундах. */
-    /**
-     * Сколько собеседник молчит: ни данных, ни понга.
-     *
-     * Понг — не единственное доказательство жизни. Пришедшие данные значат ровно то
-     * же самое, и требовать вдобавок понга — значит рвать работающее соединение.
-     */
     public long sinceHeard() {
         return System.currentTimeMillis() - Math.max(lastPongMs, lastInboundMs);
     }
@@ -578,7 +525,6 @@ public final class RawWebSocket {
         return System.currentTimeMillis() - lastPongMs;
     }
 
-    /** Считать соединение живым: ответ был недавно либо мы только что его открыли. */
     public void markPongNow() {
         lastPongMs = System.currentTimeMillis();
     }

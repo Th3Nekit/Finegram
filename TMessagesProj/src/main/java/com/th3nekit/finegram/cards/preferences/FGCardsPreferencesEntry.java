@@ -10,16 +10,30 @@
 
 package com.th3nekit.finegram.cards.preferences;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
+
+import android.text.InputType;
+import android.text.TextUtils;
 import android.util.SparseArray;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.widget.FrameLayout;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 
@@ -29,6 +43,7 @@ import com.th3nekit.finegram.helpers.ui.PopupHelper;
 import com.th3nekit.finegram.cards.FGCardsRegistry;
 import com.th3nekit.finegram.cards.FGCardType;
 import com.th3nekit.finegram.cards.FGCardsConfig;
+import com.th3nekit.finegram.cards.FGWeatherCity;
 
 public class FGCardsPreferencesEntry extends BaseCGPreferencesEntry implements FGCardRow.Listener {
 
@@ -75,12 +90,18 @@ public class FGCardsPreferencesEntry extends BaseCGPreferencesEntry implements F
             row.setListener(this);
             rows.put(info.id, row);
         }
-        row.bind(info, active, active && hasOptions(info.id));
+        row.bind(info, details(info.id), active, active && hasOptions(info.id));
         return row;
     }
 
     private static boolean hasOptions(int id) {
-        return id == FGCardType.TON.id || id == FGCardType.BTC.id || id == FGCardType.USD.id;
+        return id == FGCardType.TON.id || id == FGCardType.BTC.id || id == FGCardType.USD.id || id == FGCardType.WEATHER.id;
+    }
+
+    private static CharSequence details(int id) {
+        if (id != FGCardType.WEATHER.id) return null;
+        String city = FGCardsConfig.getCustomWeatherAddress();
+        return TextUtils.isEmpty(city) ? LocaleController.getString(R.string.FG_Cards_WeatherHere) : city;
     }
 
     @Override
@@ -110,7 +131,7 @@ public class FGCardsPreferencesEntry extends BaseCGPreferencesEntry implements F
             }
             appearanceCell.refresh();
             items.add(SettingsHelper.asCustomWithBackground(ID_APPEARANCE, appearanceCell,
-                    org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT));
+                    LayoutHelper.WRAP_CONTENT));
             items.add(UItem.asShadow(LocaleController.getString(R.string.FG_Cards_AppearanceHint)));
             items.add(UItem.asHeader(LocaleController.getString(R.string.FG_Cards_ActiveHeader)));
 
@@ -171,7 +192,95 @@ public class FGCardsPreferencesEntry extends BaseCGPreferencesEntry implements F
     @Override
     public void onBodyTap(int pillId) {
         if (!FGCardsConfig.isCardActive(pillId) || !hasOptions(pillId)) return;
-        showCurrencyPicker(pillId);
+        if (pillId == FGCardType.WEATHER.id) {
+            showWeatherPlaces();
+        } else {
+            showCurrencyPicker(pillId);
+        }
+    }
+
+    private void showWeatherPlaces() {
+        if (getParentActivity() == null) return;
+        String city = FGCardsConfig.getCustomWeatherAddress();
+        boolean custom = !TextUtils.isEmpty(city);
+        ArrayList<String> labels = new ArrayList<>();
+        labels.add(LocaleController.getString(R.string.FG_Cards_WeatherHere));
+        if (custom) labels.add(city);
+        labels.add(LocaleController.getString(R.string.FG_Cards_WeatherOther));
+        PopupHelper.show(labels, LocaleController.getString(R.string.FG_Cards_NameWeather), custom ? 1 : 0, getParentActivity(), i -> {
+            if (i == labels.size() - 1) {
+                showCityInput();
+            } else if (i == 0) {
+                FGCardsConfig.setCustomWeather(null, null);
+                reload();
+            }
+        }, getResourceProvider());
+    }
+
+    private void showCityInput() {
+        if (getParentActivity() == null) return;
+        EditTextBoldCursor input = new EditTextBoldCursor(getParentActivity());
+        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        input.setHintText(LocaleController.getString(R.string.FG_Cards_WeatherCityHint));
+        input.setHintColor(getThemedColor(Theme.key_dialogTextHint));
+        input.setCursorColor(getThemedColor(Theme.key_chats_actionBackground));
+        input.setCursorSize(dp(20));
+        input.setCursorWidth(1.5f);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.setPadding(0, 0, 0, 0);
+        input.setBackground(null);
+
+        FrameLayout field = new FrameLayout(getParentActivity());
+        field.setBackground(Theme.createRoundRectDrawable(dp(10), getThemedColor(Theme.key_dialogSearchBackground)));
+        field.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 16, 12, 16, 12));
+        FrameLayout wrapper = new FrameLayout(getParentActivity());
+        wrapper.addView(field, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 22, 4, 22, 4));
+
+        AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(LocaleController.getString(R.string.FG_Cards_WeatherOther))
+                .setView(wrapper)
+                .setPositiveButton(LocaleController.getString(R.string.Search), (d, which) -> searchCity(input.getText().toString()))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .create();
+        input.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
+            dialog.dismiss();
+            searchCity(input.getText().toString());
+            return true;
+        });
+        dialog.setOnShowListener(d -> {
+            input.requestFocus();
+            AndroidUtilities.showKeyboard(input);
+        });
+        showDialog(dialog);
+    }
+
+    private void searchCity(String query) {
+        if (TextUtils.isEmpty(query.trim()) || getParentActivity() == null) return;
+        AlertDialog progress = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, getResourceProvider());
+        progress.showDelayed(250);
+        FGWeatherCity.search(query, cities -> {
+            progress.dismiss();
+            if (isFinished || getParentActivity() == null) return;
+            if (cities == null || cities.isEmpty()) {
+                BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(
+                        cities == null ? R.string.FG_Cards_WeatherFailed : R.string.FG_Cards_WeatherNotFound)).show();
+                return;
+            }
+            ArrayList<String> names = new ArrayList<>();
+            ArrayList<String> regions = new ArrayList<>();
+            for (FGWeatherCity city : cities) {
+                names.add(city.name);
+                regions.add(city.region);
+            }
+            PopupHelper.show(LocaleController.getString(R.string.FG_Cards_WeatherOther), names, regions, -1, getParentActivity(), i -> {
+                cities.get(i).select();
+                reload();
+            }, getResourceProvider());
+        });
     }
 
 

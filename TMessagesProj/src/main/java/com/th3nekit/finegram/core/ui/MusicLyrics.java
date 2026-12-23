@@ -60,7 +60,7 @@ public final class MusicLyrics {
             }
             if (active == null) return;
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                org.telegram.messenger.Utilities.globalQueue.postRunnable(active::disconnect);
+                com.th3nekit.finegram.helpers.FGNetwork.execute(active::disconnect);
             } else {
                 active.disconnect();
             }

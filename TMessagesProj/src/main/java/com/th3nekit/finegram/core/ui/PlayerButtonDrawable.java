@@ -114,11 +114,18 @@ public final class PlayerButtonDrawable extends Drawable {
         }
         Rect b = getBounds();
         rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
-        float radius = Math.min(rect.width(), rect.height()) / 2f * (.36f + .64f * corner);
+        float radius = Math.min(rect.width(), rect.height()) / 2f * (.28f + .72f * corner);
         if (fill > 0f) {
+            paint.setStyle(Paint.Style.FILL);
             paint.setColor(color);
             paint.setAlpha(Math.round(android.graphics.Color.alpha(color) * fill));
             canvas.drawRoundRect(rect, radius, radius, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, rect.height() * 0.018f));
+            paint.setColor(ColorUtils.calculateLuminance(color) > .5 ? 0x16000000 : 0x22ffffff);
+            paint.setAlpha(Math.round(android.graphics.Color.alpha(paint.getColor()) * fill));
+            canvas.drawRoundRect(rect, radius, radius, paint);
+            paint.setStyle(Paint.Style.FILL);
         }
         if (press > 0f) {
             paint.setColor(pressedColor);

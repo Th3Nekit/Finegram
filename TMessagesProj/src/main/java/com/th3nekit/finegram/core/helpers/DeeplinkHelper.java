@@ -36,8 +36,9 @@ public class DeeplinkHelper {
         if (!("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) || host == null ||
                 !(host.equalsIgnoreCase("t.me") || host.equalsIgnoreCase("telegram.me") || host.equalsIgnoreCase("telegram.dog"))) return uri;
         var segments = uri.getPathSegments();
-        if (segments.size() != 2 || !("cgSettings".equals(segments.get(0)) || "fgSettings".equals(segments.get(0)))) return uri;
-        String page = segments.get(1).toLowerCase(Locale.US);
+        if (segments.isEmpty() || segments.size() > 2) return uri;
+        if (!("cgSettings".equalsIgnoreCase(segments.get(0)) || "fgSettings".equalsIgnoreCase(segments.get(0)))) return uri;
+        String page = segments.size() == 1 ? "settings" : segments.get(1).toLowerCase(Locale.US);
         if (page.startsWith("cg_") || page.startsWith("fg_")) page = page.substring(3);
         return new Uri.Builder().scheme("tg").authority("fg_" + page).encodedQuery(uri.getEncodedQuery()).build();
     }
@@ -46,7 +47,8 @@ public class DeeplinkHelper {
         if (row == null) return page;
         if ("cg_general".equals(page)) {
             switch (row) {
-                case "customFont": case "systemFonts": case "systemEmoji": case "tabletMode":
+                case "customFont": case "googleFonts": case "fontWeights": case "fontFallback":
+                case "systemFonts": case "systemEmoji": case "tabletMode":
                     return "cg_fonts";
                 case "downloadSpeedBoost": case "uploadSpeedBoost": case "slowNetworkMode":
                     return "cg_network_speed";
@@ -65,22 +67,35 @@ public class DeeplinkHelper {
             case "cg_appearance" -> new AppearancePreferencesEntry();
             case "cg_chats" -> new ChatsPreferencesEntry();
             case "cg_messages" -> new MessagesPreferencesEntry();
-            case "cg_messages_profiles" -> new MessagesAndProfilesPreferencesEntry();
+            case "cg_messages_profiles", "cg_messages_and_profiles" -> new MessagesAndProfilesPreferencesEntry();
             case "cg_message_menu", "cg_messages_menu", "cg_ios_menu" -> new MessageMenuPreferencesEntry();
+            case "cg_message_menu_items" -> new MessageMenuItemsPreferencesEntry();
             case "cg_filters", "cg_filter" -> new MessageFiltersPreferencesEntry();
             case "cg_gemini" -> new GeminiPreferencesEntry();
             case "cg_camera" -> new CameraPreferencesEntry();
             case "cg_privacy", "cg_security" -> new PrivacyPreferencesEntry();
+            case "cg_anonymity" -> new AnonymityPreferencesEntry();
+            case "cg_ghost" -> new com.th3nekit.finegram.preferences.anonymity.GhostPreferencesEntry();
+            case "cg_hidden_people" -> new com.th3nekit.finegram.preferences.anonymity.HiddenPeoplePreferencesEntry();
+            case "cg_unlock" -> new com.th3nekit.finegram.preferences.anonymity.UnlockPreferencesEntry();
             case "cg_saved_messages" -> new com.th3nekit.finegram.preferences.anonymity.SavedMessagesPreferencesEntry();
             case "cg_about" -> new AboutPreferencesEntry();
             case "cg_debug" -> new DebugPreferencesEntry();
             case "cg_folders" -> new com.th3nekit.finegram.preferences.folders.FoldersPreferencesEntry();
+            case "cg_foldercovers", "cg_folder_covers" -> new com.th3nekit.finegram.preferences.folders.FolderCoversPreferencesEntry();
             case "cg_tabs" -> new com.th3nekit.finegram.preferences.tabs.MainTabsPreferencesEntry();
+            case "cg_drawer", "cg_drawer_items" -> new DrawerItemsPreferencesEntry();
+            case "cg_text_animation" -> new TextAnimationPreferencesEntry();
             case "cg_player", "cg_music_player" -> new com.th3nekit.finegram.preferences.MusicPlayerPreferencesEntry();
             case "cg_newyear", "cg_new_year" -> new com.th3nekit.finegram.preferences.NewYearPreferencesEntry();
             case "cg_fonts" -> new com.th3nekit.finegram.preferences.FontsPreferencesEntry();
             case "cg_network_speed" -> new com.th3nekit.finegram.preferences.NetworkSpeedPreferencesEntry();
             case "cg_network", "cg_bypass" -> new com.th3nekit.finegram.preferences.NetworkPreferencesEntry();
+            case "cg_bypass_route" -> new BypassRoutePreferencesEntry();
+            case "cg_bypass_location" -> new BypassLocationPreferencesEntry();
+            case "cg_plugins" -> new com.exteragram.messenger.plugins.ui.PluginsActivity();
+            case "cg_store" -> new com.th3nekit.finegram.store.FGStoreActivity();
+            case "cg_proxy" -> new ProxyListActivity();
             default -> null;
         };
     }
@@ -104,7 +119,7 @@ public class DeeplinkHelper {
 
         String page = segments.get(segments.size() - 1).toLowerCase(Locale.US);
         if (page.startsWith("fg_")) page = "cg_" + page.substring(3);
-        if (segments.size() == 2 && !("cgSettings".equals(segments.get(0)) || "fgSettings".equals(segments.get(0)))) {
+        if (segments.size() == 2 && !("cgSettings".equalsIgnoreCase(segments.get(0)) || "fgSettings".equalsIgnoreCase(segments.get(0)))) {
             if (unknown != null) unknown.run();
             return;
         }

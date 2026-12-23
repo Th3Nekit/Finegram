@@ -82,6 +82,7 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
     var discussInsteadOfMute by sharedPreferences.boolean("CP_DiscussInsteadOfMute", true)
     var iOSMessageInputField by sharedPreferences.boolean("CP_iOSMessageInputField", true) { !FinegramAppearanceConfig.classicAppearance }
     var joinedInputBubbles by sharedPreferences.boolean("FG_JoinedInputBubbles", false)
+    var dynamicSendMerge by sharedPreferences.boolean("FG_DynamicSendMerge", true)
     var menuBeforeAttach by sharedPreferences.boolean("FG_MenuBeforeAttach", false)
     var hideSendAsChannel by sharedPreferences.boolean("CP_HideSendAsChannel", false)
     var hideMuteUnmuteButton by sharedPreferences.boolean("CP_HideMuteUnmuteButton", false)
@@ -90,6 +91,9 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
 
     var customChatForSavedMessages by sharedPreferences.boolean("CP_CustomChatForSavedMessages", false)
     var hideKeyboardOnScrollIntensity by sharedPreferences.int("CP_HideKeyboardOnScrollIntensity", 5)
+    var interactiveHideKeyboard by sharedPreferences.boolean("FG_InteractiveHideKeyboard", true)
+    var inlineHighlights by sharedPreferences.boolean("FG_InlineHighlights", true)
+    var hidePinnedInChannels by sharedPreferences.boolean("FG_HidePinnedInChannels", false)
 
     var autoQuoteReplies by sharedPreferences.boolean("CP_AutoQuoteReplies", false)
     var disableSwipeToNext by sharedPreferences.boolean("CP_DisableSwipeToNext", false)

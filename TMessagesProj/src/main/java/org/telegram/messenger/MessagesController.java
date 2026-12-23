@@ -674,6 +674,8 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public boolean folderTags;
 
+    private static final int NEXT_UNREAD_REACTION_LIMIT = 1;
+
     public void getNextReactionMention(long dialogId, long topicId, int count, Consumer<Integer> callback) {
         getNextReactionMentionInternal(dialogId, topicId, count, true, callback);
     }
@@ -722,7 +724,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (isReactions) {
                     TLRPC.TL_messages_getUnreadReactions req = new TLRPC.TL_messages_getUnreadReactions();
                     req.peer = getMessagesController().getInputPeer(dialogId);
-                    req.limit = 1;
+                    req.limit = NEXT_UNREAD_REACTION_LIMIT;
                     req.add_offset = count - 1;
                     if (isMonoForum(dialogId) && topicId != 0) {
                         req.saved_peer_id = getInputPeer(topicId);
@@ -740,10 +742,19 @@ public class MessagesController extends BaseController implements NotificationCe
                     request = req;
                 }
                 getConnectionsManager().sendRequestTyped(request, AndroidUtilities::runOnUIThread, (res, error) -> {
+                    if (isReactions && (error != null || !isUnreadReactionListResponse(res, NEXT_UNREAD_REACTION_LIMIT)
+                            || (res.messages.isEmpty() && !isDefinitivelyEmptyUnreadReactionPage(res, count == 1)))) {
+                        AndroidUtilities.runOnUIThread(() -> callback.accept(null));
+                        return;
+                    }
                     int messageId = 0;
                     if (error == null && res != null && res.messages != null && !res.messages.isEmpty()) {
                         TLRPC.Message message = res.messages.get(0);
                         if (isReactions) {
+                            if (message == null || message.id <= 0 || message instanceof TLRPC.TL_messageEmpty) {
+                                AndroidUtilities.runOnUIThread(() -> callback.accept(null));
+                                return;
+                            }
                             message.dialog_id = dialogId;
                             com.th3nekit.finegram.privacy.FinegramGhostPrefs.getInstance(currentAccount).applyMessage(currentAccount, message, true);
                             if (!MessageObject.hasUnreadReactions(message)) {
@@ -773,22 +784,58 @@ public class MessagesController extends BaseController implements NotificationCe
             request.flags |= 1;
         }
         getConnectionsManager().sendRequestTyped(request, AndroidUtilities::runOnUIThread, (res, error) -> {
-            int nextOffset = offsetId, resultId = oldestId;
-            if (error == null && res != null && res.messages != null) {
-                for (TLRPC.Message message : res.messages) {
-                    if (message.id <= 0) continue;
-                    message.dialog_id = dialogId;
-                    com.th3nekit.finegram.privacy.FinegramGhostPrefs.getInstance(currentAccount).applyMessage(currentAccount, message, true);
-                    if (nextOffset == 0 || message.id < nextOffset) nextOffset = message.id;
-                    if (MessageObject.hasUnreadReactions(message) && (resultId == 0 || message.id < resultId)) resultId = message.id;
-                }
-                if (res.messages.size() >= request.limit && nextOffset > 0 && (offsetId == 0 || nextOffset < offsetId)) {
-                    loadNextUnreadReactionMessage(dialogId, topicId, nextOffset, resultId, callback);
-                    return;
-                }
+            if (error != null || !isUnreadReactionListResponse(res, request.limit)) {
+                callback.accept(oldestId > 0 ? oldestId : null);
+                return;
             }
-            callback.accept(resultId);
+            int nextOffset = offsetId, resultId = oldestId;
+            boolean malformed = false;
+            HashSet<Integer> messageIds = new HashSet<>();
+            for (TLRPC.Message message : res.messages) {
+                if (message == null || message.id <= 0 || message instanceof TLRPC.TL_messageEmpty
+                        || !messageIds.add(message.id)) {
+                    malformed = true;
+                    continue;
+                }
+                message.dialog_id = dialogId;
+                com.th3nekit.finegram.privacy.FinegramGhostPrefs.getInstance(currentAccount).applyMessage(currentAccount, message, true);
+                if (nextOffset == 0 || message.id < nextOffset) nextOffset = message.id;
+                if (MessageObject.hasUnreadReactions(message) && (resultId == 0 || message.id < resultId)) resultId = message.id;
+            }
+            if (malformed) {
+                callback.accept(resultId > 0 ? resultId : null);
+                return;
+            }
+            if (res.messages.size() >= request.limit) {
+                if (nextOffset > 0 && (offsetId == 0 || nextOffset < offsetId)) {
+                    loadNextUnreadReactionMessage(dialogId, topicId, nextOffset, resultId, callback);
+                } else {
+                    callback.accept(resultId > 0 ? resultId : null);
+                }
+                return;
+            }
+            callback.accept(resultId > 0 || isDefinitivelyEmptyUnreadReactionPage(res, offsetId == 0) ? resultId : null);
         });
+    }
+
+    private static boolean hasUnreadReactionTotal(TLRPC.messages_Messages response) {
+        return response instanceof TLRPC.TL_messages_messagesSlice || response instanceof TLRPC.TL_messages_channelMessages;
+    }
+
+    private static boolean isUnreadReactionListResponse(TLRPC.messages_Messages response, int limit) {
+        if (response == null || response.messages == null || response.messages.size() > limit) return false;
+        if (hasUnreadReactionTotal(response)) {
+            return response.count >= 0 && (response.inexact || response.count >= response.messages.size());
+        }
+        return response instanceof TLRPC.TL_messages_messages || response instanceof TLRPC.TL_messages_messages_layer215;
+    }
+
+    private static boolean isDefinitivelyEmptyUnreadReactionPage(TLRPC.messages_Messages response, boolean fromBeginning) {
+        if (!response.messages.isEmpty()) return false;
+        if (hasUnreadReactionTotal(response)) {
+            return !response.inexact && response.count == 0;
+        }
+        return fromBeginning;
     }
 
     public void updatePremium(boolean premium) {

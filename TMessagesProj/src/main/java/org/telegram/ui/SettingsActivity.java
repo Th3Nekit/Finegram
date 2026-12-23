@@ -339,7 +339,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
-        listView.setSections();
+        listView.setSections(
+                AndroidUtilities.dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP),
+                AndroidUtilities.dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP),
+                false
+        );
         listView.setSectionsDrawBackground(true);
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
         listView.setClipToPadding(false);
@@ -1417,9 +1421,13 @@ return true;
             iconLayout = new FrameLayout(context);
             iconLayout.setBackground(iconBackground = new Background());
 
+            final boolean expressiveIcons = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+            final int badgeSizeDp = expressiveIcons ? (mini ? 28 : 34) : 28;
+            final int glyphSizeDp = expressiveIcons ? (mini ? 18 : 20) : 24;
+
             iconView = new ImageView(context);
             iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iconLayout.addView(iconView, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
+            iconLayout.addView(iconView, LayoutHelper.createFrame(glyphSizeDp, glyphSizeDp, Gravity.CENTER));
 
             textLayout = new LinearLayout(context);
             textLayout.setOrientation(VERTICAL);
@@ -1444,8 +1452,8 @@ return true;
             counterView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
             counterView.setTypeface(AndroidUtilities.bold());
             counterView.setGravity(Gravity.CENTER);
-            counterView.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider));
-            counterView.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)));
+            counterView.setTextColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimary(resourcesProvider));
+            counterView.setBackground(Theme.createRoundRectDrawable(dp(10), com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider)));
 
             arrowView = new ImageView(context);
             arrowView.setImageResource(R.drawable.arrow_more);
@@ -1472,11 +1480,11 @@ return true;
                 addView(starsBadgeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 23, Gravity.CENTER_VERTICAL | Gravity.LEFT, 12, 0, 0, 0));
 
                 addView(valueView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 20, 0, 0, 0));
-                addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, mini ? 12 : 18, 0));
-                addView(iconLayout, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, mini ? 9 : 18, 0));
+                addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, 20, 0, mini ? 12 : 16, 0));
+                addView(iconLayout, LayoutHelper.createLinear(badgeSizeDp, badgeSizeDp, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, mini ? 9 : 16, 0));
             } else {
-                addView(iconLayout, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL | Gravity.LEFT, mini ? 9 : 18, 0, 0, 0));
-                addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL,  mini ? 12 : 18, 0, 20, 0));
+                addView(iconLayout, LayoutHelper.createLinear(badgeSizeDp, badgeSizeDp, Gravity.CENTER_VERTICAL | Gravity.LEFT, mini ? 9 : 16, 0, 0, 0));
+                addView(textLayout, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL, mini ? 12 : 16, 0, 20, 0));
                 addView(valueView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 0, 0, 20, 0));
 
                 addView(starsBadgeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 23, Gravity.CENTER_VERTICAL, 0, 0, 0, 0));
@@ -1491,7 +1499,9 @@ return true;
             titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
             valueView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
-            iconBackground.setDrawBorder(hasBackground && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark()));
+            final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            final boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+            iconBackground.setDrawBorder(!expressive && hasBackground && dark);
         }
         @Override
         public void addColorKeys(HashSet<Integer> colors) {
@@ -1513,9 +1523,23 @@ return true;
             titleView.setTranslationX(icon == 0 ? dp(2) : 0);
             subtitleView.setTranslationX(icon == 0 ? dp(2) : 0);
 
-            iconBackground.setColor(iconColorTop, iconColorBottom);
+            final boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+            final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            if (expressive && hasBackground) {
+                int tone = ColorUtils.blendARGB(iconColorTop, iconColorBottom, 0.35f);
+                int badgeFill = dark ? ColorUtils.blendARGB(tone, Color.WHITE, 0.28f) : ColorUtils.blendARGB(tone, Color.WHITE, 0.10f);
+                iconBackground.setSolidColor(badgeFill);
+                int glyphColor = ColorUtils.calculateLuminance(badgeFill) > 0.36 ? 0xFF14161A : Color.WHITE;
+                iconView.setColorFilter(new PorterDuffColorFilter(MonetHelper.getSettingsIconForegroundColor(glyphColor), PorterDuff.Mode.SRC_IN));
+            } else {
+                iconBackground.setColor(iconColorTop, iconColorBottom);
+                if (hasBackground) {
+                    iconView.setColorFilter(new PorterDuffColorFilter(MonetHelper.getSettingsIconForegroundColor(Color.WHITE), PorterDuff.Mode.SRC_IN));
+                } else {
+                    iconView.setColorFilter(null);
+                }
+            }
             iconView.setImageResource(icon);
-            iconView.setColorFilter(new PorterDuffColorFilter(MonetHelper.getSettingsIconForegroundColor(Color.WHITE), PorterDuff.Mode.SRC_IN));
             titleView.setText(title);
             subtitleView.setVisibility((twoLines = !TextUtils.isEmpty(subtitle)) ? View.VISIBLE : View.GONE);
             subtitleView.setText(subtitle);
@@ -1586,6 +1610,12 @@ return true;
                 paint.setShader(gradient);
             }
 
+            public void setSolidColor(int color) {
+                gradient = null;
+                paint.setShader(null);
+                paint.setColor(color);
+            }
+
             private boolean border;
             public void setDrawBorder(boolean drawBorder) {
                 this.border = drawBorder;
@@ -1593,10 +1623,13 @@ return true;
 
             @Override
             public void draw(@NonNull Canvas canvas) {
-                final float r = dp(10);
+                final boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
                 AndroidUtilities.rectTmp.set(getBounds());
-                matrix.reset();
-                matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
+                final float r = expressive ? Math.min(AndroidUtilities.rectTmp.width(), AndroidUtilities.rectTmp.height()) * 0.5f : dp(10);
+                if (gradient != null) {
+                    matrix.reset();
+                    matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
+                }
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
 
                 if (border) {

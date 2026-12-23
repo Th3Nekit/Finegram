@@ -109,4 +109,9 @@ public class DrawerItemsPreferencesEntry extends BaseCGPreferencesEntry {
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         return false;
     }
+
+    @Override
+    protected String getKey() {
+        return "cg_drawer";
+    }
 }

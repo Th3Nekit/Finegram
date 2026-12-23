@@ -42,7 +42,7 @@ import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.DefaultItemAnimator;
-import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -55,19 +55,16 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.ProxyRotationController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.browser.Browser;
 import org.telegram.proxy.ProxySettings;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
-import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
-import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CheckBox2;
@@ -87,8 +84,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
-import com.th3nekit.finegram.misc.Constants;
 import com.th3nekit.finegram.core.ui.ProxySettingsSheet25;
 import com.th3nekit.finegram.net.bypass.FGBypassConfig;
 import com.th3nekit.finegram.net.bypass.FGBypassController;
@@ -105,13 +100,17 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private static final int MENU_IMPORT_CLIPBOARD = 10;
     private static final int MENU_EXPORT_CLIPBOARD = 11;
     private static final int MENU_DELETE_UNAVAILABLE = 12;
+    private static final int MENU_CHECK_ALL = 13;
+    private static final int MENU_ADD_MANUAL = 14;
+    private static final int MENU_ADD_LINK = 15;
+    private static final int MENU_ADD_SUBSCRIPTION = 16;
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
     private boolean rowsUpdatePending;
     private final Runnable deferredRowsUpdate = () -> {
         rowsUpdatePending = false;
-        updateRows(true);
+        updateRows();
     };
     @SuppressWarnings("FieldCanBeLocal")
     private LinearLayoutManager layoutManager;
@@ -122,22 +121,17 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
     private int rowCount;
     private int routeRow;
-    private int panelHeaderRow;
     private int panelBottomRow;
     @Keep
     private int useProxyRow;
-    private int useProxyShadowRow;
     private int connectionsHeaderRow;
     private int proxyStartRow;
     private int proxyEndRow;
     @Keep
     private int proxyAddRow;
-
-    private int fgOutboundAddRow;
     private int subscriptionHeaderRow;
     private int subscriptionStartRow;
     private int subscriptionEndRow;
-    private int subscriptionAddRow;
     private List<FGSubscription> subscriptions = Collections.emptyList();
     private final Set<String> expandedSubscriptions = new HashSet<>();
     private final Set<String> busySubscriptions = new HashSet<>();
@@ -148,7 +142,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private int rotationTimeoutInfoRow;
     private int deleteAllRow;
 
-    private ItemTouchHelper itemTouchHelper;
+    private ActionBarMenuItem addMenuItem;
     private ActionBarMenuItem shareMenuItem;
     private ActionBarMenuItem deleteMenuItem;
 
@@ -202,7 +196,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             textView.setIncludeFontPadding(false);
             textView.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
             textView.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
-textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 56 : 21), 10, (LocaleController.isRTL ? 21 : 56), 0));
 
@@ -298,47 +292,49 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             checkImageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText3), PorterDuff.Mode.MULTIPLY));
             Theme.setSelectorDrawableColor(checkImageView.getBackground(), Theme.getColor(Theme.key_listSelector), true);
-            int colorKey;
-            if (SharedConfig.currentProxy == currentInfo && useProxySettings) {
-                if (currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating) {
+            boolean current = SharedConfig.currentProxy == currentInfo && useProxySettings;
+            boolean dimmed = false;
+            CharSequence status = null;
+            int colorKey = Theme.key_windowBackgroundWhiteGrayText2;
+            if (current) {
+                if (isConnected()) {
                     colorKey = Theme.key_windowBackgroundWhiteBlueText6;
-                    if (hasMeasuredPing(currentInfo)) {
-                        valueTextView.setText(getString(R.string.Connected) + ", " + LocaleController.formatString("Ping", R.string.Ping, currentInfo.ping));
-                    } else {
-                        valueTextView.setText(getString(R.string.Connected));
-                    }
+                    status = withPing(getString(R.string.Connected));
                     if (!currentInfo.checking && !currentInfo.available) {
                         currentInfo.availableCheckTime = 0;
                     }
                 } else {
-                    colorKey = Theme.key_windowBackgroundWhiteGrayText2;
-                    valueTextView.setText(getString(currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork ? R.string.WaitingForNetwork : R.string.Connecting));
+                    status = getString(currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork ? R.string.WaitingForNetwork : R.string.Connecting);
                 }
-            } else {
-                if (currentInfo.checking) {
-                    valueTextView.setText(getString(R.string.Checking));
-                    colorKey = Theme.key_windowBackgroundWhiteGrayText2;
-                } else if (currentInfo.availableCheckTime == 0) {
-                    valueTextView.setText(null);
-                    colorKey = Theme.key_windowBackgroundWhiteGrayText2;
-                } else if (currentInfo.available) {
-                    if (hasMeasuredPing(currentInfo)) {
-                        valueTextView.setText(getString(R.string.Available) + ", " + LocaleController.formatString("Ping", R.string.Ping, currentInfo.ping));
-                    } else {
-                        valueTextView.setText(getString(R.string.Available));
-                    }
+            } else if (currentInfo.checking) {
+                status = getString(R.string.Checking);
+            } else if (currentInfo.availableCheckTime != 0) {
+                if (currentInfo.available) {
                     colorKey = Theme.key_windowBackgroundWhiteGreenText;
+                    status = withPing(getString(R.string.Available));
                 } else {
-                    valueTextView.setText(getString(R.string.Unavailable));
                     colorKey = Theme.key_text_RedRegular;
+                    status = getString(R.string.Unavailable);
+                    dimmed = true;
                 }
             }
+            String type = com.exteragram.messenger.proxy.ProxyController.getProxyTypeName(currentInfo);
+            if (TextUtils.equals(type, textView.getText())) {
+                valueTextView.setText(status);
+            } else {
+                valueTextView.setText(status == null ? type : type + " · " + status);
+            }
+            textView.setAlpha(dimmed ? 0.6f : 1f);
             color = Theme.getColor(colorKey);
             valueTextView.setTag(colorKey);
             valueTextView.setTextColor(color);
             if (checkDrawable != null) {
                 checkDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.MULTIPLY));
             }
+        }
+
+        private String withPing(String status) {
+            return hasMeasuredPing(currentInfo) ? status + ", " + LocaleController.formatString("Ping", R.string.Ping, currentInfo.ping) : status;
         }
 
         public void setSelectionEnabled(boolean enabled, boolean animated) {
@@ -403,10 +399,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             }
         }
 
-        public void setValue(CharSequence value) {
-            valueTextView.setText(value);
-        }
-
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
@@ -424,17 +416,25 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         @Override
         protected void onDraw(Canvas canvas) {
-            if (currentInfo != null && currentInfo == SharedConfig.currentProxy && useProxySettings && !isSelectionEnabled) {
-                surfacePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText6));
-                surfacePaint.setAlpha(Theme.isCurrentThemeDark() ? 24 : 14);
-                surfaceBounds.set(AndroidUtilities.dp(8), AndroidUtilities.dp(4), getMeasuredWidth() - AndroidUtilities.dp(8), getMeasuredHeight() - AndroidUtilities.dp(4));
-                canvas.drawRoundRect(surfaceBounds, AndroidUtilities.dp(16), AndroidUtilities.dp(16), surfacePaint);
-                surfacePaint.setAlpha(190);
-                float marker = LocaleController.isRTL ? getMeasuredWidth() - AndroidUtilities.dp(13) : AndroidUtilities.dp(13);
-                surfaceBounds.set(marker, AndroidUtilities.dp(20), marker + AndroidUtilities.dp(2), getMeasuredHeight() - AndroidUtilities.dp(20));
-                canvas.drawRoundRect(surfaceBounds, AndroidUtilities.dp(1), AndroidUtilities.dp(1), surfacePaint);
+            boolean active = currentInfo != null && currentInfo == SharedConfig.currentProxy && useProxySettings && !isSelectionEnabled;
+            float side = AndroidUtilities.dp(14);
+            float gap = AndroidUtilities.dp(3);
+            float radius = AndroidUtilities.dp(20);
+            surfaceBounds.set(side, gap, getMeasuredWidth() - side, getMeasuredHeight() - gap);
+            surfacePaint.setStyle(Paint.Style.FILL);
+            surfacePaint.setColor(active
+                    ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(null)
+                    : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(null));
+            canvas.drawRoundRect(surfaceBounds, radius, radius, surfacePaint);
+            if (active) {
+                float stroke = AndroidUtilities.dpf2(2f);
+                surfaceBounds.inset(stroke / 2f, stroke / 2f);
+                surfacePaint.setStyle(Paint.Style.STROKE);
+                surfacePaint.setStrokeWidth(stroke);
+                surfacePaint.setColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(null));
+                canvas.drawRoundRect(surfaceBounds, radius - stroke / 2f, radius - stroke / 2f, surfacePaint);
+                surfacePaint.setStyle(Paint.Style.FILL);
             }
-            canvas.drawLine(AndroidUtilities.dp(24), getMeasuredHeight() - 1, getMeasuredWidth() - AndroidUtilities.dp(24), getMeasuredHeight() - 1, Theme.dividerPaint);
         }
     }
 
@@ -453,12 +453,12 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         final SharedPreferences preferences = MessagesController.getGlobalMainSettings();
         useProxySettings = preferences.getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
 
-        updateRows(true);
+        updateRows();
 
         if (com.th3nekit.finegram.net.outbound.FGOutboundUi.isAvailable()) {
             FGSubscriptionManager.getInstance().load(result -> {
                 if (isFinished) return;
-                updateRows(true);
+                updateRows();
                 if (!result.success && fragmentView != null) FGSubscriptionUi.report(this, result);
             });
         }
@@ -485,69 +485,28 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
-        BackDrawable backDrawable = new BackDrawable(false);
-        backDrawable.setShowStick(!FinegramAppearanceConfig.INSTANCE.getCenterTitle());
-        simpleActionBar.setBackButtonDrawable(backDrawable);
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         simpleActionBar.setTitle(getString(R.string.ProxySettings));
         if (parentLayout != null && parentLayout.isLayersLayout()) {
             simpleActionBar.setOccupyStatusBar(false);
         }
-        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) {
-                    finishFragment();
-                }
-            }
-        });
 
         listAdapter = new ListAdapter(context);
 
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
-        int bgColor = Theme.getColor(Theme.key_windowBackgroundGray);
-        if (android.graphics.Color.alpha(bgColor) < 255) {
-            fragmentView.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(bgColor, 255));
-        } else {
-            ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundGray);
-        }
+        fragmentView.setBackgroundColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.canvas(null));
 
         listView = new RecyclerListView(context);
-        listView.setSelectorRadius(AndroidUtilities.dp(16));
-        listView.addItemDecoration(new RecyclerView.ItemDecoration() {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final RectF bounds = new RectF();
-
-            @Override
-            public void onDraw(Canvas canvas, RecyclerView parent, RecyclerView.State state) {
-                float top = -AndroidUtilities.dp(32);
-                boolean hasPanel = false;
-                for (int i = 0; i < parent.getChildCount(); i++) {
-                    View child = parent.getChildAt(i);
-                    int position = parent.getChildAdapterPosition(child);
-                    if (position == panelHeaderRow) {
-                        top = child.getTop() + child.getTranslationY();
-                        hasPanel = true;
-                        break;
-                    }
-                    if (position > panelHeaderRow) {
-                        hasPanel = true;
-                    }
-                }
-                if (hasPanel) {
-                    paint.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    bounds.set(0, top, parent.getWidth(), Math.max(parent.getHeight(), top) + AndroidUtilities.dp(32));
-                    canvas.drawRoundRect(bounds, AndroidUtilities.dp(32), AndroidUtilities.dp(32), paint);
-                }
-            }
-        });
+        listView.setSelectorRadius(AndroidUtilities.dp(18));
+        listView.setClipToPadding(false);
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         ((DefaultItemAnimator) listView.getItemAnimator()).setTranslationInterpolator(CubicBezierInterpolator.DEFAULT);
-        listView.setSectionsDrawBackground(true);
         listView.setVerticalScrollBarEnabled(false);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         listView.setAdapter(listAdapter);
+        updateRows();
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
@@ -558,25 +517,22 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             }
         });
         listView.setOnItemClickListener((view, position) -> {
-            if (position == rotationRow) {
+            if (position == routeRow) {
+                openConnection(SharedConfig.currentProxy);
+            } else if (position == rotationRow) {
                 SharedConfig.proxyRotationEnabled = !SharedConfig.proxyRotationEnabled;
                 ProxySettingsSheet25.ToggleCell textCheckCell = (ProxySettingsSheet25.ToggleCell) view;
                 textCheckCell.setChecked(SharedConfig.proxyRotationEnabled, true);
                 SharedConfig.saveConfig();
 
-                updateRows(true);
+                updateRows();
             } else if (position >= proxyStartRow && position < proxyEndRow) {
                 SharedConfig.ProxyInfo info = proxyList.get(position - proxyStartRow);
-                if (isOwnBypass(info)) {
-                    presentFragment(new NetworkPreferencesEntry());
-                    return;
-                }
                 if (!selectedItems.isEmpty()) {
                     listAdapter.toggleSelected(position);
-                    return;
+                } else {
+                    selectProxy(info);
                 }
-
-                selectProxy(info);
             } else if (position == rotationTimeoutRow) {
                 ArrayList<Integer> options = new ArrayList<>(ProxyRotationController.ROTATION_TIMEOUTS);
                 String[] values = new String[options.size()];
@@ -592,11 +548,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 });
                 showDialog(builder.create());
             } else if (position == proxyAddRow) {
-                presentFragment(new ProxySettingsActivity());
-            } else if (position == fgOutboundAddRow) {
-                com.th3nekit.finegram.net.outbound.FGOutboundUi.askForLink(this);
-            } else if (position == subscriptionAddRow) {
-                FGSubscriptionUi.add(this, this::subscriptionsChanged);
+                addMenuItem.toggleSubMenu();
             } else if (position == deleteAllRow) {
                 AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                 builder.setMessage(subscriptions.isEmpty() ? getString(R.string.DeleteAllProxiesConfirm) : FGSubscriptionUi.text("FG_Subscription_DeleteManualInfo"));
@@ -607,10 +559,8 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                         SharedConfig.deleteProxy(info);
                     }
                     useProxySettings = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
-                    NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
-                    NotificationCenter.getGlobalInstance().addWeakObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
-                    updateRows(true);
+                    notifyProxySettingsChanged();
+                    updateRows();
                     if (listAdapter != null) {
                         listAdapter.notifyItemChanged(useProxyRow, ListAdapter.PAYLOAD_CHECKED_CHANGED);
                         listAdapter.clearSelected();
@@ -632,9 +582,19 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             return false;
         });
 
-        ActionBarMenuItem toolsMenuItem = simpleActionBar.createMenu().addItem(0, R.drawable.ic_ab_other);
+        SimpleActionBarMenu menu = simpleActionBar.createMenu();
+        addMenuItem = menu.addItem(0, R.drawable.msg_add);
+        addMenuItem.setContentDescription(getString(R.string.AddProxy));
+        addMenuItem.addSubItem(MENU_ADD_MANUAL, R.drawable.msg_edit, getString(R.string.FG_ProxyAddManual));
+        if (com.th3nekit.finegram.net.outbound.FGOutboundUi.isAvailable()) {
+            addMenuItem.addSubItem(MENU_ADD_LINK, R.drawable.msg_link, getString(R.string.FG_ProxyAddLink));
+            addMenuItem.addSubItem(MENU_ADD_SUBSCRIPTION, R.drawable.msg_retry, FGSubscriptionUi.text("FG_Subscription_Add"));
+        }
+        addMenuItem.addSubItem(MENU_IMPORT_CLIPBOARD, R.drawable.msg_copy, getString(R.string.FG_ProxyImportClipboard));
+
+        ActionBarMenuItem toolsMenuItem = menu.addItem(0, R.drawable.ic_ab_other);
         toolsMenuItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
-        toolsMenuItem.addSubItem(MENU_IMPORT_CLIPBOARD, R.drawable.msg_copy, getString(R.string.FG_ProxyImportClipboard));
+        toolsMenuItem.addSubItem(MENU_CHECK_ALL, R.drawable.msg_retry, getString(R.string.FG_ProxyCheckAll));
         toolsMenuItem.addSubItem(MENU_EXPORT_CLIPBOARD, R.drawable.msg_share, getString(R.string.FG_ProxyExportClipboard));
         toolsMenuItem.addSubItem(MENU_DELETE_UNAVAILABLE, R.drawable.msg_delete, getString(R.string.FG_ProxyDeleteUnavailable));
 
@@ -649,6 +609,18 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             @Override
             public void onItemClick(int id) {
                 switch (id) {
+                    case MENU_ADD_MANUAL:
+                        presentFragment(new ProxySettingsActivity());
+                        break;
+                    case MENU_ADD_LINK:
+                        com.th3nekit.finegram.net.outbound.FGOutboundUi.askForLink(ProxyListActivity.this);
+                        break;
+                    case MENU_ADD_SUBSCRIPTION:
+                        FGSubscriptionUi.add(ProxyListActivity.this, ProxyListActivity.this::subscriptionsChanged);
+                        break;
+                    case MENU_CHECK_ALL:
+                        checkAllProxies();
+                        break;
                     case MENU_IMPORT_CLIPBOARD:
                         importProxiesFromClipboard();
                         break;
@@ -677,10 +649,8 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                             if (SharedConfig.currentProxy == null) {
                                 useProxySettings = false;
                             }
-                            NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
-                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
-                            NotificationCenter.getGlobalInstance().addWeakObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
-                            updateRows(true);
+                            notifyProxySettingsChanged();
+                            updateRows();
                             if (listAdapter != null) {
                                 if (SharedConfig.currentProxy == null) {
                                     listAdapter.notifyItemChanged(useProxyRow, ListAdapter.PAYLOAD_CHECKED_CHANGED);
@@ -740,9 +710,9 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return super.onBackPressed(invoked);
     }
 
-    private void updateRows(boolean notify) {
+    private void updateRows() {
         if (isFinished) return;
-        if (notify && listView != null && (listView.isComputingLayout()
+        if (listView != null && (listView.isComputingLayout()
                 || listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE)) {
             if (!rowsUpdatePending) {
                 rowsUpdatePending = true;
@@ -752,54 +722,49 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             }
             return;
         }
-        if (notify && rowsUpdatePending) {
+        if (rowsUpdatePending) {
             AndroidUtilities.cancelRunOnUIThread(deferredRowsUpdate);
             rowsUpdatePending = false;
         }
+        long[] previousRows = listAdapter == null ? null : listAdapter.snapshot();
         subscriptions = com.th3nekit.finegram.net.outbound.FGOutboundUi.isAvailable()
-                ? FGSubscriptionManager.getInstance().list() : Collections.emptyList();
+                ? new ArrayList<>(FGSubscriptionManager.getInstance().list()) : Collections.emptyList();
         rowCount = 0;
-        safeSurfRow = -1;
-        safeSurfShadowRow = -1;
         routeRow = rowCount++;
-        panelHeaderRow = rowCount++;
         useProxyRow = rowCount++;
         connectionsHeaderRow = rowCount++;
-        useProxyShadowRow = -1;
 
-        if (notify) {
-            proxyList.clear();
-            for (SharedConfig.ProxyInfo info : SharedConfig.proxyList) {
-                if (!FGSubscriptionManager.getInstance().isManaged(info)) proxyList.add(info);
-            }
-
-            boolean checking = false;
-            if (!wasCheckedAllList) {
-                for (SharedConfig.ProxyInfo info : proxyList) {
-                    if (info.checking || info.availableCheckTime == 0) {
-                        checking = true;
-                        break;
-                    }
-                }
-                if (!checking) {
-                    wasCheckedAllList = true;
-                }
-            }
-
-            boolean isChecking = checking;
-            Collections.sort(proxyList, (o1, o2) -> {
-                long bias1 = SharedConfig.currentProxy == o1 ? -200000 : 0;
-                if (!o1.available) {
-                    bias1 += 100000;
-                }
-                long bias2 = SharedConfig.currentProxy == o2 ? -200000 : 0;
-                if (!o2.available) {
-                    bias2 += 100000;
-                }
-                return Long.compare(isChecking && o1 != SharedConfig.currentProxy ? SharedConfig.proxyList.indexOf(o1) * 10000L : o1.ping + bias1,
-                        isChecking && o2 != SharedConfig.currentProxy ? SharedConfig.proxyList.indexOf(o2) * 10000L : o2.ping + bias2);
-            });
+        proxyList.clear();
+        for (SharedConfig.ProxyInfo info : SharedConfig.proxyList) {
+            if (!FGSubscriptionManager.getInstance().isManaged(info)) proxyList.add(info);
         }
+
+        boolean checking = false;
+        if (!wasCheckedAllList) {
+            for (SharedConfig.ProxyInfo info : proxyList) {
+                if (info.checking || info.availableCheckTime == 0) {
+                    checking = true;
+                    break;
+                }
+            }
+            if (!checking) {
+                wasCheckedAllList = true;
+            }
+        }
+
+        boolean isChecking = checking;
+        Collections.sort(proxyList, (o1, o2) -> {
+            long bias1 = SharedConfig.currentProxy == o1 ? -200000 : 0;
+            if (!o1.available) {
+                bias1 += 100000;
+            }
+            long bias2 = SharedConfig.currentProxy == o2 ? -200000 : 0;
+            if (!o2.available) {
+                bias2 += 100000;
+            }
+            return Long.compare(isChecking && o1 != SharedConfig.currentProxy ? SharedConfig.proxyList.indexOf(o1) * 10000L : o1.ping + bias1,
+                    isChecking && o2 != SharedConfig.currentProxy ? SharedConfig.proxyList.indexOf(o2) * 10000L : o2.ping + bias2);
+        });
 
         if (!proxyList.isEmpty()) {
             proxyStartRow = rowCount;
@@ -828,11 +793,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         subscriptionStartRow = rowCount;
         rowCount += subscriptions.size();
         subscriptionEndRow = rowCount;
-        subscriptionAddRow = com.th3nekit.finegram.net.outbound.FGOutboundUi.isAvailable() ? rowCount++ : -1;
-        proxyAddRow = rowCount++;
-
-        fgOutboundAddRow = com.th3nekit.finegram.net.outbound.FGOutboundUi.isAvailable()
-                ? rowCount++ : -1;
+        proxyAddRow = proxyList.isEmpty() && subscriptions.isEmpty() ? rowCount++ : -1;
         if (proxyList.size() >= 10) {
             deleteAllRow = rowCount++;
         } else {
@@ -840,8 +801,36 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         panelBottomRow = rowCount++;
         checkProxyList();
-        if (notify && listAdapter != null) {
-            listAdapter.notifyDataSetChanged();
+        if (previousRows != null) {
+            listAdapter.applyChanges(previousRows);
+        }
+    }
+
+    private void notifyProxySettingsChanged() {
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.proxySettingsChanged);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.proxySettingsChanged);
+    }
+
+    private boolean isConnected() {
+        return currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
+    }
+
+    private void checkAllProxies() {
+        for (SharedConfig.ProxyInfo info : SharedConfig.proxyList) {
+            if (!info.checking) info.availableCheckTime = 0;
+        }
+        wasCheckedAllList = false;
+        checkProxyList();
+        updateProxyStatus(null);
+    }
+
+    private void openConnection(SharedConfig.ProxyInfo info) {
+        if (info == null) return;
+        if (isOwnBypass(info)) {
+            presentFragment(new NetworkPreferencesEntry());
+        } else {
+            presentFragment(new com.th3nekit.finegram.core.ui.proxy.ProxyConnectionActivity(currentAccount, info));
         }
     }
 
@@ -892,7 +881,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             return;
         }
         useProxySettings = !useProxySettings;
-        updateRows(true);
+        updateRows();
 
         synchronized (SharedConfig.getProxyListSync()) {
             SharedPreferences.Editor editor = MessagesController.getGlobalMainSettings().edit();
@@ -900,9 +889,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             editor.apply();
             ConnectionsManager.setProxySettings(useProxySettings, SharedConfig.currentProxy.settings);
         }
-        NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
-        NotificationCenter.getGlobalInstance().addObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
+        notifyProxySettingsChanged();
 
         updateProxyStatus(null);
     }
@@ -916,13 +903,13 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     private void subscriptionsChanged() {
         if (!isFinished) {
             useProxySettings = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
-            updateRows(true);
+            updateRows();
         }
     }
 
     private void refreshSubscription(FGSubscription source) {
         if (!busySubscriptions.add(source.id)) return;
-        updateRows(true);
+        updateRows();
         FGSubscriptionManager.getInstance().refresh(source.id, result -> {
             busySubscriptions.remove(source.id);
             subscriptionsChanged();
@@ -932,8 +919,8 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
     private void selectProxy(SharedConfig.ProxyInfo info) {
         if (isFinished || !SharedConfig.proxyList.contains(info)) return;
-        if (isOwnBypass(info)) {
-            presentFragment(new NetworkPreferencesEntry());
+        if (isOwnBypass(info) || useProxySettings && info == SharedConfig.currentProxy) {
+            openConnection(info);
             return;
         }
         if (!selectedItems.isEmpty()) listAdapter.clearSelected();
@@ -947,9 +934,8 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             ConnectionsManager.setProxySettings(true, info.settings);
         }
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
-        updateRows(true);
+        updateRows();
         updateProxyStatus(null);
-        presentFragment(new com.th3nekit.finegram.core.ui.proxy.ProxyConnectionActivity(currentAccount, info));
     }
 
     private void bindSubscription(FGSubscriptionOrbitCell cell, FGSubscription source) {
@@ -958,7 +944,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 () -> FGSubscriptionUi.edit(this, source, this::subscriptionsChanged),
                 () -> FGSubscriptionUi.confirmRemove(this, source, this::subscriptionsChanged), () -> {
                     if (!expandedSubscriptions.remove(source.id)) expandedSubscriptions.add(source.id);
-                    updateRows(true);
+                    updateRows();
                 });
         List<View> views = new ArrayList<>();
         List<SharedConfig.ProxyInfo> servers = expanded ? FGSubscriptionManager.getInstance().servers(source.id) : Collections.emptyList();
@@ -983,13 +969,13 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             previous.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
             previous.setOnClickListener(v -> {
                 subscriptionServerOffset.put(source.id, Math.max(0, start - 8));
-                updateRows(true);
+                updateRows();
             });
             views.add(previous);
         }
         cell.setServerViews(views, limit < servers.size(), () -> {
             subscriptionServerOffset.put(source.id, limit);
-            updateRows(true);
+            updateRows();
         });
     }
 
@@ -1053,7 +1039,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
         if (added > 0) {
             SharedConfig.saveProxyList();
-            updateRows(true);
+            updateRows();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.FG_ProxyImportDone, added)).show();
         } else {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.FG_ProxyImportEmpty)).show();
@@ -1095,10 +1081,8 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if (SharedConfig.currentProxy == null) {
             useProxySettings = false;
         }
-        NotificationCenter.getGlobalInstance().removeObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.proxySettingsChanged);
-        NotificationCenter.getGlobalInstance().addWeakObserver(ProxyListActivity.this, NotificationCenter.proxySettingsChanged);
-        updateRows(true);
+        notifyProxySettingsChanged();
+        updateRows();
         if (listAdapter != null) {
             listAdapter.clearSelected();
         }
@@ -1108,7 +1092,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     private void setBypassEnabled(boolean enabled) {
         FGBypassController.getInstance().setEnabled(enabled);
         useProxySettings = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
-        updateRows(true);
+        updateRows();
     }
 
     private static boolean isOwnBypass(SharedConfig.ProxyInfo proxy) {
@@ -1126,7 +1110,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         super.onResume();
         useProxySettings = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
         currentConnectionState = ConnectionsManager.getInstance(currentAccount).getConnectionState();
-        updateRows(true);
+        updateRows();
     }
 
     public void appendNavigationDiagnostics(StringBuilder state) {
@@ -1148,20 +1132,17 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
     private void bindRoute(ProxySettingsSheet25.RouteHeader header) {
         SharedConfig.ProxyInfo info = SharedConfig.currentProxy;
-        boolean connected = currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
+        boolean connected = isConnected();
         boolean enabled = useProxySettings && info != null;
         CharSequence title = info == null ? getString(R.string.FG_Proxy_HeroTitle) : com.exteragram.messenger.proxy.ProxyController.getDisplayName(info);
         String status = getString(currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork ? R.string.WaitingForNetwork : connected ? R.string.FG_ProxyOnline : R.string.Connecting);
         if (!enabled) {
             status = getString(R.string.MenuProxyDisabled) + " · " + status;
+        } else if (connected && hasMeasuredPing(info)) {
+            status = status + " · " + LocaleController.formatString("Ping", R.string.Ping, info.ping);
         }
         int colorKey = connected ? Theme.key_windowBackgroundWhiteBlueText6 : Theme.key_windowBackgroundWhiteGrayText2;
         header.bind(title, status, colorKey, enabled, connected);
-    }
-
-    private void bindPanel(ProxySettingsSheet25.PanelHeader header) {
-        SharedConfig.ProxyInfo info = SharedConfig.currentProxy;
-        header.bind(useProxySettings && hasMeasuredPing(info) ? LocaleController.formatString("Ping", R.string.Ping, info.ping) : null);
     }
 
     @Override
@@ -1196,8 +1177,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             View view = listView.getChildAt(i);
             if (view instanceof ProxySettingsSheet25.RouteHeader) {
                 bindRoute((ProxySettingsSheet25.RouteHeader) view);
-            } else if (view instanceof ProxySettingsSheet25.PanelHeader) {
-                bindPanel((ProxySettingsSheet25.PanelHeader) view);
             }
             updateProxyCell(view, proxyInfo);
         }
@@ -1221,11 +1200,11 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if (id == NotificationCenter.proxyChangedByRotation) {
             useProxySettings = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
             updateProxyStatus(null);
-            updateRows(true);
+            updateRows();
         } else if (id == NotificationCenter.proxySettingsChanged) {
             useProxySettings = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
             currentConnectionState = ConnectionsManager.getInstance(currentAccount).getConnectionState();
-            updateRows(true);
+            updateRows();
         } else if (id == NotificationCenter.didUpdateConnectionState) {
             int state = ConnectionsManager.getInstance(account).getConnectionState();
             if (currentConnectionState != state) {
@@ -1234,7 +1213,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     updateProxyStatus(SharedConfig.currentProxy);
 
                     if (currentConnectionState == ConnectionsManager.ConnectionStateConnected) {
-                        updateRows(true);
+                        updateRows();
                     }
                 }
             }
@@ -1253,7 +1232,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     }
                     if (!checking) {
                         wasCheckedAllList = true;
-                        updateRows(true);
+                        updateRows();
                     }
                 }
             }
@@ -1268,9 +1247,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             VIEW_TYPE_INFO = 4,
             VIEW_TYPE_PROXY_DETAIL = 5,
             VIEW_TYPE_TIMEOUT = 6,
-            VIEW_TYPE_TEXT_CELL = 7,
             VIEW_TYPE_ROUTE = 8,
-            VIEW_TYPE_PANEL_HEADER = 9,
             VIEW_TYPE_PRIMARY = 10,
             VIEW_TYPE_BOTTOM = 11,
             VIEW_TYPE_SUBSCRIPTION = 12;
@@ -1278,6 +1255,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         public static final int PAYLOAD_CHECKED_CHANGED = 0;
         public static final int PAYLOAD_SELECTION_CHANGED = 1;
         public static final int PAYLOAD_SELECTION_MODE_CHANGED = 2;
+        public static final int PAYLOAD_REFRESH = 3;
 
         private Context mContext;
 
@@ -1285,6 +1263,42 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             mContext = context;
 
             setHasStableIds(true);
+        }
+
+        private long[] snapshot() {
+            long[] ids = new long[rowCount];
+            for (int i = 0; i < ids.length; i++) ids[i] = getItemId(i);
+            return ids;
+        }
+
+        private void applyChanges(long[] before) {
+            long[] after = snapshot();
+            DiffUtil.calculateDiff(new DiffUtil.Callback() {
+                @Override
+                public int getOldListSize() {
+                    return before.length;
+                }
+
+                @Override
+                public int getNewListSize() {
+                    return after.length;
+                }
+
+                @Override
+                public boolean areItemsTheSame(int oldPosition, int newPosition) {
+                    return before[oldPosition] == after[newPosition];
+                }
+
+                @Override
+                public boolean areContentsTheSame(int oldPosition, int newPosition) {
+                    return false;
+                }
+
+                @Override
+                public Object getChangePayload(int oldPosition, int newPosition) {
+                    return PAYLOAD_REFRESH;
+                }
+            }).dispatchUpdatesTo(this);
         }
 
         public void toggleSelected(int position) {
@@ -1330,7 +1344,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 simpleActionBar.hideActionMode();
                 if (proxyStartRow >= 0) {
                     notifyItemRangeChanged(proxyStartRow, proxyEndRow - proxyStartRow, PAYLOAD_SELECTION_MODE_CHANGED);
-}
+                }
             }
         }
 
@@ -1349,10 +1363,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     bindRoute((ProxySettingsSheet25.RouteHeader) holder.itemView);
                     break;
                 }
-                case VIEW_TYPE_PANEL_HEADER: {
-                    bindPanel((ProxySettingsSheet25.PanelHeader) holder.itemView);
-                    break;
-                }
                 case VIEW_TYPE_SUBSCRIPTION: {
                     bindSubscription((FGSubscriptionOrbitCell) holder.itemView, subscriptions.get(position - subscriptionStartRow));
                     break;
@@ -1362,10 +1372,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     ProxySettingsSheet25.ActionCell cell = (ProxySettingsSheet25.ActionCell) holder.itemView;
                     if (position == proxyAddRow) {
                         cell.bind(getString(R.string.AddProxy), ProxySettingsSheet25.Glyph.ADD, false);
-                    } else if (position == fgOutboundAddRow) {
-                        cell.bind(getString(R.string.FG_Outbound_Add), ProxySettingsSheet25.Glyph.IMPORT, false);
-                    } else if (position == subscriptionAddRow) {
-                        cell.bind(FGSubscriptionUi.text("FG_Subscription_Add"), ProxySettingsSheet25.Glyph.ADD, false);
                     } else if (position == rotationTimeoutRow) {
                         int index = Math.max(0, Math.min(SharedConfig.proxyRotationTimeout, ProxyRotationController.ROTATION_TIMEOUTS.size() - 1));
                         cell.bind(LocaleController.formatString(R.string.ProxyRotationTimeoutSeconds, ProxyRotationController.ROTATION_TIMEOUTS.get(index)), ProxySettingsSheet25.Glyph.ROTATE, false);
@@ -1390,16 +1396,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 }
                 case VIEW_TYPE_INFO: {
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                    if (position == rotationTimeoutInfoRow) {
-                        cell.setText(getString(R.string.ProxyRotationTimeoutInfo));
-                    } else if (position == safeSurfShadowRow) {
-                        CharSequence tosInfoText = AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.FG_SafeSurf_TOS),
-                                Theme.key_windowBackgroundWhiteLinkText,
-                                AndroidUtilities.REPLACING_TAG_TYPE_LINKBOLD,
-                                () -> Browser.openUrl(getContext(), Constants.FG_PRIVACY_URL)
-                        );
-                        cell.setText(tosInfoText);
-                    }
+                    cell.setText(getString(R.string.ProxyRotationTimeoutInfo));
                     break;
                 }
                 case VIEW_TYPE_PROXY_DETAIL: {
@@ -1411,22 +1408,17 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     cell.setSelectionEnabled(!selectedItems.isEmpty(), false);
                     break;
                 }
-                case VIEW_TYPE_TEXT_CELL: {
-                    TextCell textCell = (TextCell) holder.itemView;
-
-                    if (position == safeSurfRow) {
-                        textCell.getImageView().clearColorFilter();
-                        textCell.setTextAndIcon("SafeSurf VPN", R.drawable.safesurf_logo, false);
-                    }
-                    break;
-                }
             }
         }
 
         @SuppressWarnings("unchecked")
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, @NonNull List payloads) {
-            if (holder.getItemViewType() == VIEW_TYPE_PROXY_DETAIL && !payloads.isEmpty()) {
+            if (holder.getItemViewType() == VIEW_TYPE_TEXT_CHECK && !payloads.isEmpty()) {
+                ((ProxySettingsSheet25.ToggleCell) holder.itemView).setChecked(SharedConfig.proxyRotationEnabled, true);
+            } else if (payloads.contains(PAYLOAD_REFRESH)) {
+                onBindViewHolder(holder, position);
+            } else if (holder.getItemViewType() == VIEW_TYPE_PROXY_DETAIL && !payloads.isEmpty()) {
                 TextDetailProxyCell cell = (TextDetailProxyCell) holder.itemView;
                 if (payloads.contains(PAYLOAD_SELECTION_CHANGED)) {
                     cell.setItemSelected(selectedItems.contains(proxyList.get(position - proxyStartRow)), true);
@@ -1436,8 +1428,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 }
             } else if (holder.getItemViewType() == VIEW_TYPE_PRIMARY && payloads.contains(PAYLOAD_CHECKED_CHANGED)) {
                 bindToggles((ProxySettingsSheet25.TogglePairCell) holder.itemView);
-            } else if (holder.getItemViewType() == VIEW_TYPE_TEXT_CHECK && payloads.contains(PAYLOAD_CHECKED_CHANGED)) {
-                ((ProxySettingsSheet25.ToggleCell) holder.itemView).setChecked(SharedConfig.proxyRotationEnabled, false);
             } else {
                 super.onBindViewHolder(holder, position, payloads);
             }
@@ -1450,8 +1440,8 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             }
             if (holder.itemView instanceof ProxySettingsSheet25.RouteHeader) {
                 bindRoute((ProxySettingsSheet25.RouteHeader) holder.itemView);
-            } else if (holder.itemView instanceof ProxySettingsSheet25.PanelHeader) {
-                bindPanel((ProxySettingsSheet25.PanelHeader) holder.itemView);
+            } else if (holder.itemView instanceof TextDetailProxyCell) {
+                updateProxyCell(holder.itemView, null);
             }
             int viewType = holder.getItemViewType();
             if (viewType == VIEW_TYPE_PRIMARY) {
@@ -1464,7 +1454,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position >= 0 && (position == rotationTimeoutRow || position == rotationRow || position == proxyAddRow || position == fgOutboundAddRow || position == subscriptionAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow || position == safeSurfRow);
+            return position >= 0 && (position == rotationTimeoutRow || position == rotationRow || position == proxyAddRow || position == routeRow && SharedConfig.currentProxy != null || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow);
         }
 
         @Override
@@ -1473,9 +1463,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             switch (viewType) {
                 case VIEW_TYPE_ROUTE:
                     view = new ProxySettingsSheet25.RouteHeader(mContext);
-                    break;
-                case VIEW_TYPE_PANEL_HEADER:
-                    view = new ProxySettingsSheet25.PanelHeader(mContext);
                     break;
                 case VIEW_TYPE_SUBSCRIPTION:
                     view = new FGSubscriptionOrbitCell(mContext);
@@ -1503,9 +1490,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     info.getTextView().setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
                     view = info;
                     break;
-                case VIEW_TYPE_TEXT_CELL:
-                    view = new TextCell(mContext);
-                    break;
                 case VIEW_TYPE_PROXY_DETAIL:
                 default:
                     view = new TextDetailProxyCell(mContext);
@@ -1513,7 +1497,7 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             }
             RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT);
             if (viewType == VIEW_TYPE_PRIMARY || viewType == VIEW_TYPE_TEXT_SETTING || viewType == VIEW_TYPE_TIMEOUT || viewType == VIEW_TYPE_SUBSCRIPTION) {
-                params.leftMargin = params.rightMargin = AndroidUtilities.dp(16);
+                params.leftMargin = params.rightMargin = AndroidUtilities.dp(14);
                 params.topMargin = params.bottomMargin = AndroidUtilities.dp(viewType == VIEW_TYPE_PRIMARY ? 6 : 4);
             }
             view.setLayoutParams(params);
@@ -1525,20 +1509,12 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
             if (position == routeRow) {
                 return -14;
-            } else if (position == panelHeaderRow) {
-                return -15;
             } else if (position == panelBottomRow) {
                 return -16;
-            } else if (position == useProxyShadowRow) {
-                return -1;
             } else if (position == proxyShadowRow) {
                 return -2;
             } else if (position == proxyAddRow) {
                 return -3;
-            } else if (position == fgOutboundAddRow) {
-                return -13;
-            } else if (position == subscriptionAddRow) {
-                return -18;
             } else if (position == subscriptionHeaderRow) {
                 return -19;
             } else if (position >= subscriptionStartRow && position < subscriptionEndRow) {
@@ -1558,10 +1534,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 return -11;
             } else if (position >= proxyStartRow && position < proxyEndRow) {
                 return proxyList.get(position - proxyStartRow).hashCode();
-            } else if (position == safeSurfRow) {
-                return -1390;
-            } else if (position == safeSurfShadowRow) {
-                return -1391;
             } else {
                 return -7;
             }
@@ -1571,17 +1543,13 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         public int getItemViewType(int position) {
             if (position == routeRow) {
                 return VIEW_TYPE_ROUTE;
-            } else if (position == panelHeaderRow) {
-                return VIEW_TYPE_PANEL_HEADER;
             } else if (position == panelBottomRow) {
                 return VIEW_TYPE_BOTTOM;
             } else if (position == useProxyRow) {
                 return VIEW_TYPE_PRIMARY;
-            } else if (position == useProxyShadowRow || position == proxyShadowRow) {
+            } else if (position == proxyShadowRow) {
                 return VIEW_TYPE_SHADOW;
-            } else if (position == proxyAddRow || position == deleteAllRow
-                    || position == fgOutboundAddRow || position == subscriptionAddRow) {
-
+            } else if (position == proxyAddRow || position == deleteAllRow) {
                 return VIEW_TYPE_TEXT_SETTING;
             } else if (position == rotationRow) {
                 return VIEW_TYPE_TEXT_CHECK;
@@ -1593,8 +1561,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 return VIEW_TYPE_TIMEOUT;
             } else if (position >= proxyStartRow && position < proxyEndRow) {
                 return VIEW_TYPE_PROXY_DETAIL;
-            } else if (position == safeSurfRow) {
-                return VIEW_TYPE_TEXT_CELL;
             } else {
                 return VIEW_TYPE_INFO;
             }
@@ -1625,9 +1591,6 @@ textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
         return themeDescriptions;
     }
-    private int safeSurfRow = -1;
-    private int safeSurfShadowRow = -1;
-
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

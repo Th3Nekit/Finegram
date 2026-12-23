@@ -107,15 +107,18 @@ public abstract class BaseRemoteHelper {
             req1.username = getMetadataChannel();
             getConnectionsManager().sendRequest(req1, (response1, error1) -> {
                 if (error1 != null) {
+                    onError(error1.text, delegate);
                     return;
                 }
                 if (!(response1 instanceof TLRPC.TL_contacts_resolvedPeer resolvedPeer)) {
+                    onError("Invalid update channel response", delegate);
                     return;
                 }
                 getMessagesController().putUsers(resolvedPeer.users, false);
                 getMessagesController().putChats(resolvedPeer.chats, false);
                 getMessagesStorage().putUsersAndChats(resolvedPeer.users, resolvedPeer.chats, false, true);
                 if ((resolvedPeer.chats == null || resolvedPeer.chats.isEmpty())) {
+                    onError("Update channel not found", delegate);
                     return;
                 }
                 req.peer = new TLRPC.TL_inputPeerChannel();

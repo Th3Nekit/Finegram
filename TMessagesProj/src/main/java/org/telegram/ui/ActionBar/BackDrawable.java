@@ -49,6 +49,10 @@ public class BackDrawable extends Drawable {
         return finalRotation;
     }
 
+    public boolean isAlwaysClose() {
+        return alwaysClose;
+    }
+
     public BackDrawable(boolean close) {
         super();
         paint.setStrokeWidth(AndroidUtilities.dp(2));

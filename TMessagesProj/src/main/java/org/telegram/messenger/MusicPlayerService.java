@@ -461,6 +461,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                     .setShowWhen(false)
                     .setCategory(Notification.CATEGORY_TRANSPORT)
                     .setPriority(Notification.PRIORITY_MAX)
+                    .setColor(com.th3nekit.finegram.core.ui.FGModernAndroidUI.getNotificationAccentColor())
                     .setStyle(mediaStyle);
             if (Build.VERSION.SDK_INT >= 26) {
                 NotificationsController.checkOtherNotificationsChannel();

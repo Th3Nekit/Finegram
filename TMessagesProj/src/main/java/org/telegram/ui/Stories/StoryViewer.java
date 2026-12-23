@@ -1751,7 +1751,20 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 
             windowManager.addView(windowView, windowLayoutParams);
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                final OnBackInvokedDispatcher dispatcher = windowView.findOnBackInvokedDispatcher();
+                com.th3nekit.finegram.helpers.ui.FGPredictiveBackHelper.attachCard(
+                    dispatcher,
+                    containerView,
+                    () -> {
+                        if (LaunchActivity.instance != null) {
+                            LaunchActivity.instance.onBackPressed();
+                        } else {
+                            onAttachedBackPressed();
+                        }
+                    }
+                );
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 final OnBackInvokedDispatcher dispatcher = windowView.findOnBackInvokedDispatcher();
                 if (dispatcher != null) {
                     dispatcher.registerOnBackInvokedCallback(

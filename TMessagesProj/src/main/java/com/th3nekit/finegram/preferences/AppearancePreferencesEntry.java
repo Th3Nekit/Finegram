@@ -71,6 +71,7 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
     private final int headerTitleMarqueeRow = 67;
     private final int dialogIdentityAnimationRow = 68;
     private final int classicAppearanceRow = 69;
+    private final int expressiveStyleRow = 70;
     private final int foldersRow = 18;
     private final int bottomTabsRow = 19;
     private final int messagesAndProfilesRow = 20;
@@ -104,6 +105,11 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
                         getString(R.string.FG_ClassicAppearance_Desc))
                 .setChecked(FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
                 .slug("classicAppearance"));
+        items.add(SettingsHelper.asSwitchCG(expressiveStyleRow, getString(R.string.FG_M3Expressive),
+                        getString(R.string.FG_M3Expressive_Desc))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getExpressiveStyle())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+                .slug("md3Styles"));
         items.add(UItem.asButton(iconPackRow, getString(R.string.AP_IconReplacements), getIconPackValueText()));
         items.add(UItem.asButton(oneUISwitchesRow, getString(R.string.FG_SwitchStyle), getSwitchStyleValueText()).slug("oneUI_Switches"));
         items.add(UItem.asButton(avatarCornersRow, getString(R.string.FG_AvatarCorners), getAvatarCornersValueText()));
@@ -222,6 +228,11 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
             org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
             updateRows(true);
             getParentLayout().rebuildAllFragmentViews(true, true);
+        } else if (item.id == expressiveStyleRow) {
+            FinegramAppearanceConfig.INSTANCE.setExpressiveStyle(!FinegramAppearanceConfig.INSTANCE.getExpressiveStyle());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getExpressiveStyle());
+            updateRows(true);
+            getParentLayout().rebuildAllFragmentViews(true, true);
         } else if (item.id == centerTitleRow) {
             FinegramAppearanceConfig.INSTANCE.setCenterTitle(!FinegramAppearanceConfig.INSTANCE.getCenterTitle());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getCenterTitle());
@@ -286,6 +297,9 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
 
             Theme.applyCommonTheme();
             updateRows(true);
+            if (getParentLayout() != null) {
+                getParentLayout().rebuildAllFragmentViews(false, false);
+            }
         } else if (item.id == chatListStyleRow) {
             ArrayList<String> styles = new ArrayList<>();
             styles.add(getString(R.string.FG_SwitchStyle_Telegram));

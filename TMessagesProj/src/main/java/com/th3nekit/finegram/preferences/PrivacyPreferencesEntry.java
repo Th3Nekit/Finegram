@@ -415,6 +415,35 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
 
 
     @Override
+    public ArrayList<UItem> collectItemsForSearch() {
+        boolean saved = expandedBiometricSection;
+        expandedBiometricSection = true;
+        try {
+            return super.collectItemsForSearch();
+        } finally {
+            expandedBiometricSection = saved;
+        }
+    }
+
+    @Override
+    public BaseCGPreferencesEntry openAtSetting(int itemId) {
+        if (itemId == askBiometricsToOpenChatsRow || itemId == askBiometricsToOpenSecretChatsRow
+                || itemId == askBiometricsToOpenArchivedChatsRow) {
+            expandedBiometricSection = true;
+        }
+        return super.openAtSetting(itemId);
+    }
+
+    @Override
+    public void scrollToRow(String slug, Runnable unknown) {
+        if (java.util.Set.of("askBiometricsToOpenChats", "askBiometricsToOpenSecretChats", "askBiometricsToOpenArchivedChats").contains(slug)) {
+            expandedBiometricSection = true;
+            if (listView != null) updateRows(false);
+        }
+        super.scrollToRow(slug, unknown);
+    }
+
+    @Override
     protected String getKey() {
         return DeeplinkHelper.DeepLinksRepo.FG_Privacy;
     }
