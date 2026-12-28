@@ -5,6 +5,7 @@
  *
  * Copyright Nikolai Kudashov, 2013-2018.
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package org.telegram.ui.Cells;
 
@@ -751,6 +752,13 @@ class ChatMessagePoll {
             if (!cell.reactionsLayoutInBubble.isSmall && cell.reactionsLayoutInBubble.isEmpty && !cell.isCompactTimeInName() && timeWidthTotal >= (cell.backgroundWidth - dp(76) - instantTextWidth) / 2) {
                 cell.totalHeight += dp(18);
                 cell.instantTextNewLine = true;
+            }
+        }
+        if (!cell.instantTextNewLine && !messageObject.isTodo() && cell.animatedInfoLayout2 != null && !cell.isCompactTimeInName()
+                && (cell.reactionsLayoutInBubble.isSmall || cell.reactionsLayoutInBubble.isEmpty)) {
+            int timeWidthTotal = cell.timeWidth + (messageObject.isOutOwner() ? dp(20) : 0) + cell.getExtraTimeX();
+            if (timeWidthTotal + dp(22) >= (cell.backgroundWidth - cell.animatedInfoLayout2.getWidth()) / 2f) {
+                cell.totalHeight += dp(16);
             }
         }
         if (!cell.reactionsLayoutInBubble.isSmall) {

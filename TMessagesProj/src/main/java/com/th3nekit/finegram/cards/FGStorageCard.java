@@ -2,12 +2,6 @@
  * Licensed under GNU GPL v. 2 or later.
  */            
 /* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
-                                              
-  
-                                                                                                                                                                     
-                                                                                                                                                                    
-                                                         
-   
 
 package com.th3nekit.finegram.cards;
 
@@ -18,6 +12,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -45,7 +40,9 @@ public class FGStorageCard extends FGCard {
     private static final Object SIZE_LOCK = new Object();
     private static final ArrayList<Runnable> SIZE_CALLBACKS = new ArrayList<>();
     private static final ArrayList<WeakReference<SizeCallbackHandle>> SIZE_WEAK_CALLBACKS = new ArrayList<>();
+    private static final long SIZE_FRESH_MS = 5 * 60 * 1000;
     private static boolean sizeComputationRunning;
+    private static long sizeComputedAt;
 
     public static final class SizeCallbackHandle {
         private Runnable callback;
@@ -120,7 +117,9 @@ public class FGStorageCard extends FGCard {
         } else {
             startLoading();
         }
-        if (!sizeRequestPending) {
+        boolean fresh = !force && cachedSizeText != null && SystemClock.elapsedRealtime() - sizeComputedAt < SIZE_FRESH_MS;
+        if (fresh) stopLoading();
+        if (!fresh && !sizeRequestPending) {
             sizeRequestPending = true;
             final long generation = lifecycleGeneration;
             sizeCallback = requestSizeComputationWeak(() -> {
@@ -205,6 +204,7 @@ public class FGStorageCard extends FGCard {
             final long size = total;
             AndroidUtilities.runOnUIThread(() -> {
                 cachedSizeText = AndroidUtilities.formatFileSize(size, true, true);
+                sizeComputedAt = SystemClock.elapsedRealtime();
                 ArrayList<Runnable> callbacks;
                 ArrayList<WeakReference<SizeCallbackHandle>> weakCallbacks;
                 synchronized (SIZE_LOCK) {

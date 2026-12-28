@@ -474,6 +474,10 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
         giftsFirstChange = false;
     }
 
+    public boolean hasGiftsTab() {
+        return giftsTab != null;
+    }
+
     public boolean isGiftsVisible() {
         return giftsTab != null && giftsIsShown;
     }

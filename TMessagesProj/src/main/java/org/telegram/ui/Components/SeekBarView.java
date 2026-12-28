@@ -103,6 +103,9 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
     private boolean wavyProgress;
     private boolean wavePlaying;
     private float waveEnd;
+    private boolean materialTrack;
+    private int materialTrackColor;
+    private final com.th3nekit.finegram.core.ui.PlayerSpring materialPress = new com.th3nekit.finegram.core.ui.PlayerSpring(900f, .8f);
 
     private boolean twoSided;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -481,6 +484,73 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         invalidate();
     }
 
+    public void setMaterialTrack(boolean enabled, int active, int track) {
+        if (enabled) setOuterColor(active);
+        if (materialTrack == enabled && materialTrackColor == track) {
+            invalidate();
+            return;
+        }
+        materialTrack = enabled;
+        materialTrackColor = track;
+        invalidate();
+    }
+
+    private void drawMaterialTrack(Canvas canvas) {
+        long now = SystemClock.elapsedRealtime();
+        long dt = Math.max(0, Math.min(48, now - lastUpdateTime));
+        lastUpdateTime = now;
+        boolean motion = isAttachedToWindow() && isShown() && hasWindowFocus() && SharedConfig.animationsEnabled()
+                && !LiteMode.isPowerSaverApplied() && (Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
+        boolean running = wavyProgress && musicWave.beginFrame(now, wavePlaying && !pressed, motion);
+        boolean moving = false;
+        if (transitionProgress < 1f) {
+            transitionProgress = motion ? Math.min(1f, transitionProgress + dt / 225f) : 1f;
+            moving = transitionProgress < 1f;
+        }
+        if (motion) moving |= materialPress.step(pressed ? 1f : 0f, dt / 1000f, .01f);
+        else materialPress.snap(pressed ? 1f : 0f);
+
+        final int color = outerPaint1.getColor();
+        final float y = getMeasuredHeight() / 2f;
+        final float left = selectorWidth / 2f, right = getMeasuredWidth() - selectorWidth / 2f;
+        final float x = left + (transitionProgress < 1f
+                ? AndroidUtilities.lerp((float) transitionThumbX, (float) thumbX, Easings.easeOutQuad.getInterpolation(transitionProgress))
+                : thumbX);
+        final float press = materialPress.value;
+        final float thickness = AndroidUtilities.dpf2(wavyProgress ? 4 : 12);
+        final float half = thickness / 2f;
+        final float handle = AndroidUtilities.dpf2(4 - 1.5f * press) / 2f;
+        final float handleHeight = AndroidUtilities.dpf2((wavyProgress ? 24 : 32) + 6 * press) / 2f;
+        final float gap = handle + AndroidUtilities.dpf2(6);
+        final float inner = wavyProgress ? half : AndroidUtilities.dpf2(2);
+
+        final float rest = x + gap;
+        if (rest < right) {
+            innerPaint1.setColor(materialTrackColor);
+            drawExpressiveTrackSegment(canvas, rest, y - half, right, y + half, inner, half, innerPaint1);
+            float buffered = left + Math.min(1f, bufferedProgress) * (right - left);
+            if (bufferedProgress > 0 && bufferedProgress < 1f && buffered > rest) {
+                innerPaint1.setColor(ColorUtils.blendARGB(materialTrackColor, color, .22f));
+                drawExpressiveTrackSegment(canvas, rest, y - half, buffered, y + half, inner, half, innerPaint1);
+            }
+            final float dot = AndroidUtilities.dpf2(2);
+            if (right - rest > dot * 3) canvas.drawCircle(right - Math.max(half, dot), y, dot, outerPaint1);
+        }
+        final float done = x - gap;
+        if (done > left) {
+            if (wavyProgress) {
+                musicWave.drawRunning(canvas, left + half, Math.max(left + half + 1, done - half), right - left, y,
+                        AndroidUtilities.dpf2(40), AndroidUtilities.dpf2(3), thickness, color);
+            } else {
+                drawExpressiveTrackSegment(canvas, left, y - half, done, y + half, half, inner, outerPaint1);
+            }
+        }
+        rect.set(x - handle, y - handleHeight, x + handle, y + handleHeight);
+        canvas.drawRoundRect(rect, handle, handle, outerPaint1);
+        drawTimestampLabel(canvas);
+        if (running || moving) postInvalidateOnAnimation();
+    }
+
     @Override
     protected void onDetachedFromWindow() {
         musicWave.resetClock();
@@ -489,6 +559,10 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (materialTrack && !twoSided && (timestamps == null || timestamps.isEmpty())) {
+            drawMaterialTrack(canvas);
+            return;
+        }
         int thumbX = this.thumbX;
         if (!twoSided && separatorsCount > 1) {
             float step = (getMeasuredWidth() - selectorWidth) / ((float) separatorsCount - 1f);
@@ -599,7 +673,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         if (needInvalidate) {
             postInvalidateOnAnimation();
         } else if (animateWave) {
-            postInvalidateDelayed(33);
+            postInvalidateDelayed(33 - SystemClock.uptimeMillis() % 33);
         }
     }
 

@@ -4,12 +4,15 @@ package com.th3nekit.finegram.profile;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.os.Build;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -27,6 +30,7 @@ public final class FGPhotoTail {
     private static final float BAND_TOP = 327f;
     private static final float BAND_RAMP = 163f * 0.35f;
     private static final float FADE_TOP = 296f;
+    private static final float SEAM = 24f;
     private static final float[] FADE_STOPS = {0f, 0.63811f, 0.895151f, 1f};
     private static final float[] FADE_ALPHA = {1f, 1f, 0.32f, 0f};
 
@@ -46,7 +50,7 @@ public final class FGPhotoTail {
     private static boolean fadeLoading;
 
     private final Runnable onReady;
-    private final Tail[] cache = new Tail[4];
+    private final Tail[] cache = new Tail[6];
     private int cacheNext;
     private String loadingKey;
     private String failedKey;
@@ -55,6 +59,10 @@ public final class FGPhotoTail {
     private final Paint layerPaint = new Paint();
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint fadePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint seamPaint = new Paint();
+    private final Shader seamShader = new LinearGradient(0, 0, 1, 0, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP);
+    private final Matrix seamMatrix = new Matrix();
+    private final Rect edge = new Rect();
     private final Path path = new Path();
     private final RectF rect = new RectF();
     private final float[] radii = new float[8];
@@ -63,6 +71,8 @@ public final class FGPhotoTail {
         this.onReady = onReady;
         fadePaint.setColor(0xFF000000);
         fadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
+        seamPaint.setShader(seamShader);
+        seamPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
     }
 
     public static float growth(float e) {
@@ -329,8 +339,12 @@ public final class FGPhotoTail {
         final int layer = canvas.saveLayer(left, fadeTop, right, bottom, layerPaint);
         canvas.clipRect(left, fadeTop, right, bottom);
         content.draw(canvas);
-        if (a != null) drawTail(canvas, a, left, top, width, unit, t, 1f);
-        if (b != null) drawTail(canvas, b, left, top, width, unit, t, mix);
+        if (a != null && b != null) {
+            drawTails(canvas, a, b, left, top, width, bottom, unit, t, mix);
+        } else if (a != null) {
+            drawStrip(canvas, a, left, top, width, unit);
+            drawBand(canvas, a, left, top, width, t);
+        }
         if (fade != null) {
             fadePaint.setAlpha(Math.round(255f * t));
             rect.set(left, fadeTop, right, top + width + TAIL * unit);
@@ -342,14 +356,47 @@ public final class FGPhotoTail {
         canvas.restoreToCount(base);
     }
 
-    private void drawTail(Canvas canvas, Tail tail, float left, float top, float width, float unit, float t, float alpha) {
-        final float px = width / tail.width;
-        bitmapPaint.setAlpha(Math.round(255f * alpha));
+    private void drawTails(Canvas canvas, Tail a, Tail b, float left, float top, float width, float bottom, float unit, float t, float mix) {
+        final float seam = Math.round(left + width * (1f - mix));
+        final float soft = Math.min(SEAM * unit, Math.min(seam - left, left + width - seam));
+        drawStrip(canvas, a, seam - width, top, width, unit);
+        drawStrip(canvas, b, seam, top, width, unit);
+        drawBand(canvas, a, seam - width, top, width, t);
+        if (soft < 1f) {
+            drawBand(canvas, b, seam, top, width, t);
+            return;
+        }
+        drawBandEdge(canvas, a, a.width - 1, seam, seam + soft, top, width, t);
+        final int layer = canvas.saveLayer(seam - soft, top + (int) (BAND_TOP * b.width / REF) * (width / b.width), left + width, bottom, null);
+        drawBandEdge(canvas, b, 0, seam - soft, seam, top, width, t);
+        drawBand(canvas, b, seam, top, width, t);
+        seamMatrix.setScale(soft * 2f, 1f);
+        seamMatrix.postTranslate(seam - soft, 0);
+        seamShader.setLocalMatrix(seamMatrix);
+        canvas.drawRect(seam - soft, top, seam + soft, bottom, seamPaint);
+        canvas.restoreToCount(layer);
+    }
+
+    private void drawStrip(Canvas canvas, Tail tail, float left, float top, float width, float unit) {
+        bitmapPaint.setAlpha(255);
         rect.set(left, top + width, left + width, top + width + TAIL * unit);
         canvas.drawBitmap(tail.strip, null, rect, bitmapPaint);
-        bitmapPaint.setAlpha(Math.round(255f * t * alpha));
+    }
+
+    private void drawBand(Canvas canvas, Tail tail, float left, float top, float width, float t) {
+        drawBand(canvas, tail, null, left, left + width, top, width, t);
+    }
+
+    private void drawBandEdge(Canvas canvas, Tail tail, int column, float left, float right, float top, float width, float t) {
+        edge.set(column, 0, column + 1, tail.band.getHeight());
+        drawBand(canvas, tail, edge, left, right, top, width, t);
+    }
+
+    private void drawBand(Canvas canvas, Tail tail, Rect source, float left, float right, float top, float width, float t) {
+        final float px = width / tail.width;
         final float bandTop = top + (int) (BAND_TOP * tail.width / REF) * px;
-        rect.set(left, bandTop, left + width, bandTop + tail.band.getHeight() * px);
-        canvas.drawBitmap(tail.band, null, rect, bitmapPaint);
+        bitmapPaint.setAlpha(Math.round(255f * t));
+        rect.set(left, bandTop, right, bandTop + tail.band.getHeight() * px);
+        canvas.drawBitmap(tail.band, source, rect, bitmapPaint);
     }
 }

@@ -16,7 +16,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -149,7 +148,6 @@ public final class WsBypassCore {
     private static final long STALL_PONG_MS = 2_500L;
     private static final int STALL_PING_WRITE_MS = 5_000;
     private static final long BULK_WINDOW_MS = 1_000L;
-    private static final long BRIDGE_TICK_MS = 200L;
     private static final long BULK_BYTES = 32L * 1024L;
     private static final long BULK_HOLD_MS = 8_000L;
     private static final long BULK_HOLD_MAX_MS = 30_000L;
@@ -174,7 +172,6 @@ public final class WsBypassCore {
     private static final long RELAY_HOST_MIN_BUDGET_MS = 2_500L;
     private static final long RELAY_BACKOFF_BASE_MS = 5_000L;
     private static final long RELAY_BACKOFF_MAX_MS = 60_000L;
-    private static final long WS_POOL_KEEPER_INTERVAL_SEC = 30L;
 
     private static final int SOCK_RCVBUF = 1024 * 1024;
     private static final int SOCK_SNDBUF = 1024 * 1024;
@@ -182,7 +179,6 @@ public final class WsBypassCore {
     private static final int UPLOAD_FIRST_FRAME_BYTES = 16 * 1024;
     private static final int FIRST_FRAME_PEEK_MS = 150;
     private static final byte[] NO_DATA = new byte[0];
-    private static final int ACCEPT_TIMEOUT_MS = 1_000;
     private static final int HANDSHAKE_READ_TIMEOUT_MS = 10_000;
     private static final int LISTEN_BACKLOG = 64;
 
@@ -303,7 +299,6 @@ public final class WsBypassCore {
                         return ex.getMessage() == null ? "bind failed" : ex.getMessage();
                     }
                 }
-                srv.setSoTimeout(ACCEPT_TIMEOUT_MS);
 
                 this.listener = srv;
                 this.port = srv.getLocalPort();
@@ -369,6 +364,7 @@ public final class WsBypassCore {
         FGBypassVless.stop();
         WaylineH2Mux.closeAll();
         WaylineH3Mux.closeAll();
+        TgwsRoute.forgetNetwork();
         if (!running) {
             return;
         }
@@ -380,6 +376,7 @@ public final class WsBypassCore {
     public void resetResilienceState() {
         TgwsRoute.clearCooldowns();
         FlowsealH2.clearCircuitBreaker();
+        FlowsealWs.clearCircuitBreaker();
         WaylineRoute.clearCooldowns();
         WaylineAuth.resetBackoff();
     }
@@ -417,10 +414,9 @@ public final class WsBypassCore {
                     Socket conn;
                     try {
                         conn = srv.accept();
-                    } catch (SocketTimeoutException to) {
-                        continue;
                     } catch (IOException ex) {
-                        if (!running) break;
+                        if (!running || srv.isClosed()) break;
+                        Thread.sleep(50);
                         continue;
                     }
                     try {
@@ -454,6 +450,9 @@ public final class WsBypassCore {
                         untrack(fc);
                         closeQuietly(fc);
                     }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
                 } catch (Throwable iter) {
                     FileLog.e("WsBypassCore.acceptLoop iteration error", iter);
                     
@@ -514,22 +513,21 @@ public final class WsBypassCore {
                 return;
             }
             if (source == FGBypassConfig.SOURCE_TGWS) {
-                if (!runFlowsealH2(conn, effectiveDc, ctx, protoKind, firstPlain, generation, null)) {
+                if (!runFlowseal(conn, effectiveDc, isMediaTransfer, relayInit, ctx, protoKind, generation)
+                        && !runFlowsealH2(conn, effectiveDc, ctx, protoKind, firstPlain, generation, null)) {
                     runIfBridgeGenerationCurrent(generation, () -> lastRouteFailed = true);
                 }
                 return;
             }
             if (source == FGBypassConfig.SOURCE_MIXED) {
                 if (isMediaTransfer) {
-                    byte[][] unsent = new byte[1][];
-                    if (runFlowsealH2(conn, effectiveDc, ctx, protoKind, firstPlain, generation, unsent)) {
+                    if (runFlowseal(conn, effectiveDc, true, relayInit, ctx, protoKind, generation)) {
                         return;
                     }
                     if (!isBridgeGenerationCurrent(generation)) {
                         return;
                     }
-                    byte[] fallbackPlain = unsent[0] != null ? unsent[0] : firstPlain;
-                    if (!runWayline(conn, wlDcSigned, relayInit, ctx, protoKind, fallbackPlain, generation, false)) {
+                    if (!runWayline(conn, wlDcSigned, relayInit, ctx, protoKind, firstPlain, generation, false)) {
                         runIfBridgeGenerationCurrent(generation, () -> lastRouteFailed = true);
                     }
                     return;
@@ -540,7 +538,8 @@ public final class WsBypassCore {
                 if (!isBridgeGenerationCurrent(generation)) {
                     return;
                 }
-                if (!runFlowsealH2(conn, effectiveDc, ctx, protoKind, firstPlain, generation, null)) {
+                if (!runFlowseal(conn, effectiveDc, false, relayInit, ctx, protoKind, generation)
+                        && !runFlowsealH2(conn, effectiveDc, ctx, protoKind, firstPlain, generation, null)) {
                     runIfBridgeGenerationCurrent(generation, () -> lastRouteFailed = true);
                 }
                 return;
@@ -560,6 +559,7 @@ public final class WsBypassCore {
             if (vless != null) {
                 final FGBypassVless.Connection connection = vless;
                 final boolean[] answered = {false};
+                final long openedAt = android.os.SystemClock.uptimeMillis();
                 try (FGBypassVless.Connection owned = connection) {
                     if (!trackIfGenerationCurrent(connection.socket, generation)) return;
                     if (!markBridgeStarted(generation)) { untrack(connection.socket); return; }
@@ -575,7 +575,7 @@ public final class WsBypassCore {
                         markBridgeStopped(generation);
                         if (!answered[0] && running && isBridgeGenerationCurrent(generation)
                                 && !connection.cancelled.getAsBoolean()) {
-                            FGBypassVless.markFailed();
+                            FGBypassVless.noteUnanswered(android.os.SystemClock.uptimeMillis() - openedAt);
                         }
                     }
                 }
@@ -629,6 +629,31 @@ public final class WsBypassCore {
         }
     }
 
+    private boolean runFlowseal(final Socket conn, final int effectiveDc, final boolean media,
+                                final byte[] relayInit, final CryptoCtx ctx, final int protoKind,
+                                final long generation) {
+        if (!markBridgeStarted(generation)) {
+            return false;
+        }
+        try {
+            final java.util.function.BooleanSupplier cancelled =
+                    () -> !running || !isBridgeGenerationCurrent(generation);
+            final FlowsealWs.Link link = FlowsealWs.open(effectiveDc, media, cancelled);
+            if (link == null) {
+                return false;
+            }
+            try {
+                FlowsealWs.pump(link, conn, relayInit, ctx, protoKind, cancelled, () -> markBridgeOk(generation));
+            } catch (Throwable ignored) {
+            } finally {
+                link.close();
+            }
+            return true;
+        } finally {
+            markBridgeStopped(generation);
+        }
+    }
+
     private boolean runFlowsealH2(final Socket conn, final int effectiveDc, final CryptoCtx ctx,
                                   final int protoKind, final byte[] firstPlain, final long generation,
                                   final byte[][] outUnsentPlain) {
@@ -675,7 +700,6 @@ public final class WsBypassCore {
     private static long nowElapsedMs() {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
     }
-
 
     private boolean trackIfGenerationCurrent(Object closer, long generation) {
         if (closer == null) return false;

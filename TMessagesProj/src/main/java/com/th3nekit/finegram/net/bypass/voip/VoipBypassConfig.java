@@ -56,7 +56,6 @@ public final class VoipBypassConfig {
 
     public static final String VOIP_AUTH_URL = "https://kws.th3web.com";
 
-
     private static final String KEY_VOIP_BYPASS_ENABLED = "voip_bypass_enabled";
     private static final String KEY_VOIP_BYPASS_CONFIGURED = "voip_bypass_configured";
 

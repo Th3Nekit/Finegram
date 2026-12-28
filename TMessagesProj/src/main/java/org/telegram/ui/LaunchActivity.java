@@ -483,9 +483,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         flagSecureReason.attach();
 
         super.onCreate(savedInstanceState);
+        Utilities.globalQueue.postRunnable(com.th3nekit.finegram.badges.FGBadges::warmUp);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             com.th3nekit.finegram.core.ui.FGSplashDust.install(this);
+            AndroidUtilities.runOnUIThread(() -> com.th3nekit.finegram.core.ui.FGSplashDust.syncTheme(this), 1000);
         }
         if (Build.VERSION.SDK_INT >= 24) {
             AndroidUtilities.isInMultiwindow = isInMultiWindowMode();
@@ -1489,6 +1491,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return !AndroidUtilities.isInMultiwindow && (!AndroidUtilities.isSmallTablet() || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE);
     }
 
+    private static boolean staysInLeftPane(BaseFragment fragment) {
+        Bundle args = fragment instanceof DialogsActivity ? fragment.getArguments() : null;
+        return args != null && (args.getInt("folderId", 0) == 1 || args.getLong("community_id", 0) != 0);
+    }
+
     private void checkLayout() {
         if (!AndroidUtilities.isTablet() || rightActionBarLayout == null || AndroidUtilities.getWasTablet() != null && AndroidUtilities.getWasTablet() != AndroidUtilities.isTabletForce()) {
             return;
@@ -1497,9 +1504,14 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (isTabletSplitMode()) {
             tabletFullSize = false;
             List<BaseFragment> fragmentStack = actionBarLayout.getFragmentStack();
+            boolean moved = false;
             if (fragmentStack.size() >= 2) {
                 for (int a = 1; a < fragmentStack.size(); a++) {
                     BaseFragment chatFragment = fragmentStack.get(a);
+                    if (staysInLeftPane(chatFragment)) {
+                        continue;
+                    }
+                    moved = true;
                     if (chatFragment instanceof ChatActivity) {
                         ((ChatActivity) chatFragment).setIgnoreAttachOnPause(true);
                         ((ChatActivity) chatFragment).setKeepVoiceRecordingOnPause(true);
@@ -1508,10 +1520,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (!(chatFragment instanceof SplitChatFragment)) chatFragment.onFragmentDestroy();
                     chatFragment.setParentLayout(null);
                     fragmentStack.remove(chatFragment);
+                    chatFragment.resetFragment();
                     rightActionBarLayout.addFragmentToStack(chatFragment);
                     a--;
                 }
-                if (passcodeDialog == null || passcodeDialog.passcodeView.getVisibility() != View.VISIBLE) {
+                if (moved && (passcodeDialog == null || passcodeDialog.passcodeView.getVisibility() != View.VISIBLE)) {
                     actionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
                     rightActionBarLayout.rebuildFragments(INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
                 }
@@ -1532,6 +1545,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (!(chatFragment instanceof SplitChatFragment)) chatFragment.onFragmentDestroy();
                     chatFragment.setParentLayout(null);
                     fragmentStack.remove(chatFragment);
+                    chatFragment.resetFragment();
                     actionBarLayout.addFragmentToStack(chatFragment);
                     a--;
                 }
@@ -3304,10 +3318,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         ChatActivity fragment = new ChatActivity(args);
                         BaseFragment bf = mainFragmentsStack.isEmpty() ? null : mainFragmentsStack.get(mainFragmentsStack.size() - 1);
                         if (bf != null && bf.getParentActivity() != null
-                                && bf.getChatsPasswordHelper().isChatLocked(push_user_id)
-                                && bf.getChatsPasswordHelper().shouldRequireBiometricsToOpenChats()
+                                && bf.getChatsPasswordHelper().shouldRequireBiometrics(push_user_id, 0, 0)
                         ) {
+                            final long lockedId = push_user_id;
                             FGBiometricPrompt.prompt(bf.getParentActivity(), () -> {
+                                bf.getChatsPasswordHelper().rememberUnlocked(lockedId, 0, 0);
                                 if (bf.presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true))) {
                                     pushOpened.set(true);
                                     LaunchActivity.dismissAllWeb();
@@ -3353,11 +3368,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
                     BaseFragment bf = mainFragmentsStack.isEmpty() ? null : mainFragmentsStack.get(mainFragmentsStack.size() - 1);
                     if (bf != null && bf.getParentActivity() != null
-                            && push_chat_id != 0
-                            && bf.getChatsPasswordHelper().isChatLocked(push_chat_id)
-                            && bf.getChatsPasswordHelper().shouldRequireBiometricsToOpenChats()
+                            && bf.getChatsPasswordHelper().shouldRequireBiometrics(0, push_chat_id, 0)
                     ) {
+                        final long lockedId = push_chat_id;
                         FGBiometricPrompt.prompt(bf.getParentActivity(), () -> {
+                            bf.getChatsPasswordHelper().rememberUnlocked(0, lockedId, 0);
                             if (bf.presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true))) {
                                 pushOpened.set(true);
                                 LaunchActivity.dismissAllWeb();
@@ -3377,11 +3392,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     ChatActivity fragment = new ChatActivity(args);
                     BaseFragment bf = mainFragmentsStack.isEmpty() ? null : mainFragmentsStack.get(mainFragmentsStack.size() - 1);
                     if (bf != null && bf.getParentActivity() != null
-                            && push_enc_id != 0
-                            && bf.getChatsPasswordHelper().isEncryptedChat(push_enc_id)
-                            && bf.getChatsPasswordHelper().shouldRequireBiometricsToOpenEncryptedChats()
+                            && bf.getChatsPasswordHelper().shouldRequireBiometrics(0, 0, push_enc_id)
                     ) {
+                        final int lockedId = push_enc_id;
                         FGBiometricPrompt.prompt(bf.getParentActivity(), () -> {
+                            bf.getChatsPasswordHelper().rememberUnlocked(0, 0, lockedId);
                             if (bf.presentFragment(new INavigationLayout.NavigationParams(fragment).setNoAnimation(true))) {
                                 pushOpened.set(true);
                                 LaunchActivity.dismissAllWeb();
@@ -6637,6 +6652,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     public boolean didSelectDialogs(DialogsActivity dialogsFragment, ArrayList<MessagesStorage.TopicKey> dids, CharSequence message, boolean param, boolean _notify, int _scheduleDate, int scheduleRepeatPeriod, TopicsFragment topicsFragment) {
         final int account = dialogsFragment != null ? dialogsFragment.getCurrentAccount() : currentAccount;
 
+        if (dids.size() == 1) {
+            final long lockedDialogId = dids.get(0).dialogId;
+            final CharSequence sharedMessage = message;
+            final com.th3nekit.finegram.chats.helpers.ChatsPasswordHelper passwordHelper = com.th3nekit.finegram.chats.helpers.ChatsPasswordHelper.getInstance(account);
+            if (passwordHelper.isDialogLockedNow(lockedDialogId)) {
+                passwordHelper.unlockDialog(this, lockedDialogId, () -> didSelectDialogs(dialogsFragment, dids, sharedMessage, param, _notify, _scheduleDate, scheduleRepeatPeriod, topicsFragment));
+                return true;
+            }
+        }
+
         if (exportingChatUri != null) {
             Uri uri = exportingChatUri;
             ArrayList<Uri> documentsUris = documentsUrisArray != null ? new ArrayList<>(documentsUrisArray) : null;
@@ -7071,6 +7096,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 break;
             case com.th3nekit.finegram.drawer.FGDrawerItems.ITEM_PLUGINS:
                 presentFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity());
+                break;
+            case com.th3nekit.finegram.drawer.FGDrawerItems.ITEM_GHOST:
+                com.th3nekit.finegram.privacy.FGGhost.toggle();
                 break;
             case com.th3nekit.finegram.drawer.FGDrawerItems.ITEM_QR:
                 presentFragment(createQrLoginFragment(account));
@@ -7777,6 +7805,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         instance = this;
         com.th3nekit.finegram.plugins.FGPluginsDispatcher.onAppResume();
         com.th3nekit.finegram.privacy.FGDeletedRetention.maybeRun();
+        com.th3nekit.finegram.badges.FGBadges.refresh();
         PipCoordinator.getInstance().onActivityResume(this);
         if (onResumeStaticCallback != null) {
             onResumeStaticCallback.run();
@@ -8162,6 +8191,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else if (id == NotificationCenter.didSetNewTheme) {
             ThemeBind.updateAll();
             notifyThemeColorsChanged();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                com.th3nekit.finegram.core.ui.FGSplashDust.syncTheme(this);
+            }
             if (fgDrawerView != null) {
                 fgDrawerView.updateColors();
             }

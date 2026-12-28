@@ -8,6 +8,8 @@ import android.graphics.Path;
 import android.os.SystemClock;
 import android.view.View;
 
+import com.th3nekit.finegram.core.ui.FGLiveLayer;
+
 import org.telegram.messenger.AndroidUtilities;
 
 public final class FGOnlineStar {
@@ -15,7 +17,11 @@ public final class FGOnlineStar {
     private static final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path star = new Path();
 
-    private FGOnlineStar() {
+    private final FGLiveLayer layer;
+    private float x, y, size;
+
+    public FGOnlineStar(View view) {
+        layer = new FGLiveLayer(view, 66, this::twinkle);
     }
 
     private static void starPath(float cx, float cy, float outer) {
@@ -30,7 +36,7 @@ public final class FGOnlineStar {
         star.close();
     }
 
-    public static void draw(View view, Canvas canvas, float cx, float cy, float progress, int background, int color) {
+    public void draw(Canvas canvas, float cx, float cy, float progress, int background, int color, boolean live) {
         if (progress <= 0f) return;
         paint.setStyle(Paint.Style.FILL_AND_STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
@@ -43,6 +49,15 @@ public final class FGOnlineStar {
         starPath(cx, cy, AndroidUtilities.dp(6.4f) * progress);
         canvas.drawPath(star, paint);
         if (!NewYear.motion()) return;
+        x = cx;
+        y = cy;
+        size = progress;
+        final float reach = AndroidUtilities.dp(9.5f) * progress + AndroidUtilities.dp(4);
+        layer.draw(canvas, cx - reach, cy - reach, cx + reach, cy + reach, live);
+    }
+
+    private void twinkle(Canvas canvas) {
+        final float cx = x, cy = y, progress = size;
         long now = SystemClock.uptimeMillis();
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -62,6 +77,5 @@ public final class FGOnlineStar {
             canvas.drawLine(sx, sy - len, sx, sy + len, paint);
         }
         paint.setAlpha(255);
-        view.postInvalidateDelayed(66);
     }
 }

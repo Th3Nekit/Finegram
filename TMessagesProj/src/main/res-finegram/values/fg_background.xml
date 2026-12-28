@@ -2,6 +2,9 @@
 <resources>
     <color name="fg_splash_background">#FFFFFF</color>
     <color name="fg_splash_navigation_bar">#FFF</color>
+    <color name="fg_splash_light">#FFFFFF</color>
+    <color name="fg_splash_dark">#101010</color>
+    <color name="fg_splash_black">#000000</color>
     <color name="fg_background">#041A40</color>
     <color name="fg_foreground">#FFFFFF</color>
     <color name="fg_icon_background_dark">#FF101014</color>

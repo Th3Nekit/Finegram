@@ -2,6 +2,9 @@
 
 package com.th3nekit.finegram.chats;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.graphics.Insets;
 import android.os.Build;
 import android.os.CancellationSignal;
@@ -16,9 +19,14 @@ import android.view.WindowInsetsController;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.messenger.AndroidUtilities;
+
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
+
+import org.telegram.ui.Components.CubicBezierInterpolator;
 
 public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchListener {
 
@@ -36,6 +44,8 @@ public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchLis
     private int currentImeBottom;
     private int maxImeBottom;
     private int minImeBottom;
+    private float lastRawY;
+    private ValueAnimator settleAnimator;
 
     public FGInteractiveImeHelper(View hostView, RecyclerView listView) {
         this.hostView = hostView;
@@ -44,6 +54,17 @@ public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchLis
         if (listView != null) {
             listView.addOnItemTouchListener(this);
         }
+    }
+
+    public static boolean reachedKeyboard(View host, float rawY) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || host == null) return false;
+        final WindowInsets insets = host.getRootWindowInsets();
+        if (insets == null || !insets.isVisible(WindowInsets.Type.ime())) return false;
+        final View root = host.getRootView();
+        final int[] location = new int[2];
+        root.getLocationOnScreen(location);
+        final int keyboardTop = location[1] + root.getHeight() - insets.getInsets(WindowInsets.Type.ime()).bottom;
+        return rawY >= keyboardTop - AndroidUtilities.dp(56);
     }
 
     @Override
@@ -57,11 +78,12 @@ public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchLis
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 WindowInsets insets = hostView.getRootWindowInsets();
-                if (insets == null || !insets.isVisible(WindowInsets.Type.ime())) {
+                if (settleAnimator != null || insets == null || !insets.isVisible(WindowInsets.Type.ime())) {
                     resetTracking();
                     return false;
                 }
                 startRawY = e.getRawY();
+                lastRawY = startRawY;
                 dragOriginRawY = startRawY;
                 draggingDown = false;
                 if (velocityTracker == null) {
@@ -78,9 +100,10 @@ public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchLis
                 }
                 velocityTracker.addMovement(e);
                 float rawY = e.getRawY();
+                lastRawY = rawY;
                 float totalDown = rawY - startRawY;
                 if (!draggingDown) {
-                    if (totalDown > touchSlop * 1.5f && !rv.canScrollVertically(1)) {
+                    if (totalDown > touchSlop * 1.5f && reachedKeyboard(hostView, rawY)) {
                         draggingDown = true;
                         dragOriginRawY = rawY;
                         beginControl();
@@ -150,6 +173,7 @@ public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchLis
                             minImeBottom = controller.getHiddenStateInsets().bottom;
                             maxImeBottom = controller.getShownStateInsets().bottom;
                             currentImeBottom = controller.getCurrentInsets().bottom;
+                            dragOriginRawY = lastRawY;
                         }
 
                         @Override
@@ -215,7 +239,8 @@ public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchLis
                             ? (float) (currentImeBottom - minImeBottom) / (float) (maxImeBottom - minImeBottom)
                             : 1f;
                     boolean show = !flingHide && shownFraction > 0.72f;
-                    controller.finish(show);
+                    settle(controller, show);
+                    return;
                 }
             } catch (Throwable ignored) {
             }
@@ -223,7 +248,60 @@ public final class FGInteractiveImeHelper implements RecyclerView.OnItemTouchLis
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
+    private void settle(WindowInsetsAnimationController controller, boolean show) {
+        int target = show ? maxImeBottom : minImeBottom;
+        int range = maxImeBottom - minImeBottom;
+        if (range <= 0 || currentImeBottom == target) {
+            finish(controller, show);
+            return;
+        }
+        ValueAnimator animator = ValueAnimator.ofInt(currentImeBottom, target);
+        settleAnimator = animator;
+        animator.setDuration(90 + 130L * Math.abs(target - currentImeBottom) / range);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        animator.addUpdateListener(animation -> {
+            if (controllerObj != controller) {
+                return;
+            }
+            currentImeBottom = (int) animation.getAnimatedValue();
+            try {
+                if (controller.isReady() && !controller.isFinished() && !controller.isCancelled()) {
+                    float fraction = (float) (currentImeBottom - minImeBottom) / range;
+                    controller.setInsetsAndAlpha(Insets.of(0, 0, 0, currentImeBottom), 1f, fraction);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (settleAnimator == animation) {
+                    settleAnimator = null;
+                    finish(controller, show);
+                }
+            }
+        });
+        animator.start();
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private void finish(WindowInsetsAnimationController controller, boolean show) {
+        try {
+            if (controller.isReady() && !controller.isFinished() && !controller.isCancelled()) {
+                controller.finish(show);
+            }
+        } catch (Throwable ignored) {
+        }
+        resetControllerState();
+    }
+
     public void destroy() {
+        if (settleAnimator != null) {
+            ValueAnimator animator = settleAnimator;
+            settleAnimator = null;
+            animator.cancel();
+        }
         if (listView != null) {
             listView.removeOnItemTouchListener(this);
         }

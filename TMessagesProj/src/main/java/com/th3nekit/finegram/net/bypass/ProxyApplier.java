@@ -130,7 +130,7 @@ public final class ProxyApplier {
     }
 
     private static ProxySettings.Type legacySnapshotType(String secret, int port) {
-        if (secret != null && (secret.regionMatches(true, 0, "vless://", 0, 8)
+        if (secret != null && (secret.regionMatches(true, 0, "vless://", 0, 8) || secret.regionMatches(true, 0, "xray://", 0, 7)
                 || secret.regionMatches(true, 0, "hy2://", 0, 6) || secret.regionMatches(true, 0, "hysteria2://", 0, 12))) return ProxySettings.Type.OUTBOUND;
         if (port == 0) return ProxySettings.Type.WEB;
         return secret == null || secret.isEmpty() ? ProxySettings.Type.SOCKS5 : ProxySettings.Type.MTPROTO;

@@ -208,6 +208,14 @@ public final class FloatingChatService extends Service implements NotificationCe
             }
             return START_NOT_STICKY;
         }
+        if (ACTION_START.equals(intent.getAction())) {
+            try {
+                enterForeground(FloatingChatData.Target.from(intent));
+            } catch (RuntimeException e) {
+                shutdown();
+                return START_NOT_STICKY;
+            }
+        }
         if (!ACTION_START.equals(intent.getAction()) || !permissionValid(intent) || !Settings.canDrawOverlays(this)) {
             if (data == null) {
                 shutdown();
@@ -217,12 +225,6 @@ public final class FloatingChatService extends Service implements NotificationCe
         FloatingChatData.Target target = pending.target;
         pending = null;
         try {
-            Notification notification = notification(target);
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-            } else {
-                startForeground(NOTIFICATION_ID, notification);
-            }
             dispose();
             data = new FloatingChatData(target, new FloatingChatData.Listener() {
                 @Override
@@ -280,6 +282,15 @@ public final class FloatingChatService extends Service implements NotificationCe
             shutdown();
         }
         return START_NOT_STICKY;
+    }
+
+    private void enterForeground(FloatingChatData.Target target) {
+        Notification notification = notification(target);
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
     }
 
     private Notification notification(FloatingChatData.Target target) {
@@ -347,11 +358,7 @@ public final class FloatingChatService extends Service implements NotificationCe
         }
         if (connectionLease) {
             connectionLease = false;
-            ConnectionsManager manager = ConnectionsManager.getInstance(leaseAccount);
-            manager.setAppPaused(true, false);
-            if (!ApplicationLoader.mainInterfacePaused || !ApplicationLoader.externalInterfacePaused) {
-                manager.resumeNetworkMaybe();
-            }
+            ConnectionsManager.getInstance(leaseAccount).releaseAppResume();
         }
     }
 

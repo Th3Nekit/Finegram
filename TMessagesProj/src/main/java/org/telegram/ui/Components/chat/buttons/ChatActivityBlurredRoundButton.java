@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Components.chat.buttons;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -59,7 +61,7 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        backgroundDrawable.draw(canvas);
+        if (drawGlass) backgroundDrawable.draw(canvas);
         super.draw(canvas);
     }
 
@@ -121,6 +123,15 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
     public void setEnabled(boolean enabled, boolean animated) {
         super.setEnabled(enabled);
         animatorIsEnabled.setValue(enabled, animated);
+    }
+
+    private boolean drawGlass = true;
+
+    public void setDrawGlass(boolean drawGlass) {
+        if (this.drawGlass != drawGlass) {
+            this.drawGlass = drawGlass;
+            invalidate();
+        }
     }
 
     private BlurredBackgroundDrawable backgroundDrawable;

@@ -5,6 +5,7 @@
  *
  * Copyright Nikolai Kudashov, 2013-2018.
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package org.telegram.messenger;
 
@@ -966,6 +967,7 @@ public class LocationController extends BaseController implements NotificationCe
     public static int getLocationsCount() {
         int count = 0;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.isValidAccount(a)) continue;
             count += LocationController.getInstance(a).sharingLocationsUI.size();
         }
         return count;

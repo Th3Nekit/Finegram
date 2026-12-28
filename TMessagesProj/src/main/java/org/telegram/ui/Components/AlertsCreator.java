@@ -2719,7 +2719,7 @@ public class AlertsCreator {
             cell[0].setBackground(Theme.getSelectorDrawable(false));
             cell[0].setText(getString(R.string.BlockBot), "", false, false);
             cell[0].setPadding(LocaleController.isRTL ? dp(16) : dp(8), dp(10), LocaleController.isRTL ? dp(8) : dp(16), dp(10));
-            cell[0].setChecked(deleteForAll[0] = true, false);
+            cell[0].setChecked(deleteForAll[0] = second || FinegramMessagesConfig.INSTANCE.getDeleteBlockBot(), false);
             cell[0].setMultiline(true);
             frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
             cell[0].setOnClickListener(v -> {
@@ -2774,7 +2774,10 @@ public class AlertsCreator {
                 updateText.run();
             });
 
-            if (forceDeleteForAll) {
+            final boolean checkedByDefault = !deleteChatForAll && (clear
+                    ? FinegramMessagesConfig.INSTANCE.getClearHistoryForBoth()
+                    : FinegramMessagesConfig.INSTANCE.getDeleteChatForBoth());
+            if (forceDeleteForAll || checkedByDefault) {
                 cell[0].setChecked(deleteForAll[0] = true, false);
                 updateText.run();
             }
@@ -2938,7 +2941,7 @@ public class AlertsCreator {
                 }
             }
             if (onProcessRunnable != null) {
-                onProcessRunnable.run(second || deleteForAll[0]);
+                onProcessRunnable.run(second && cell[0] == null || deleteForAll[0]);
             }
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
@@ -3058,7 +3061,8 @@ public class AlertsCreator {
             if (hasDialogsToRevoke) {
                 cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
                 cell[0].setBackgroundDrawable(Theme.getSelectorDrawable(false));
-                cell[0].setText(LocaleController.getString(R.string.DeleteMessagesForBothSidesWherePossible), "", false, false);
+                deleteForAll[0] = FinegramMessagesConfig.INSTANCE.getDeleteChatForBoth();
+                cell[0].setText(LocaleController.getString(R.string.DeleteMessagesForBothSidesWherePossible), "", deleteForAll[0], false);
                 cell[0].setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
                 frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
                 cell[0].setOnClickListener(v -> {
@@ -3198,7 +3202,10 @@ public class AlertsCreator {
             cell[0].setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
             frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
 
-            cell[0].setChecked(false, false);
+            if (user != null && chat == null) {
+                deleteForAll[0] = FinegramMessagesConfig.INSTANCE.getClearHistoryForBoth();
+            }
+            cell[0].setChecked(deleteForAll[0], false);
             cell[0].setOnClickListener(v -> {
                 CheckBoxCell cell1 = (CheckBoxCell) v;
                 deleteForAll[0] = !deleteForAll[0];
@@ -7830,7 +7837,7 @@ public class AlertsCreator {
         final boolean allowLocalCopy = !isSavedMessages && encryptedChat == null
                 && (com.th3nekit.finegram.privacy.FGDeletedKeeper.enabledFor(currentAccount, dialogId, mode)
                 || mergeDialogId != 0 && com.th3nekit.finegram.privacy.FGDeletedKeeper.enabledFor(currentAccount, mergeDialogId, mode));
-        final boolean[] keepLocalCopy = {allowLocalCopy};
+        final boolean[] keepLocalCopy = {allowLocalCopy && com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.getKeepCopyChecked()};
         final LinearLayout deleteOptions = new LinearLayout(activity);
         deleteOptions.setOrientation(LinearLayout.VERTICAL);
         boolean canRevokeInbox = user != null && MessagesController.getInstance(currentAccount).canRevokePmInbox;

@@ -24,6 +24,8 @@ import com.th3nekit.finegram.preferences.string
 
 object FinegramMessagesConfig {
 
+    private fun isFresh(at: Long) = at != 0L && android.os.SystemClock.elapsedRealtime() - at < 60_000L
+
     private val sharedPreferences: SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
 
     var geminiApiKey by sharedPreferences.string("CP_GeminiApiKey", " ")
@@ -106,6 +108,7 @@ object FinegramMessagesConfig {
         SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE
     )
     var slider_mediaAmplifier by sharedPreferences.int("CP_Slider_MediaAmplifier", 100)
+    var stickerCorners by sharedPreferences.int("FG_StickerCorners", 0)
     var slider_stickerAmplifier by sharedPreferences.int("CP_Slider_StickerAmplifier", 100)
     var slider_gifsAmplifier by sharedPreferences.int("CP_Slider_GifsAmplifier", 100)
 
@@ -181,6 +184,12 @@ object FinegramMessagesConfig {
     var messageSlideAction by sharedPreferences.int("CP_MessageSlideAction", MESSAGE_SLIDE_ACTION_REPLY)
 
     var deleteForAll by sharedPreferences.boolean("CP_DeleteForAll", false)
+    var deleteChatForBoth by sharedPreferences.boolean("FG_DeleteChatForBoth", false)
+    var clearHistoryForBoth by sharedPreferences.boolean("FG_ClearHistoryForBoth", false)
+    var deleteBlockBot by sharedPreferences.boolean("FG_DeleteBlockBot", true)
+    var deleteReportSpam by sharedPreferences.boolean("FG_DeleteReportSpam", false)
+    var deleteAllFromAuthor by sharedPreferences.boolean("FG_DeleteAllFromAuthor", false)
+    var deleteBanAuthor by sharedPreferences.boolean("FG_DeleteBanAuthor", false)
     var confirmVoiceBeforeSend by sharedPreferences.boolean("FG_ConfirmVoiceBeforeSend", false)
     var confirmRoundBeforeSend by sharedPreferences.boolean("FG_ConfirmRoundBeforeSend", false)
 
@@ -189,13 +198,31 @@ object FinegramMessagesConfig {
     var disablePremStickAnim by sharedPreferences.boolean("CP_DisablePremStickAnim", false)
     var disablePremStickAutoPlay by sharedPreferences.boolean("CP_DisablePremStickAutoPlay", false)
 
-    var gifSpoilers by sharedPreferences.boolean("FG_GifSpoiler", false)
+    @Volatile
+    private var gifSpoilersAt = 0L
+    var gifSpoilers: Boolean
+        get() = isFresh(gifSpoilersAt)
+        set(value) {
+            gifSpoilersAt = if (value) android.os.SystemClock.elapsedRealtime() else 0L
+        }
     var roundGalleryEditor by sharedPreferences.boolean("FG_RoundGalleryEditor", true)
-    var photoAsSticker by sharedPreferences.boolean("FG_PhotoAsSticker", false)
+    @Volatile
+    private var photoAsStickerAt = 0L
+    var photoAsSticker: Boolean
+        get() = isFresh(photoAsStickerAt)
+        set(value) {
+            photoAsStickerAt = if (value) android.os.SystemClock.elapsedRealtime() else 0L
+        }
     var motionPhotosEnabled by sharedPreferences.boolean("FG_MotionPhotosEnabled", false)
 
     var translationKeyboardTarget by sharedPreferences.string("translationKeyboardTarget", "app")
     var translationTarget by sharedPreferences.string("translationTarget", "app")
+    const val TRANSLATOR_TELEGRAM = 0
+    const val TRANSLATOR_GOOGLE = 1
+    const val TRANSLATOR_DEEPL = 2
+    const val TRANSLATOR_GEMINI = 3
+    var translator by sharedPreferences.int("FG_Translator", TRANSLATOR_TELEGRAM)
+    var deeplApiKey by sharedPreferences.string("FG_DeeplApiKey", "")
     var translationTargetGemini by sharedPreferences.string("translationTargetGemini", LocaleController.getInstance().currentLocale.language)
 
     var createQuoteImage by sharedPreferences.boolean("FG_CreateQuoteImage", true)
@@ -209,6 +236,7 @@ object FinegramMessagesConfig {
     var quoteRounded by sharedPreferences.boolean("FG_QuoteRounded", true)
     var quoteHeader by sharedPreferences.boolean("FG_QuoteHeader", false)
     var quoteReactions by sharedPreferences.boolean("FG_QuoteReactions", true)
+    var quoteMarks by sharedPreferences.boolean("FG_QuoteMarks", true)
 
     var forwardWithoutCaption by sharedPreferences.boolean("FG_ForwardWoCaption", false)
     var editSideButton by sharedPreferences.boolean("FG_EditSideButton", false)

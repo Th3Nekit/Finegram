@@ -233,7 +233,6 @@ public class KaboomWidgetActivity extends Activity implements INavigationLayout.
             relativeLayoutParams.topMargin = y + (AndroidUtilities.displaySize.y - relativeLayoutParams.height - y) / 2;
             layersActionBarLayout.getView().setLayoutParams(relativeLayoutParams);
 
-
             if (!AndroidUtilities.isSmallTablet() || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
                 int leftWidth = AndroidUtilities.displaySize.x / 100 * 35;
                 if (leftWidth < AndroidUtilities.dp(320)) {

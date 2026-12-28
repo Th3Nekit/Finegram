@@ -2,7 +2,15 @@
 
 package com.th3nekit.finegram.profile;
 
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.os.Build;
+
+import androidx.core.graphics.ColorUtils;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
+import org.telegram.ui.ActionBar.Theme;
 
 public final class FGProfileLook {
 
@@ -52,6 +60,57 @@ public final class FGProfileLook {
         value = 0xFFFFFFFF;
         separator = 0x26FFFFFF;
         highlight = 0x1AFFFFFF;
+    }
+
+    public static int accentPage(int source, int base) {
+        final boolean dark = AndroidUtilities.computePerceivedBrightness(base) < .5f;
+        final float[] hsv = new float[3];
+        Color.colorToHSV(source | 0xFF000000, hsv);
+        hsv[1] = Math.min(hsv[1], dark ? .55f : .5f);
+        hsv[2] = dark ? .45f : .95f;
+        return ColorUtils.blendARGB(base, Color.HSVToColor(hsv), dark ? .38f : .3f);
+    }
+
+    public static int cardTint(int page) {
+        if (!Theme.isCurrentThemeDark()) return 0xCCFFFFFF;
+        return ColorUtils.calculateLuminance(page | 0xFF000000) >= 0.05 ? 0x4D000000 : 0x1CFFFFFF;
+    }
+
+    public static int average(Bitmap bitmap) {
+        if (bitmap == null || bitmap.isRecycled() || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
+            return 0;
+        }
+        if (Build.VERSION.SDK_INT >= 26 && bitmap.getConfig() == Bitmap.Config.HARDWARE) {
+            return 0;
+        }
+        try {
+            final int w = bitmap.getWidth();
+            final int h = bitmap.getHeight();
+            final int top = (int) (h * .55f);
+            long r = 0, g = 0, b = 0;
+            int n = 0;
+            for (int yi = 0; yi < 8; yi++) {
+                final int y = Math.min(h - 1, top + (h - 1 - top) * yi / 7);
+                for (int xi = 0; xi < 16; xi++) {
+                    final int x = Math.min(w - 1, (w - 1) * xi / 15);
+                    final int c = bitmap.getPixel(x, y);
+                    if (Color.alpha(c) < 0x80) {
+                        continue;
+                    }
+                    r += Color.red(c);
+                    g += Color.green(c);
+                    b += Color.blue(c);
+                    n++;
+                }
+            }
+            if (n == 0) {
+                return 0;
+            }
+            return Color.rgb((int) (r / n), (int) (g / n), (int) (b / n));
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return 0;
+        }
     }
 
     public int fill(int base) {

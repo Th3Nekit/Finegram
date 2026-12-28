@@ -35,7 +35,7 @@ public final class FGEditHistorySheet {
         }
         final Context context = fragment.getParentActivity();
         final Theme.ResourcesProvider resourcesProvider = fragment.getResourceProvider();
-        final List<FGEditHistory.Version> versions = FGEditHistory.of(message.getDialogId(), message.getId());
+        final List<FGEditHistory.Version> versions = FGEditHistory.of(message.currentAccount, message.getDialogId(), message.getId());
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);

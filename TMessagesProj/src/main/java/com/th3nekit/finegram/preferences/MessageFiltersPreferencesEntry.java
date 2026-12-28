@@ -192,9 +192,7 @@ public class MessageFiltersPreferencesEntry extends BaseCGPreferencesEntry {
         .slug("spoilAll"));
         items.add(SettingsHelper.asSwitchCG(collapseAutomaticallyRow, getString(R.string.CP_Message_Filtering_Collapse), getString(R.string.CP_Message_Filtering_Collapse_Desc))
                 .setChecked(FinegramMessagesConfig.INSTANCE.getMsgFiltersCollapseAutomatically())
-                .setEnabled(
-                        FinegramMessagesConfig.INSTANCE.getEnableMsgFilters() && (FinegramMessagesConfig.INSTANCE.getMsgFiltersHideFromBlocked() || FinegramMessagesConfig.INSTANCE.getMsgFiltersHideAllUnderSpoiler())
-                )
+                .setEnabled(FinegramMessagesConfig.INSTANCE.getEnableMsgFilters())
         .slug("collapseMessages"));
         items.add(SettingsHelper.asSwitchCG(makeTransparentRow, getString(R.string.CP_Message_Filtering_Transparent), getString(R.string.CP_Message_Filtering_Transparent_Desc))
                 .setChecked(FinegramMessagesConfig.INSTANCE.getMsgFilterTransparentMsg())
@@ -369,7 +367,6 @@ public class MessageFiltersPreferencesEntry extends BaseCGPreferencesEntry {
         return activity;
     }
 
-
     private void selectWhitelistedChats(View view) {
         AndroidUtilities.runOnUIThread(() -> {
             ArrayList<Long> current = MessagesFilterHelper.INSTANCE.getWhitelistedChats(currentAccount);
@@ -388,7 +385,6 @@ public class MessageFiltersPreferencesEntry extends BaseCGPreferencesEntry {
             presentFragment(activity);
         }, 300);
     }
-
 
     @Override
     protected String getKey() {

@@ -61,6 +61,7 @@ public class ImportingService extends Service implements NotificationCenter.Noti
 
     private boolean hasImportingHistory() {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.isValidAccount(a)) continue;
             if (SendMessagesHelper.getInstance(a).isImportingHistory()) {
                 return true;
             }
@@ -70,6 +71,7 @@ public class ImportingService extends Service implements NotificationCenter.Noti
 
     private boolean hasImportingStickers() {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.isValidAccount(a)) continue;
             if (SendMessagesHelper.getInstance(a).isImportingStickers()) {
                 return true;
             }

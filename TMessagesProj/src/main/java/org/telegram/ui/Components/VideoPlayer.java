@@ -187,6 +187,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     private VideoPlayerDelegate delegate;
     private AudioVisualizerDelegate audioVisualizerDelegate;
+    private final com.th3nekit.finegram.core.helpers.FGMusicBeat musicBeat = new com.th3nekit.finegram.core.helpers.FGMusicBeat();
+
+    public float getMusicBeat() {
+        return player != null ? musicBeat.at(getCurrentPosition()) : 0f;
+    }
     private int lastReportedPlaybackState;
     private boolean lastReportedPlayWhenReady;
 
@@ -772,6 +777,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         if (reset) {
             player.prepare();
             if (!start) {
+                musicBeat.onMoved();
                 player.seekTo(lastPosition);
                 if (lastPlaying) {
                     player.play();
@@ -1540,6 +1546,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     public void seekTo(long positionMs, boolean fast) {
         if (player != null) {
             player.setSeekParameters(fast ? SeekParameters.CLOSEST_SYNC : SeekParameters.EXACT);
+            musicBeat.onMoved();
             player.seekTo(positionMs);
         }
     }
@@ -1550,6 +1557,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 seekFinishedListeners.add(whenDone);
             }
             player.setSeekParameters(fast ? SeekParameters.CLOSEST_SYNC : SeekParameters.EXACT);
+            musicBeat.onMoved();
             player.seekTo(positionMs);
         }
     }
@@ -1560,6 +1568,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 seekFinishedListeners.add(whenDone);
             }
             player.setSeekParameters(fast ? SeekParameters.PREVIOUS_SYNC : SeekParameters.EXACT);
+            musicBeat.onMoved();
             player.seekTo(positionMs);
         }
     }
@@ -1570,6 +1579,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 seekFinishedListeners.add(whenDone);
             }
             player.setSeekParameters(fast ? SeekParameters.NEXT_SYNC : SeekParameters.EXACT);
+            musicBeat.onMoved();
             player.seekTo(positionMs);
         }
     }
@@ -1781,6 +1791,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 preparePlayer(videoUri, videoType);
             }
             if (position > 0) {
+                musicBeat.onMoved();
                 player.seekTo(position);
             }
             setPlayWhenReady(playWhenReady);
@@ -1950,11 +1961,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         public VisualizerBufferSink() {
             byteBuffer = ByteBuffer.allocateDirect(MAX_BUFFER_SIZE);
             byteBuffer.position(0);
+            musicBeat.onMoved();
         }
 
         @Override
         public void flush(int sampleRateHz, int channelCount, int encoding) {
-
+            musicBeat.onFlush(sampleRateHz, channelCount, encoding);
         }
 
         long lastUpdateTime;
@@ -1963,6 +1975,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         public void handleBuffer(ByteBuffer buffer) {
             if (audioVisualizerDelegate == null) {
                 return;
+            }
+            if (buffer != AudioProcessor.EMPTY_BUFFER && buffer.hasRemaining()) {
+                if (musicBeat.takeFresh()) {
+                    AndroidUtilities.runOnUIThread(() -> musicBeat.setStart(getCurrentPosition()));
+                }
+                musicBeat.write(buffer);
             }
             if (buffer == AudioProcessor.EMPTY_BUFFER || !mixedPlayWhenReady) {
                 audioUpdateHandler.postDelayed(() -> {

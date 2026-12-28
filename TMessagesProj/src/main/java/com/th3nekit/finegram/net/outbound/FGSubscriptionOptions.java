@@ -10,7 +10,7 @@ import java.util.Locale;
 
 public final class FGSubscriptionOptions {
     public enum IdentityMode { NONE, LEAN_EXPLICIT, OWN_DEVICE, EXPLICIT }
-    public enum UserAgentMode { FINEGRAM, V2RAYNG, HIDDIFY, LEAN, CUSTOM }
+    public enum UserAgentMode { FINEGRAM, V2RAYNG, HIDDIFY, LEAN, HAPP, CUSTOM }
 
     static final String LEAN_AGENT = "Lean/1.2.2";
 
@@ -57,6 +57,7 @@ public final class FGSubscriptionOptions {
             case V2RAYNG: return "v2rayNG";
             case HIDDIFY: return "Hiddify";
             case LEAN: return LEAN_AGENT;
+            case HAPP: return "Happ/3.13.0";
             case CUSTOM: return customUserAgent;
             default: return "Finegram/Subscription";
         }

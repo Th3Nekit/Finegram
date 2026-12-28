@@ -22,7 +22,6 @@ import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.widget.TextView;
 
-
 import com.google.gson.Gson;
 
 import org.telegram.PhoneFormat.PhoneFormat;
@@ -42,6 +41,7 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EmojiPacksAlert;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.TypefaceSpan;
@@ -52,6 +52,7 @@ import java.util.ArrayList;
 
 import com.th3nekit.finegram.core.FinegramLogger;
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
+import com.th3nekit.finegram.core.helpers.FGResourcesHelper;
 
 public class ProfileActivityHelper extends BaseController {
 
@@ -90,7 +91,7 @@ public class ProfileActivityHelper extends BaseController {
             ) {
                 otherItem.addSubItem(ProfileActivityHelper.OPTION_GET_PROFILE_BACKGROUND, R.drawable.msg_emoji_stickers, getString(R.string.FG_GetEmojiPack));
             }
-            if (getUserConfig().isPremium() &&
+            if (getUserConfig().isPremium() && MessagesController.PeerColor.fromCollectible(getUserConfig().getCurrentUser().emoji_status) == null &&
                     UserObject.getProfileEmojiId(getUserConfig().getCurrentUser()) != emojiDocumentId
                     && FinegramAppearanceConfig.INSTANCE.getProfileBackgroundEmoji()
             ) {
@@ -168,8 +169,10 @@ public class ProfileActivityHelper extends BaseController {
                 return;
             }
 
+            TLRPC.InputStickerSet stickerSet = document == null ? null : MessageObject.getInputStickerSet(document);
+            if (stickerSet == null) return;
             ArrayList<TLRPC.InputStickerSet> inputSets = new ArrayList<>(1);
-            inputSets.add(MessageObject.getInputStickerSet(document));
+            inputSets.add(stickerSet);
 
             EmojiPacksAlert alert = new EmojiPacksAlert(fragment, fragment.getContext(), null, inputSets);
             alert.show();
@@ -217,13 +220,52 @@ public class ProfileActivityHelper extends BaseController {
             }
         }
 
-        getConnectionsManager().sendRequest(req, (res, err) -> {
-            if (res != null) {
-                AndroidUtilities.runOnUIThread(() -> fragment.presentFragment(new PeerColorActivity(0).startOnProfile().setOnApplied(fragment)), 300);
+        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            if (!BulletinFactory.canShowBulletin(fragment)) return;
+            if (res == null) {
+                if (err != null) BulletinFactory.of(fragment).showForError(err);
+                return;
             }
-        });
+            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.contact_check, getString(R.string.UserProfileColorApplied),
+                    getString(R.string.Edit), () -> fragment.presentFragment(new PeerColorActivity(0).startOnProfile().setOnApplied(fragment))).show();
+        }));
     }
 
+    public void showUserInfo(BaseFragment fragment, TLRPC.User user) {
+        if (fragment == null || fragment.getParentActivity() == null || user == null) return;
+        StringBuilder text = new StringBuilder("ID: ").append(user.id);
+        ArrayList<String> names = new ArrayList<>();
+        if (!TextUtils.isEmpty(user.username)) names.add("@" + user.username);
+        for (TLRPC.TL_username name : user.usernames) {
+            String value = "@" + name.username;
+            if (name.active && !names.contains(value)) names.add(value);
+        }
+        if (!names.isEmpty()) text.append('\n').append(getString(R.string.Username)).append(": ").append(TextUtils.join(", ", names));
+        int dc = user.photo != null ? user.photo.dc_id : 0;
+        if (dc > 0) {
+            text.append("\nDC").append(dc).append(": ").append(FGResourcesHelper.INSTANCE.getDCName(dc))
+                    .append(", ").append(FGResourcesHelper.INSTANCE.getDCGeo(dc));
+        }
+        ArrayList<String> marks = new ArrayList<>();
+        if (user.premium) marks.add(getString(R.string.TelegramPremium));
+        if (user.verified) marks.add(getString(R.string.FG_UserInfo_Verified));
+        if (user.scam) marks.add("SCAM");
+        if (user.fake) marks.add("FAKE");
+        if (user.mutual_contact) marks.add(getString(R.string.FG_UserInfo_Mutual));
+        else if (user.contact) marks.add(getString(R.string.FG_UserInfo_Contact));
+        if (!marks.isEmpty()) text.append('\n').append(TextUtils.join(", ", marks));
+        String restrictions = getRestrictionReasons(user.restriction_reason);
+        text.append("\n\n").append(TextUtils.isEmpty(restrictions) ? getString(R.string.FG_NoRestrictions) : restrictions.trim());
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
+        builder.setTitle(getString(R.string.Info));
+        builder.setMessage(text);
+        builder.setPositiveButton(getString(R.string.OK), null);
+        builder.setNeutralButton(getString(R.string.FG_CopyID), (dialog, which) -> {
+            if (AndroidUtilities.addToClipboard(String.valueOf(user.id))) BulletinFactory.of(fragment).createCopyBulletin(getString(R.string.TextCopied)).show();
+        });
+        fragment.showDialog(builder.create());
+    }
 
     public void showRestrictionReason(BaseFragment baseFragment, TLRPC.Chat chat) {
         AlertDialog.Builder builder = new AlertDialog.Builder(

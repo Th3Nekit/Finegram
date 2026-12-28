@@ -18,6 +18,8 @@ import org.telegram.ui.Components.UniversalAdapter;
 import java.util.ArrayList;
 
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
+import com.th3nekit.finegram.core.configs.FinegramNewYearConfig;
+import com.th3nekit.finegram.newyear.NewYear;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
 public class TextAnimationPreferencesEntry extends BaseCGPreferencesEntry {
@@ -33,6 +35,7 @@ public class TextAnimationPreferencesEntry extends BaseCGPreferencesEntry {
     private final int particleCountRow = 8;
     private final int particleSpeedRow = 9;
     private final int particleSizeRow = 10;
+    private final int lettersRow = 11;
 
     @Override
     protected CharSequence getTitle() {
@@ -73,6 +76,10 @@ public class TextAnimationPreferencesEntry extends BaseCGPreferencesEntry {
                                 : LocaleController.formatString(R.string.FG_TextAnim_Blur, value);
                     },
                     FinegramAppearanceConfig.INSTANCE::setComposerAppearBlur).setId(appearBlurRow));
+        }
+        if (NewYear.active()) {
+            items.add(SettingsHelper.asSwitchCG(lettersRow, getString(R.string.FG_NY_Letters), getString(R.string.FG_NY_Letters_Desc))
+                    .setChecked(FinegramNewYearConfig.INSTANCE.getFrostLetters()).slug("letters"));
         }
         items.add(UItem.asShadow(getString(R.string.FG_TextAnim_Appear_Hint)));
 
@@ -119,6 +126,10 @@ public class TextAnimationPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramAppearanceConfig.INSTANCE.setComposerAppear(!FinegramAppearanceConfig.INSTANCE.getComposerAppear());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getComposerAppear());
             updateRows(true);
+        } else if (item.id == lettersRow) {
+            FinegramNewYearConfig.INSTANCE.setFrostLetters(!FinegramNewYearConfig.INSTANCE.getFrostLetters());
+            SettingsHelper.updateCheckState(view, FinegramNewYearConfig.INSTANCE.getFrostLetters());
+            NewYear.changed();
         } else if (item.id == cursorRow) {
             FinegramAppearanceConfig.INSTANCE.setComposerCursorGlide(!FinegramAppearanceConfig.INSTANCE.getComposerCursorGlide());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getComposerCursorGlide());

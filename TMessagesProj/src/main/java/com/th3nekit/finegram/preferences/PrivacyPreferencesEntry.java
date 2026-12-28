@@ -45,7 +45,6 @@ import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
 public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
 
-
     private final int peekOnlineRow = 62, peekOnlineAutoRow = 63, botWidgetsRow = 64;
     private final int hideArchiveFromChatsListRow = 1;
     private final int askBiometricsToOpenDialogsRow = 2;
@@ -62,8 +61,6 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
     private final int deleteAccountRow = 11;
 
     private final int hideArchivedStoriesRow = 1390;
-
-
 
     private boolean expandedBiometricSection = false;
 
@@ -259,7 +256,7 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
 
                 FinegramLogger.d(() -> "old locked chats array: " + lockedChats);
 
-                lockedChats.clear();
+                lockedChats.removeIf(id -> isKnownDialog(id));
 
                 if (!chatIds.isEmpty()) {
                     for (Long id : chatIds) {
@@ -281,6 +278,16 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
 
             presentFragment(activity);
         }, 300);
+    }
+
+    private boolean isKnownDialog(String value) {
+        long id;
+        try {
+            id = Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            return true;
+        }
+        return getMessagesController().getUser(id) != null || getMessagesController().getChat(-id) != null;
     }
 
     private UsersSelectActivity getUsersSelectActivity() {
@@ -380,7 +387,6 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
         });
     }
 
-
     private static final int[] REMEMBER_VALUES = {0, 60, 300, 900, Integer.MAX_VALUE / 1000};
 
     private CharSequence rememberValueTitle() {
@@ -413,7 +419,6 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
         }
         return 0;
     }
-
 
     @Override
     public ArrayList<UItem> collectItemsForSearch() {

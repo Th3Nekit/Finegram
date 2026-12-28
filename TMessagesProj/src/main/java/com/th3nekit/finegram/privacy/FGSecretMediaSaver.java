@@ -115,6 +115,8 @@ public final class FGSecretMediaSaver implements NotificationCenter.Notification
     private static void showError(BaseFragment fragment) {
         if (fragment != null && fragment.getParentActivity() != null) {
             BulletinFactory.of(fragment).createErrorBulletin(getString(R.string.FG_SaveSelfDestructFailed)).show();
+        } else {
+            android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, getString(R.string.FG_SaveSelfDestructFailed), android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 

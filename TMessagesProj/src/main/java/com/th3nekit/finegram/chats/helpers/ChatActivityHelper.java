@@ -82,6 +82,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
+import com.th3nekit.finegram.chats.FGInteractiveImeHelper;
 import com.th3nekit.finegram.chats.JsonBottomSheet;
 import com.th3nekit.finegram.chats.gemini.GeminiResultsBottomSheet;
 import com.th3nekit.finegram.chats.gemini.GeminiSDKImplementation;
@@ -235,8 +236,10 @@ public class ChatActivityHelper extends BaseController {
         } else if (id == OPTION_CREATE_QUOTE) {
             com.th3nekit.finegram.chats.FGQuoteSheet.showSelection(chatActivity);
         } else if (id == OPTION_FOR_ADMINS_REACTIONS) {
-            TLRPC.ChatFull info = MessagesStorage.getInstance(currentAccount).loadChatInfo(currentChat.id, ChatObject.isChannel(currentChat), new CountDownLatch(1), false, false);
-
+            TLRPC.ChatFull info = getMessagesController().getChatFull(currentChat.id);
+            if (info == null) {
+                info = MessagesStorage.getInstance(currentAccount).loadChatInfo(currentChat.id, ChatObject.isChannel(currentChat), new CountDownLatch(1), false, false);
+            }
             if (info == null) return;
             if (ChatObject.isChannelAndNotMegaGroup(currentChat)) {
                 chatActivity.presentFragment(new ChatCustomReactionsEditActivity(currentChat.id, info));
@@ -573,42 +576,25 @@ public class ChatActivityHelper extends BaseController {
                 if (selectedObject == null) {
                     break;
                 }
-                ArrayList<ReactionsLayoutInBubble.VisibleReaction> visibleCustomReactions = new ArrayList<>(selectedObject.getCustomReactions());
-                ArrayList<TLRPC.InputStickerSet> customEmojiStickerSets = new ArrayList<>();
-
-                if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.reactions != null) {
-                    for (int i = 0; i < visibleCustomReactions.size(); i++) {
-                        customEmojiStickerSets.clear();
-
-                        ArrayList<TLRPC.InputStickerSet> stickerSets = new ArrayList<>();
-                        HashSet<Long> setIds = new HashSet<>();
-
-                        for (int j = 0; j < visibleCustomReactions.size(); j++) {
-                            TLRPC.InputStickerSet stickerSet = MessageObject.getInputStickerSet(AnimatedEmojiDrawable.findDocument(currentAccount, visibleCustomReactions.get(j).documentId));
-                            if (stickerSet != null && !setIds.contains(stickerSet.id)) {
-                                stickerSets.add(stickerSet);
-                                setIds.add(stickerSet.id);
-                            }
-                        }
-
-                        customEmojiStickerSets.addAll(stickerSets);
-                        EmojiPacksAlert alert = new EmojiPacksAlert(chatActivity, chatActivity.getParentActivity(), chatActivity.getResourceProvider(), stickerSets) {
-                            @Override
-                            public void dismiss() {
-                                super.dismiss();
-                                chatActivity.dimBehindView(false);
-                            }
-                        };
-                        alert.setCalcMandatoryInsets(chatActivity.isKeyboardVisible());
-                        alert.setDimBehind(false);
-                        chatActivity.closeMenu(false);
-                        chatActivity.showDialog(alert);
+                ArrayList<TLRPC.InputStickerSet> stickerSets = chatActivity.getChatsHelper().getCustomReactionSets(selectedObject);
+                if (stickerSets.isEmpty()) break;
+                EmojiPacksAlert alert = new EmojiPacksAlert(chatActivity, chatActivity.getParentActivity(), chatActivity.getResourceProvider(), stickerSets) {
+                    @Override
+                    public void dismiss() {
+                        super.dismiss();
+                        chatActivity.dimBehindView(false);
                     }
-                }
+                };
+                alert.setCalcMandatoryInsets(chatActivity.isKeyboardVisible());
+                alert.setDimBehind(false);
+                chatActivity.closeMenu(false);
+                chatActivity.showDialog(alert);
                 break;
             }
             case OPTION_VIEW_HISTORY: {
-                TLRPC.Peer peer = selectedObject.messageOwner.from_id;
+                if (selectedObject == null || selectedObject.messageOwner == null) break;
+                TLRPC.Peer peer = selectedObject.messageOwner.from_id != null ? selectedObject.messageOwner.from_id : selectedObject.messageOwner.peer_id;
+                if (peer == null) break;
                 if ((threadMessageId == 0 || chatActivity.isTopic) && !UserObject.isReplyUser(chatActivity.getCurrentUser())) {
                     chatActivity.openSearchWithText("");
                 } else {
@@ -670,6 +656,9 @@ public class ChatActivityHelper extends BaseController {
                 break;
             }
             case OPTION_TRANSLATE_DOUBLE_TAP: {
+                if (selectedObject == null || selectedObject.messageOwner == null) break;
+                CharSequence textToTranslate = ChatsHelper.getInstance(currentAccount).getMessageText(selectedObject, selectedObjectGroup);
+                if (TextUtils.isEmpty(textToTranslate) || textToTranslate.toString().trim().isEmpty()) break;
                 String fromLang = selectedObject.messageOwner.originalLanguage;
                 String toLang = TranslateAlert2.getToLanguage();
 
@@ -683,7 +672,7 @@ public class ChatActivityHelper extends BaseController {
                         currentAccount,
                         fromLang,
                         toLang,
-                        ChatsHelper.getInstance(currentAccount).getMessageText(selectedObject, selectedObjectGroup),
+                        textToTranslate,
                         entities,
                         noforwardsOrPaidMedia,
                         null,
@@ -813,9 +802,11 @@ public class ChatActivityHelper extends BaseController {
             ClipData clipData = clipboard.getPrimaryClip();
             if (clipData == null) return;
 
-            ClipData.Item item = clipData.getItemAt(0);
+            if (clipData.getItemCount() == 0) return;
+            CharSequence copied = clipData.getItemAt(0).coerceToText(chatActivity.getContext());
+            if (copied == null) return;
             String text = TextFieldAlert.INSTANCE.removeNonNumericChars(
-                    item.getText().toString(), false
+                    copied.toString(), false
             );
             if (!TextUtils.isEmpty(text)) {
                 editText.setText(text);
@@ -861,11 +852,27 @@ public class ChatActivityHelper extends BaseController {
 
             recyclerView.addOnItemTouchListener(new RecyclerView.OnItemTouchListener() {
                 private VelocityTracker velocityTracker = null;
+                private float startY;
+                private boolean hidden;
+
+                private boolean handledInteractively(MotionEvent e) {
+                    return FinegramChatsConfig.INSTANCE.getInteractiveHideKeyboard()
+                            && FGInteractiveImeHelper.reachedKeyboard(contentView, e.getRawY());
+                }
+
+                private void hide() {
+                    hidden = true;
+                    if (!chatActivityEnterView.isPopupShowing() && !chatActivityEnterView.isKeyboardVisible()) return;
+                    chatActivityEnterView.hidePopup(true);
+                    AndroidUtilities.hideKeyboard(contentView);
+                }
 
                 @Override
                 public boolean onInterceptTouchEvent(@NonNull RecyclerView rv, @NonNull MotionEvent e) {
                     switch (e.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
+                            startY = e.getRawY();
+                            hidden = false;
                             if (velocityTracker == null) {
                                 velocityTracker = VelocityTracker.obtain();
                             } else {
@@ -878,6 +885,10 @@ public class ChatActivityHelper extends BaseController {
                             if (velocityTracker != null) {
                                 velocityTracker.addMovement(e);
                             }
+                            if (!hidden && FinegramChatsConfig.INSTANCE.getHideKeyboardOnScrollIntensity() == 10
+                                    && e.getRawY() - startY > dp(24) && !handledInteractively(e)) {
+                                hide();
+                            }
                             break;
 
                         case MotionEvent.ACTION_UP:
@@ -887,9 +898,8 @@ public class ChatActivityHelper extends BaseController {
                                 float velocityY = velocityTracker.getYVelocity();
 
                                 int sensitivity = FinegramChatsConfig.INSTANCE.getHideKeyboardOnScrollIntensity();
-                                if (sensitivity > 0 && Math.abs(velocityY) > dp(10000) - dp(sensitivity * 1000) + 1) {
-                                    chatActivityEnterView.hidePopup(true);
-                                    AndroidUtilities.hideKeyboard(contentView);
+                                if (!hidden && sensitivity > 0 && velocityY > dp(3600 - Math.min(sensitivity, 10) * 330) && !handledInteractively(e)) {
+                                    hide();
                                 }
 
                                 velocityTracker.recycle();
@@ -964,7 +974,7 @@ public class ChatActivityHelper extends BaseController {
     }
 
     public void openDiscussion(ChatActivity chatActivity) {
-        if (!chatActivity.showDiscussInsteadOfMute()) {
+        if (chatActivity.chatInfo == null || chatActivity.chatInfo.linked_chat_id == 0) {
             return;
         }
         Bundle args = new Bundle();

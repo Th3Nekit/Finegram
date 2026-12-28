@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Business;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -103,6 +105,46 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
         return who == thumbDrawable || super.verifyDrawable(who);
     }
 
+    private boolean modern;
+    private Paint modernSeparatorPaint;
+
+    public void setModern(CharSequence label) {
+        textView2.setText(label);
+        if (modern) return;
+        modern = true;
+        removeView(textView2);
+        addView(textView2, 0);
+        final boolean rtl = LocaleController.isRTL;
+        final LayoutParams labelParams = (LayoutParams) textView2.getLayoutParams();
+        labelParams.setMargins(dp(rtl ? 70 : 16), dp(11), dp(rtl ? 16 : 70), 0);
+        final LayoutParams textParams = (LayoutParams) textView1.getLayoutParams();
+        textParams.setMargins(dp(rtl ? 70 : 16), dp(3), dp(rtl ? 16 : 70), dp(10));
+        textView2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        textView2.setMinHeight(dp(18));
+        textView2.setIncludeFontPadding(false);
+        textView1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        textView1.setIncludeFontPadding(false);
+        setMinimumHeight(dp(64));
+        requestLayout();
+    }
+
+    public void setModernColors(int label, int value, int separator) {
+        if (!modern) return;
+        if (label != 0) {
+            textView2.setTextColor(label);
+        } else {
+            ThemeBind.textColor(textView2, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
+        }
+        if (value != 0) {
+            textView1.setTextColor(value);
+        } else {
+            ThemeBind.textColor(textView1, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        }
+        if (modernSeparatorPaint == null) modernSeparatorPaint = new Paint();
+        modernSeparatorPaint.setColor(separator);
+        invalidate();
+    }
+
     private boolean needDivider;
     public void set(TLRPC.TL_businessLocation value, boolean divider) {
         if (value != null) {
@@ -124,13 +166,18 @@ public class ProfileLocationCell extends LinearLayout implements Theme.Colorable
     protected void onDraw(Canvas canvas) {
         imageReceiver.setImageCoords(
             LocaleController.isRTL ? dp(16) : getWidth() - dp(44 + 16),
-            dp(8),
+            modern ? (getHeight() - dp(44)) / 2f : dp(8),
             dp(44), dp(44)
         );
         imageReceiver.draw(canvas);
 
         super.onDraw(canvas);
 
+        if (needDivider && modern) {
+            if (com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getDisableDividers() || modernSeparatorPaint == null) return;
+            canvas.drawRect(dp(16), getMeasuredHeight() - 1, getMeasuredWidth() - dp(16), getMeasuredHeight(), modernSeparatorPaint);
+            return;
+        }
         if (needDivider) {
             Paint dividerPaint = Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider);
             if (dividerPaint == null) dividerPaint = Theme.dividerPaint;

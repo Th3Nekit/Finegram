@@ -34,6 +34,7 @@ import org.telegram.ui.SettingsActivity;
 import java.util.ArrayList;
 
 import kotlin.Pair;
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.crash.CrashLogs;
 import com.th3nekit.finegram.core.helpers.AppRestartHelper;
 import com.th3nekit.finegram.core.helpers.DeeplinkHelper;
@@ -59,8 +60,8 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
     private final int newYearRow = 15;
     private final int messagesRow = 16;
     private final int profilesRow = 17;
-
-
+    private final int badgesRow = 18;
+    private final int whatsNewRow = 19;
 
     public ActionBarMenuItem otherItem;
 
@@ -155,6 +156,20 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
             fillSearchItems(items);
             return;
         }
+        if (FinegramAppearanceConfig.INSTANCE.getWhatsNewSection()) {
+            items.add(UItem.asShadow(null));
+            items.add(
+                    SettingsActivity.SettingCell.Factory.of(
+                            whatsNewRow,
+                            IconBackgroundColors.CYAN.top, IconBackgroundColors.CYAN.bottom,
+                            R.drawable.fg_settings_new,
+                            getString(R.string.FG_WhatsNew),
+                            getString(R.string.FG_WhatsNew_Desc),
+                            true
+                    )
+            .slug("cg_whats_new"));
+            items.add(UItem.asShadow(null));
+        }
         items.add(UItem.asHeader(getString(R.string.FG_Menu_Interface)));
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
@@ -207,6 +222,16 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
                         true
                 )
         .slug("cg_messages_profiles"));
+        items.add(
+                SettingsActivity.SettingCell.Factory.of(
+                        badgesRow,
+                        IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom,
+                        R.drawable.fg_settings_badges,
+                        getString(R.string.FG_Badges),
+                        getString(R.string.FGP_Badges_Desc),
+                        true
+                )
+        .slug("cg_badges"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.FG_Menu_Media)));
@@ -329,6 +354,10 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramPreferencesNavigator.INSTANCE.createMessages(this);
         } else if (item.id == profilesRow) {
             FinegramPreferencesNavigator.INSTANCE.createMessagesAndProfiles(this);
+        } else if (item.id == whatsNewRow) {
+            presentFragment(new WhatsNewPreferencesEntry());
+        } else if (item.id == badgesRow) {
+            presentFragment(new com.th3nekit.finegram.badges.ui.FGBadgesPreferencesEntry());
         } else if (item.id == newYearRow) {
             presentFragment(new NewYearPreferencesEntry());
         } else if (item.id == playerRow) {
@@ -396,6 +425,11 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
         o.add(R.drawable.msg_photo_settings_solar, getString(R.string.FG_ImportSettings), () -> BackupHelper.INSTANCE.importSettings(this));
         o.add(R.drawable.msg_reset_solar, getString(R.string.FG_ResetSettings), true, () -> BackupHelper.INSTANCE.resetSettings(this));
         o.addGap();
+        final boolean whatsNew = FinegramAppearanceConfig.INSTANCE.getWhatsNewSection();
+        o.add(R.drawable.fg_settings_new, getString(whatsNew ? R.string.FG_WhatsNew_Hide : R.string.FG_WhatsNew_Show), () -> {
+            FinegramAppearanceConfig.INSTANCE.setWhatsNewSection(!whatsNew);
+            updateRows(true);
+        });
         o.add(R.drawable.bug_solar, getString(R.string.FG_CopyReportDetails), () -> {
             AndroidUtilities.addToClipboard(CrashLogs.getReportMessage() + "\n\n#bug");
             BulletinFactory.of(this).createErrorBulletin(getString(R.string.FG_ReportDetailsCopied))
@@ -418,4 +452,9 @@ public class FGPreferencesEntry extends BaseCGPreferencesEntry {
         return DeeplinkHelper.DeepLinksRepo.FG_Settings;
     }
 
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        if (BackupHelper.onPickerResult(this, requestCode, resultCode, data)) return;
+        super.onActivityResultFragment(requestCode, resultCode, data);
+    }
 }

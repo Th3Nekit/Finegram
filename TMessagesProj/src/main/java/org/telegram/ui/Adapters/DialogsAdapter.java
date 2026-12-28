@@ -1038,7 +1038,7 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     cell.isHiddenInCommunity = communityId != 0 && ChatObject.isHiddenInCommunity(currentAccount, dialog.id);
                     boolean cardSections = com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getChatListSections();
                     boolean hideDividers = com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getDisableDividers();
-                    cell.useSeparator = !cardSections && !hideDividers && (i + 1 < getItemCount()) && getItemViewType(i + 1) == VIEW_TYPE_DIALOG;
+                    cell.useSeparator = !cardSections && !hideDividers && hasRowBelow(i);
                     cell.fullSeparator = false;
                     if (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT) {
                         if (AndroidUtilities.isTablet()) {
@@ -1257,6 +1257,15 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
     @Override
     public int getItemViewType(int i) {
         return itemInternals.get(i).viewType;
+    }
+
+    private boolean hasRowBelow(int i) {
+        if (i + 1 >= getItemCount()) {
+            return false;
+        }
+        final int next = getItemViewType(i + 1);
+        return next == VIEW_TYPE_DIALOG || next == VIEW_TYPE_DIALOG_COMMUNITY || next == VIEW_TYPE_FLICKER
+                || next == VIEW_TYPE_LAST_EMPTY || next == VIEW_TYPE_NEW_CHAT_HINT;
     }
 
     public void moveDialogs(RecyclerListView recyclerView, int fromPosition, int toPosition) {

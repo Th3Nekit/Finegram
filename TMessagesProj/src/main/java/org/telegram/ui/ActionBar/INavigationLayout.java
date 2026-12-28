@@ -18,7 +18,6 @@ import android.widget.FrameLayout;
 import androidx.core.util.Supplier;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BackButtonMenu;
 import org.telegram.ui.DialogsActivity;
 
@@ -243,31 +242,6 @@ public interface INavigationLayout {
     }
 
     default boolean presentFragment(BaseFragment fragment) {
-        if (fragment instanceof ChatActivity && (FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenChat() || FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenEncrypted())) {
-            if (FinegramCoreConfig.isDevBuild()) FileLog.d("fragment is chat activity");
-
-            Bundle args = fragment.getArguments();
-            if (args == null) {
-                return false;
-            }
-
-            long userID = args.getLong("user_id");
-            long chatID = args.getLong("chat_id");
-            int encID = args.getInt("enc_id");
-
-            if (getParentActivity() != null && fragment.getChatsPasswordHelper().shouldRequireBiometrics(userID, chatID, encID)) {
-                FGBiometricPrompt.prompt(getParentActivity(),
-                        () -> {
-                            fragment.getChatsPasswordHelper().rememberUnlocked(userID, chatID, encID);
-                            presentFragment(new NavigationParams(fragment));
-                        }
-                );
-                return true;
-            }
-
-            return presentFragment(new NavigationParams(fragment));
-        }
-
         if (fragment instanceof DialogsActivity && FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenArchive()) {
             if (FinegramCoreConfig.isDevBuild()) FileLog.d("fragment is dialogs activity");
 
@@ -278,19 +252,16 @@ public interface INavigationLayout {
 
             int folderId = args.getInt("folderId");
 
-            if (folderId == 1 && fragment.getChatsPasswordHelper().isArchiveLocked()) {
+            if (folderId == 1 && fragment.getChatsPasswordHelper().checkBiometricAvailable() && fragment.getChatsPasswordHelper().isArchiveLocked()) {
                 if (getParentActivity() == null) {
                     return false;
                 }
-                long generation = fragment.getChatsPasswordHelper().getArchiveAuthGeneration();
-                if (generation < 0) {
+                if (fragment.getChatsPasswordHelper().getArchiveAuthGeneration() < 0) {
                     return false;
                 }
-                FGBiometricPrompt.prompt(getParentActivity(), () -> {
-                    if (fragment.getChatsPasswordHelper().rememberArchiveUnlocked(generation)) {
-                        presentFragment(new NavigationParams(fragment));
-                    }
-                });
+                long userId = fragment.getUserConfig().clientUserId;
+                FGBiometricPrompt.prompt(getParentActivity(), () -> fragment.getChatsPasswordHelper()
+                        .unlockArchive(userId, () -> presentFragment(new NavigationParams(fragment))));
                 return true;
             }
 
@@ -313,92 +284,11 @@ public interface INavigationLayout {
 
     @Deprecated
     default boolean presentFragment(BaseFragment fragment, boolean removeLast, boolean forceWithoutAnimation, boolean check, boolean preview) {
-        if (!(fragment instanceof ChatActivity) || check) {
-            return presentFragment(new NavigationParams(fragment).setRemoveLast(removeLast).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(check).setPreview(preview));
-        }
-
-        if (!(FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenChat() || FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenEncrypted())) {
-            return presentFragment(
-                    new NavigationParams(fragment)
-                            .setRemoveLast(removeLast)
-                            .setNoAnimation(forceWithoutAnimation)
-                            .setCheckPresentFromDelegate(check)
-                            .setPreview(preview)
-            );
-        }
-
-        if (FinegramCoreConfig.isDevBuild()) FileLog.d("fragment is ChatActivity");
-
-        Bundle args = fragment.getArguments();
-        if (args == null) {
-            return false;
-        }
-
-        long userID = args.getLong("user_id");
-        long chatID = args.getLong("chat_id");
-        int encID = args.getInt("enc_id");
-
-        if (getParentActivity() != null && fragment.getChatsPasswordHelper().shouldRequireBiometrics(userID, chatID, encID)) {
-            FGBiometricPrompt.prompt(getParentActivity(), () -> {
-                fragment.getChatsPasswordHelper().rememberUnlocked(userID, chatID, encID);
-                presentFragment(
-                        new NavigationParams(fragment)
-                                .setRemoveLast(removeLast)
-                                .setNoAnimation(forceWithoutAnimation)
-                                .setCheckPresentFromDelegate(check)
-                                .setPreview(preview)
-                );
-            });
-
-            return true;
-        }
         return presentFragment(new NavigationParams(fragment).setRemoveLast(removeLast).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(check).setPreview(preview));
     }
 
     @Deprecated
     default boolean presentFragment(BaseFragment fragment, boolean removeLast, boolean forceWithoutAnimation, boolean check, boolean preview, ActionBarPopupWindow.ActionBarPopupWindowLayout menuView) {
-        if (!(fragment instanceof ChatActivity)) {
-            return presentFragment(new NavigationParams(fragment).setRemoveLast(removeLast).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(check).setPreview(preview).setMenuView(menuView));
-        }
-
-        if (!(FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenChat() || FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenEncrypted())) {
-            return presentFragment(
-                    new NavigationParams(fragment)
-                            .setRemoveLast(removeLast)
-                            .setNoAnimation(forceWithoutAnimation)
-                            .setCheckPresentFromDelegate(check)
-                            .setPreview(preview)
-                            .setMenuView(menuView)
-            );
-        }
-
-        if (FinegramCoreConfig.isDevBuild()) {
-            if (FinegramCoreConfig.isDevBuild()) FileLog.d("fragment is chat activity");
-        }
-
-        Bundle args = fragment.getArguments();
-        if (args == null) {
-            return false;
-        }
-
-        long userID = args.getLong("user_id");
-        long chatID = args.getLong("chat_id");
-        int encID = args.getInt("enc_id");
-
-        if (getParentActivity() != null && fragment.getChatsPasswordHelper().shouldRequireBiometrics(userID, chatID, encID)) {
-            FGBiometricPrompt.prompt(getParentActivity(), () -> {
-                fragment.getChatsPasswordHelper().rememberUnlocked(userID, chatID, encID);
-                presentFragment(
-                        new NavigationParams(fragment)
-                                .setRemoveLast(removeLast)
-                                .setNoAnimation(forceWithoutAnimation)
-                                .setCheckPresentFromDelegate(check)
-                                .setPreview(preview)
-                                .setMenuView(menuView)
-                );
-            });
-            return true;
-        }
         return presentFragment(new NavigationParams(fragment).setRemoveLast(removeLast).setNoAnimation(forceWithoutAnimation).setCheckPresentFromDelegate(check).setPreview(preview).setMenuView(menuView));
     }
 

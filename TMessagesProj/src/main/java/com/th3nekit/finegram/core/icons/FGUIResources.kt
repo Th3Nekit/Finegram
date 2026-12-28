@@ -13,11 +13,14 @@ import android.annotation.SuppressLint
 import android.content.res.*
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.Drawable
 import android.util.LongSparseArray
 import com.th3nekit.finegram.core.FinegramLogger
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig
 import com.th3nekit.finegram.core.icons.icon_replaces.BaseIconReplace
+import com.th3nekit.finegram.core.icons.icon_replaces.SolarIconReplace
 import com.th3nekit.finegram.core.icons.pack.IconPackManager
 import com.th3nekit.finegram.core.icons.pack.IconPackRaster
 
@@ -120,6 +123,15 @@ class FGUIResources(private val wrapped: Resources) : Resources(wrapped.assets, 
         }
         return (drawable.constantState?.newDrawable(wrapped, theme)?.mutate() ?: drawable).also {
             it.colorFilter = drawable.colorFilter
+        }
+    }
+
+    fun getLargeDrawable(id: Int, sizePx: Int, color: Int): Drawable {
+        IconPackManager.drawableFor(id, wrapped, sizePx = sizePx)?.let { return it }
+        val replaced = activeReplacement.wrap(id)
+        val vector = if (replaced != id) replaced else SolarIconReplace().wrap(id)
+        return wrapped.getDrawable(vector, null).mutate().also {
+            it.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
         }
     }
 

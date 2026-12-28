@@ -340,7 +340,6 @@ public class FGStoreCell extends FrameLayout {
     protected void onDraw(@NonNull Canvas canvas) {
         final float centerY = getMeasuredHeight() / 2f;
 
-
         final float width = buttonWidth();
         final float top = dp(12);
         buttonRect.set(getMeasuredWidth() - dp(16) - width, top,

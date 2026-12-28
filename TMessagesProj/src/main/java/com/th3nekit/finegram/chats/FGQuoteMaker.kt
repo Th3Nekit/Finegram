@@ -31,6 +31,7 @@ import android.view.View
 import androidx.core.graphics.ColorUtils
 import com.th3nekit.finegram.core.FinegramLogger
 import com.th3nekit.finegram.core.ui.FGAvatars
+import com.th3nekit.finegram.privacy.FGDeletedMark
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ChatObject
 import org.telegram.messenger.DialogObject
@@ -76,7 +77,8 @@ class FGQuoteMaker(
         @JvmField val replies: Boolean,
         @JvmField val rounded: Boolean,
         @JvmField val header: Boolean,
-        @JvmField val reactions: Boolean = true
+        @JvmField val reactions: Boolean = true,
+        @JvmField val marks: Boolean = true
     )
 
     private class Palette(
@@ -125,7 +127,8 @@ class FGQuoteMaker(
         val label: StaticLayout?,
         val wave: Boolean,
         val time: String,
-        val timeWidth: Float,
+        val deleted: String,
+        val edited: String,
         val reactions: List<ReactionPill>
     ) {
         val bare: Boolean
@@ -155,6 +158,9 @@ class FGQuoteMaker(
         var showReactions = false
         var timeBaseline = 0f
         var showTime = false
+        var stamp = ""
+        var stampWidth = 0f
+        var stampAccent = 0
         var timeOnMedia = false
         val path = Path()
     }
@@ -170,6 +176,7 @@ class FGQuoteMaker(
     private val replyTextPaint = newPaint(13f, false)
     private val labelPaint = newPaint(15f, true)
     private val timePaint = newPaint(11.5f, false)
+    private val deletedColor = FGDeletedMark.color()
     private val headerPaint = newPaint(13.5f, true)
     private val reactionPaint = newPaint(12f, true)
 
@@ -241,6 +248,8 @@ class FGQuoteMaker(
         get() = parts.isEmpty()
 
     fun hasAnyReactions(): Boolean = parts.any { it.reactions.isNotEmpty() }
+
+    fun hasAnyMarks(): Boolean = parts.any { it.deleted.isNotEmpty() || it.edited.isNotEmpty() }
 
     fun build(style: Style): Scene = Scene(style)
 
@@ -416,7 +425,31 @@ class FGQuoteMaker(
         return Header(layout(titleText, headerPaint, limit.toInt(), 1), day, timePaint.measureText(day), receiver)
     }
 
+    private fun stamp(b: Bubble, style: Style) {
+        val part = b.part
+        val text = StringBuilder()
+        b.stampAccent = 0
+        if (style.marks && part.deleted.isNotEmpty()) {
+            text.append(part.deleted)
+            if (deletedColor != 0) {
+                b.stampAccent = text.length
+            }
+        }
+        if (style.marks && part.edited.isNotEmpty()) {
+            if (text.isNotEmpty()) text.append(", ")
+            text.append(part.edited)
+            if (style.time) text.append(' ').append(part.time)
+        } else if (style.time) {
+            if (text.isNotEmpty()) text.append(", ")
+            text.append(part.time)
+        }
+        b.stamp = text.toString()
+        b.stampWidth = timePaint.measureText(b.stamp)
+        b.showTime = b.stamp.isNotEmpty()
+    }
+
     private fun measure(b: Bubble, style: Style) {
+        stamp(b, style)
         val part = b.part
         val nameLayout = part.author.nameLayout
         val nameHeight = nameLayout.height.toFloat()
@@ -440,9 +473,8 @@ class FGQuoteMaker(
             b.mediaTop = top
             b.mediaWidth = box
             b.mediaHeight = box
-            b.w = width
+            b.w = if (b.showTime) max(width, b.stampWidth + px(24f)) else width
             b.h = top + box
-            b.showTime = style.time
             b.timeOnMedia = true
             return
         }
@@ -483,8 +515,8 @@ class FGQuoteMaker(
             b.textTop = top
             top += text.height
             inner = max(inner, text.width.toFloat())
-            if (style.time) {
-                val need = part.lastLineWidth + px(8f) + part.timeWidth
+            if (b.showTime) {
+                val need = part.lastLineWidth + px(8f) + b.stampWidth
                 if (!part.lastLineRtl && need <= maxText) {
                     inner = max(inner, need)
                     b.timeBaseline = b.textTop + text.getLineBaseline(text.lineCount - 1)
@@ -497,8 +529,8 @@ class FGQuoteMaker(
             val used = px(42f) + label.getLineWidth(0)
             inner = max(inner, used)
             top += px(36f)
-            if (style.time) {
-                val need = used + px(8f) + part.timeWidth
+            if (b.showTime) {
+                val need = used + px(8f) + b.stampWidth
                 if (need <= maxText) {
                     inner = max(inner, need)
                     b.timeBaseline = b.labelTop + px(23f)
@@ -506,11 +538,11 @@ class FGQuoteMaker(
                     ownLine = true
                 }
             }
-        } else if (media == null && style.time) {
+        } else if (media == null && b.showTime) {
             ownLine = true
         }
         if (ownLine) {
-            inner = max(inner, part.timeWidth)
+            inner = max(inner, b.stampWidth)
             top += px(14f)
             b.timeBaseline = top - px(1f)
         }
@@ -541,8 +573,7 @@ class FGQuoteMaker(
         }
 
         val mediaOnly = media != null && text == null && label == null && !showReactions
-        b.showTime = style.time
-        b.timeOnMedia = style.time && mediaOnly
+        b.timeOnMedia = b.showTime && mediaOnly
         b.w = inner + padH * 2
         b.h = if (mediaOnly) top else top + px(7f)
     }
@@ -752,17 +783,27 @@ class FGQuoteMaker(
     private fun drawTime(canvas: Canvas, b: Bubble, palette: Palette) {
         val part = b.part
         if (b.timeOnMedia) {
-            val right = b.x + b.mediaLeft + b.mediaWidth - px(6f)
+            val pill = b.stampWidth + px(12f)
+            val left = max(b.x + b.mediaLeft + px(6f), b.x + b.mediaLeft + b.mediaWidth - px(6f) - pill)
             val bottom = b.y + b.mediaTop + b.mediaHeight - px(6f)
-            rect.set(right - part.timeWidth - px(12f), bottom - px(19f), right, bottom)
+            rect.set(left, bottom - px(19f), left + pill, bottom)
             fill.color = if (part.bare) Theme.multAlpha(palette.bubble, 0.92f) else 0x66000000
             canvas.drawRoundRect(rect, px(9.5f), px(9.5f), fill)
-            timePaint.color = if (part.bare) palette.secondary else Color.WHITE
-            canvas.drawText(part.time, rect.left + px(6f), bottom - px(5.5f), timePaint)
+            drawStamp(canvas, b, rect.left + px(6f), bottom - px(5.5f), if (part.bare) palette.secondary else Color.WHITE)
         } else {
-            timePaint.color = palette.secondary
-            canvas.drawText(part.time, b.x + b.w - px(11f) - part.timeWidth, b.y + b.timeBaseline, timePaint)
+            drawStamp(canvas, b, b.x + b.w - px(11f) - b.stampWidth, b.y + b.timeBaseline, palette.secondary)
         }
+    }
+
+    private fun drawStamp(canvas: Canvas, b: Bubble, x: Float, y: Float, color: Int) {
+        var start = x
+        if (b.stampAccent > 0) {
+            timePaint.color = deletedColor
+            canvas.drawText(b.stamp, 0, b.stampAccent, start, y, timePaint)
+            start += timePaint.measureText(b.stamp, 0, b.stampAccent)
+        }
+        timePaint.color = color
+        canvas.drawText(b.stamp, b.stampAccent, b.stamp.length, start, y, timePaint)
     }
 
     private fun drawGlyph(canvas: Canvas, box: RectF, wave: Boolean, color: Int) {
@@ -872,9 +913,15 @@ class FGQuoteMaker(
             label = label,
             wave = message.isVoice() || message.isMusic(),
             time = time,
-            timeWidth = timePaint.measureText(time),
+            deleted = FGDeletedMark.text(message),
+            edited = if (isEdited(message)) LocaleController.getString(R.string.EditedMessage) else "",
             reactions = reactionsOf(message)
         )
+    }
+
+    private fun isEdited(message: MessageObject): Boolean {
+        val owner = message.messageOwner
+        return !message.scheduled && !owner.edit_hide && owner.flags and TLRPC.MESSAGE_FLAG_EDITED != 0
     }
 
     private fun reactionsOf(message: MessageObject): List<ReactionPill> {
@@ -985,7 +1032,7 @@ class FGQuoteMaker(
             replyNamePaint, width.toFloat(), TextUtils.TruncateAt.END
         )
         val name = layout(nameText, replyNamePaint, width, 1)
-        val raw = bodyOf(source) ?: source.messageText?.takeIf { it.isNotBlank() }
+        val raw = (bodyOf(source) ?: source.messageText?.takeIf { it.isNotBlank() })?.let { hideSpoilers(it) }
         val text = raw?.let {
             val line = TextUtils.ellipsize(
                 firstLine(restyle(it, replyTextPaint)), replyTextPaint, width.toFloat(), TextUtils.TruncateAt.END
@@ -998,6 +1045,20 @@ class FGQuoteMaker(
             height += text.height + px(1f)
         }
         return Reply(author, name, text, used, height)
+    }
+
+    private fun hideSpoilers(source: CharSequence): CharSequence {
+        val spanned = source as? Spanned ?: return source
+        val spans = spanned.getSpans(0, spanned.length, TextStyleSpan::class.java).filter { it.isSpoiler() }
+        if (spans.isEmpty()) return source
+        val out = SpannableStringBuilder(source)
+        for (span in spans) {
+            val start = out.getSpanStart(span)
+            val end = out.getSpanEnd(span)
+            if (start < 0 || end <= start) continue
+            out.replace(start, end, "\u2592".repeat(min(end - start, 24)))
+        }
+        return out
     }
 
     private fun labelOf(message: MessageObject): StaticLayout? {

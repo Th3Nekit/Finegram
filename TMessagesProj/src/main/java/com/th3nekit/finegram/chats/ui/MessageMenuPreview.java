@@ -71,6 +71,10 @@ public final class MessageMenuPreview {
         return Math.max(viewportLeft, Math.min(left, viewportRight - menuWidth));
     }
 
+    public static float centeredLeft(float center, float menuWidth, float viewportLeft, float viewportRight) {
+        return Math.max(viewportLeft, Math.min(center - menuWidth / 2f, viewportRight - menuWidth));
+    }
+
     public static float actionMenuLeft(float bubbleLeft, float bubbleRight, float menuWidth,
                                        float viewportLeft, float viewportRight, boolean outgoing) {
         float left;

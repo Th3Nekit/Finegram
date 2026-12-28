@@ -2,14 +2,28 @@
 
 package com.th3nekit.finegram.chats.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.graphics.Canvas;
 import android.os.Build;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Components.CubicBezierInterpolator;
+
+import java.util.ArrayList;
+import java.util.WeakHashMap;
 
 public final class MessageMenuMotion {
+    private static final long HOLD_COMPRESS_MS = 90;
+    private static final long HOLD_MIN_MS = 200;
+
     public static boolean isEnabled() {
         return SharedConfig.animationsEnabled()
                 && !AndroidUtilities.isAccessibilityTouchExplorationEnabled()
@@ -56,112 +70,159 @@ public final class MessageMenuMotion {
         return (float) ((1 - (1 + 10 * t) * Math.exp(-10 * t)) / end);
     }
 
-    public static float liftScale(float progress, int viewHeight, int viewportHeight) {
-        if (!isEnabled() || viewHeight <= 0 || viewportHeight <= 0 || viewHeight > viewportHeight * 0.55f) {
-            return 1f;
-        }
+    public static float liftScale(float progress, float from, int viewHeight, int viewportHeight) {
+        if (!isEnabled()) return 1f;
+        final float to = viewHeight <= 0 || viewportHeight <= 0 || viewHeight > viewportHeight * 0.55f ? 1f : 1.024f;
         float p = Float.isNaN(progress) ? 0f : Math.max(0f, Math.min(1f, progress));
-        return 1f + 0.024f * spring(p);
+        return from + (to - from) * spring(p);
+    }
+
+    public static float heldScale(View cell) {
+        final Hold hold = holds.get(cell);
+        return hold == null ? 1f : hold.scale;
     }
 
     public static void cancel(View menu) {
         menu.animate().cancel();
     }
 
-    private static final java.util.WeakHashMap<View, ValueAnimator> holdAnimators = new java.util.WeakHashMap<>();
+    private static final class Hold {
+        final ArrayList<View> cells = new ArrayList<>();
+        Runnable pending;
+        ValueAnimator animator;
+        float scale = 1f;
+        float height;
 
-    private static void invalidateCellParent(View cell) {
-        if (cell instanceof org.telegram.ui.Cells.ChatMessageCell
-                && ((org.telegram.ui.Cells.ChatMessageCell) cell).drawBackgroundInParent()
-                && cell.getParent() instanceof View) {
-            ((View) cell.getParent()).invalidate();
+        void apply(float value) {
+            scale = value;
+            for (int i = 0; i < cells.size(); i++) {
+                View cell = cells.get(i);
+                cell.setScaleX(value);
+                cell.setScaleY(value);
+                if (cell.getParent() instanceof View) {
+                    ((View) cell.getParent()).invalidate();
+                }
+            }
         }
     }
 
-    private static void applyBubblePivot(View cell) {
-        float px = cell.getMeasuredWidth() * 0.5f;
-        float py = cell.getMeasuredHeight() * 0.5f;
-        if (cell instanceof org.telegram.ui.Cells.ChatMessageCell) {
-            org.telegram.ui.Cells.ChatMessageCell msgCell = (org.telegram.ui.Cells.ChatMessageCell) cell;
-            int left = msgCell.getBackgroundDrawableLeft();
-            int right = msgCell.getBackgroundDrawableRight();
-            int top = msgCell.getBackgroundDrawableTop();
-            int bottom = msgCell.getBackgroundDrawableBottom();
-            if (right > left) {
-                px = (left + right) * 0.5f;
+    private static final WeakHashMap<View, Hold> holds = new WeakHashMap<>();
+
+    private static void collect(Hold hold, View cell) {
+        hold.cells.add(cell);
+        float left = 0, top = 0, right = cell.getMeasuredWidth(), bottom = cell.getMeasuredHeight();
+        if (cell instanceof ChatMessageCell) {
+            MessageObject.GroupedMessages group = ((ChatMessageCell) cell).getCurrentMessagesGroup();
+            if (group != null && cell.getParent() instanceof ViewGroup) {
+                ViewGroup list = (ViewGroup) cell.getParent();
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    View child = list.getChildAt(i);
+                    if (child != cell && child instanceof ChatMessageCell
+                            && ((ChatMessageCell) child).getCurrentMessagesGroup() == group) {
+                        hold.cells.add(child);
+                    }
+                }
             }
-            if (bottom > top) {
-                py = cell.getPaddingTop() + (top + bottom) * 0.5f;
+            left = top = Float.MAX_VALUE;
+            right = bottom = -Float.MAX_VALUE;
+            for (int i = 0; i < hold.cells.size(); i++) {
+                ChatMessageCell item = (ChatMessageCell) hold.cells.get(i);
+                float x = item.getLeft() - cell.getLeft();
+                float y = item.getTop() - cell.getTop() + item.getPaddingTop();
+                left = Math.min(left, x + item.getBackgroundDrawableLeft());
+                top = Math.min(top, y + item.getBackgroundDrawableTop());
+                right = Math.max(right, x + item.getBackgroundDrawableRight());
+                bottom = Math.max(bottom, y + item.getBackgroundDrawableBottom());
+            }
+            if (right <= left) {
+                left = 0;
+                right = cell.getMeasuredWidth();
+            }
+            if (bottom <= top) {
+                top = 0;
+                bottom = cell.getMeasuredHeight();
             }
         }
-        cell.setPivotX(px);
-        cell.setPivotY(py);
+        hold.height = bottom - top;
+        for (int i = 0; i < hold.cells.size(); i++) {
+            View item = hold.cells.get(i);
+            item.setPivotX((left + right) * 0.5f + cell.getLeft() - item.getLeft());
+            item.setPivotY((top + bottom) * 0.5f + cell.getTop() - item.getTop());
+        }
+    }
+
+    public static void scaleHeld(Canvas canvas, View cell) {
+        if (holds.isEmpty() || cell.getScaleX() == 1f) return;
+        for (Hold hold : holds.values()) {
+            if (hold.cells.contains(cell)) {
+                canvas.scale(cell.getScaleX(), cell.getScaleY(), cell.getPivotX(), cell.getPivotY() - cell.getPaddingTop());
+                return;
+            }
+        }
     }
 
     public static void beginHoldCompress(View cell) {
         if (cell == null || !isEnabled()) return;
-        if (cell instanceof org.telegram.ui.Cells.ChatMessageCell
-                && ((org.telegram.ui.Cells.ChatMessageCell) cell).getCurrentMessagesGroup() != null) {
-            return;
-        }
-        ValueAnimator prev = holdAnimators.remove(cell);
-        if (prev != null) prev.cancel();
-        cell.animate().cancel();
-        applyBubblePivot(cell);
-        ValueAnimator anim = ValueAnimator.ofFloat(cell.getScaleX(), 0.968f);
-        anim.setStartDelay(75);
-        anim.setDuration(220);
-        anim.setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT);
-        anim.addUpdateListener(a -> {
-            float s = (float) a.getAnimatedValue();
-            cell.setScaleX(s);
-            cell.setScaleY(s);
-            invalidateCellParent(cell);
-        });
-        anim.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (holdAnimators.get(cell) == animation) {
-                    holdAnimators.remove(cell);
-                }
+        releaseHoldCompress(cell, true);
+        Hold hold = new Hold();
+        holds.put(cell, hold);
+        hold.pending = () -> {
+            hold.pending = null;
+            if (holds.get(cell) != hold) return;
+            if (!cell.isAttachedToWindow()) {
+                holds.remove(cell);
+                return;
             }
-        });
-        holdAnimators.put(cell, anim);
-        anim.start();
+            collect(hold, cell);
+            for (int i = 0; i < hold.cells.size(); i++) {
+                hold.cells.get(i).animate().cancel();
+            }
+            animate(cell, hold, Math.max(0.968f, 1f - AndroidUtilities.dp(16) / Math.max(1f, hold.height)), HOLD_COMPRESS_MS);
+        };
+        AndroidUtilities.runOnUIThread(hold.pending, Math.max(HOLD_MIN_MS, ViewConfiguration.getLongPressTimeout() - HOLD_COMPRESS_MS));
     }
 
     public static void releaseHoldCompress(View cell, boolean immediate) {
         if (cell == null) return;
-        ValueAnimator prev = holdAnimators.remove(cell);
-        if (prev != null) prev.cancel();
-        cell.animate().cancel();
-        if (immediate || !isEnabled() || Math.abs(cell.getScaleX() - 1f) < 0.001f) {
-            cell.setScaleX(1f);
-            cell.setScaleY(1f);
-            invalidateCellParent(cell);
+        Hold hold = holds.get(cell);
+        if (hold == null) return;
+        if (hold.pending != null) {
+            AndroidUtilities.cancelRunOnUIThread(hold.pending);
+            hold.pending = null;
+        }
+        if (hold.animator != null) {
+            hold.animator.cancel();
+            hold.animator = null;
+        }
+        if (immediate || !isEnabled() || Math.abs(hold.scale - 1f) < 0.001f) {
+            hold.apply(1f);
+            holds.remove(cell);
             return;
         }
-        ValueAnimator anim = ValueAnimator.ofFloat(cell.getScaleX(), 1f);
-        anim.setDuration(160);
-        anim.setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT);
+        animate(cell, hold, 1f, 160);
+    }
+
+    private static void animate(View cell, Hold hold, float target, long duration) {
+        ValueAnimator anim = ValueAnimator.ofFloat(hold.scale, target);
+        hold.animator = anim;
+        anim.setDuration(duration);
+        anim.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         anim.addUpdateListener(a -> {
-            float s = (float) a.getAnimatedValue();
-            cell.setScaleX(s);
-            cell.setScaleY(s);
-            invalidateCellParent(cell);
-        });
-        anim.addListener(new android.animation.AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(android.animation.Animator animation) {
-                if (holdAnimators.get(cell) == animation) {
-                    holdAnimators.remove(cell);
-                }
-                cell.setScaleX(1f);
-                cell.setScaleY(1f);
-                invalidateCellParent(cell);
+            if (hold.animator == a) {
+                hold.apply((float) a.getAnimatedValue());
             }
         });
-        holdAnimators.put(cell, anim);
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (hold.animator != animation) return;
+                hold.animator = null;
+                hold.apply(target);
+                if (target == 1f && holds.get(cell) == hold) {
+                    holds.remove(cell);
+                }
+            }
+        });
         anim.start();
     }
 }

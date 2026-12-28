@@ -21,8 +21,12 @@ sealed class CachedPreference<T>(
 
     protected abstract fun readFromPreferences(): T
 
+    internal fun stored(): T = readFromPreferences()
+
     internal abstract fun forget()
 }
+
+internal fun SharedPreferences.effectiveValues(): Map<String, Any> = PreferenceCache.snapshot(this)
 
 private object PreferenceCache {
 
@@ -40,6 +44,17 @@ private object PreferenceCache {
             HashMap()
         }
         keys.getOrPut(key) { ArrayList(1) }.add(preference)
+    }
+
+    fun snapshot(preferences: SharedPreferences): Map<String, Any> {
+        val entries = synchronized(this) {
+            watched[preferences]?.mapNotNull { (key, list) -> list.firstOrNull()?.let { key to it } }
+        } ?: return emptyMap()
+        val values = HashMap<String, Any>(entries.size)
+        for ((key, preference) in entries) {
+            runCatching { preference.stored() }.getOrNull()?.let { values[key] = it }
+        }
+        return values
     }
 
     @Synchronized

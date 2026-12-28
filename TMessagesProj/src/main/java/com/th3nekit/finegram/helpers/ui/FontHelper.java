@@ -219,7 +219,6 @@ public class FontHelper {
         return italicSupported;
     }
 
-
     private static boolean isDifferentTypeface(Typeface a, Typeface b) {
         PAINT.setTypeface(a);
         float widthA = PAINT.measureText(TEST_TEXT);

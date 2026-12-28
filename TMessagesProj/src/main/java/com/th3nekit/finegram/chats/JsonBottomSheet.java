@@ -21,8 +21,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.os.Build;
-import android.os.CountDownTimer;
-import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -59,10 +57,10 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -262,54 +260,31 @@ public class JsonBottomSheet extends BottomSheet {
     }
 
     public void colorizeJson(MessageObject messageObject) {
-        String jsonString;
-
-        if (forceUseGson(messageObject)) {
+        final boolean useGson = forceUseGson(messageObject);
+        final TLRPC.Message owner = messageObject.messageOwner;
+        Utilities.globalQueue.postRunnable(() -> {
+            CharSequence result;
             try {
-                jsonString = toPrettyJson(messageObject.messageOwner);
-            } catch (Exception e) {
+                String json;
+                if (useGson) {
+                    json = toPrettyJson(owner);
+                } else {
+                    ObjectMapper mapper = new ObjectMapper();
+                    mapper.enable(SerializationFeature.INDENT_OUTPUT);
+                    json = mapper.writeValueAsString(owner);
+                }
+                result = CodeHighlighting.getHighlighted(json, "json");
+            } catch (Throwable e) {
                 FinegramLogger.e(e);
-                FinegramMessagesConfig.INSTANCE.setJacksonJSON_Provider(true);
-                jsonString = getString(R.string.SafetyNetErrorOccurred);
+                FinegramMessagesConfig.INSTANCE.setJacksonJSON_Provider(useGson);
+                result = getString(R.string.SafetyNetErrorOccurred);
             }
-        } else {
-            try {
-                ObjectMapper mapper = new ObjectMapper();
-                mapper.enable(SerializationFeature.INDENT_OUTPUT);
-                jsonString = mapper.writeValueAsString(messageObject.messageOwner);
-            } catch (Exception e) {
-                FinegramLogger.e(e);
-                FinegramMessagesConfig.INSTANCE.setJacksonJSON_Provider(false);
-                jsonString = getString(R.string.SafetyNetErrorOccurred);
-            }
-        }
-
-        final SpannableString[] sb = new SpannableString[1];
-        String finalJsonString = jsonString;
-        AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
-        progressDialog.setCanCancel(false);
-        new CountDownTimer(forceUseGson(messageObject) ? 3000 : 400, 100) {
-            @Override
-            public void onTick(long millisUntilFinished) {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (progressDialog != null && !progressDialog.isShowing()) {
-                        progressDialog.show();
-                    }
-                });
-                sb[0] = CodeHighlighting.getHighlighted(finalJsonString, "json");
-            }
-
-            @Override
-            public void onFinish() {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (progressDialog != null && progressDialog.isShowing()) {
-                        progressDialog.dismiss();
-                    }
-                });
-                textView.setText(sb[0]);
-            }
-        }.start();
-        adapter.updateMainView(textViewContainer);
+            final CharSequence text = result;
+            AndroidUtilities.runOnUIThread(() -> {
+                textView.setText(text);
+                adapter.updateMainView(textViewContainer);
+            });
+        });
     }
 
     public void setFragment(BaseFragment fragment) {

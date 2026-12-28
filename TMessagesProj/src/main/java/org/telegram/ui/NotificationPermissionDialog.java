@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui;
 
 import org.telegram.messenger.FileLog;
@@ -132,6 +134,7 @@ public class NotificationPermissionDialog extends BottomSheet implements Notific
     public void updateCounter() {
         int counter = 0;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; ++a) {
+            if (!UserConfig.isValidAccount(a)) continue;
             MessagesStorage messagesStorage = MessagesStorage.getInstance(a);
             if (messagesStorage != null) {
                 counter += messagesStorage.getMainUnreadCount();

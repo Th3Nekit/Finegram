@@ -289,8 +289,9 @@ public class FGPluginHeaderCell extends LinearLayout implements Theme.Colorable 
                 tile.setMinimumHeight(dp(66));
                 tile.setPadding(dp(4), dp(10), dp(4), dp(10));
                 tile.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(
-                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider),
-                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false), 20f));
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.tileColor(resourcesProvider),
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false),
+                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.tileRadius()));
                 ImageView icon = new ImageView(getContext());
                 icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
                 icon.setImageResource(action.icon);

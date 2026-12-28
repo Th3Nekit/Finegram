@@ -207,7 +207,8 @@ public class ChatInputPreviewView extends FrameLayout {
         );
 
         if (chatActivityEnterView.messageEditText != null) {
-            chatActivityEnterView.messageEditText.setTranslationX(FinegramChatsConfig.INSTANCE.getIOSMessageInputField() ? 30 : 0);
+            chatActivityEnterView.messageEditText.setTranslationX(FinegramChatsConfig.INSTANCE.getIOSMessageInputField()
+                    ? dp(FinegramChatsConfig.INSTANCE.getHideSendAsChannel() ? 15 : 10) : 0);
             chatActivityEnterView.messageEditText.setText(null);
 
             chatActivityEnterView.messageEditText.setHintText(getString(R.string.TypeMessage));

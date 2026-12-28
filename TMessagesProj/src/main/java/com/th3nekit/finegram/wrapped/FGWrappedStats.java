@@ -227,9 +227,10 @@ public final class FGWrappedStats {
         Calendar to = Calendar.getInstance(timeZone);
         to.clear();
         if (period == PERIOD_YEAR) {
-            from.set(nowYear, Calendar.JANUARY, 1, 0, 0, 0);
-            to.set(nowYear + 1, Calendar.JANUARY, 1, 0, 0, 0);
-            year = nowYear;
+            int wrapped = wrappedYear(calendar);
+            from.set(wrapped, Calendar.JANUARY, 1, 0, 0, 0);
+            to.set(wrapped + 1, Calendar.JANUARY, 1, 0, 0, 0);
+            year = wrapped;
             month = -1;
         } else if (period == PERIOD_CURRENT_MONTH) {
             from.set(nowYear, nowMonth, 1, 0, 0, 0);
@@ -246,6 +247,11 @@ public final class FGWrappedStats {
         }
         start = (int) (from.getTimeInMillis() / 1000L);
         end = (int) (Math.min(to.getTimeInMillis(), now) / 1000L);
+    }
+
+    public static int wrappedYear(Calendar calendar) {
+        int year = calendar.get(Calendar.YEAR);
+        return calendar.get(Calendar.MONTH) == Calendar.JANUARY ? year - 1 : year;
     }
 
     public static int[] previousMonth() {

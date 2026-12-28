@@ -9,6 +9,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -29,6 +30,7 @@ public class StarRatingView extends View implements Theme.Colorable {
 
     private final AnimatedFloat isVisibleAnimator = new AnimatedFloat(this::onUpdateVisibilityFactor, 380, CubicBezierInterpolator.EASE_OUT_QUINT);
     private boolean isVisible;
+    private long openedAt;
 
     private Delegate delegate;
 
@@ -81,7 +83,11 @@ public class StarRatingView extends View implements Theme.Colorable {
 
     private void checkVisibility() {
         isVisible = isVisibleExternal && isVisibleInternal;
-        isVisibleAnimator.set(isVisible);
+        final boolean opening = openedAt == 0 || SystemClock.elapsedRealtime() - openedAt < 500;
+        isVisibleAnimator.set(isVisible, opening);
+        if (opening) {
+            onUpdateVisibilityFactor();
+        }
 
         setEnabled(isVisible);
         setClickable(isVisible);
@@ -110,6 +116,9 @@ public class StarRatingView extends View implements Theme.Colorable {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (openedAt == 0) {
+            openedAt = SystemClock.elapsedRealtime();
+        }
         drawable.debugUpdateStart();
     }
 

@@ -104,6 +104,10 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
+import com.th3nekit.finegram.badges.FGBadge;
+import com.th3nekit.finegram.badges.FGBadgeSpan;
+import com.th3nekit.finegram.badges.FGBadges;
+
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
@@ -1629,6 +1633,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private static final int SIDE_BUTTON_SPONSORED_MORE = 5;
     private static final int SIDE_BUTTON_EDIT = 7;
     private Drawable editSideDrawable;
+    private int editSideDrawableColor;
     float sideStartX, sideStartY;
     private float summarizeButtonX, summarizeButtonY;
 
@@ -1723,6 +1728,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     TLRPC.Chat currentChat;
     private TLRPC.FileLocation currentPhoto;
     private String currentNameString;
+    private List<FGBadge> currentNameBadges = Collections.emptyList();
     private Object currentNameStatus;
     private long currentNameBotVerificationId;
     private String nameStatusSlug;
@@ -2372,6 +2378,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         final RichMessageLayout layout = currentMessageObject.richLayout;
         return currentMessageObject.type == MessageObject.TYPE_ARTICLE && layout != null
             && layout.blocks.size() == 1 && layout.blocks.get(0) instanceof RichWidgetBlock;
+    }
+
+    private static float quotePressScale(ButtonBounce bounce, float height) {
+        final float amount = Utilities.clamp01(2f - height / dp(96));
+        return amount <= 0f ? 1f : bounce.getScale(0.01f * amount);
     }
 
     protected boolean checkTextBlockMotionEvent(MotionEvent event) {
@@ -3224,7 +3235,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         boolean result = false;
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            if (x >= drawTimeX && x <= drawTimeX + timeWidth && y >= drawTimeY && y <= drawTimeY + dp(20)) {
+            if (x >= drawTimeX + stickerTimeX && x <= drawTimeX + stickerTimeX + timeWidth && y >= drawTimeY && y <= drawTimeY + dp(20)) {
                 timePressed = true;
                 result = true;
                 invalidate();
@@ -5785,6 +5796,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         String newNameString = isNeedAuthorName() ? getAuthorName() : null;
+        if (currentNameString != null && !FGBadges.of(getAuthorPeer(currentMessageObject)).equals(currentNameBadges)) {
+            return true;
+        }
         if (currentNameString == null && newNameString != null || currentNameString != null && newNameString == null || currentNameString != null && !currentNameString.equals(newNameString)) {
             return true;
         }
@@ -9164,7 +9178,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     availableTimeWidth = photoWidth - dp(14);
                     backgroundWidth = photoWidth + dp(12);
 
-                    photoImage.setRoundRadius(0);
+                    photoImage.setRoundRadius(messageObject.isDice() || messageObject.isAnimatedEmoji() ? 0
+                            : dp(FinegramMessagesConfig.INSTANCE.getStickerCorners()));
                     canChangeRadius = false;
                     if (!messageObject.isOutOwner() && MessageObject.isPremiumSticker(messageObject.getDocument())) {
                         flipImage = true;
@@ -9226,7 +9241,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 messageObject.type == MessageObject.TYPE_EXTENDED_MEDIA_PREVIEW ||
                                 messageObject.type == MessageObject.TYPE_VIDEO ||
                                 messageObject.type == MessageObject.TYPE_GIF)) {
-                            photoWidth = getParentWidth() - dp(messageObject.getWideMessageBounds());
+                            photoWidth = getParentWidth() - dp(messageObject.getWideMessageBounds() + 8);
                             useFullWidth = true;
                         } else {
                             if (
@@ -9417,7 +9432,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 break;
                             }
                         }
-                        availableTimeWidth = firstLineWidth - dp(35);
+                        availableTimeWidth = Math.max(dp(40), firstLineWidth - dp(35) - (drawAvatar ? dp(48) : 0));
                     } else {
                         availableTimeWidth = photoWidth - dp(14);
                     }
@@ -14142,12 +14157,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             if (currentMessagesGroup == null || currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_RIGHT) != 0) {
                 right = getBackgroundDrawableRight() + transitionParams.deltaRight;
             } else {
-                int end, dWidth;
-                if (AndroidUtilities.isTablet()) {
-                    dWidth = AndroidUtilities.getMinTabletSide();
-                } else {
-                    dWidth = getParentWidth();
-                }
+                int end, dWidth = getGroupPhotosWidth();
                 int firstLineWidth = 0;
                 for (int a = 0; a < currentMessagesGroup.posArray.size(); a++) {
                     MessageObject.GroupedMessagePosition position = currentMessagesGroup.posArray.get(a);
@@ -14241,7 +14251,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                     AndroidUtilities.rectTmp.offset(blockRtl, 0);
 
                     if (block.quoteCollapse && block.collapsedBounce != null) {
-                        final float s = block.collapsedBounce.getScale(0.01f);
+                        final float s = quotePressScale(block.collapsedBounce, AndroidUtilities.rectTmp.height());
                         canvas.scale(s, s, AndroidUtilities.rectTmp.centerX(), AndroidUtilities.rectTmp.centerY());
                     }
 
@@ -14654,12 +14664,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             return maxWidth - backgroundWidth - dp(57);
         }
         if (currentMessagesGroup != null && !currentMessagesGroup.isDocuments) {
-            int dWidth;
-            if (AndroidUtilities.isTablet()) {
-                dWidth = AndroidUtilities.getMinTabletSide();
-            } else {
-                dWidth = getParentWidth();
-            }
+            int dWidth = getGroupPhotosWidth();
             int firstLineWidth = 0;
             for (int a = 0; a < currentMessagesGroup.posArray.size(); a++) {
                 MessageObject.GroupedMessagePosition position = currentMessagesGroup.posArray.get(a);
@@ -15972,6 +15977,12 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 if (widthForSign <= 0) {
                     signString = "";
                     width = 0;
+                    if (currentTimeString.length() > 2 && currentTimeString.charAt(0) == ',' && currentTimeString.charAt(1) == ' ') {
+                        final int separatorWidth = (int) Math.floor(Theme.chat_timePaint.measureText(", "));
+                        currentTimeString.delete(0, 2);
+                        timeTextWidth -= separatorWidth;
+                        timeWidth -= separatorWidth;
+                    }
                 } else {
                     signString = TextUtils.ellipsize(signString, Theme.chat_timePaint, widthForSign, TextUtils.TruncateAt.END);
                     width = widthForSign;
@@ -16129,6 +16140,9 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
         setAvatar(messageObject);
 
         measureTime(messageObject);
+        if (hasNewLineForTime && drawBackground && !mediaBackground && messageObject.type == MessageObject.TYPE_TEXT && !isCompactIn() && !widgetTimeOver()) {
+            backgroundWidth = Math.max(backgroundWidth, timeWidth + dp(messageObject.isOutOwner() ? 48 : 31));
+        }
 
         namesOffset = 0;
 
@@ -16285,7 +16299,13 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             if (adminString != null) {
                 nameWidth -= dp(8);
             }
-            nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0), TextUtils.TruncateAt.END);
+            currentNameBadges = FGBadges.of(getAuthorPeer(messageObject));
+            final FGBadgeSpan nameBadge = currentNameBadges.isEmpty() || viaGuestBot ? null : FGBadges.span(getAuthorPeer(messageObject), this, this::invalidateOutbounds, true);
+            if (nameBadge != null && nameStringFinal.length() > 0) {
+                nameStringFinal = nameBadge.append(nameStringFinal, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0));
+            } else {
+                nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0), TextUtils.TruncateAt.END);
+            }
 
             if (viaGuestBot) {
                 int colorKey;
@@ -16311,7 +16331,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 nameStringFinal = stringBuilder;
                 nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint, nameWidth + additionalWidth, TextUtils.TruncateAt.END);
             } else if (viaBot) {
-                viaNameWidth = (int) Math.ceil(Theme.chat_namePaint.measureText(nameStringFinal, 0, nameStringFinal.length()));
+                viaNameWidth = (int) Math.ceil(nameBadge != null ? FGBadgeSpan.measure(nameStringFinal, Theme.chat_namePaint) : Theme.chat_namePaint.measureText(nameStringFinal, 0, nameStringFinal.length()));
                 if (viaNameWidth != 0) {
                     viaNameWidth += dp(4);
                 }
@@ -16861,7 +16881,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                         }
                         stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
                         if (stringFinalText instanceof Spannable && messageObject.replyMessageObject.messageOwner != null) {
-                            MediaDataController.addTextStyleRuns(MessagesFilterHelper.INSTANCE.addSpoilerEntities(messageObject.replyMessageObject), messageObject.replyMessageObject.caption, (Spannable) stringFinalText);
+                            MediaDataController.addTextStyleRuns(MessagesFilterHelper.INSTANCE.addSpoilerEntities(messageObject.replyMessageObject, messageObject.replyMessageObject.caption, messageObject.replyMessageObject.messageOwner.entities), messageObject.replyMessageObject.caption, (Spannable) stringFinalText);
                             stringFinalText = TextUtils.ellipsize(stringFinalText, textPaint, maxWidth, TextUtils.TruncateAt.END);
                         }
                     } else if (messageObject.replyMessageObject != null && messageObject.replyMessageObject.messageText != null && messageObject.replyMessageObject.messageText.length() > 0) {
@@ -17298,6 +17318,15 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             return currentMessageObject.sponsoredTitle;
         }
         return "DELETED";
+    }
+
+    private TLObject getAuthorPeer(MessageObject messageObject) {
+        if (messageObject == null || messageObject.customName != null) return null;
+        if (currentUser != null) return currentUser;
+        if (currentChat != null && currentChat.signature_profiles && messageObject.getDialogId() != UserObject.REPLY_BOT) {
+            return MessagesController.getInstance(currentAccount).getUserOrChat(DialogObject.getPeerDialogId(messageObject.messageOwner.from_id));
+        }
+        return currentChat;
     }
 
     private Object getAuthorStatus() {
@@ -19061,12 +19090,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
         if (currentMessagesGroup == null || currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_RIGHT) != 0) {
             right = getBackgroundDrawableRight() + transitionParams.deltaRight;
         } else {
-            int end, dWidth;
-            if (AndroidUtilities.isTablet()) {
-                dWidth = AndroidUtilities.getMinTabletSide();
-            } else {
-                dWidth = getParentWidth();
-            }
+            int end, dWidth = getGroupPhotosWidth();
             int firstLineWidth = 0;
             for (int a = 0; a < currentMessagesGroup.posArray.size(); a++) {
                 MessageObject.GroupedMessagePosition position = currentMessagesGroup.posArray.get(a);
@@ -19127,7 +19151,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 AndroidUtilities.rectTmp.set(0, -block.padTop + dp(block.first ? 3 + 1.66f : 3), width, block.height(transitionParams) + dp(4));
                 AndroidUtilities.rectTmp.offset((block.isRtl() ? rtlOffset - dp(10) : 0), 0);
                 if (block.collapsedBounce != null) {
-                    final float s = block.collapsedBounce.getScale(0.01f);
+                    final float s = quotePressScale(block.collapsedBounce, AndroidUtilities.rectTmp.height());
                     canvas.scale(s, s, AndroidUtilities.rectTmp.centerX(), AndroidUtilities.rectTmp.centerY());
                 }
             }
@@ -19278,6 +19302,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 final float besideCircle = Math.min(photoImage.getImageX2() + dp(8), maxX);
                 sideStartX = AndroidUtilities.lerp(besideCircle, Math.min(sideStartX + offsetX, maxX), getVideoTranscriptionProgress());
             }
+            sideStartY -= roundTimeSideButtonLift();
         }
         sideButtonVisible = true;
         if (drawSideButton == 3) {
@@ -19344,7 +19369,11 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 if (editSideDrawable == null) {
                     editSideDrawable = getContext().getResources().getDrawable(R.drawable.msg_edit).mutate();
                 }
-                editSideDrawable.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_serviceIcon), PorterDuff.Mode.SRC_IN));
+                final int editSideColor = getThemedColor(Theme.key_chat_serviceIcon);
+                if (editSideDrawable.getColorFilter() == null || editSideDrawableColor != editSideColor) {
+                    editSideDrawableColor = editSideColor;
+                    editSideDrawable.setColorFilter(new PorterDuffColorFilter(editSideColor, PorterDuff.Mode.SRC_IN));
+                }
                 final int ew = dp(20);
                 editSideDrawable.setBounds((int) (sideStartX + dp(16)) - ew / 2, (int) (sideStartY + dp(16)) - ew / 2, (int) (sideStartX + dp(16)) + ew / 2, (int) (sideStartY + dp(16)) + ew / 2);
                 editSideDrawable.draw(canvas);
@@ -20398,12 +20427,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                     if (currentMessagesGroup == null || currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_RIGHT) != 0) {
                         right = getBackgroundDrawableRight() + transitionParams.deltaRight;
                     } else {
-                        int end, dWidth;
-                        if (AndroidUtilities.isTablet()) {
-                            dWidth = AndroidUtilities.getMinTabletSide();
-                        } else {
-                            dWidth = getParentWidth();
-                        }
+                        int end, dWidth = getGroupPhotosWidth();
                         int firstLineWidth = 0;
                         for (int a = 0; a < currentMessagesGroup.posArray.size(); a++) {
                             MessageObject.GroupedMessagePosition position = currentMessagesGroup.posArray.get(a);
@@ -20608,12 +20632,7 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
                 if (currentMessagesGroup == null || currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_RIGHT) != 0) {
                     right = getBackgroundDrawableRight() + transitionParams.deltaRight;
                 } else {
-                    int end, dWidth;
-                    if (AndroidUtilities.isTablet()) {
-                        dWidth = AndroidUtilities.getMinTabletSide();
-                    } else {
-                        dWidth = getParentWidth();
-                    }
+                    int end, dWidth = getGroupPhotosWidth();
                     int firstLineWidth = 0;
                     for (int a = 0; a < currentMessagesGroup.posArray.size(); a++) {
                         MessageObject.GroupedMessagePosition position = currentMessagesGroup.posArray.get(a);
@@ -21822,7 +21841,43 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
         return mediaBackground && (captionLayout == null || captionAbove) && (reactionsLayoutInBubble.isEmpty || reactionsLayoutInBubble.isSmall || currentMessageObject != null && (currentMessageObject.isAnyKindOfSticker() || currentMessageObject.isRoundVideo())) || currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_PAID_MEDIA;
     }
 
+    private float stickerTimeX, stickerTimeY;
+    private final RectF roundTimeRect = new RectF();
+
+    private float roundTimeShift(RectF time) {
+        if (currentMessageObject == null || currentMessageObject.type != MessageObject.TYPE_ROUND_VIDEO || currentMessageObject.isOutOwner()
+                || currentMessageObject.isRoundOnce() || hasLinkPreview || isCompactLayout()
+                || reactionsLayoutInBubble.isSmall && !reactionsLayoutInBubble.isEmpty) {
+            return 0;
+        }
+        final float radius = photoImage.getImageWidth() / 2f + dp(2);
+        final float dy = time.top - photoImage.getCenterY();
+        if (dy <= 0 || dy >= radius) {
+            return 0;
+        }
+        final float edge = photoImage.getCenterX() + (float) Math.sqrt(radius * radius - dy * dy);
+        final float room = Math.max(0, getMeasuredWidth() - dp(6) - time.right);
+        return Math.max(0, Math.min(room, edge - time.left)) * (1f - getVideoTranscriptionProgress());
+    }
+
+    private float roundTimeSideButtonLift() {
+        if (!isRoundVideo || currentMessageObject.isOutOwner() || !shouldDrawTimeOnMedia() || timeLayout == null) {
+            return 0;
+        }
+        final float left = getTimeX() + (transitionParams.shouldAnimateTimeX ? 0 : transitionParams.deltaRight) - dp(4);
+        final float bottom = layoutHeight + transitionParams.deltaBottom
+                - (dp(drawPinnedBottom ? 4 : 5) + reactionsLayoutInBubble.getCurrentTotalHeight(transitionParams.animateChangeProgress)) * (1f - getVideoTranscriptionProgress());
+        roundTimeRect.set(left, bottom - dp(23), left + timeWidth + dp(8), bottom - dp(6));
+        final float shift = roundTimeShift(roundTimeRect);
+        if (shift <= 0) {
+            return 0;
+        }
+        final float covered = Utilities.clamp01((roundTimeRect.right + shift + dp(4) - sideStartX) / dp(8));
+        return Math.max(0, sideStartY + dp(32) + dp(4) - roundTimeRect.top) * covered;
+    }
+
     public void drawTime(Canvas canvas, float alpha, boolean fromParent) {
+        stickerTimeX = stickerTimeY = 0;
         if (!drawFromPinchToZoom && delegate != null && delegate.getPinchToZoomHelper() != null && delegate.getPinchToZoomHelper().isInOverlayModeFor(this) && shouldDrawTimeOnMedia()) {
             return;
         }
@@ -21892,6 +21947,8 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             if (shouldDrawTimeOnMedia() && currentMessageObject.sendPreview) {
                 x -= dp(1);
             }
+            x += (int) stickerTimeX;
+            y += (int) stickerTimeY;
             if (currentMessageObject != null && (currentMessageObject.type == MessageObject.TYPE_ANIMATED_STICKER || currentMessageObject.isAnyKindOfSticker())) {
                 x -= dp(6);
             }
@@ -22028,6 +22085,21 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
             float y1 = timeY - dp(23);
             float timeHeight = Math.max(dp(17), Theme.chat_timePaint.getTextSize() + dp(5));
             rect.set(x1 - offsetX, y1, offsetX + x1 + timeWidth + dp((bigRadius ? 12 : 8) + (currentMessageObject.isOutOwner() ? 20 + (currentMessageObject.type == MessageObject.TYPE_EMOJIS ? 4 : 0) : 0)), y1 + timeHeight);
+            if (currentMessageObject.isAnyKindOfSticker()) {
+                final float corner = photoImage.getRoundRadius()[2] - r;
+                if (corner > 0) {
+                    final float inset = corner - Math.max(0, corner - dp(2)) * 0.7071f;
+                    stickerTimeX = Math.min(0, Math.max(photoImage.getImageX2() - rect.right - inset, photoImage.getImageX() + inset - rect.left));
+                    stickerTimeY = Math.min(0, photoImage.getImageY2() - rect.bottom - inset);
+                    canvas.translate(stickerTimeX, stickerTimeY);
+                }
+            }
+
+            final float roundShift = roundTimeShift(rect);
+            if (roundShift > 0) {
+                stickerTimeX = roundShift;
+                canvas.translate(roundShift, 0);
+            }
 
             if (groupMedia != null) {
                 groupMedia.drawBlurRect(canvas, rect, r, .5f * timeAlpha * alpha);
@@ -24788,25 +24860,6 @@ if (documentAttachType == DOCUMENT_ATTACH_TYPE_MUSIC) {
 
     public void setCurrentPosition(MessageObject.GroupedMessagePosition position) {
         this.currentPosition = position;
-    }
-
-    private final Runnable progressUpdater = new Runnable() {
-        @Override
-        public void run() {
-            if (ChatMessageCell.this.getMessageObject() != null && MediaController.getInstance().isPlayingMessage(ChatMessageCell.this.getMessageObject())) {
-                updatePlayingMessageProgress();
-                AndroidUtilities.runOnUIThread(progressUpdater, 16);
-            }
-        }
-    };
-
-    public void startProgressUpdater() {
-        AndroidUtilities.cancelRunOnUIThread(progressUpdater);
-        AndroidUtilities.runOnUIThread(progressUpdater, 0);
-    }
-
-    public void stopProgressUpdater() {
-        AndroidUtilities.cancelRunOnUIThread(progressUpdater);
     }
 
     public SeekBar getSeekBar() {

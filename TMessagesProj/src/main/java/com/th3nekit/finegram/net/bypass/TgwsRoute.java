@@ -112,10 +112,19 @@ public final class TgwsRoute {
 
     static void clearCooldowns() {
         cooldown.clear();
+    }
+
+    static void forgetNetwork() {
+        cooldown.clear();
         preferredDomainByDc.clear();
+        FlowsealWs.forgetNetwork();
     }
 
     public static int measure(int dc) {
+        final int direct = FlowsealWs.measure(dc);
+        if (direct > 0) {
+            return direct;
+        }
         List<String> domains = buildCandidates(dc);
         int tried = 0;
         for (String base : domains) {

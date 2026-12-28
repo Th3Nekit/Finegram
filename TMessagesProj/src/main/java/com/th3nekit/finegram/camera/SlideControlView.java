@@ -1,6 +1,5 @@
                                                
 
- 
 package com.th3nekit.finegram.camera;
 
 import android.animation.Animator;

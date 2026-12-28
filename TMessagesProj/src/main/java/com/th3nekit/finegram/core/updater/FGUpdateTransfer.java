@@ -81,9 +81,13 @@ final class FGUpdateTransfer {
             String tag = strongTag(connection.getHeaderField("ETag"));
             if (code == 416) {
                 Matcher range = UNSATISFIED.matcher(header(connection, "Content-Range"));
-                if (!resume || !range.matches() || !previousTag.equals(tag)) throw new IOException("Invalid range response");
+                if (!resume || !range.matches() || tag != null && !previousTag.equals(tag)) {
+                    FGUpdateFiles.clear(metadata);
+                    throw new IOException("Invalid range response");
+                }
                 long total = positive(range.group(1));
                 if (offset != total || previousTotal != total || expected > 0 && total != expected) {
+                    FGUpdateFiles.clear(metadata);
                     throw new IOException("Incomplete update range");
                 }
                 progress.onProgress(offset, total);
@@ -96,13 +100,19 @@ final class FGUpdateTransfer {
             long total;
             if (code == 206) {
                 Matcher range = RANGE.matcher(header(connection, "Content-Range"));
-                if (!resume || !range.matches() || !previousTag.equals(tag)) throw new IOException("Invalid partial response");
+                if (!resume || !range.matches() || !previousTag.equals(tag)) {
+                        FGUpdateFiles.clear(metadata);
+                        throw new IOException("Invalid partial response");
+                    }
                 long start = positive(range.group(1));
                 long end = positive(range.group(2));
                 total = positive(range.group(3));
                 if (start != offset || end < start || end != total - 1 || total > MAX_BYTES
                         || previousTotal >= 0 && previousTotal != total
-                        || length >= 0 && length != end - start + 1) throw new IOException("Invalid partial response length");
+                        || length >= 0 && length != end - start + 1) {
+                        FGUpdateFiles.clear(metadata);
+                        throw new IOException("Invalid partial response length");
+                    }
             } else {
                 if (!header(connection, "Content-Range").isEmpty()) throw new IOException("Unexpected content range");
                 total = length;

@@ -18,7 +18,6 @@ import org.telegram.ui.Components.LayoutHelper;
 import java.util.ArrayList;
 import java.util.List;
 
-
 public class EffectSelectorView extends LinearLayout {
 
     private ButtonEffect oldSelection;

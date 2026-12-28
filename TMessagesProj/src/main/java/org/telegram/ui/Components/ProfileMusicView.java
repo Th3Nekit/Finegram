@@ -103,6 +103,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
     private boolean seeking;
     private float seekProgress;
     private MessagesController.SavedMusicList ownList;
+    private Runnable onPlaying;
     private boolean ignoreBlur;
     private int cardStyle = -1;
     private MessagesController.PeerColor peerColor;
@@ -133,6 +134,10 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
 
     public boolean isPlayingTrack() {
         return playing;
+    }
+
+    public void setOnPlaying(Runnable onPlaying) {
+        this.onPlaying = onPlaying;
     }
 
     private float seekAt(float x) {
@@ -738,6 +743,7 @@ public class ProfileMusicView extends FrameLayout implements NotificationCenter.
         updateTime();
         if (!canAnimateMotion()) stopAnimation();
         if (isShown() && (wasPlaying != playing || wasSelected != selectedTrack || previousProgress != progress)) invalidate();
+        if (playing && onPlaying != null) onPlaying.run();
     }
 
     private boolean motionEnabled() {

@@ -9,6 +9,7 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -56,6 +57,7 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.ui.folders.FoldersHelper;
+import com.th3nekit.finegram.core.ui.glass.FGGlassContrast;
 
 public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable {
     private final TextView textView;
@@ -142,7 +144,40 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void setGestureSelectedOverride(float gestureSelectedOverride, boolean allow) {
         this.gestureSelectedOverride = gestureSelectedOverride;
         this.hasGestureSelectedOverride = allow;
+        invalidateWithLens();
+    }
+
+    public float getLensFactor() {
+        return hasGestureSelectedOverride ? gestureSelectedOverride : -1f;
+    }
+
+    private void invalidateWithLens() {
         invalidate();
+        if (getParent() instanceof MainTabsLayout) {
+            ((View) getParent()).invalidate();
+        }
+    }
+
+    private boolean lensHosted;
+    private boolean lensResting;
+    private boolean lensRestsHere;
+
+    public void setLensResting(boolean resting, boolean here) {
+        here &= resting;
+        if (lensResting == resting && lensRestsHere == here) return;
+        lensResting = resting;
+        lensRestsHere = here;
+        applyColors();
+        invalidate();
+    }
+
+    public void setLensHosted(boolean lensHosted) {
+        setSkipDrawSelector(lensHosted);
+        if (this.lensHosted != lensHosted) {
+            this.lensHosted = lensHosted;
+            lensResting = lensRestsHere = false;
+            applyColors();
+        }
     }
 
     public void setSkipDrawSelector(boolean skipDrawSelector) {
@@ -150,6 +185,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             this.skipDrawSelector = skipDrawSelector;
             invalidate();
         }
+    }
+
+    @Override
+    public void draw(@NonNull Canvas canvas) {
+        if (lensHosted && !lensResting && isSelectedAnimator.getFloatValue() > 0.5f) drawUnderLens(canvas);
+        else super.draw(canvas);
     }
 
     @Override
@@ -176,7 +217,69 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
 
         super.dispatchDraw(canvas);
+        drawCounter(canvas, viewWidth, hasCounter);
 
+        if (saveLayer) {
+            canvas.restore();
+        }
+    }
+
+    private final Paint lensLayerPaint = new Paint();
+    private int lensIconColor, lensTextColor, lensBaseColor;
+    private ColorMatrixColorFilter lensIconFilter, lensTextFilter;
+
+    private static ColorMatrixColorFilter tintOver(int base, int color) {
+        final float alpha = Color.alpha(color) / (float) Math.max(1, Color.alpha(base));
+        return new ColorMatrixColorFilter(new float[]{
+            0, 0, 0, 0, Color.red(color),
+            0, 0, 0, 0, Color.green(color),
+            0, 0, 0, 0, Color.blue(color),
+            0, 0, 0, alpha, 0
+        });
+    }
+
+    public void drawUnderLens(Canvas canvas) {
+        if (lensIconFilter == null || lensIconColor != colorSelected || lensTextColor != colorSelectedText || lensBaseColor != colorDefault) {
+            lensBaseColor = colorDefault;
+            lensIconFilter = tintOver(colorDefault, lensIconColor = colorSelected);
+            lensTextFilter = tintOver(colorDefault, lensTextColor = colorSelectedText);
+        }
+        if (getAlpha() < 1f) {
+            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (255 * getAlpha()));
+        }
+        final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
+        final float hasCounter = (usePremiumCounter ? 1f : isHasCounterAnimator.getFloatValue()) * attachScale;
+        if (hasCounter > 0) {
+            canvas.saveLayer(0, 0, viewWidth, getHeight(), null);
+        }
+        final long time = getDrawingTime();
+        drawTinted(canvas, imageView, lensIconFilter, time);
+        if (backupImageView != null && backupImageView.getVisibility() == VISIBLE) {
+            drawTinted(canvas, backupImageView, needUpdateBackupViewColor ? lensIconFilter : null, time);
+        }
+        drawTinted(canvas, textView, lensTextFilter, time);
+        drawCounter(canvas, viewWidth, hasCounter);
+        if (hasCounter > 0) {
+            canvas.restore();
+        }
+        if (getAlpha() < 1f) {
+            canvas.restore();
+        }
+    }
+
+    private void drawTinted(Canvas canvas, View child, ColorMatrixColorFilter filter, long time) {
+        if (child.getVisibility() != VISIBLE) return;
+        if (filter == null) {
+            drawChild(canvas, child, time);
+            return;
+        }
+        lensLayerPaint.setColorFilter(filter);
+        canvas.saveLayer(child.getX(), child.getY(), child.getX() + child.getWidth(), child.getY() + child.getHeight(), lensLayerPaint);
+        drawChild(canvas, child, time);
+        canvas.restore();
+    }
+
+    private void drawCounter(Canvas canvas, float viewWidth, float hasCounter) {
         if (hasCounter > 0) {
             canvas.save();
 
@@ -218,10 +321,6 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             }
             canvas.restore();
         }
-
-        if (saveLayer) {
-            canvas.restore();
-        }
     }
 
     private Drawable premiumStarDrawable;
@@ -239,6 +338,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public void setSelected(boolean selected, boolean animated) {
         isSelectedAnimator.setValue(selected, animated);
         checkPlayAnimation(animated);
+        invalidateWithLens();
 
         textView.setTypeface(selected ? AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD) : AndroidUtilities.bold());
     }
@@ -257,9 +357,18 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private boolean needUpdateBackupViewColor;
 
+    private void loadColors() {
+        colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
+        colorSelected = FGGlassContrast.selectedTab(
+            Theme.getColor(foldersAtBottom ? Theme.key_actionBarTabLine : Theme.key_glass_tabSelected, resourcesProvider), colorDefault, resourcesProvider);
+        colorSelectedText = FGGlassContrast.selectedTab(
+            Theme.getColor(foldersAtBottom ? Theme.key_actionBarTabActiveText : Theme.key_glass_tabSelectedText, resourcesProvider), colorDefault, resourcesProvider);
+    }
+
     private void applyColors() {
-        final int color = ColorUtils.blendARGB(colorDefault, colorSelected, isSelectedAnimator.getFloatValue());
-        final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, isSelectedAnimator.getFloatValue());
+        final float selected = lensRestsHere ? 1f : lensHosted ? 0f : isSelectedAnimator.getFloatValue();
+        final int color = ColorUtils.blendARGB(colorDefault, colorSelected, selected);
+        final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, selected);
 
         final PorterDuffColorFilter filter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
         if (backupImageView != null && needUpdateBackupViewColor) {
@@ -272,11 +381,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public void updateColors() {
-
-        if (colorDefault != Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider) ||
-            colorSelected != Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider) ||
-            colorSelectedText != Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider)) {
-            updateColorsLottie();
+        final int oldDefault = colorDefault, oldSelected = colorSelected, oldSelectedText = colorSelectedText;
+        loadColors();
+        if (colorDefault != oldDefault || colorSelected != oldSelected || colorSelectedText != oldSelectedText) {
+            applyColors();
+            invalidate();
         }
     }
 
@@ -288,9 +397,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void updateColorsLottie() {
-        colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        colorSelected = Theme.getColor(foldersAtBottom ? Theme.key_actionBarTabLine : Theme.key_glass_tabSelected, resourcesProvider);
-        colorSelectedText = Theme.getColor(foldersAtBottom ? Theme.key_actionBarTabActiveText : Theme.key_glass_tabSelectedText, resourcesProvider);
+        loadColors();
         applyColors();
         invalidate();
     }
@@ -304,6 +411,25 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private boolean iconAtRest;
     private boolean restingSelected;
+
+    private boolean applyPackIcon(boolean selected) {
+        final String[] names = tabAnimation.packIcons(selected);
+        if (names == null) {
+            return false;
+        }
+        final Drawable icon = com.th3nekit.finegram.core.icons.pack.IconPackManager.drawableNamed(names, getResources(), dp(24));
+        if (icon == null) {
+            imageView.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            return false;
+        }
+        imageView.clearAnimationDrawable();
+        imageView.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        imageView.setImageDrawable(icon);
+        lastIconAnimationRaw = 0;
+        iconAtRest = false;
+        applyColors();
+        return true;
+    }
 
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
@@ -341,6 +467,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (tabAnimation.iconStatic != -1) {
             imageView.setImageResource(tabAnimation.iconStatic);
             applyColors();
+            return;
+        }
+
+        if (applyPackIcon(isSelected)) {
             return;
         }
 
@@ -482,15 +612,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
         tab.checkPlayAnimation(false);
 
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        tab.loadColors();
         tab.applyColors();
         return tab;
     }
 
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.resourcesProvider = resourcesProvider;
         if (FinegramAppearanceConfig.INSTANCE.getShowMainTabsTitle()) {
             tab.textView.setText(LocaleController.getString(stringRes));
         } else {
@@ -511,9 +640,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         } else {
             tab.addView(backupImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER, 0, 0, 0, 0));
         }
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        tab.loadColors();
         tab.applyColors();
         return tab;
     }
@@ -533,9 +660,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
         tab.checkPlayAnimation(false);
         tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        tab.loadColors();
         tab.applyColors();
         return tab;
     }
@@ -550,9 +675,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.checkPlayAnimation(false);
         tab.backupImageView = new BackupImageView(context);
         tab.addView(tab.backupImageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        tab.loadColors();
         tab.applyColors();
         return tab;
     }
@@ -658,6 +781,25 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         MONETIZATION(R.raw.monetize, 19, 45),
         STORIES_SAVED(R.raw.msg_stories_saved, 20, 40),
         STORIES_ARCHIVE(R.raw.msg_stories_archive);
+
+        String[] packIcons(boolean selected) {
+            switch (this) {
+                case CHATS:
+                    return selected ? new String[]{"tabs_chats_active_24", "tabs_chats_24"} : new String[]{"tabs_chats_24"};
+                case CALLS:
+                    return selected ? new String[]{"tabs_calls_active_24", "tabs_calls_24"} : new String[]{"tabs_calls_24"};
+                case CONTACTS:
+                    return selected ? new String[]{"tabs_contact_active_24", "tabs_contacts_active_24", "tabs_contacts_24"}
+                            : new String[]{"tabs_contacts_24", "tabs_contact_24"};
+                case SETTINGS:
+                    return selected ? new String[]{"tabs_settings_active_24", "tabs_settings_24", "outlne_settings_1_24", "msg_settings"}
+                            : new String[]{"tabs_settings_24", "outlne_settings_1_24", "msg_settings"};
+                case NEWS:
+                    return selected ? new String[]{"tabs_news_active_24", "tabs_news_24"} : new String[]{"tabs_news_24"};
+                default:
+                    return null;
+            }
+        }
 
         public final @RawRes int iconToFilled;
         public final @RawRes int iconToOutline;
@@ -781,9 +923,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER, 0, 0, 0, 0));
         }
 
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        tab.loadColors();
 
         tab.imageView.setColorFilter(new PorterDuffColorFilter(tab.colorDefault, PorterDuff.Mode.SRC_IN));
 
@@ -812,9 +952,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER, 0, 0, 0, 0));
         }
 
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        tab.loadColors();
 
         tab.imageView.setColorFilter(new PorterDuffColorFilter(tab.colorDefault, PorterDuff.Mode.SRC_IN));
 

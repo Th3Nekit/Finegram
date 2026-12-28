@@ -258,7 +258,7 @@ public class BlurredBackgroundProviderImpl {
 
                     final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
                     final int colorBg = com.th3nekit.finegram.appearance.FGPeerGlass.tint(Theme.getColor(Theme.key_chat_topPanelBackground, r), r);
-                    return Theme.multAlpha(colorBg, alpha);
+                    return com.th3nekit.finegram.core.ui.glass.FGGlassContrast.panel(colorBg, alpha, Theme.getColor(Theme.key_actionBarDefaultTitle, r));
                 })
                 .setStrokeColorTop(0xFFFFFFFF, 0x20FFFFFF)
                 .setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
@@ -309,7 +309,7 @@ public class BlurredBackgroundProviderImpl {
 
                 final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
                 final int colorBg = com.th3nekit.finegram.appearance.FGPeerGlass.tint(Theme.getColor(Theme.key_chat_topPanelBackground, r), r);
-                return Theme.multAlpha(colorBg, alpha);
+                return com.th3nekit.finegram.core.ui.glass.FGGlassContrast.panel(colorBg, alpha, Theme.getColor(Theme.key_actionBarDefaultTitle, r));
             })
             .setStrokeColorTop(0, 0)
             .setStrokeColorBottom(0, 0)

@@ -274,6 +274,8 @@ final class FloatingChatWindow {
                 desiredWidth = Math.round(desiredWidth * detector.getScaleFactor());
                 desiredHeight = Math.round(desiredHeight * detector.getScaleFactor());
                 resize();
+                desiredWidth = geometry.width;
+                desiredHeight = geometry.height;
                 return true;
             }
         });

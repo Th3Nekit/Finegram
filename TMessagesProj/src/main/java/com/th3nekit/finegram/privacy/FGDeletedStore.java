@@ -29,6 +29,7 @@ public final class FGDeletedStore {
     private static final String TABLE = "deleted";
 
     private static final int LIMIT = 20000;
+    private static final int TRIM_STEP = 500;
 
     private static volatile Helper helper;
 
@@ -83,6 +84,10 @@ public final class FGDeletedStore {
 
     public static boolean isDeleted(int account, long dialogId, int messageId) {
         return store(account).isDeleted(dialogId, messageId);
+    }
+
+    public static boolean isStored(int account, long dialogId, int messageId) {
+        return store(account).isStored(dialogId, messageId);
     }
 
     public static boolean hasLocalChatData(int account, long dialogId) {
@@ -246,12 +251,11 @@ public final class FGDeletedStore {
         public void remember(long dialogId, List<Integer> messageIds) {
             synchronized (writeLock) {
                 ArrayList<Integer> copy = markPending(dialogId, messageIds);
-                if (copy != null && persist(dialogId, copy)) {
-                    invalidate(dialogId);
-                    preload(dialogId);
-                }
+                if (copy != null && persist(dialogId, copy)) apply(dialogId, copy, java.util.Collections.emptySet());
             }
         }
+
+        private int written = TRIM_STEP;
 
         private boolean persist(long dialogId, List<Integer> messageIds) {
             if (ownerId <= 0 || messageIds == null || messageIds.isEmpty()) return false;
@@ -275,7 +279,11 @@ public final class FGDeletedStore {
                 } finally {
                     db.endTransaction();
                 }
-                trim(db);
+                written += messageIds.size();
+                if (written >= TRIM_STEP) {
+                    written = 0;
+                    trim(db);
+                }
                 return true;
             } catch (Throwable t) {
                 FinegramLogger.e("FGDeleted", () -> "не записалось", t);
@@ -382,6 +390,34 @@ public final class FGDeletedStore {
             });
         }
 
+        private void apply(long dialogId, java.util.Collection<Integer> added, java.util.Collection<Integer> removed) {
+            boolean known;
+            synchronized (this) {
+                java.util.Set<Integer> ids = cached.get(dialogId);
+                known = ids != null;
+                if (known) {
+                    java.util.HashSet<Integer> next = new java.util.HashSet<>(ids);
+                    next.removeAll(removed);
+                    next.addAll(added);
+                    cached.put(dialogId, java.util.Collections.unmodifiableSet(next));
+                } else {
+                    loading.remove(dialogId);
+                }
+            }
+            if (!known) {
+                preload(dialogId);
+                return;
+            }
+            if (!added.isEmpty()) {
+                pendingMarks.computeIfPresent(dialogId, (key, old) -> {
+                    final java.util.HashSet<Integer> next = new java.util.HashSet<>(old);
+                    next.removeAll(added);
+                    return next.isEmpty() ? null : next;
+                });
+            }
+            notifyChanged(dialogId);
+        }
+
         private synchronized void invalidate(long dialogId) {
             cached.remove(dialogId);
             loading.remove(dialogId);
@@ -405,6 +441,17 @@ public final class FGDeletedStore {
                 FinegramLogger.e("FGDeleted", () -> "не прочиталось", t);
             }
             return out;
+        }
+
+        public boolean isStored(long dialogId, int messageId) {
+            try (Cursor cursor = helper().getReadableDatabase().rawQuery(
+                    "SELECT 1 FROM " + TABLE + " WHERE owner_id = ? AND dialog_id = ? AND message_id = ?",
+                    new String[]{String.valueOf(ownerId), String.valueOf(dialogId), String.valueOf(messageId)})) {
+                return cursor.moveToFirst();
+            } catch (Throwable t) {
+                FinegramLogger.e("FGDeleted", () -> "пометка не прочиталась", t);
+                return false;
+            }
         }
 
         public java.util.HashMap<Long, ArrayList<Integer>> olderThan(long dialogId, long before) {
@@ -474,9 +521,7 @@ public final class FGDeletedStore {
                         next.remove(messageId);
                         return next.isEmpty() ? null : next;
                     });
-                    invalidate(dialogId);
-                    preload(dialogId);
-                    notifyChanged(dialogId);
+                    apply(dialogId, java.util.Collections.emptySet(), java.util.Collections.singleton(messageId));
                     return true;
                 } catch (Throwable t) {
                     FinegramLogger.e("FGDeleted", () -> "сообщение не удалено", t);
@@ -509,9 +554,7 @@ public final class FGDeletedStore {
                         next.removeAll(ids);
                         return next.isEmpty() ? null : next;
                     });
-                    invalidate(dialogId);
-                    preload(dialogId);
-                    notifyChanged(dialogId);
+                    apply(dialogId, java.util.Collections.emptySet(), ids);
                     return true;
                 } catch (Throwable t) {
                     FinegramLogger.e("FGDeleted", () -> "сообщения не удалены", t);
@@ -553,6 +596,7 @@ public final class FGDeletedStore {
         }
 
         private void trim(SQLiteDatabase db) {
+            if (count() <= LIMIT) return;
             try {
                 db.execSQL("DELETE FROM " + TABLE + " WHERE owner_id = ? AND rowid NOT IN ("
                         + "SELECT rowid FROM " + TABLE + " WHERE owner_id = ? ORDER BY at DESC LIMIT " + LIMIT + ")",

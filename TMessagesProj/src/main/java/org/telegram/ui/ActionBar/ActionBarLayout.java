@@ -35,6 +35,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -78,6 +79,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.TopicsFragment;
 import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.Cells.DialogCell;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -101,6 +103,8 @@ import java.util.Collections;
 import java.util.List;
 
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
+import com.th3nekit.finegram.chats.helpers.ChatsPasswordHelper;
+import com.th3nekit.finegram.core.configs.FinegramPrivacyConfig;
 import com.th3nekit.finegram.core.VibrateUtil;
 import com.th3nekit.finegram.core.configs.FinegramCoreConfig;
 import com.th3nekit.finegram.chats.ui.DialogIdentityTransition;
@@ -1560,10 +1564,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         View fragmentView = lastFragment.fragmentView;
         if (fragmentView == null) {
             fragmentView = lastFragment.performCreateView(parentActivity);
+            if (fragmentView != null && FinegramChatsConfig.INSTANCE.getDisableVibration()) {
+                VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
+            }
             if (fragmentView != null && lastFragment.isSupportEdgeToEdge() && lastFragment.drawEdgeNavigationBar()) {
-                if (FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
-                }
                 ViewCompat.setOnApplyWindowInsetsListener(fragmentView, lastFragment::onInsetsInternal);
                 containerViewBack.invalidate();
             }
@@ -1926,13 +1930,16 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return true;
     }
 
+    private float backParallax(float dx) {
+        return newBackTransitions() ? 0f : -(containerView.getMeasuredWidth() - dx) * 0.35f;
+    }
+
     private void updateTransitionProgress(float dx, float progress, boolean backAnimation) {
         containerView.setTranslationX(dx);
         setInnerTranslationX(dx);
 
         if (USE_SPRING_ANIMATION && containerViewBack != null) {
-            float backDx = -(containerView.getMeasuredWidth() - dx) * 0.35f;
-            containerViewBack.setTranslationX(backDx);
+            containerViewBack.setTranslationX(backParallax(dx));
 
             float scale = 1f;
             containerViewBack.setScaleX(scale);
@@ -1984,7 +1991,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             currentSpringAnimation.addUpdateListener((animation, value, velocity) -> {
                 var progress = value / SPRING_MULTIPLIER;
                 containerView.setTranslationX(progress * containerView.getMeasuredWidth());
-                containerViewBack.setTranslationX(-(containerView.getMeasuredWidth() - progress * containerView.getMeasuredWidth()) * 0.35f);
+                containerViewBack.setTranslationX(backParallax(progress * containerView.getMeasuredWidth()));
                 setInnerTranslationX(progress * containerView.getMeasuredWidth());
                 if (USE_ACTIONBAR_CROSSFADE) {
                     swipeProgress = progress;
@@ -2472,6 +2479,35 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         return isInPreviewMode() && previewMenu != null;
     }
 
+    private boolean requestChatUnlock(NavigationParams params) {
+        if (!(params.fragment instanceof ChatActivity) && !(params.fragment instanceof TopicsFragment) || parentActivity == null) {
+            return false;
+        }
+        if (!FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenChat() && !FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenEncrypted()) {
+            return false;
+        }
+        final Bundle args = params.fragment.getArguments();
+        if (args == null || params.fragment instanceof TopicsFragment && args.getBoolean("for_select")) {
+            return false;
+        }
+        final long userId = args.getLong("user_id");
+        final long chatId = args.getLong("chat_id");
+        final int encId = args.getInt("enc_id");
+        final ChatsPasswordHelper helper = params.fragment.getChatsPasswordHelper();
+        if (!helper.shouldRequireBiometrics(userId, chatId, encId)) {
+            return false;
+        }
+        for (BaseFragment opened : fragmentsStack) {
+            if (opened instanceof ChatActivity && opened.getCurrentAccount() == params.fragment.getCurrentAccount() && opened.getArguments() != null
+                    && opened.getArguments().getLong("user_id") == userId
+                    && opened.getArguments().getLong("chat_id") == chatId
+                    && opened.getArguments().getInt("enc_id") == encId) {
+                return false;
+            }
+        }
+        return helper.unlock(parentActivity, userId, chatId, encId, () -> presentFragment(params));
+    }
+
     @Override
     public boolean presentFragment(NavigationParams params) {
         BaseFragment fragment = params.fragment;
@@ -2481,7 +2517,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         boolean preview = params.preview;
         ActionBarPopupWindow.ActionBarPopupWindowLayout menu = params.menuView;
 
-        if (fragment == null || checkTransitionAnimation() || delegate != null && check && !delegate.needPresentFragment(this, params) || !fragment.onFragmentCreate()) {
+        if (fragment == null || checkTransitionAnimation()) {
+            return false;
+        }
+        if (requestChatUnlock(params)) {
+            return true;
+        }
+        if (delegate != null && check && !delegate.needPresentFragment(this, params) || !fragment.onFragmentCreate()) {
             return false;
         }
         final EdgeToEdgeSupportMode edgeToEdgeSupportMode = fragment.getEdgeToEdgeSupportMode();
@@ -2534,10 +2576,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         View fragmentView = fragment.fragmentView;
         if (fragmentView == null) {
             fragmentView = fragment.performCreateView(parentActivity);
+            if (fragmentView != null && FinegramChatsConfig.INSTANCE.getDisableVibration()) {
+                VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
+            }
             if (fragmentView != null && fragment.isSupportEdgeToEdge() && fragment.drawEdgeNavigationBar()) {
-                if (FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
-                }
                 ViewCompat.setOnApplyWindowInsetsListener(fragmentView, fragment::onInsetsInternal);
                 containerViewBack.invalidate();
             }
@@ -3190,10 +3232,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             View fragmentView = previousFragment.fragmentView;
             if (fragmentView == null) {
                 fragmentView = previousFragment.performCreateView(parentActivity);
+                if (fragmentView != null && FinegramChatsConfig.INSTANCE.getDisableVibration()) {
+                    VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
+                }
                 if (fragmentView != null && previousFragment.isSupportEdgeToEdge() && previousFragment.drawEdgeNavigationBar()) {
-                    if (FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                        VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
-                    }
                     ViewCompat.setOnApplyWindowInsetsListener(fragmentView, previousFragment::onInsetsInternal);
                     containerView.invalidate();
                 }
@@ -3383,10 +3425,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         View fragmentView = previousFragment.fragmentView;
         if (fragmentView == null) {
             fragmentView = previousFragment.performCreateView(parentActivity);
+            if (fragmentView != null && FinegramChatsConfig.INSTANCE.getDisableVibration()) {
+                VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
+            }
             if (fragmentView != null && previousFragment.isSupportEdgeToEdge() && previousFragment.drawEdgeNavigationBar()) {
-                if (FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    VibrateUtil.INSTANCE.disableHapticFeedback(fragmentView);
-                }
                 ViewCompat.setOnApplyWindowInsetsListener(fragmentView, previousFragment::onInsetsInternal);
                 containerView.invalidate();
             }

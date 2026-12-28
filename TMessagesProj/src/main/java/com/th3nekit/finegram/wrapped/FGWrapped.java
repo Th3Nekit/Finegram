@@ -37,7 +37,7 @@ public final class FGWrapped {
         SimpleDateFormat format = new SimpleDateFormat("LLLL", LocaleController.getInstance().getCurrentLocale());
         String previousName = capitalize(format.format(calendar.getTime()));
         String currentName = capitalize(format.format(Calendar.getInstance().getTime()));
-        int year = Calendar.getInstance().get(Calendar.YEAR);
+        int year = FGWrappedStats.wrappedYear(Calendar.getInstance());
         int[] periods = {FGWrappedStats.PERIOD_PREVIOUS_MONTH, FGWrappedStats.PERIOD_CURRENT_MONTH, FGWrappedStats.PERIOD_YEAR};
         CharSequence[] items = {
                 withProgress(previousName, account, periods[0]),

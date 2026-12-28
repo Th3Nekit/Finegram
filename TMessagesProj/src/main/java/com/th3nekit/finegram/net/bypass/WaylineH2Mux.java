@@ -2,6 +2,8 @@
 
 package com.th3nekit.finegram.net.bypass;
 
+import android.os.SystemClock;
+
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
@@ -67,7 +69,11 @@ public final class WaylineH2Mux {
     }
 
     private static final AtomicReference<PoolOwner> POOL = new AtomicReference<>(new PoolOwner());
-    private static volatile Thread reaperThread;
+    private static final Object REAPER_LOCK = new Object();
+    private static final long BACKGROUND_PING_MS = 40_000L;
+    private static final long REAPER_INTERVAL_MS = 5_000L;
+    private static final long REAPER_BACKGROUND_INTERVAL_MS = 30_000L;
+    private static Thread reaperThread;
 
     private WaylineH2Mux() {
     }
@@ -182,7 +188,6 @@ public final class WaylineH2Mux {
 
     private static H2Conn acquireConn(String connectHost, String sniHost,
                                         long connectTimeoutMs, String caBundle) throws IOException {
-        ensureReaper();
         String key = connectHost + "|" + sniHost + "|" + (caBundle == null ? "" : caBundle);
         PoolOwner owner = POOL.get();
         List<H2Conn> list = owner.connections.computeIfAbsent(key, k -> new ArrayList<>(4));
@@ -234,6 +239,7 @@ public final class WaylineH2Mux {
                     list.add(fresh);
                     accepted = true;
                 }
+                ensureReaper();
                 checkPoolOwner(owner);
                 return fresh;
             }
@@ -250,19 +256,31 @@ public final class WaylineH2Mux {
         }
     }
 
-    private static void ensureReaper() {
-        if (reaperThread != null) {
-            return;
+    private static boolean poolIsEmpty() {
+        for (List<H2Conn> list : POOL.get().connections.values()) {
+            synchronized (list) {
+                if (!list.isEmpty()) {
+                    return false;
+                }
+            }
         }
-        synchronized (WaylineH2Mux.class) {
+        return true;
+    }
+
+    private static void ensureReaper() {
+        synchronized (REAPER_LOCK) {
             if (reaperThread != null) {
                 return;
             }
             Thread t = new Thread(() -> {
                 while (true) {
                     try {
-                        Thread.sleep(5000L);
+                        Thread.sleep(org.telegram.messenger.ApplicationLoader.mainInterfacePaused
+                                ? REAPER_BACKGROUND_INTERVAL_MS : REAPER_INTERVAL_MS);
                     } catch (InterruptedException e) {
+                        synchronized (REAPER_LOCK) {
+                            reaperThread = null;
+                        }
                         return;
                     }
                     long now = System.currentTimeMillis();
@@ -284,6 +302,12 @@ public final class WaylineH2Mux {
                             for (H2Conn c : dead) {
                                 c.closeQuiet();
                             }
+                        }
+                    }
+                    synchronized (REAPER_LOCK) {
+                        if (poolIsEmpty()) {
+                            reaperThread = null;
+                            return;
                         }
                     }
                 }
@@ -343,11 +367,11 @@ public final class WaylineH2Mux {
         }
 
         WlFrame readWlFrame(long timeoutMs) throws IOException {
-            long deadline = timeoutMs > 0 ? System.currentTimeMillis() + timeoutMs : Long.MAX_VALUE;
+            long deadline = timeoutMs > 0 ? SystemClock.uptimeMillis() + timeoutMs : Long.MAX_VALUE;
             while (buf.length - off < 4) {
                 compact();
-                long wait = deadline == Long.MAX_VALUE ? 60_000L : Math.max(1L, deadline - System.currentTimeMillis());
-                if (deadline != Long.MAX_VALUE && System.currentTimeMillis() >= deadline) {
+                long wait = deadline == Long.MAX_VALUE ? 60_000L : Math.max(1L, deadline - SystemClock.uptimeMillis());
+                if (deadline != Long.MAX_VALUE && SystemClock.uptimeMillis() >= deadline) {
                     throw new IOException("wl frame header timeout");
                 }
                 byte[] chunk = h2.pollData(wait);
@@ -367,8 +391,8 @@ public final class WaylineH2Mux {
             }
             while (buf.length - off < n) {
                 compact();
-                long wait = deadline == Long.MAX_VALUE ? 60_000L : Math.max(1L, deadline - System.currentTimeMillis());
-                if (deadline != Long.MAX_VALUE && System.currentTimeMillis() >= deadline) {
+                long wait = deadline == Long.MAX_VALUE ? 60_000L : Math.max(1L, deadline - SystemClock.uptimeMillis());
+                if (deadline != Long.MAX_VALUE && SystemClock.uptimeMillis() >= deadline) {
                     throw new IOException("wl frame body timeout");
                 }
                 byte[] chunk = h2.pollData(wait);
@@ -451,7 +475,8 @@ public final class WaylineH2Mux {
             final AtomicBoolean downlinkNotified = new AtomicBoolean(false);
             final long[] upMoved = {0L};
             final long[] downMoved = {0L};
-            final long[] lastHeard = {System.currentTimeMillis()};
+            final java.util.concurrent.atomic.AtomicLong lastHeard =
+                    new java.util.concurrent.atomic.AtomicLong(SystemClock.uptimeMillis());
             final IOException[] firstErr = {null};
 
             Thread up = new Thread(() -> {
@@ -495,15 +520,22 @@ public final class WaylineH2Mux {
             if (pingIntervalSec > 0) {
                 final long intervalMs = Math.max(1500L, pingIntervalSec * 1000L);
                 pinger = new Thread(() -> {
+                    final long waitLimit = pingMs > 0 ? pingMs : 5000L;
                     while (!done.get() && !closed.get()) {
+                        final long sleptBefore = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
+                        final long pause = org.telegram.messenger.ApplicationLoader.mainInterfacePaused
+                                ? Math.max(intervalMs, BACKGROUND_PING_MS) : intervalMs;
                         try {
-                            Thread.sleep(intervalMs);
+                            Thread.sleep(pause);
                         } catch (InterruptedException e) {
                             return;
                         }
                         if (done.get() || closed.get()) {
                             return;
                         }
+                        final boolean wokeUp = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis()
+                                - sleptBefore > intervalMs;
+                        final long askedAt = SystemClock.uptimeMillis();
                         try {
                             sendWlFrame(WL_PING, new byte[]{1});
                         } catch (Throwable t) {
@@ -512,8 +544,13 @@ public final class WaylineH2Mux {
                             close();
                             return;
                         }
-                        long waitLimit = pingMs > 0 ? pingMs : 5000L;
-                        if (System.currentTimeMillis() - lastHeard[0] > idleMs + waitLimit) {
+                        try {
+                            Thread.sleep(waitLimit);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                        if (wokeUp && lastHeard.get() < askedAt
+                                || SystemClock.uptimeMillis() - lastHeard.get() > (pause + waitLimit) * 2) {
                             pingOk.set(false);
                             done.set(true);
                             close();
@@ -528,7 +565,7 @@ public final class WaylineH2Mux {
             try {
                 while (!done.get() && !closed.get()) {
                     WlFrame f = readWlFrame(idleMs > 0 ? idleMs : 60_000L);
-                    lastHeard[0] = System.currentTimeMillis();
+                    lastHeard.set(SystemClock.uptimeMillis());
                     if (f == null || f.type == WL_CLOSE) {
                         break;
                     }
@@ -1120,8 +1157,8 @@ public final class WaylineH2Mux {
             synchronized (winLock) {
                 winLock.notifyAll();
             }
-            WaylineTunnel.quiet(sslSocket);
             WaylineTunnel.quiet(rawSocket);
+            WaylineTunnel.quiet(sslSocket);
         }
 
         private static boolean readFullyNoThrow(InputStream in, byte[] dst, int n) {

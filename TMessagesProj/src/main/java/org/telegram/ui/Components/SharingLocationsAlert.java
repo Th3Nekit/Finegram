@@ -5,6 +5,7 @@
  *
  * Copyright Nikolai Kudashov, 2013-2018.
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package org.telegram.ui.Components;
 
@@ -184,6 +185,7 @@ public class SharingLocationsAlert extends BottomSheet implements NotificationCe
         pickerBottomLayout.cancelButton.setText(LocaleController.getString(R.string.StopAllLocationSharings));
         pickerBottomLayout.cancelButton.setOnClickListener(view -> {
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                if (!UserConfig.isValidAccount(a)) continue;
                 LocationController.getInstance(a).removeAllLocationSharings();
             }
             dismiss();
@@ -232,6 +234,7 @@ public class SharingLocationsAlert extends BottomSheet implements NotificationCe
 
     private LocationController.SharingLocationInfo getLocation(int position) {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.isValidAccount(a)) continue;
             ArrayList<LocationController.SharingLocationInfo> infos = LocationController.getInstance(a).sharingLocationsUI;
             if (position >= infos.size()) {
                 position -= infos.size();

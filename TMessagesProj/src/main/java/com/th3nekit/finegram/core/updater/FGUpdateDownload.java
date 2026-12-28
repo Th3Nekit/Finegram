@@ -381,7 +381,8 @@ public final class FGUpdateDownload {
         token.check();
         PackageManager manager = ApplicationLoader.applicationContext.getPackageManager();
         String name = ApplicationLoader.applicationContext.getPackageName();
-        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        int flags = PackageManager.GET_SIGNATURES;
+        if (Build.VERSION.SDK_INT >= 28) flags |= PackageManager.GET_SIGNING_CERTIFICATES;
         PackageInfo installed;
         try {
             installed = manager.getPackageInfo(name, flags);
@@ -394,12 +395,13 @@ public final class FGUpdateDownload {
         PackageInfo archive;
         try {
             archive = manager.getPackageArchiveInfo(file.getAbsolutePath(), flags);
+            if (archive == null) archive = manager.getPackageArchiveInfo(file.getAbsolutePath(), 0);
         } catch (RuntimeException error) {
             throw new Rejected(R.string.FGUpdateErrorPackage);
         }
         if (archive == null || !name.equals(archive.packageName)) throw new Rejected(R.string.FGUpdateErrorPackage);
         if (version(archive) <= version(installed)) throw new Rejected(R.string.FGUpdateErrorVersion);
-        FGUpdateSignatures.Result signatures = FGUpdateSignatures.compare(manager, name, file.getAbsolutePath(), installed, archive);
+        FGUpdateSignatures.Result signatures = FGUpdateSignatures.compare(installed, archive, file);
         if (signatures == FGUpdateSignatures.Result.UNREADABLE) throw new Rejected(R.string.FGUpdateErrorSignatureUnreadable);
         if (signatures != FGUpdateSignatures.Result.MATCH) throw new Rejected(R.string.FGUpdateErrorSignature);
         token.check();

@@ -46,6 +46,7 @@ public class ProfileGooeyView extends FrameLayout {
     private float pullProgress;
     private float blurIntensity;
     private boolean enabled;
+    private float musicScale = 1f;
 
     @Nullable
     public NotchInfoUtils.NotchInfo notchInfo;
@@ -127,6 +128,26 @@ public class ProfileGooeyView extends FrameLayout {
         this.blurIntensity = intensity;
         impl.setBlurIntensity(intensity);
         invalidate();
+    }
+
+    public void setMusicScale(float scale) {
+        if (musicScale == scale) {
+            return;
+        }
+        musicScale = scale;
+        invalidate();
+    }
+
+    @Override
+    protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        if (musicScale == 1f) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        canvas.save();
+        canvas.scale(musicScale, musicScale, child.getX() + child.getWidth() * child.getScaleX() / 2f, child.getY() + child.getHeight() * child.getScaleY() / 2f);
+        final boolean result = super.drawChild(canvas, child, drawingTime);
+        canvas.restore();
+        return result;
     }
 
     public void setGooeyEnabled(boolean enabled) {

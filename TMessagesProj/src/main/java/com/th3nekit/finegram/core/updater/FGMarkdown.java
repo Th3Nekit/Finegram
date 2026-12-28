@@ -90,7 +90,16 @@ public final class FGMarkdown {
         final ArrayList<int[]> marks = new ArrayList<>();
 
         int i = 0;
+        final Matcher links = LINK.matcher(line);
         while (i < line.length()) {
+            if (line.charAt(i) == '[') {
+                links.region(i, line.length());
+                if (links.lookingAt()) {
+                    plain.append(line, i, links.end());
+                    i = links.end();
+                    continue;
+                }
+            }
             final int mark = markAt(line, i);
             if (mark >= 0) {
                 final String label = MARKS[mark];
@@ -117,6 +126,7 @@ public final class FGMarkdown {
     private static int markAt(String line, int index) {
         for (int i = 0; i < MARKS.length; i++) {
             if (line.startsWith(MARKS[i], index)) {
+                if (MARKS[i].charAt(0) == '_' && index > 0 && Character.isLetterOrDigit(line.charAt(index - 1))) continue;
                 if (MARKS[i].length() == 1 && index + 1 < line.length() && line.charAt(index + 1) == ' ') continue;
                 return i;
             }

@@ -160,7 +160,11 @@ object FGPluginUpdates {
         }
         FGNetwork.execute {
             fetch(plugin, source) { found ->
-                val version = if (found != null && isNewer(plugin.version, found.version)) found.version else ""
+                val version = when {
+                    found == null -> knownUpdate(plugin.id).takeIf { isNewer(plugin.version, it) }.orEmpty()
+                    found.pluginId == plugin.id && isNewer(plugin.version, found.version) -> found.version
+                    else -> ""
+                }
                 rememberFound(plugin.id, version)
                 AndroidUtilities.runOnUIThread { done(version) }
             }
@@ -287,6 +291,16 @@ object FGPluginUpdates {
 
     private fun fetchFromChat(plugin: FGPluginsController.Plugin, source: Source, done: (Found?) -> Unit) {
         val account = source.account
+        if (source.dialogId == 0L) {
+            AndroidUtilities.runOnUIThread {
+                org.telegram.messenger.MessagesController.getInstance(account).userNameResolver
+                    .resolve(source.channel) { id ->
+                        if (id == null || id == 0L || id == Long.MAX_VALUE) done(null)
+                        else fetchFromChat(plugin, source.copy(dialogId = id), done)
+                    }
+            }
+            return
+        }
         val peer = try {
             org.telegram.messenger.MessagesController.getInstance(account)
                 .getInputPeer(source.dialogId)
@@ -328,7 +342,15 @@ object FGPluginUpdates {
                 if (file == null) {
                     done(null)
                 } else {
-                    done(describe(file.readBytes(), fromChannel = true))
+                    FGNetwork.execute {
+                        val found = try {
+                            if (file.length() > MAX_PLUGIN_BYTES) null else describe(file.readBytes(), fromChannel = true)
+                        } catch (e: Throwable) {
+                            FinegramLogger.e("FGPluginUpdates", { "не прочитать файл ${plugin.id}" }, e)
+                            null
+                        }
+                        done(found)
+                    }
                 }
             }
         }
@@ -414,7 +436,7 @@ object FGPluginUpdates {
             val read = read(buffer)
             if (read <= 0) break
             total += read
-            if (total > limit) break
+            if (total > limit) return ByteArray(0)
             output.write(buffer, 0, read)
         }
         return output.toByteArray()

@@ -240,6 +240,10 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
         }
     }
 
+    public ActionBarPopupWindow.ActionBarPopupWindowLayout getPopupWindowLayout() {
+        return popupWindowLayout;
+    }
+
     private void updateBottomViewPosition() {
         if (bottomView != null) {
             bottomView.setTranslationY(bottomViewYOffset + expandSize + bottomViewReactionsOffset);

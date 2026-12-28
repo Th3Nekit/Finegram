@@ -58,6 +58,19 @@ public class DeeplinkHelper {
         if (("cg_appearance".equals(page) || "cg_chats".equals(page)) && "snowflakes".equals(row)) {
             return "cg_newyear";
         }
+        if ("cg_newyear".equals(page) && "letters".equals(row)) {
+            return "cg_text_animation";
+        }
+        if ("cg_messages".equals(page)) {
+            if ("deleteForAll".equals(row)) return "cg_deletion";
+            if ("quoteImage".equals(row)) return "cg_message_menu";
+        }
+        if ("cg_messages_profiles".equals(page) || "cg_messages_and_profiles".equals(page)) {
+            switch (row) {
+                case "timeWithSeconds": case "premiumStatus": case "replyBackground": case "replyColor": case "replyEmoji":
+                    return "cg_messages";
+            }
+        }
         return page;
     }
 
@@ -72,6 +85,7 @@ public class DeeplinkHelper {
             case "cg_message_menu", "cg_messages_menu", "cg_ios_menu" -> new MessageMenuPreferencesEntry();
             case "cg_message_menu_items" -> new MessageMenuItemsPreferencesEntry();
             case "cg_filters", "cg_filter" -> new MessageFiltersPreferencesEntry();
+            case "cg_deletion" -> new com.th3nekit.finegram.preferences.DeletionPreferencesEntry();
             case "cg_gemini" -> new GeminiPreferencesEntry();
             case "cg_camera" -> new CameraPreferencesEntry();
             case "cg_privacy", "cg_security" -> new PrivacyPreferencesEntry();
@@ -94,6 +108,8 @@ public class DeeplinkHelper {
             case "cg_network", "cg_bypass" -> new com.th3nekit.finegram.preferences.NetworkPreferencesEntry();
             case "cg_bypass_route" -> new BypassRoutePreferencesEntry();
             case "cg_bypass_location" -> new BypassLocationPreferencesEntry();
+            case "cg_whats_new" -> new com.th3nekit.finegram.preferences.WhatsNewPreferencesEntry();
+            case "cg_badges" -> new com.th3nekit.finegram.badges.ui.FGBadgesPreferencesEntry();
             case "cg_plugins" -> new com.exteragram.messenger.plugins.ui.PluginsActivity();
             case "cg_store" -> new com.th3nekit.finegram.store.FGStoreActivity();
             case "cg_proxy" -> new ProxyListActivity();
@@ -206,7 +222,7 @@ public class DeeplinkHelper {
                     return;
                 }
                 case DeepLinksRepo.FG_Premium -> {
-                    unknown.run();
+                    if (unknown != null) unknown.run();
                     return;
                 }
                 case DeepLinksRepo.FG_Privacy, "cg_security" -> {
@@ -255,12 +271,12 @@ public class DeeplinkHelper {
                     return;
                 }
                 default -> {
-                    unknown.run();
+                    if (unknown != null) unknown.run();
                     return;
                 }
             }
         }
-        unknown.run();
+        if (unknown != null) unknown.run();
     }
 
     public interface Callback {
@@ -298,7 +314,6 @@ public class DeeplinkHelper {
         public static final String FG_NewYear = "cg_newyear";
         public static final String FG_Fonts = "cg_fonts";
         public static final String FG_NetworkSpeed = "cg_network_speed";
-
 
         public static final String FG_Privacy = "cg_privacy";
 

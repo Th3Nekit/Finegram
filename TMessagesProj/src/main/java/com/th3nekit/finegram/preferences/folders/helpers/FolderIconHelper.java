@@ -138,7 +138,7 @@ public class FolderIconHelper {
 
     public static int getTabIcon(String emoji) {
         if (emoji != null) {
-            var folderIcon = folderIcons.get(emoji);
+            var folderIcon = folderIcons.get(emoji.replace("\uFE0F", ""));
             if (folderIcon != null) {
                 return folderIcon;
             }

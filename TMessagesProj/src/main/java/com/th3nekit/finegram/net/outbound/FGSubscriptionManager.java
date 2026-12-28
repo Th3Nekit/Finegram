@@ -212,7 +212,7 @@ public final class FGSubscriptionManager {
     }
 
     private static boolean shrunk(Fetched fetched, FGSubscription old) {
-        return old != null && fetched.parsed.servers.size() * 3 <= old.serverCount;
+        return old != null && old.lastError != FGSubscriptionError.Code.SUSPICIOUS_SHRINK && fetched.parsed.servers.size() * 3 <= old.serverCount;
     }
 
     private static Fetched fetch(String url, FGSubscriptionHttp.Identity identity, long deadline) throws FGSubscriptionError {
@@ -270,7 +270,14 @@ public final class FGSubscriptionManager {
     private Change ensureLoaded() throws Exception {
         if (preferences == null) preferences = ApplicationLoader.applicationContext.getSharedPreferences("finegram_outbound_subscriptions", Context.MODE_PRIVATE);
         if (state == null) {
-            FGSubscriptionState restored = FGSubscriptionState.decode(preferences.getString("state", ""));
+            FGSubscriptionState restored;
+            String stored = preferences.getString("state", "");
+            try {
+                restored = FGSubscriptionState.decode(stored);
+            } catch (FGSubscriptionError damaged) {
+                preferences.edit().putString("state_damaged", stored).commit();
+                restored = FGSubscriptionState.empty();
+            }
             onUi(() -> {
                 synchronized (SharedConfig.getProxyListSync()) { SharedConfig.loadProxyList(); }
                 return null;

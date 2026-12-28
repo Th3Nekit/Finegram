@@ -17,7 +17,7 @@ public final class WaylineRoute {
     private static final long DIRECT_H2_CONNECT_MS = 2500L;
     private static final long CASCADE_H2_CONNECT_MS = 3500L;
     private static final long OPEN_TIMEOUT_MS = 7000L;
-    private static final long IDLE_MS = 55_000L;
+    private static final long IDLE_MS = 100_000L;
     private static final long PING_TIMEOUT_MS = 6000L;
     private static final long PING_INTERVAL_SEC = 18L;
 

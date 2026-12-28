@@ -402,7 +402,8 @@ public class PullForegroundDrawable {
 
         if (!isTopic && changeAvatarColor && outProgress > 0) {
             canvas.save();
-            int iw = Theme.dialogs_archiveAvatarDrawable.getIntrinsicWidth();
+            final Drawable promoIcon = FinegramPrivacyConfig.INSTANCE.getHideArchiveFromChatsList() ? Theme.avatarDrawables[25] : null;
+            int iw = promoIcon != null ? promoIcon.getIntrinsicWidth() : Theme.dialogs_archiveAvatarDrawable.getIntrinsicWidth();
 
             int startCx = startPadding + radius;
             int startCy = cell.getHeight() - smallMargin - radius;
@@ -415,17 +416,23 @@ public class PullForegroundDrawable {
             canvas.translate((startCx - cX) * (1f - outProgress), (startCy - cY) * (1f - outProgress));
             canvas.scale(scale, scale, cX, cY);
 
-            Theme.dialogs_archiveAvatarDrawable.setProgress(0f);
-            if (!Theme.dialogs_archiveAvatarDrawableRecolored) {
-                Theme.dialogs_archiveAvatarDrawable.beginApplyLayerColors();
-                Theme.dialogs_archiveAvatarDrawable.setLayerColor("Arrow1", Theme.getNonAnimatedColor(avatarBackgroundColorKey));
-                Theme.dialogs_archiveAvatarDrawable.setLayerColor("Arrow2", Theme.getNonAnimatedColor(avatarBackgroundColorKey));
-                Theme.dialogs_archiveAvatarDrawable.commitApplyLayerColors();
-                Theme.dialogs_archiveAvatarDrawableRecolored = true;
-            }
+            if (promoIcon != null) {
+                final int ih = promoIcon.getIntrinsicHeight();
+                promoIcon.setBounds((int) (cX - iw / 2f), (int) (cY - ih / 2f), (int) (cX + iw / 2f), (int) (cY + ih / 2f));
+                promoIcon.draw(canvas);
+            } else {
+                Theme.dialogs_archiveAvatarDrawable.setProgress(0f);
+                if (!Theme.dialogs_archiveAvatarDrawableRecolored) {
+                    Theme.dialogs_archiveAvatarDrawable.beginApplyLayerColors();
+                    Theme.dialogs_archiveAvatarDrawable.setLayerColor("Arrow1", Theme.getNonAnimatedColor(avatarBackgroundColorKey));
+                    Theme.dialogs_archiveAvatarDrawable.setLayerColor("Arrow2", Theme.getNonAnimatedColor(avatarBackgroundColorKey));
+                    Theme.dialogs_archiveAvatarDrawable.commitApplyLayerColors();
+                    Theme.dialogs_archiveAvatarDrawableRecolored = true;
+                }
 
-            Theme.dialogs_archiveAvatarDrawable.setBounds((int) (cX - iw / 2f), (int) (cY - iw / 2f), (int) (cX + iw / 2f), (int) (cY + iw / 2f));
-            Theme.dialogs_archiveAvatarDrawable.draw(canvas);
+                Theme.dialogs_archiveAvatarDrawable.setBounds((int) (cX - iw / 2f), (int) (cY - iw / 2f), (int) (cX + iw / 2f), (int) (cY + iw / 2f));
+                Theme.dialogs_archiveAvatarDrawable.draw(canvas);
+            }
 
             canvas.restore();
         }

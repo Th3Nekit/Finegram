@@ -158,7 +158,7 @@ public final class FGGoogleFontsCatalog {
         root.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         FrameLayout searchBox = new FrameLayout(context);
-        searchBox.setBackground(Theme.createRoundRectDrawable(dp(18), FGM3Expressive.containerHigh(provider)));
+        searchBox.setBackground(Theme.createRoundRectDrawable(dp(FGM3Expressive.isExpressiveListsEnabled() ? 18 : 12), FGM3Expressive.tileColor(provider)));
         EditTextBoldCursor search = new EditTextBoldCursor(context);
         search.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         search.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, provider));
@@ -210,7 +210,7 @@ public final class FGGoogleFontsCatalog {
                 card.setGravity(Gravity.CENTER_VERTICAL);
                 card.setPadding(dp(16), dp(14), dp(16), dp(14));
                 RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.bottomMargin = dp(3);
+                lp.bottomMargin = FGM3Expressive.isExpressiveListsEnabled() ? dp(3) : 0;
                 card.setLayoutParams(lp);
 
                 TextView name = new TextView(context);
@@ -242,11 +242,16 @@ public final class FGGoogleFontsCatalog {
                 name.setText(customRow ? LocaleController.formatString(R.string.FG_GoogleFonts_InstallCustom, family) : family);
                 badge.setText(active ? getString(R.string.FG_GoogleFonts_Active) : tag);
                 int totalCount = getItemCount();
-                int fill = active ? FGM3Expressive.primaryContainer(provider) : FGM3Expressive.container(provider);
+                int fill = active ? FGM3Expressive.accentContainer(provider) : FGM3Expressive.container(provider);
                 float[] radii = FGM3Expressive.segmentRadii(position == 0, position == totalCount - 1);
                 card.setBackground(FGM3Expressive.roundedSelector(radii, fill, FGM3Expressive.ripple(provider, false)));
-                badge.setTextColor(active ? FGM3Expressive.onPrimary(provider) : FGM3Expressive.onPrimaryContainer(provider));
-                badge.setBackground(Theme.createRoundRectDrawable(dp(99), active ? FGM3Expressive.primary(provider) : FGM3Expressive.primaryContainer(provider)));
+                if (FGM3Expressive.isExpressiveListsEnabled()) {
+                    badge.setTextColor(active ? FGM3Expressive.onPrimary(provider) : FGM3Expressive.onPrimaryContainer(provider));
+                    badge.setBackground(Theme.createRoundRectDrawable(dp(99), active ? FGM3Expressive.primary(provider) : FGM3Expressive.primaryContainer(provider)));
+                } else {
+                    badge.setTextColor(active ? FGM3Expressive.primary(provider) : Theme.getColor(Theme.key_dialogTextGray3, provider));
+                    badge.setBackground(null);
+                }
             }
 
             @Override
@@ -261,7 +266,7 @@ public final class FGGoogleFontsCatalog {
                 boolean on = catIds[i] == selectedCat[0];
                 chipViews[i].setTextColor(on ? FGM3Expressive.onPrimary(provider) : Theme.getColor(Theme.key_dialogTextBlack, provider));
                 chipViews[i].setBackground(FGM3Expressive.pillSelector(
-                        on ? FGM3Expressive.primary(provider) : FGM3Expressive.containerHigh(provider),
+                        on ? FGM3Expressive.primary(provider) : FGM3Expressive.tileColor(provider),
                         FGM3Expressive.ripple(provider, on), 99f));
             }
         };

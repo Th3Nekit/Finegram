@@ -744,6 +744,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private long startArchivePullingTime;
     private boolean scrollingManually;
     private boolean canShowHiddenArchive;
+    private float headerTouchX;
 
     private AnimatorSet tabsAnimation;
     private boolean tabsAnimationInProgress;
@@ -966,7 +967,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             canvas.restore();
 
             final int oldScrimAlpha = blurScrimPaint.getAlpha();
-            blurScrimPaint.setAlpha(blurAlpha);
+            blurScrimPaint.setAlpha(lerp(255, blurAlpha, animatorShadowVisible.getFloatValue()));
             canvas.drawRect(rectTmp, blurScrimPaint);
             blurScrimPaint.setAlpha(oldScrimAlpha);
         }
@@ -3139,7 +3140,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     final boolean countdown = com.th3nekit.finegram.newyear.NewYear.countdown();
                     if (garland || countdown) {
                         if (newYearGarland == null) newYearGarland = new com.th3nekit.finegram.newyear.FGGarland(this);
-                        newYearGarland.draw(canvas, dp(6), getWidth() - dp(6), statusTop + dp(1), 1f, garland, countdown);
+                        newYearGarland.draw(canvas, dp(6), getWidth() - dp(6), statusTop + dp(1), 1f - animatorSearchVisible.getFloatValue(), garland, countdown);
                     }
                 }
             }
@@ -3148,6 +3149,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (fragmentSearchField != null && fragmentSearchField.getAlpha() > 0 && animatorSearchVisible.getValue()) {
                     return false;
+                }
+                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    headerTouchX = ev.getX();
                 }
                 if (newYearHeader()) {
                     final int action = ev.getActionMasked();
@@ -3591,6 +3595,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return true;
             });
             if (fragmentSearchField != null && fragmentSearchField.editText != null) fragmentSearchField.editText.setOnLongClickListener(v -> {
+                if (fragmentSearchField.editText.isFocused()) return false;
                 FGChatMenuInjector.INSTANCE.openArchivedChats(this);
                 return true;
             });
@@ -3604,7 +3609,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (initialDialogsType != DIALOGS_TYPE_WIDGET) {
                 hideFloatingButton(false);
             }
-            if (hasOnlySlefStories && getStoriesController().hasOnlySelfStories()) {
+            if (hasOnlySlefStories && getStoriesController().hasOnlySelfStories() && dialogStoriesCell.isMiniAvatarsAt(headerTouchX)) {
                 dialogStoriesCell.openSelfStories();
             } else {
                 scrollToTop(true, true);
@@ -5365,7 +5370,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 contentView.addView(filterTabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 0, 4, 0));
             }
             AndroidUtilities.runOnUIThread(() -> {
-                if (filterTabsView.getCurrentTabId() != filterTabsView.getFirstTabId()) {
+                if (!isFinished && filterTabsView != null && filterTabsView.getCurrentTabId() != filterTabsView.getFirstTabId()) {
                     filterTabsView.selectFirstTab();
                 }
             }, 200);
@@ -7181,7 +7186,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 filterTabsView.resetTabId();
 
-                if (actionBar != null && !actionBarDefaultTitle.equals(actionBar.getTitle())) {
+                if (actionBar != null && !TextUtils.equals(actionBarDefaultTitle, actionBar.getTitle())) {
                     if (FinegramAppearanceConfig.INSTANCE.getFolderNameInHeader()) {
                         if (dialogStoriesCell != null) {
                             dialogStoriesCell.setTitleEmojiStatusAllowed(true);
@@ -7392,10 +7397,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }, afterSignup && (hasNotContactsPermission || hasNotNotificationsPermission) ? 4000 : 0);
             }
         } else if (!onlySelect && folderId == 0 && communityId == 0 && XiaomiUtilities.isMIUI() && !XiaomiUtilities.isCustomPermissionGranted(XiaomiUtilities.OP_SHOW_WHEN_LOCKED)) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            if (!MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutMiuiLockscreen", false)) {
+            if (getParentActivity() != null && !MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutMiuiLockscreen", false)) {
                 showDialog(new AlertDialog.Builder(getParentActivity())
                     .setTopAnimation(R.raw.permission_request_apk, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, getThemedColor(Theme.key_dialogTopBackground))
                     .setTopBackgroundColorKey(Theme.key_dialogTopBackground, getResourceProvider())
@@ -7419,13 +7421,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     .setNegativeButton(getString(R.string.ContactsPermissionAlertNotNow), (dialog, which) -> MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askedAboutMiuiLockscreen", true).apply())
                     .create());
             }
-        } else if (folderId == 0 && communityId == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !notificationManager.canUseFullScreenIntent()) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            if (MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutFSILockscreen", false)) {
-                return;
-            }
+        } else if (folderId == 0 && communityId == 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && getParentActivity() != null
+                && !MessagesController.getGlobalNotificationsSettings().getBoolean("askedAboutFSILockscreen", false)
+                && !notificationManager.canUseFullScreenIntent()) {
             showDialog(new AlertDialog.Builder(getParentActivity())
                 .setTopAnimation(R.raw.permission_request_apk, AlertsCreator.PERMISSIONS_REQUEST_TOP_ICON_SIZE, false, getThemedColor(Theme.key_dialogTopBackground))
                 .setMessage(getString(R.string.PermissionFSILockscreen))
@@ -8489,7 +8487,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                             }
                                         };
                                         topicsFragment.setParentDialogsActivity(this);
-                                        rightSlidingDialogContainer.presentFragment(getParentLayout(), topicsFragment);
+                                        getChatsPasswordHelper().unlockDialog(getParentActivity(), topicsFragment.getDialogId(), () -> {
+                                            if (getParentLayout() != null) {
+                                                rightSlidingDialogContainer.presentFragment(getParentLayout(), topicsFragment);
+                                            }
+                                        });
                                     }
                                     if (searchViewPager != null) {
                                         searchViewPager.updateTabs();
@@ -9198,7 +9200,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (getParentActivity() != null && getChatsPasswordHelper().shouldRequireBiometrics(userID, chatID, encID)) {
             FGBiometricPrompt.prompt(getParentActivity(),
-                    () -> openChatPreviewCG(args, searchString, previewActivity, previewMenu, isCommunityCell, dialogId)
+                    () -> {
+                        getChatsPasswordHelper().rememberUnlocked(userID, chatID, encID);
+                        openChatPreviewCG(args, searchString, previewActivity, previewMenu, isCommunityCell, dialogId);
+                    }
             );
             return true;
         } else {
@@ -13192,7 +13197,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             newVisibility = false;
             onlySelfStories = false;
         } else if (isArchive()) {
-            newVisibility = !getStoriesController().getHiddenList().isEmpty();
+            newVisibility = getStoriesController().hasOthersHiddenStories();
             onlySelfStories = false;
         } else {
             newVisibility = !onlySelfStories && getStoriesController().hasStories();
@@ -14214,6 +14219,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             com.th3nekit.finegram.plugins.FGPluginsMenu.inject(io,
                     com.th3nekit.finegram.plugins.FGPluginsMenu.MAIN, getContext(), pluginContext);
         }
+        io.addIf(com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.getGhostInMenu(), R.drawable.fg_shortcut_ghost_glyph,
+                getString(com.th3nekit.finegram.privacy.FGGhost.toggleTitle()), com.th3nekit.finegram.privacy.FGGhost::toggle);
         FGChatMenuInjector.INSTANCE.injectScanQR(io, this);
         FGChatMenuInjector.INSTANCE.injectCreateQR(io, this);
 
@@ -14529,6 +14536,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float actionModeVisible = Math.max(progressToActionMode, animatorActionModeVisible.getFloatValue());
         final float searchFieldVisible = animatorSearchVisible.getFloatValue();
         final boolean hideHomeSearchField = shouldHideHomeSearchField();
+        if (actionBar != null && (com.th3nekit.finegram.newyear.NewYear.garland() || com.th3nekit.finegram.newyear.NewYear.countdown())) actionBar.invalidate();
 
         final float factor0 = isSupportSearch() ? 1 : 0;
         final float factor1 = (1f - actionModeVisible) * (1f - animatorDoneButtonVisible.getFloatValue());
@@ -14636,9 +14644,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void checkUi_searchFieldHint() {
         final boolean topics = getRightSlidingProgress() > 0.5f;
         final String hint = getString(topics ? R.string.SearchTopics : R.string.SearchChats);
+        final boolean shortHint = !topics && FinegramAppearanceConfig.INSTANCE.getIosSearchBar();
 
         fragmentSearchField.editText.setContentDescription(hint);
-        fragmentSearchField.editText.setHint(hint);
+        fragmentSearchField.editText.setHint(shortHint ? getString(R.string.Search) : hint);
+        fragmentSearchField.checkUi_hintPosition();
     }
 
     private void checkUi_menuItems() {
@@ -15115,10 +15125,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void refreshChatsList() {
         FinegramChatsConfig.INSTANCE.setSortByUnread(!FinegramChatsConfig.INSTANCE.getSortByUnread());
-        dialogsLoaded[currentAccount] = false;
-        loadDialogs(getAccountInstance());
-        getMessagesController().loadPinnedDialogs(folderId, 0, null);
-
+        getMessagesController().sortDialogs(null);
+        getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
     }
 
 

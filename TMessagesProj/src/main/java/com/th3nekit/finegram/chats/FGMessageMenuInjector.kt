@@ -117,6 +117,7 @@ object FGMessageMenuInjector {
                 GeminiResultsBottomSheet.setMessageObject(selectedObject)
                 GeminiResultsBottomSheet.setCurrentChat(chatActivity.currentChat)
                 if (isVoiceMessage) {
+                    chatActivity.closeMenu()
                     GeminiSDKImplementation.injectGeminiForMedia(
                         chatActivity,
                         chatActivity,
@@ -421,7 +422,7 @@ object FGMessageMenuInjector {
         if (owner.action != null || message.id <= 0) {
             return
         }
-        if (!com.th3nekit.finegram.privacy.FGEditHistory.has(message.dialogId, message.id)) {
+        if (!com.th3nekit.finegram.privacy.FGEditHistory.has(message.currentAccount, message.dialogId, message.id)) {
             return
         }
         items.add(getString(R.string.FG_EditHistory))
@@ -557,7 +558,7 @@ object FGMessageMenuInjector {
         val outIcons = ArrayList<Int?>(options.size)
 
         for (wanted in order) {
-            val index = options.indexOfFirst { it != null && normalizeOption(it) == wanted }
+            val index = options.indexOfFirst { it != null && menuItemKey(normalizeOption(it)) == wanted }
             if (index < 0 || taken[index]) continue
             taken[index] = true
             outItems.add(items[index])

@@ -39,7 +39,10 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.annotation.NonNull;
 
+import com.th3nekit.finegram.badges.FGBadgeSpan;
+
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.ui.Cells.DialogCell;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -67,6 +70,9 @@ public class SimpleTextView extends View implements Drawable.Callback {
     private Drawable leftDrawable;
     private Drawable rightDrawable;
     private Drawable rightDrawable2;
+    private Utilities.Callback<Integer> badgeOnClick;
+    private boolean badgePressed;
+    private int badgeIndex;
     private Drawable replacedDrawable;
     private String replacedText;
     private int replacingDrawableTextIndex;
@@ -369,6 +375,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 }
             }
             textDoesNotFit = textWidth + rightDrawableWidth > (width - paddingRight);
+            if (!textDoesNotFit && scrollNonFitText) {
+                scrollingOffset = 0;
+                currentScrollDelay = SCROLL_DELAY_MS;
+            }
             if (textDoesNotFit && (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
                 offsetX = -(int) layout.getLineLeft(0) + getPaddingLeft();
             }
@@ -422,8 +432,11 @@ public class SimpleTextView extends View implements Drawable.Callback {
                         width -= drawablePadding;
                     }
                 }
+                if (ellipsizeByGradient && !scrollNonFitText && FGBadgeSpan.in(text)) {
+                    text = FGBadgeSpan.ellipsize(text, textPaint, width);
+                }
                 if (canHideRightDrawable && rightDrawableWidth != 0 && !rightDrawableOutside) {
-                    CharSequence string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
+                    CharSequence string = FGBadgeSpan.ellipsize(text, textPaint, width);
                     if (!text.equals(string)) {
                         rightDrawableHidden = true;
                         width += rightDrawableWidth;
@@ -433,7 +446,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 if (buildFullLayout) {
                     CharSequence string = text;
                     if (!ellipsizeByGradient) {
-                        string = TextUtils.ellipsize(string, textPaint, width, TextUtils.TruncateAt.END);
+                        string = FGBadgeSpan.ellipsize(string, textPaint, width);
                     }
                     if (!ellipsizeByGradient && !string.equals(text)) {
                         fullLayout = StaticLayoutEx.createStaticLayout(text, textPaint, width, getAlignment(), 1.0f, 0.0f, false, TextUtils.TruncateAt.END, width, fullTextMaxLines, false);
@@ -470,7 +483,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                     if (scrollNonFitText || ellipsizeByGradient) {
                         string = text;
                     } else {
-                        string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
+                        string = FGBadgeSpan.ellipsize(text, textPaint, width);
                     }
                     layout = new StaticLayout(string, 0, string.length(), textPaint, scrollNonFitText || ellipsizeByGradient ? dp(2000) : width + dp(8), getAlignment(), 1.0f, 0.0f, false);
                 }
@@ -821,7 +834,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 }
             }
             if (canHideRightDrawable && rightDrawableWidth != 0 && !rightDrawableOutside) {
-                CharSequence string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
+                CharSequence string = FGBadgeSpan.ellipsize(text, textPaint, width);
                 if (!text.equals(string)) {
                     rightDrawableHidden = true;
                     width += rightDrawableWidth;
@@ -1168,7 +1181,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public float getExactWidth() {
-        return getPaint().measureText(getText().toString())
+        return FGBadgeSpan.measure(getText(), getPaint())
                 + getSideDrawablesSize()
                 - (leftDrawable != null || rightDrawable != null || rightDrawable2 != null ? drawablePadding : 0);
     }
@@ -1328,8 +1341,35 @@ public class SimpleTextView extends View implements Drawable.Callback {
         rightDrawableOnClickListener = onClickListener;
     }
 
+    public void setBadgeOnClick(Utilities.Callback<Integer> onClick) {
+        badgeOnClick = onClick;
+    }
+
+    private boolean onBadgeTouch(MotionEvent event) {
+        if (badgeOnClick == null || layout == null || !FGBadgeSpan.in(text)) return false;
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            final int position = layout.getText().length() - 1;
+            if (position < 0) return false;
+            final float edge = layoutX + layout.getPrimaryHorizontal(position);
+            final float end = layoutX + (layout.isRtlCharAt(position) ? layout.getLineLeft(0) : layout.getLineRight(0));
+            badgePressed = event.getX() >= Math.min(edge, end) - dp(4) && event.getX() <= Math.max(edge, end) + dp(8);
+            badgeIndex = FGBadgeSpan.indexAt(text, textPaint, event.getX() - Math.min(edge, end));
+            if (badgePressed) getParent().requestDisallowInterceptTouchEvent(true);
+            return badgePressed;
+        }
+        if (!badgePressed) return false;
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            badgePressed = false;
+            getParent().requestDisallowInterceptTouchEvent(false);
+            if (action == MotionEvent.ACTION_UP) badgeOnClick.run(badgeIndex);
+        }
+        return true;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (onBadgeTouch(event)) return true;
         if (rightDrawableOnClickListener != null && rightDrawable != null && !maybeClick2) {
             AndroidUtilities.rectTmp.set(rightDrawableX - dp(16), rightDrawableY - dp(16), rightDrawableX + dp(16), rightDrawableY + dp(16));
             if (event.getAction() == MotionEvent.ACTION_DOWN && AndroidUtilities.rectTmp.contains((int) event.getX(), (int) event.getY())) {

@@ -1858,9 +1858,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                         saveInterestsPill.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0)
                             .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(null).start();
                     } else {
-                        saveInterestsPill.animate().alpha(0f).scaleX(.7f).scaleY(.7f).translationY(dp(10))
+                        final View pill = saveInterestsPill;
+                        pill.animate().alpha(0f).scaleX(.7f).scaleY(.7f).translationY(dp(10))
                             .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                            .withEndAction(() -> saveInterestsPill.setVisibility(View.GONE)).start();
+                            .withEndAction(() -> pill.setVisibility(View.GONE)).start();
                     }
                 } else {
                     saveInterestsPill.setAlpha(visible ? 1f : 0f);
@@ -4379,7 +4380,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             @Override public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
                 if (pager != null) pager.scrollToPosition(tab.id);
             }
-            @Override public void onPageScrolled(float progress) {}
+            @Override public void onPageScrolled(float progress) {
+                if (progress >= 1f) syncTabs();
+            }
             @Override public void onSamePageSelected() {
                 onParentScrollToTop();
             }
@@ -4906,9 +4909,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     state.newPostsPill.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0)
                             .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(null).start();
                 } else {
-                    state.newPostsPill.animate().alpha(0f).scaleX(.7f).scaleY(.7f).translationY(-dp(10))
+                    final View pill = state.newPostsPill;
+                    pill.animate().alpha(0f).scaleX(.7f).scaleY(.7f).translationY(-dp(10))
                             .setDuration(320).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                            .withEndAction(() -> state.newPostsPill.setVisibility(View.INVISIBLE)).start();
+                            .withEndAction(() -> pill.setVisibility(View.INVISIBLE)).start();
                 }
             } else {
                 state.newPostsPill.setAlpha(visible ? 1f : 0f);

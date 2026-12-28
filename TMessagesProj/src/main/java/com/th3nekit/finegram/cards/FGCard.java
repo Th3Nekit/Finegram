@@ -2,12 +2,6 @@
  * Licensed under GNU GPL v. 2 or later.
  */            
 /* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
-                                              
-  
-                                                                                                                                                                     
-                                                                                                                                                                    
-                                                         
-   
 
 package com.th3nekit.finegram.cards;
 
@@ -92,6 +86,7 @@ public abstract class FGCard extends FrameLayout {
 
     private boolean loading;
     private long lastUpdateMs;
+    private boolean refreshPaused;
 
     private LoadingDrawable loadingDrawable;
     private final RectF loadingRect = new RectF();
@@ -467,10 +462,24 @@ public abstract class FGCard extends FrameLayout {
         super.onAttachedToWindow();
         updateColors();
         applyColorMode();
+        refreshPaused = false;
         if (isRefreshDue()) {
             onUpdateData(false);
         }
         scheduleNext();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility != VISIBLE) {
+            refreshPaused = true;
+            AndroidUtilities.cancelRunOnUIThread(autoRefresh);
+        } else if (refreshPaused && isAttachedToWindow()) {
+            refreshPaused = false;
+            if (isRefreshDue()) onUpdateData(false);
+            scheduleNext();
+        }
     }
 
     @Override
@@ -484,7 +493,7 @@ public abstract class FGCard extends FrameLayout {
     private void scheduleNext() {
         AndroidUtilities.cancelRunOnUIThread(autoRefresh);
         long iv = getRefreshInterval();
-        if (iv > 0) {
+        if (iv > 0 && !refreshPaused) {
             AndroidUtilities.runOnUIThread(autoRefresh, iv);
         }
     }

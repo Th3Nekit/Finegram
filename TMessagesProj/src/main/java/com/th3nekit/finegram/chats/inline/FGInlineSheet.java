@@ -22,6 +22,9 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -63,7 +66,7 @@ public final class FGInlineSheet {
         LinearLayout hero = new LinearLayout(context);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(dp(18), dp(16), dp(18), dp(16));
-        hero.setBackground(Theme.createRoundRectDrawable(dp(24), FGM3Expressive.primaryContainer(provider)));
+        hero.setBackground(Theme.createRoundRectDrawable(dp(24), FGM3Expressive.accentContainer(provider)));
 
         TextView subtitle = new TextView(context);
         subtitle.setText(getString(match.type == FGInlineHighlights.TYPE_PRICE ? R.string.FG_Inline_PriceTitle
@@ -71,21 +74,23 @@ public final class FGInlineSheet {
                 : R.string.FG_Inline_UnitTitle));
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         subtitle.setTypeface(AndroidUtilities.bold());
-        subtitle.setTextColor(FGM3Expressive.onPrimaryContainer(provider));
+        final int heroText = FGM3Expressive.isExpressiveListsEnabled() ? FGM3Expressive.onPrimaryContainer(provider)
+                : Theme.getColor(Theme.key_dialogTextBlack, provider);
+        subtitle.setTextColor(FGM3Expressive.isExpressiveListsEnabled() ? heroText : FGM3Expressive.primary(provider));
         hero.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         TextView rawView = new TextView(context);
         rawView.setText(match.raw);
         rawView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         rawView.setTypeface(AndroidUtilities.bold());
-        rawView.setTextColor(FGM3Expressive.onPrimaryContainer(provider));
+        rawView.setTextColor(heroText);
         hero.addView(rawView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 
         TextView dateView = new TextView(context);
         if (match.type == FGInlineHighlights.TYPE_PRICE) {
             dateView.setText(ratesDate());
             dateView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            dateView.setTextColor(Theme.multAlpha(FGM3Expressive.onPrimaryContainer(provider), 0.7f));
+            dateView.setTextColor(Theme.multAlpha(heroText, 0.7f));
             hero.addView(dateView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
         }
 
@@ -121,7 +126,7 @@ public final class FGInlineSheet {
                 sheet.dismiss();
                 BulletinFactory.of(fragment).createCopyBulletin(getString(R.string.TextCopied)).show();
             });
-            root.addView(item, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, i == 0 ? 0 : 3, 0, 0));
+            root.addView(item, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, i == 0 || !FGM3Expressive.isExpressiveListsEnabled() ? 0 : 3, 0, 0));
         }
 
         if (match.type == FGInlineHighlights.TYPE_PRICE) {
@@ -311,12 +316,22 @@ public final class FGInlineSheet {
             case "TRY" -> "₺";
             default -> code + " ";
         };
-        DecimalFormat df = val >= 100 ? new DecimalFormat("#,##0") : new DecimalFormat("#,##0.00");
-        String num = df.format(val);
+        String num = val >= 100 ? new DecimalFormat("#,##0").format(val) : isSmall(val) ? small(val) : new DecimalFormat("#,##0.00").format(val);
         return code.equals("USD") || code.equals("EUR") || code.equals("GBP") ? sym + num : num + " " + sym;
     }
 
+    private static boolean isSmall(double val) {
+        return val != 0 && Math.abs(val) < 0.1;
+    }
+
+    private static String small(double val) {
+        return new DecimalFormat("0.############").format(new BigDecimal(val).round(new MathContext(2, RoundingMode.HALF_UP)));
+    }
+
     private static String fmt(double val) {
+        if (isSmall(val)) {
+            return small(val);
+        }
         if (Math.abs(val) >= 100) {
             return new DecimalFormat("#,##0.#").format(val);
         }

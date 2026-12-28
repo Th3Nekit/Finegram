@@ -55,6 +55,8 @@ class PhotoViewerHelper(
 
     fun getEmojiMarkup(): TLRPC.VideoSize? {
         val avatar = avatarsArr.getOrNull(switchingToIndex)
+        if (avatar != null && avatar !is TLRPC.TL_photoEmpty) return FileLoader.getEmojiMarkup(avatar.video_sizes)
+
         val userFull = getUserFull()
 
         val hasVideoAvatar = when {
@@ -83,6 +85,7 @@ class PhotoViewerHelper(
                 AnimatedEmojiDrawable.getDocumentFetcher(parentFragment.currentAccount)
                     .fetchDocument(documentId) { document ->
                         AndroidUtilities.runOnUIThread {
+                            if (actionBarContainer.subtitleTextView?.tag !== this) return@runOnUIThread
                             actionBarContainer.subtitleTextView?.setOnClickListener {
                                 val inputSets = arrayListOf(MessageObject.getInputStickerSet(document))
                                 EmojiPacksAlert(
@@ -121,6 +124,12 @@ class PhotoViewerHelper(
     }
 
     fun getSubtitle(): CharSequence {
+        actionBarContainer.subtitleTextView?.let {
+            it.tag = this
+            it.setOnClickListener(null)
+            it.isClickable = false
+        }
+
         val avatar = avatarsArr.getOrNull(switchingToIndex)
         val chat = parentFragment.messagesController.getChat(-avatarsDialogId)
 

@@ -221,7 +221,8 @@ object ChatsHelper2 {
         val preferences = MessagesController.getMainSettings(UserConfig.selectedAccount)
         val savedMessagesChatID =
             preferences.getString("CP_CustomChatIDSM", UserConfig.getInstance(UserConfig.selectedAccount).clientUserId.toString())
-        val chatID = savedMessagesChatID!!.replace("-100", "-").toLong()
+        val chatID = savedMessagesChatID?.trim()?.replace("-100", "-")?.toLongOrNull()?.takeIf { it != 0L }
+            ?: UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
 
         return if (FinegramChatsConfig.customChatForSavedMessages) chatID
         else UserConfig.getInstance(UserConfig.selectedAccount).clientUserId
@@ -337,6 +338,11 @@ object ChatsHelper2 {
             .show()
     }
 
+    private fun slideMessages(cf: ChatActivity, msg: MessageObject): ArrayList<MessageObject> {
+        val group = cf.getValidGroupedMessage(msg)?.messages
+        return if (group.isNullOrEmpty()) arrayListOf(msg) else ArrayList(group)
+    }
+
     fun injectChatActivityMsgSlideAction(cf: ChatActivity, msg: MessageObject, isChannel: Boolean, classGuid: Int) {
         when (FinegramMessagesConfig.messageSlideAction) {
             FinegramMessagesConfig.MESSAGE_SLIDE_ACTION_REPLY -> {
@@ -345,30 +351,32 @@ object ChatsHelper2 {
             FinegramMessagesConfig.MESSAGE_SLIDE_ACTION_SAVE -> {
                 val chatID = getCustomChatID()
 
-                cf.sendMessagesHelper.sendMessage(arrayListOf(msg), chatID, false, false, true, 0, 0)
+                val messages = slideMessages(cf, msg)
+                cf.sendMessagesHelper.sendMessage(messages, chatID, false, false, true, 0, 0)
 
                 cf.createUndoView()
                 if (cf.undoView == null) {
                     return
                 }
-                if (!BulletinFactory.of(cf).showForwardedBulletinWithTag(chatID, arrayListOf(msg).size)) {
-                    cf.undoView!!.showWithAction(chatID, UndoView.ACTION_FWD_MESSAGES, arrayListOf(msg).size)
+                if (!BulletinFactory.of(cf).showForwardedBulletinWithTag(chatID, messages.size)) {
+                    cf.undoView!!.showWithAction(chatID, UndoView.ACTION_FWD_MESSAGES, messages.size)
                 }
             }
             FinegramMessagesConfig.MESSAGE_SLIDE_ACTION_TRANSLATE -> {
-                val languageAndTextToTranslate: String = msg.messageOwner.message
-                val toLang = TranslateAlert2.getToLanguage()
+                val owner = msg.messageOwner ?: return
+                val text = cf.chatsHelper.getMessageText(msg, cf.getValidGroupedMessage(msg))
+                if (text.isNullOrBlank()) return
                 val alert = TranslateAlert2.showAlert(
                     cf.context,
                     cf,
-                    UserConfig.selectedAccount,
-                    languageAndTextToTranslate,
-                    toLang,
-                    languageAndTextToTranslate,
-                    null,
-                    false,
+                    cf.currentAccount,
+                    owner.originalLanguage,
+                    TranslateAlert2.getToLanguage(),
+                    text,
+                    owner.entities,
+                    msg.isNoForwards,
                     null
-                ) { cf.dimBehindView(false) }
+                ) { cf.dimBehindView(false) } ?: return
                 alert.setDimBehindAlpha(100)
                 alert.setDimBehind(true)
             }
@@ -382,7 +390,7 @@ object ChatsHelper2 {
                 cf.chatActivityHelper.processGeminiWithText(cf, msg, null, true, false)
             }
             FinegramMessagesConfig.MESSAGE_SLIDE_ACTION_DIRECT_SHARE -> {
-                cf.showDialog(object : ShareAlert(cf.parentActivity, arrayListOf(msg), null, isChannel, null, false) {
+                cf.showDialog(object : ShareAlert(cf.parentActivity, slideMessages(cf, msg), null, isChannel, null, false) {
                     override fun dismissInternal() {
                         super.dismissInternal()
                         AndroidUtilities.requestAdjustResize(cf.parentActivity, classGuid)

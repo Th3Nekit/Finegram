@@ -320,24 +320,12 @@ public class CreateQRSheet extends BottomSheetWithRecyclerListView {
     @Override
     public void onBackPressed() {
         canDismiss = true;
-        if (canDismiss) {
-            if (attachedFragment == null) {
-                super.onBackPressed();
-            } else {
-                dismiss();
-            }
-        }
+        super.onBackPressed();
     }
 
     @Override
     public void dismiss() {
-        if (canDismiss) {
-            if (attachedFragment == null) {
-                super.dismiss();
-            } else {
-                dismiss();
-            }
-        }
+        if (canDismiss) super.dismiss();
     }
 
 }

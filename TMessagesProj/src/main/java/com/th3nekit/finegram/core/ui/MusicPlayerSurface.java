@@ -338,7 +338,7 @@ public final class MusicPlayerSurface {
         }
         drawFade(canvas, width, height, base, 200);
         if (moving) {
-            owner.postInvalidateDelayed(33);
+            owner.postInvalidateDelayed(33 - now % 33);
         }
     }
 

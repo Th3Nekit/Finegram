@@ -6,10 +6,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.view.View;
 
-import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -23,6 +20,7 @@ public class FGDeletedExclusionsFragment extends BaseCGPreferencesEntry {
 
     private static final int DIALOG_ROW_BASE = 100;
     private ArrayList<Long> dialogs = new ArrayList<>();
+    private final FGDialogNames names = new FGDialogNames();
 
     @Override
     protected CharSequence getTitle() {
@@ -38,6 +36,7 @@ public class FGDeletedExclusionsFragment extends BaseCGPreferencesEntry {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         dialogs = FGDeletedExceptions.dialogs(currentAccount);
+        names.load(currentAccount, dialogs, () -> updateRows(false));
         if (dialogs.isEmpty()) {
             items.add(UItem.asCenterShadow(getString(R.string.FG_Saved_Exceptions_Empty)));
         } else {
@@ -49,14 +48,7 @@ public class FGDeletedExclusionsFragment extends BaseCGPreferencesEntry {
     }
 
     private CharSequence title(long dialogId) {
-        if (dialogId > 0) {
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
-            if (user != null) return UserObject.getUserName(user);
-        } else {
-            final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
-            if (chat != null) return chat.title;
-        }
-        return String.valueOf(dialogId);
+        return names.title(currentAccount, dialogId);
     }
 
     @Override

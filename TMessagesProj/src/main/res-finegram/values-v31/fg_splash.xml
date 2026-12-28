@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TMessages.Start.Light">
+        <item name="android:colorBackground">@color/fg_splash_light</item>
+        <item name="android:windowBackground">@color/fg_splash_light</item>
+        <item name="android:windowSplashScreenBackground">@color/fg_splash_light</item>
+        <item name="android:navigationBarColor">@color/fg_splash_light</item>
+    </style>
+    <style name="Theme.TMessages.Start.Dark">
+        <item name="android:colorBackground">@color/fg_splash_dark</item>
+        <item name="android:windowBackground">@color/fg_splash_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/fg_splash_dark</item>
+        <item name="android:navigationBarColor">@color/fg_splash_dark</item>
+    </style>
+    <style name="Theme.TMessages.Start.Black">
+        <item name="android:colorBackground">@color/fg_splash_black</item>
+        <item name="android:windowBackground">@color/fg_splash_black</item>
+        <item name="android:windowSplashScreenBackground">@color/fg_splash_black</item>
+        <item name="android:navigationBarColor">@color/fg_splash_black</item>
+    </style>
+</resources>

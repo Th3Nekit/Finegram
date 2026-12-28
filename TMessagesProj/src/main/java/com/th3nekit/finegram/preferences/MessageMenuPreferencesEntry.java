@@ -13,7 +13,6 @@ import com.th3nekit.finegram.core.helpers.DeeplinkHelper;
 
 import static org.telegram.messenger.LocaleController.getString;
 
-
 import android.view.View;
 
 import org.telegram.messenger.R;
@@ -41,6 +40,7 @@ public class MessageMenuPreferencesEntry extends BaseCGPreferencesEntry {
     private final int messageMenuHapticRow = 13;
     private final int messageMenuOnHoldRow = 14;
     private final int editSideButtonRow = 15;
+    private final int quoteImageRow = 16;
 
     @Override
     protected CharSequence getTitle() {
@@ -93,6 +93,8 @@ public class MessageMenuPreferencesEntry extends BaseCGPreferencesEntry {
                 .setChecked(FinegramMessagesConfig.INSTANCE.getForwardWithoutCaption()));
         items.add(SettingsHelper.asSwitchCG(getCustomReactionsRow, getString(R.string.FG_GetCustomReactions))
                 .setChecked(FinegramMessagesConfig.INSTANCE.getGetCustomReactions()));
+        items.add(SettingsHelper.asSwitchCG(quoteImageRow, getString(R.string.FG_Quote_Setting), getString(R.string.FG_Quote_Setting_Desc))
+                .setChecked(FinegramMessagesConfig.INSTANCE.getCreateQuoteImage()).slug("quoteImage"));
         items.add(SettingsHelper.asSwitchCG(editSideButtonRow, getString(R.string.FG_EditSideButton), getString(R.string.FG_EditSideButton_Desc))
                 .setChecked(FinegramMessagesConfig.INSTANCE.getEditSideButton()).slug("editSideButton"));
         items.add(UItem.asShadow(getString(R.string.FG_MenuExtras_Desc)));
@@ -129,6 +131,9 @@ public class MessageMenuPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == forwardWoCaptionRow) {
             FinegramMessagesConfig.INSTANCE.setForwardWithoutCaption(!FinegramMessagesConfig.INSTANCE.getForwardWithoutCaption());
             SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getForwardWithoutCaption());
+        } else if (item.id == quoteImageRow) {
+            FinegramMessagesConfig.INSTANCE.setCreateQuoteImage(!FinegramMessagesConfig.INSTANCE.getCreateQuoteImage());
+            SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getCreateQuoteImage());
         } else if (item.id == editSideButtonRow) {
             FinegramMessagesConfig.INSTANCE.setEditSideButton(!FinegramMessagesConfig.INSTANCE.getEditSideButton());
             SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getEditSideButton());
@@ -146,7 +151,6 @@ public class MessageMenuPreferencesEntry extends BaseCGPreferencesEntry {
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         return false;
     }
-
 
     @Override
     protected String getKey() {

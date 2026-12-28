@@ -8,8 +8,10 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,14 +19,12 @@ import android.view.ViewConfiguration;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.dynamicanimation.animation.DynamicAnimation;
-import androidx.dynamicanimation.animation.FloatPropertyCompat;
-import androidx.dynamicanimation.animation.SpringAnimation;
-import androidx.dynamicanimation.animation.SpringForce;
+import androidx.core.graphics.ColorUtils;
 
 import android.util.Log;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedLinearLayout;
@@ -38,6 +38,8 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.ListAnimator;
 
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
+import com.th3nekit.finegram.core.ui.glass.FGLensMotion;
+import com.th3nekit.finegram.core.ui.glass.FGLiquidLens;
 import java.util.HashMap;
 
 @SuppressLint("ViewConstructor")
@@ -307,95 +309,154 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         return null;
     }
 
-    private final Runnable restoreDrawSelector = () -> setSkipDrawSelector(false);
+    private static final long OVERRIDE_HOLD = 320;
+    private static final long FLAT_PILL_HOLD = 450;
 
-    private boolean drawCustomSelector;
-    private void setSkipDrawSelector(boolean skipDrawSelector) {
-        drawCustomSelector = skipDrawSelector;
-        if (drawCustomSelector) {
-            selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 0.09f));
+    private final FGLiquidLens lens = new FGLiquidLens(this, new FGLiquidLens.Content() {
+        @Override
+        public void drawBackdrop(Canvas canvas) {
+            final Drawable background = getBackground();
+            if (background != null) {
+                background.draw(canvas);
+            }
         }
-        for (int a = 0, N = getChildCount(); a < N; a++) {
-            final View child = getChildAt(a);
-            if (child.getVisibility() != View.VISIBLE) {
-                continue;
-            }
 
-            if (child instanceof GlassTabView) {
-                ((GlassTabView) child).setSkipDrawSelector(skipDrawSelector);
+        @Override
+        public void drawSelected(Canvas canvas, RectF area, float zoom) {
+            for (int a = 0, N = getChildCount(); a < N; a++) {
+                final View child = getChildAt(a);
+                if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0 || !(child instanceof GlassTabView)) continue;
+                if (child.getX() + child.getWidth() <= area.left || child.getX() >= area.right) continue;
+                canvas.save();
+                canvas.translate(child.getX(), child.getY());
+                canvas.scale(zoom * child.getScaleX(), zoom * child.getScaleY(), child.getWidth() / 2f, child.getHeight() / 2f);
+                ((GlassTabView) child).drawUnderLens(canvas);
+                canvas.restore();
             }
+        }
+    });
+
+    private boolean lensEnabled = FinegramAppearanceConfig.INSTANCE.getTabBarLens();
+    private boolean flatPill;
+    private final Runnable hideFlatPill = () -> setFlatPill(false);
+
+    private View lensTab;
+    private View overrideTab;
+    private final Runnable releaseOverride = () -> {
+        overrideTab = null;
+        invalidate();
+    };
+
+    @Override
+    public void onViewAdded(View child) {
+        super.onViewAdded(child);
+        if (child instanceof GlassTabView) {
+            ((GlassTabView) child).setLensHosted(lensEnabled);
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        final boolean enabled = FinegramAppearanceConfig.INSTANCE.getTabBarLens();
+        if (lensEnabled != enabled) {
+            lensEnabled = enabled;
+            for (int a = 0, N = getChildCount(); a < N; a++) {
+                if (getChildAt(a) instanceof GlassTabView) ((GlassTabView) getChildAt(a)).setLensHosted(enabled);
+            }
+            invalidate();
+        }
+    }
+
+    private void setFlatPill(boolean value) {
+        AndroidUtilities.cancelRunOnUIThread(hideFlatPill);
+        if (flatPill == value) return;
+        flatPill = value;
+        for (int a = 0, N = getChildCount(); a < N; a++) {
+            if (getChildAt(a) instanceof GlassTabView) ((GlassTabView) getChildAt(a)).setSkipDrawSelector(value);
         }
         invalidate();
     }
 
+    private void updateLensTarget() {
+        final FGLensMotion motion = lens.motion();
+        if (lensDragging && (lensEnabled || gestureMoved)) {
+            lensTab = null;
+            motion.follow(lensDragX, getInterpolatedWidthByX(lensDragX, this));
+            return;
+        }
+        final View selected = findSelectedTab();
+        if (overrideTab != null && (overrideTab == selected || overrideTab.getParent() != this)) {
+            AndroidUtilities.cancelRunOnUIThread(releaseOverride);
+            overrideTab = null;
+        }
+        View tab = overrideTab;
+        if (tab == null) {
+            float sum = 0, x = 0, width = 0;
+            for (int a = 0, N = getChildCount(); a < N; a++) {
+                final View child = getChildAt(a);
+                if (child.getVisibility() != View.VISIBLE || !(child instanceof GlassTabView)) continue;
+                final float factor = ((GlassTabView) child).getLensFactor();
+                if (factor > 0) {
+                    sum += factor;
+                    x += factor * getCenterX(child);
+                    width += factor * child.getWidth();
+                }
+            }
+            if (sum > 0) {
+                lensTab = null;
+                motion.follow(x / sum, width / sum);
+                return;
+            }
+            tab = selected;
+        }
+        if (tab == null || tab.getWidth() == 0) {
+            return;
+        }
+        if (lensTab == tab) {
+            motion.follow(getCenterX(tab), tab.getWidth());
+        } else {
+            lensTab = tab;
+            moveLens(getCenterX(tab), tab.getWidth());
+        }
+    }
+
+    private void moveLens(float x, float width) {
+        if (SharedConfig.animationsEnabled() && isLaidOut()) lens.motion().animateTo(x, width);
+        else lens.motion().place(x, width);
+    }
+
+    private boolean isDarkBar() {
+        return ColorUtils.calculateLuminance(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider), 255)) > 0.4;
+    }
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (drawCustomSelector) {
-            final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
-            final float sWidth = getInterpolatedWidthByX(x, this);
-            final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
-
-            canvas.drawRoundRect(
-                    x - sWidth / 2f, (getHeight() - sHeight) / 2f,
-                    x + sWidth / 2f, (getHeight() + sHeight) / 2f,
-                    sHeight / 2f, sHeight / 2f, selectorPaint);
+        updateLensTarget();
+        lens.update(getPaddingLeft(), getPaddingTop(), getWidth() - getPaddingRight(), getHeight() - getPaddingBottom());
+        if (!lensEnabled) {
+            if (flatPill) lens.drawFlat(canvas, Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 0.09f));
+            super.dispatchDraw(canvas);
+            return;
         }
-
+        final boolean dark = isDarkBar();
+        final boolean resting = lens.isResting() && !lensDragging && overrideTab == null
+                && lensTab != null && lensTab.getParent() == this && lensTab.getVisibility() == VISIBLE;
+        for (int a = 0, N = getChildCount(); a < N; a++) {
+            final View child = getChildAt(a);
+            if (child instanceof GlassTabView) ((GlassTabView) child).setLensResting(resting, child == lensTab);
+        }
+        if (resting) {
+            lens.drawFlat(canvas, dark ? 0x1FFFFFFF : 0x13000000);
+            super.dispatchDraw(canvas);
+            return;
+        }
+        canvas.save();
+        lens.clipOut(canvas);
         super.dispatchDraw(canvas);
+        canvas.restore();
+        lens.draw(canvas, dark ? 0x1FFFFFFF : 0x13000000, dark);
     }
-
-
-    final Paint selectorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final SpringAnimation scaleX = new SpringAnimation(this, DynamicAnimation.SCALE_X, 1f);
-    final SpringAnimation scaleY = new SpringAnimation(this, DynamicAnimation.SCALE_Y, 1f);
-
-    final SpringAnimation selectedTabPositionOffsetX = new SpringAnimation(this, new FloatPropertyCompat<MainTabsLayout>("selectedTabPositionOffsetX") {
-        @Override
-        public float getValue(MainTabsLayout object) {
-            return object.animatedLongSelectedViewOffsetX;
-        }
-
-        @Override
-        public void setValue(MainTabsLayout object, float value) {
-            object.animatedLongSelectedViewOffsetX = value;
-            object.invalidate();
-        }
-    });
-    final SpringAnimation selectedTabPositionX = new SpringAnimation(this, new FloatPropertyCompat<MainTabsLayout>("selectedTabPositionX") {
-        @Override
-        public float getValue(MainTabsLayout object) {
-            return object.animatedLongSelectedViewCenterX;
-        }
-
-        @Override
-        public void setValue(MainTabsLayout object, float value) {
-            object.animatedLongSelectedViewCenterX = value;
-            object.invalidate();
-        }
-    });
-
-    {
-        selectedTabPositionOffsetX.setSpring(new SpringForce(1)
-            .setStiffness(SpringForce.STIFFNESS_MEDIUM)
-            .setDampingRatio(SpringForce.DAMPING_RATIO_LOW_BOUNCY));
-        scaleX.setSpring(new SpringForce(1f)
-            .setStiffness(250)
-            .setDampingRatio(0.25f));
-        scaleY.setSpring(new SpringForce(1f)
-            .setStiffness(250)
-            .setDampingRatio(0.25f));
-        selectedTabPositionX.setSpring(new SpringForce(1f)
-            .setStiffness(SpringForce.STIFFNESS_MEDIUM)
-            .setDampingRatio(SpringForce.DAMPING_RATIO_LOW_BOUNCY));
-    }
-
-    private float animatedLongSelectedViewCenterX;
-    private float animatedLongSelectedViewOffsetX;
-
-    private boolean isInLongPress;
-    private View lastLongSelectedView;
-
 
     public static View findChildUnder(ViewGroup parent, float x, float y) {
         for (int i = parent.getChildCount() - 1; i >= 0; i--) {
@@ -411,31 +472,6 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         return null;
     }
 
-    private void checkLongMove(float x_, float y, boolean start, boolean end) {
-        final float x = clampXToChildrenCenters(x_, this);
-        final View found = findNearestVisibleChildByX(x, this);
-        if (start) {
-            selectedTabPositionOffsetX.cancel();
-            animatedLongSelectedViewOffsetX = 0;
-            View selected = findSelectedTab();
-            if (selected != null) {
-                animatedLongSelectedViewCenterX = selected.getX() + selected.getWidth() / 2f;
-                animatedLongSelectedViewOffsetX = animatedLongSelectedViewCenterX - x;
-                selectedTabPositionOffsetX.animateToFinalPosition(0);
-            }
-            selectedTabPositionX.cancel();
-        }
-
-        if (!end) {
-            animatedLongSelectedViewCenterX = x;
-            invalidate();
-        }
-
-        if (found != null) {
-            lastLongSelectedView = found;
-        }
-    }
-
     public void addTabToIgnoreClick(View v) {
     }
 
@@ -444,186 +480,156 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         setScaleY(lerp(1, 1.019f, factor));
     }, CubicBezierInterpolator.EASE_OUT_QUINT, 380);
 
-    private static final long HELD_MENU_DELAY = 550;
+    private static final int HELD_MENU_SLOP_DP = 10;
 
+    private View grabbedTab;
+    private View targetTab;
+    private int gesturePointer;
     private float touchDownX;
     private float touchDownY;
-    private boolean dragCandidate;
-    private boolean dragMoved;
+    private float lensDragX;
+    private boolean lensDragging;
+    private boolean gestureMoved;
     private boolean consumeUntilUp;
-    private float holdX;
-    private float holdY;
     private final HashMap<View, View.OnLongClickListener> tabLongActions = new HashMap<>();
     private final Runnable openHeldMenu = () -> {
-        View tab = lastLongSelectedView;
-        View.OnLongClickListener action = tabLongActions.get(tab);
-        if (!isInLongPress || action == null || tab.getParent() != this || tab.getVisibility() != View.VISIBLE || !tab.isEnabled()) return;
-        finishDrag(holdX, holdY, true);
+        final View tab = grabbedTab;
+        final View.OnLongClickListener action = tabLongActions.get(tab);
+        if (action == null || gestureMoved || !isUsable(tab)) return;
+        if (!action.onLongClick(tab)) return;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        finishGesture(true);
         consumeUntilUp = true;
-        action.onLongClick(tab);
     };
 
     public void setTabLongClickListener(View tab, View.OnLongClickListener action) {
         if (action == null) tabLongActions.remove(tab);
         else tabLongActions.put(tab, action);
-        tab.setOnLongClickListener(v -> {
-            if (!isEnabled() || v.getParent() != this || !v.isEnabled()) return false;
-            if (action != null) {
-                consumeUntilUp = dragCandidate;
-                dragCandidate = false;
-                return action.onLongClick(v);
-            }
-            if (!dragCandidate) return false;
-            startDrag(touchDownX, touchDownY);
-            return true;
-        });
-    }
-
-    private void scheduleHeldMenu(float x, float y, long delay) {
-        AndroidUtilities.cancelRunOnUIThread(openHeldMenu);
-        holdX = x;
-        holdY = y;
-        if (tabLongActions.containsKey(lastLongSelectedView)) AndroidUtilities.runOnUIThread(openHeldMenu, delay);
+        tab.setOnLongClickListener(action);
+        tab.setLongClickable(action != null);
     }
 
     @Override
     public void onViewRemoved(View child) {
         tabLongActions.remove(child);
-        if (dragCandidate || isInLongPress || consumeUntilUp || drawCustomSelector) cancelTabGesture();
-        child.cancelLongPress();
-        child.setPressed(false);
+        if (grabbedTab != null) cancelTabGesture();
+        if (overrideTab == child) overrideTab = null;
+        if (lensTab == child) lensTab = null;
         super.onViewRemoved(child);
     }
 
-    @Override
-    public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
-        if (isInLongPress || consumeUntilUp) {
-            super.requestDisallowInterceptTouchEvent(false);
-            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-        } else {
-            super.requestDisallowInterceptTouchEvent(disallowIntercept);
+    private boolean isUsable(View tab) {
+        return tab != null && tab.getParent() == this && tab.getVisibility() == View.VISIBLE && tab.isEnabled();
+    }
+
+    private View tabAt(float x, float y) {
+        final int edge = dp(4);
+        if (x < getPaddingLeft() - edge || x > getWidth() - getPaddingRight() + edge
+                || y < getPaddingTop() - edge || y > getHeight() - getPaddingBottom() + edge) {
+            return null;
+        }
+        return findNearestVisibleChildByX(x, this);
+    }
+
+    private void startGesture(View tab, MotionEvent event) {
+        grabbedTab = targetTab = tab;
+        gesturePointer = event.getPointerId(0);
+        touchDownX = event.getX();
+        touchDownY = event.getY();
+        gestureMoved = false;
+        lensDragging = true;
+        lensDragX = getCenterX(tab);
+        AndroidUtilities.cancelRunOnUIThread(releaseOverride);
+        overrideTab = null;
+        if (lensEnabled) {
+            lens.motion().setLifted(SharedConfig.animationsEnabled());
+            moveLens(lensDragX, tab.getWidth());
+        }
+        checkPivot(this, touchDownX, touchDownY);
+        animatorIsScaled.setValue(true, true);
+        if (tabLongActions.containsKey(tab)) {
+            AndroidUtilities.runOnUIThread(openHeldMenu, ViewConfiguration.getLongPressTimeout());
+        }
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+        invalidate();
+    }
+
+    private void moveGesture(float x, float y) {
+        if (!gestureMoved && Math.hypot(x - touchDownX, y - touchDownY) > dp(HELD_MENU_SLOP_DP)) {
+            gestureMoved = true;
+            AndroidUtilities.cancelRunOnUIThread(openHeldMenu);
+            if (!lensEnabled) {
+                setFlatPill(true);
+                moveLens(lensDragX, grabbedTab.getWidth());
+            }
+        }
+        lensDragX = clampXToChildrenCenters(getCenterX(grabbedTab) + x - touchDownX, this);
+        final View nearest = findNearestVisibleChildByX(x, this);
+        if (nearest != null) targetTab = nearest;
+        checkPivot(this, x, y);
+        invalidate();
+    }
+
+    private void finishGesture(boolean cancelled) {
+        if (grabbedTab == null) return;
+        final View tab = targetTab;
+        final boolean returned = gestureMoved && tab == findSelectedTab();
+        AndroidUtilities.cancelRunOnUIThread(openHeldMenu);
+        grabbedTab = targetTab = null;
+        lensDragging = false;
+        lensTab = null;
+        lens.motion().setLifted(false);
+        if (flatPill) AndroidUtilities.runOnUIThread(hideFlatPill, FLAT_PILL_HOLD);
+        animatorIsScaled.setValue(false, true);
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        invalidate();
+        if (!cancelled && !returned && isUsable(tab)) {
+            overrideTab = tab;
+            AndroidUtilities.runOnUIThread(releaseOverride, OVERRIDE_HOLD);
+            tab.performClick();
         }
     }
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) cancelTabGesture();
-        if (!isEnabled()) return true;
-        if (isInLongPress || consumeUntilUp) {
-            onTouchEvent(event);
-            return true;
-        }
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                touchDownX = event.getX();
-                touchDownY = event.getY();
-                dragCandidate = findChildUnder(this, touchDownX, touchDownY) != null;
-                dragMoved = false;
-                break;
-            case MotionEvent.ACTION_MOVE:
-                if (dragCandidate && event.getPointerCount() == 1) {
-                    float dx = Math.abs(event.getX() - touchDownX);
-                    float dy = Math.abs(event.getY() - touchDownY);
-                    int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
-                    if (dx > slop && dx > dy) {
-                        dragMoved = true;
-                        startDrag(event.getX(), event.getY());
-                        return true;
-                    }
-                    if (dy > slop) {
-                        dragCandidate = false;
-                        for (int i = 0; i < getChildCount(); i++) getChildAt(i).cancelLongPress();
-                    }
-                }
-                break;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-            case MotionEvent.ACTION_POINTER_DOWN:
-                dragCandidate = false;
-                break;
-        }
-        return isInLongPress || super.onInterceptTouchEvent(event);
-    }
-
-    private void startDrag(float x, float y) {
-        isInLongPress = true;
-        lastLongSelectedView = null;
-        checkPivot(this, x, y);
-        AndroidUtilities.cancelRunOnUIThread(restoreDrawSelector);
-        setSkipDrawSelector(true);
-        checkLongMove(x, y, true, false);
-        scheduleHeldMenu(x, y, HELD_MENU_DELAY);
-        animatorIsScaled.setValue(true, true);
-        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-        invalidate();
-    }
-
-    private void finishDrag(float x, float y, boolean cancelled) {
-        checkPivot(this, x, y);
-        checkLongMove(x, y, false, true);
-        View target = lastLongSelectedView;
-        final boolean moved = dragMoved;
-        AndroidUtilities.cancelRunOnUIThread(openHeldMenu);
-        isInLongPress = false;
-        dragCandidate = false;
-        dragMoved = false;
-        lastLongSelectedView = null;
-        if (!cancelled && moved && target != null && target != findSelectedTab()
-                && target.getParent() == this && target.getVisibility() == View.VISIBLE && target.isEnabled()) {
-            target.performClick();
-        }
-        selectedTabPositionX.cancel();
-        selectedTabPositionOffsetX.cancel();
-        animatedLongSelectedViewOffsetX = 0;
-        View selected = findSelectedTab();
-        if (drawCustomSelector && !cancelled && moved && selected != null) {
-            selectedTabPositionX.animateToFinalPosition(selected.getX() + selected.getWidth() / 2f);
-            AndroidUtilities.runOnUIThread(restoreDrawSelector, 450);
-        } else {
-            AndroidUtilities.cancelRunOnUIThread(restoreDrawSelector);
-            setSkipDrawSelector(false);
-        }
-        animatorIsScaled.setValue(false, true);
-        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-        invalidate();
+        return true;
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (!isEnabled()) return true;
-        if (consumeUntilUp) {
-            if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                consumeUntilUp = false;
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            cancelTabGesture();
+            final View tab = tabAt(event.getX(), event.getY());
+            if (tab != null) {
+                startGesture(tab, event);
+                return true;
             }
+        }
+        if (consumeUntilUp) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) consumeUntilUp = false;
             return true;
         }
-        if (!isInLongPress) return super.onTouchEvent(event);
-        switch (event.getActionMasked()) {
+        if (grabbedTab == null) return super.onTouchEvent(event);
+        final int pointer = event.findPointerIndex(gesturePointer);
+        switch (action) {
             case MotionEvent.ACTION_MOVE:
-                float dx = Math.abs(event.getX() - touchDownX);
-                float dy = Math.abs(event.getY() - touchDownY);
-                int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
-                if (dy > slop && dy > dx) {
-                    finishDrag(event.getX(), event.getY(), true);
+                if (pointer >= 0) moveGesture(event.getX(pointer), event.getY(pointer));
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (event.getActionIndex() == pointer) {
+                    moveGesture(event.getX(pointer), event.getY(pointer));
+                    finishGesture(false);
                     consumeUntilUp = true;
-                    break;
-                }
-                if (dx > slop) dragMoved = true;
-                View previousTarget = lastLongSelectedView;
-                checkPivot(this, event.getX(), event.getY());
-                checkLongMove(event.getX(), event.getY(), false, false);
-                if (previousTarget != lastLongSelectedView || Math.abs(event.getX() - holdX) > slop || Math.abs(event.getY() - holdY) > slop) {
-                    scheduleHeldMenu(event.getX(), event.getY(), HELD_MENU_DELAY);
                 }
                 break;
             case MotionEvent.ACTION_UP:
-                finishDrag(event.getX(), event.getY(), false);
+                if (pointer >= 0) moveGesture(event.getX(pointer), event.getY(pointer));
+                finishGesture(false);
                 break;
             case MotionEvent.ACTION_CANCEL:
-            case MotionEvent.ACTION_POINTER_DOWN:
-                finishDrag(event.getX(), event.getY(), true);
-                consumeUntilUp = event.getActionMasked() != MotionEvent.ACTION_CANCEL;
+                finishGesture(true);
                 break;
         }
         return true;
@@ -638,27 +644,17 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     @Override
     protected void onDetachedFromWindow() {
         cancelTabGesture();
+        setFlatPill(false);
+        AndroidUtilities.cancelRunOnUIThread(releaseOverride);
+        overrideTab = null;
+        lens.discard();
         super.onDetachedFromWindow();
     }
 
     public void cancelTabGesture() {
-        AndroidUtilities.cancelRunOnUIThread(restoreDrawSelector);
-        AndroidUtilities.cancelRunOnUIThread(openHeldMenu);
-        selectedTabPositionX.cancel();
-        selectedTabPositionOffsetX.cancel();
-        animatedLongSelectedViewOffsetX = 0;
-        isInLongPress = false;
-        dragCandidate = false;
-        dragMoved = false;
-        lastLongSelectedView = null;
+        finishGesture(true);
         consumeUntilUp = false;
-        setSkipDrawSelector(false);
         animatorIsScaled.setValue(false, false);
-        for (int i = 0; i < getChildCount(); i++) {
-            getChildAt(i).cancelLongPress();
-            getChildAt(i).setPressed(false);
-        }
-        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
     }
 
     @Override

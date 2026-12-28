@@ -5,6 +5,7 @@
  *
  * Copyright Nikolai Kudashov, 2013-2018.
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package org.telegram.ui.Cells;
 
@@ -52,6 +53,8 @@ import org.telegram.ui.Components.RadialProgress2;
 import org.telegram.ui.FilteredSearchView;
 import org.telegram.ui.GradientClip;
 
+import com.th3nekit.finegram.core.ui.PlayerPalette;
+
 import java.io.File;
 
 public class AudioPlayerCell extends FrameLayout implements DownloadController.FileDownloadProgressListener, Theme.Colorable {
@@ -86,6 +89,12 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
 
     private MessageObject currentMessageObject;
     private boolean needDivider;
+    private Utilities.Callback0Return<PlayerPalette> material;
+    private final Paint materialPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    public void setMaterial(Utilities.Callback0Return<PlayerPalette> palette) {
+        material = palette;
+    }
 
     private int currentAccount = UserConfig.selectedAccount;
     private int TAG;
@@ -335,6 +344,14 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
 
     @Override
     protected void onDraw(Canvas canvas) {
+        final PlayerPalette palette = material == null ? null : material.run();
+        final int titleColor = Theme.chat_contextResult_titleTextPaint.getColor();
+        final boolean current = palette != null && MediaController.getInstance().isPlayingMessage(currentMessageObject);
+        if (palette != null) {
+            materialPaint.setColor(current ? palette.primaryContainer : palette.container);
+            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), dp(current ? 20 : 8), dp(current ? 20 : 8), materialPaint);
+            Theme.chat_contextResult_titleTextPaint.setColor(current ? palette.onPrimaryContainer : palette.onSurface);
+        }
         if (titleLayout != null) {
             canvas.save();
             canvas.translate(dp(LocaleController.isRTL ? 16 : AndroidUtilities.leftBaseline) + (LocaleController.isRTL && optionsButton.getVisibility() == View.VISIBLE ? dp(32) : 0), titleY);
@@ -344,13 +361,15 @@ public class AudioPlayerCell extends FrameLayout implements DownloadController.F
         }
 
         if (descriptionLayout != null) {
-            Theme.chat_contextResult_descriptionTextPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
+            Theme.chat_contextResult_descriptionTextPaint.setColor(palette != null ? current ? palette.onPrimaryContainer : palette.onSurfaceVariant : getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
             canvas.save();
             canvas.translate(dp(LocaleController.isRTL ? 16 : AndroidUtilities.leftBaseline) + (LocaleController.isRTL && optionsButton.getVisibility() == View.VISIBLE ? dp(32) : 0), descriptionY);
             descriptionLayout.draw(canvas);
             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, descriptionLayout, descriptionLayoutEmojis, 0, null, 0, 0, 0, 1f);
             canvas.restore();
         }
+
+        if (palette != null) Theme.chat_contextResult_titleTextPaint.setColor(titleColor);
 
         radialProgress.setProgressColor(getThemedColor(buttonPressed ? Theme.key_chat_inAudioSelectedProgress : Theme.key_chat_inAudioProgress));
         radialProgress.draw(canvas);

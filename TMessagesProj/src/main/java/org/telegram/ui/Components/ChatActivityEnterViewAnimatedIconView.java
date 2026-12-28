@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
+import com.th3nekit.finegram.core.icons.pack.IconPackManager;
 
 public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
     private State currentState;
@@ -57,6 +58,7 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
         }
         State fromState = currentState;
         currentState = state;
+        packIcon = findPackIcon(state);
         if (!animate || fromState == null || getState(fromState, currentState) == null) {
             RLottieDrawable drawable = stateMap.get(getAnyState(currentState));
             drawable.stop();
@@ -125,7 +127,14 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             }
             final float s = 0.4f + 0.6f * (1f - p);
             canvas.scale(s, s, cx, cy);
-            super.onDraw(canvas);
+            if (packIcon != null) {
+                final int half = AndroidUtilities.dp(12);
+                packIcon.setBounds((int) cx - half, (int) cy - half, (int) cx + half, (int) cy + half);
+                packIcon.setColorFilter(getColorFilter());
+                packIcon.draw(canvas);
+            } else {
+                super.onDraw(canvas);
+            }
             canvas.restore();
         }
         if (p > 0) {
@@ -142,6 +151,29 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             formatDrawable.draw(canvas);
             canvas.restore();
         }
+    }
+
+    private Drawable packIcon;
+
+    private Drawable findPackIcon(State state) {
+        final String[] names;
+        switch (state) {
+            case SMILE:
+                names = new String[]{"input_smile", "smiles_tab_smiles"};
+                break;
+            case STICKER:
+                names = new String[]{"input_sticker", "smiles_tab_stickers"};
+                break;
+            case GIF:
+                names = new String[]{"input_gif", "smiles_tab_gif"};
+                break;
+            case KEYBOARD:
+                names = new String[]{"input_keyboard"};
+                break;
+            default:
+                return null;
+        }
+        return IconPackManager.drawableNamed(names, getResources(), AndroidUtilities.dp(24));
     }
 
     public State getCurrentState() {

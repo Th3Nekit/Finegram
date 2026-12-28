@@ -1,7 +1,5 @@
 /* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
-                                               
-
 package com.th3nekit.finegram.camera;
 
 import android.content.Context;
@@ -25,7 +23,6 @@ import org.telegram.messenger.FileLog;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-
 
 public class VideoMessagesHelper {
     public interface RoundCameraHost {

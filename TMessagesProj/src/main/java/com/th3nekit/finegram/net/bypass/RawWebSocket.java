@@ -139,6 +139,12 @@ public final class RawWebSocket {
     static RawWebSocket connectUntil(String connectHost, String sniHost, String path,
                                      Map<String, String> extraHeaders, long deadlineNanos,
                                      ConnectPermit permit) throws IOException {
+        return connectUntil(connectHost, sniHost, path, extraHeaders, deadlineNanos, permit, true);
+    }
+
+    static RawWebSocket connectUntil(String connectHost, String sniHost, String path,
+                                     Map<String, String> extraHeaders, long deadlineNanos,
+                                     ConnectPermit permit, boolean secure) throws IOException {
         checkPermit(permit);
         String sni = sniHost == null ? "" : sniHost.trim();
         if (connectHost == null || connectHost.trim().isEmpty() || sni.isEmpty()) {
@@ -150,13 +156,13 @@ public final class RawWebSocket {
         }
 
         Socket raw = null;
-        SSLSocket wrapped = null;
+        Socket wrapped = null;
         BufferedInputStream in = null;
         boolean success = false;
         try {
-            raw = openSocket(connectHost.trim(), deadlineNanos, permit);
+            raw = openSocket(connectHost.trim(), secure ? 443 : 80, deadlineNanos, permit);
             checkPermit(permit);
-            wrapped = wrapTls(raw, sni, deadlineNanos, permit);
+            wrapped = secure ? wrapTls(raw, sni, deadlineNanos, permit) : raw;
             raw = null; 
             checkPermit(permit);
             wrapped.setSoTimeout(remainingMillis(deadlineNanos));
@@ -242,7 +248,7 @@ public final class RawWebSocket {
         }
     }
 
-    private static Socket openSocket(String connectHost, long deadlineNanos,
+    private static Socket openSocket(String connectHost, int port, long deadlineNanos,
                                      ConnectPermit permit) throws IOException {
         InetAddress[] addresses = preferIpv4(resolveUntil(connectHost, deadlineNanos, permit));
         IOException last = null;
@@ -260,7 +266,7 @@ public final class RawWebSocket {
                     s.setSendBufferSize(DEFAULT_SNDBUF);
                 } catch (Exception ignored) {}
                 try { s.setKeepAlive(true); } catch (Exception ignored) {}
-                s.connect(new InetSocketAddress(address, 443), budget);
+                s.connect(new InetSocketAddress(address, port), budget);
                 checkPermit(permit);
                 s.setSoTimeout(remainingMillis(deadlineNanos));
                 return s;
@@ -501,7 +507,7 @@ public final class RawWebSocket {
         }
         try {
             sock.setSoTimeout(Math.max(1, timeoutMs));
-            final byte[] unexpected = recv();
+            final byte[] unexpected = recvInternal();
             if (unexpected != null) {
                 return false;
             }
@@ -516,6 +522,10 @@ public final class RawWebSocket {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    void setIdleTimeout(int millis) throws IOException {
+        sock.setSoTimeout(millis);
     }
 
     public long sinceHeard() {
@@ -625,6 +635,12 @@ public final class RawWebSocket {
         }
     }
 
+    static final class CancelledException extends IOException {
+        CancelledException() {
+            super("websocket connect cancelled");
+        }
+    }
+
     public static final class HandshakeException extends IOException {
         public final int statusCode;
         public final String location;
@@ -646,8 +662,11 @@ public final class RawWebSocket {
         return sorted;
     }
 
-    private static InetAddress[] resolveUntil(String host, long deadlineNanos,
+    static InetAddress[] resolveUntil(String host, long deadlineNanos,
                                               ConnectPermit permit) throws IOException {
+        if (host.matches("[0-9.]+")) {
+            return InetAddress.getAllByName(host);
+        }
         CachedAddresses cached = DNS_CACHE.get(host);
         if (cached != null && !cached.usable()) {
             DNS_CACHE.remove(host, cached);
@@ -710,7 +729,7 @@ public final class RawWebSocket {
 
     private static void checkPermit(ConnectPermit permit) throws IOException {
         if (permit != null && !permit.isCurrent()) {
-            throw new IOException("websocket connect cancelled");
+            throw new CancelledException();
         }
     }
 

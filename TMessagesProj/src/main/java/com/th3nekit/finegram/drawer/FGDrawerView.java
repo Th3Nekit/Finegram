@@ -21,6 +21,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -29,8 +30,10 @@ import android.widget.TextView;
 
 import androidx.core.graphics.ColorUtils;
 
+import com.th3nekit.finegram.badges.FGBadges;
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.plugins.FGPluginsMenu;
+import com.th3nekit.finegram.preferences.helpers.FGM3Expressive;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -42,6 +45,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -54,14 +58,8 @@ import java.util.List;
 
 public class FGDrawerView extends LinearLayout {
 
-    private static final int AVATAR_SIZE_DP = 62;
     private static final int SIDE_PADDING_DP = 22;
-    private static final int ROW_HEIGHT_DP = 50;
-    private static final int ACCOUNT_ROW_HEIGHT_DP = 50;
-    private static final int ICON_SIZE_DP = 24;
-    private static final int ACCOUNT_AVATAR_DP = 32;
-
-    private static final int TEXT_LEFT_DP = SIDE_PADDING_DP + ICON_SIZE_DP + 18;
+    private static final int TEXT_LEFT_DP = 64;
 
     private static final long ROW_STAGGER = 22;
     private static final long ROW_APPEAR = 260;
@@ -86,7 +84,10 @@ public class FGDrawerView extends LinearLayout {
 
     private final HeaderView header;
     private final BackupImageView avatarView;
-    private final TextView nameView;
+    private final FrameLayout topRow;
+    private final FrameLayout nameRow;
+    private final LinearLayout profileText;
+    private final SimpleTextView nameView;
     private final TextView phoneView;
     private final ImageView themeView;
     private final ImageView chevronView;
@@ -111,10 +112,9 @@ public class FGDrawerView extends LinearLayout {
             }
         });
 
-        FrameLayout topRow = new FrameLayout(context);
+        topRow = new FrameLayout(context);
         avatarView = new BackupImageView(context);
-        avatarView.setRoundRadius(AndroidUtilities.dp(AVATAR_SIZE_DP / 2f));
-        topRow.addView(avatarView, LayoutHelper.createFrame(AVATAR_SIZE_DP, AVATAR_SIZE_DP,
+        topRow.addView(avatarView, LayoutHelper.createFrame(62, 62,
                 (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP));
 
         themeView = new ImageView(context);
@@ -130,15 +130,11 @@ public class FGDrawerView extends LinearLayout {
                 (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP));
         header.addView(topRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        FrameLayout nameRow = new FrameLayout(context);
-        nameRow.setMinimumHeight(AndroidUtilities.dp(48));
-        LinearLayout profileText = new LinearLayout(context);
+        nameRow = new FrameLayout(context);
+        profileText = new LinearLayout(context);
         profileText.setOrientation(VERTICAL);
-        nameView = new TextView(context);
-        nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        nameView = new SimpleTextView(context);
         nameView.setTypeface(AndroidUtilities.bold());
-        nameView.setMaxLines(1);
-        nameView.setEllipsize(TextUtils.TruncateAt.END);
         nameView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         profileText.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
@@ -159,8 +155,6 @@ public class FGDrawerView extends LinearLayout {
         chevronView.setImageResource(R.drawable.arrow_more);
         chevronView.setContentDescription(LocaleController.getString(R.string.AccountSwitch));
         chevronView.setOnClickListener(v -> setAccountsExpanded(!accountsExpanded, true));
-        nameRow.addView(chevronView, LayoutHelper.createFrame(48, 48,
-                (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL));
         header.addView(nameRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 14, 0, 0));
 
         addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -185,16 +179,43 @@ public class FGDrawerView extends LinearLayout {
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
 
+        applySizes();
         updateColors();
     }
 
-    private int panelColor() {
-        if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
-            return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.canvas(resourcesProvider);
+    private void applySizes() {
+        final boolean flat = FGDrawerStyle.isFlat();
+        final int avatar = AndroidUtilities.dp(flat ? 64 : 62);
+        final ViewGroup.LayoutParams params = avatarView.getLayoutParams();
+        if (params.width != avatar) {
+            params.width = params.height = avatar;
+            avatarView.setLayoutParams(params);
         }
-        final int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-        final float lift = Theme.isCurrentThemeDark() ? 0.055f : 0.02f;
-        return ColorUtils.blendARGB(base, Theme.isCurrentThemeDark() ? Color.WHITE : Color.BLACK, lift);
+        avatarView.setRoundRadius(avatar / 2);
+        nameView.setTextSizePx(Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, flat ? 20 : 16, getResources().getDisplayMetrics())));
+        phoneView.setTextSize(TypedValue.COMPLEX_UNIT_SP, flat ? 14 : 13);
+
+        final int size = flat ? 44 : 48;
+        final int end = LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT;
+        final int padding = AndroidUtilities.dp(flat ? 10 : 12);
+        themeView.setPadding(padding, padding, padding, padding);
+        chevronView.setPadding(padding, padding, padding, padding);
+        final int shift = flat ? size + 6 : 0;
+        themeView.setLayoutParams(LayoutHelper.createFrame(size, size, end | Gravity.TOP,
+                LocaleController.isRTL ? shift : 0, 0, LocaleController.isRTL ? 0 : shift, 0));
+        final FrameLayout parent = flat ? topRow : nameRow;
+        if (chevronView.getParent() != parent) {
+            if (chevronView.getParent() != null) ((ViewGroup) chevronView.getParent()).removeView(chevronView);
+            parent.addView(chevronView);
+        }
+        chevronView.setLayoutParams(LayoutHelper.createFrame(size, size, end | (flat ? Gravity.TOP : Gravity.CENTER_VERTICAL)));
+        nameRow.setMinimumHeight(flat ? 0 : AndroidUtilities.dp(48));
+        ((MarginLayoutParams) profileText.getLayoutParams()).setMarginEnd(flat ? 0 : AndroidUtilities.dp(56));
+        header.applyPadding();
+    }
+
+    private static int rowHeight() {
+        return AndroidUtilities.dp(FGDrawerStyle.isFlat() ? 48 : 50);
     }
 
     public void setListener(Listener listener) {
@@ -202,23 +223,29 @@ public class FGDrawerView extends LinearLayout {
     }
 
     public void updateColors() {
-        setBackgroundColor(panelColor());
-        nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-        phoneView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
-        final int iconColor = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()
-                ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimaryContainer(resourcesProvider)
-                : Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
-        chevronView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
-        themeView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
-        if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
-            int pillBg = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider);
-            int pillRipple = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false);
-            chevronView.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(pillBg, pillRipple, 99f));
-            themeView.setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(pillBg, pillRipple, 99f));
+        final boolean flat = FGDrawerStyle.isFlat();
+        final boolean expressive = FGM3Expressive.isExpressiveListsEnabled();
+        if (flat || expressive) {
+            setBackgroundColor(FGM3Expressive.canvas(resourcesProvider));
         } else {
-            final int selector = Theme.getColor(Theme.key_listSelector, resourcesProvider);
-            chevronView.setBackground(Theme.createSelectorDrawable(selector, Theme.RIPPLE_MASK_CIRCLE_20DP));
-            themeView.setBackground(Theme.createSelectorDrawable(selector, Theme.RIPPLE_MASK_CIRCLE_20DP));
+            final boolean dark = Theme.isCurrentThemeDark();
+            setBackgroundColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider),
+                    dark ? Color.WHITE : Color.BLACK, dark ? 0.055f : 0.02f));
+        }
+        nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        phoneView.setTextColor(flat ? Theme.multAlpha(FGM3Expressive.onPrimaryContainer(resourcesProvider), .85f) : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
+        final int iconColor = flat || expressive ? FGM3Expressive.onPrimaryContainer(resourcesProvider)
+                : Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
+        for (ImageView button : new ImageView[]{chevronView, themeView}) {
+            button.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            if (flat) {
+                button.setBackground(FGDrawerStyle.button(resourcesProvider));
+            } else if (expressive) {
+                button.setBackground(FGM3Expressive.pillSelector(FGM3Expressive.containerHigh(resourcesProvider),
+                        FGM3Expressive.ripple(resourcesProvider, false), 99f));
+            } else {
+                button.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_CIRCLE_20DP));
+            }
         }
         themeView.setImageResource(Theme.isCurrentThemeDark() ? R.drawable.menu_day_mode_24 : R.drawable.menu_night_mode_24);
         themeView.setContentDescription(LocaleController.getString(Theme.isCurrentThemeDark()
@@ -229,6 +256,8 @@ public class FGDrawerView extends LinearLayout {
                 final View child = layout.getChildAt(i);
                 if (child instanceof RowView) {
                     ((RowView) child).updateColors();
+                } else if (child instanceof FGDrawerTiles) {
+                    ((FGDrawerTiles) child).updateColors();
                 } else if (child instanceof DividerView) {
                     child.invalidate();
                 }
@@ -243,7 +272,7 @@ public class FGDrawerView extends LinearLayout {
         if (user != null) {
             final AvatarDrawable avatarDrawable = new AvatarDrawable(user);
             avatarView.setForUserOrChat(user, avatarDrawable);
-            nameView.setText(UserObject.getUserName(user));
+            nameView.setText(FGBadges.name(UserObject.getUserName(user), user, nameView));
             if (withPhone && user.phone != null && !user.phone.isEmpty()) {
                 phoneView.setText(PhoneFormatter.format(user.phone));
             } else {
@@ -252,7 +281,7 @@ public class FGDrawerView extends LinearLayout {
             }
         }
         phoneView.setVisibility(phoneView.length() > 0 ? VISIBLE : GONE);
-        header.applyPadding();
+        applySizes();
         updateColors();
 
         buildAccounts();
@@ -261,13 +290,28 @@ public class FGDrawerView extends LinearLayout {
         itemsLayout.removeAllViews();
         int row = 0;
         final List<Integer> items = FGDrawerItems.visible();
-        for (int i = 0; i < items.size(); i++) {
+        int tiles = 0;
+        while (FGDrawerStyle.isFlat() && tiles < Math.min(items.size(), FGDrawerTiles.LIMIT) && !FGDrawerItems.startsGroup(items.get(tiles))) {
+            tiles++;
+        }
+        if (tiles < 2) {
+            tiles = 0;
+        } else {
+            final FGDrawerTiles view = new FGDrawerTiles(getContext(), items.subList(0, tiles), resourcesProvider, item -> {
+                if (listener != null) {
+                    listener.onItemClick(item);
+                }
+            });
+            itemsLayout.addView(view, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            appear(view, row++);
+        }
+        for (int i = tiles; i < items.size(); i++) {
             final int item = items.get(i);
-            if (i > 0 && FGDrawerItems.startsGroup(item)) {
+            if (i > tiles && FGDrawerItems.startsGroup(item)) {
                 addDivider();
             }
             final RowView view = addRow(FGDrawerItems.iconOf(item),
-                    LocaleController.getString(FGDrawerItems.titleOf(item)), null);
+                    LocaleController.getString(FGDrawerItems.actionTitleOf(item)));
             view.setOnClickListener(v -> {
                 if (listener != null) {
                     listener.onItemClick(item);
@@ -280,7 +324,7 @@ public class FGDrawerView extends LinearLayout {
         if (!bots.isEmpty()) {
             addDivider();
             for (TLRPC.TL_attachMenuBot bot : bots) {
-                final RowView view = addRow(R.drawable.msg_bot, bot.short_name, null);
+                final RowView view = addRow(R.drawable.msg_bot, bot.short_name);
                 view.setOnClickListener(v -> {
                     if (listener != null) {
                         listener.onBotClick(bot);
@@ -298,7 +342,7 @@ public class FGDrawerView extends LinearLayout {
         if (!pluginRows.isEmpty()) {
             addDivider();
             for (FGPluginsMenu.Row pluginRow : pluginRows) {
-                final RowView view = addRow(pluginRow.icon, pluginRow.text, null);
+                final RowView view = addRow(pluginRow.icon, pluginRow.text);
                 view.setOnClickListener(v -> {
                     if (listener != null) {
                         listener.onItemClick(-1);
@@ -321,7 +365,7 @@ public class FGDrawerView extends LinearLayout {
     }
 
     private void applyExpressiveGroupCards(LinearLayout container) {
-        boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+        boolean expressive = FGM3Expressive.isExpressiveListsEnabled() && !FGDrawerStyle.isFlat();
         int n = container.getChildCount();
         for (int i = 0; i < n; i++) {
             View child = container.getChildAt(i);
@@ -374,12 +418,12 @@ public class FGDrawerView extends LinearLayout {
                     listener.onAccountClick(acc);
                 }
             });
-            view.setMinimumHeight(AndroidUtilities.dp(ACCOUNT_ROW_HEIGHT_DP));
+            view.setMinimumHeight(rowHeight());
             accountsLayout.addView(view, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
         if (UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT) {
             final RowView add = new RowView(getContext(), resourcesProvider);
-            add.bind(R.drawable.msg_add, LocaleController.getString(R.string.AddAccount), null);
+            add.bind(R.drawable.msg_add, LocaleController.getString(R.string.AddAccount));
             add.setOnClickListener(v -> {
                 if (listener != null) {
                     listener.onAddAccount();
@@ -410,9 +454,9 @@ public class FGDrawerView extends LinearLayout {
         }
     }
 
-    private RowView addRow(int icon, CharSequence title, TLRPC.User user) {
+    private RowView addRow(int icon, CharSequence title) {
         final RowView view = new RowView(getContext(), resourcesProvider);
-        view.bind(icon, title, user);
+        view.bind(icon, title);
         itemsLayout.addView(view, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         return view;
     }
@@ -444,8 +488,7 @@ public class FGDrawerView extends LinearLayout {
 
     private class HeaderView extends LinearLayout {
 
-        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint dividerPaint = new Paint();
+        private final Paint shadePaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         private final Paint surfacePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint outlinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF surfaceBounds = new RectF();
@@ -454,64 +497,59 @@ public class FGDrawerView extends LinearLayout {
             super(context);
             setWillNotDraw(false);
             outlinePaint.setStyle(Paint.Style.STROKE);
-            outlinePaint.setStrokeWidth(AndroidUtilities.dp(0.75f));
+            outlinePaint.setStrokeWidth(AndroidUtilities.dpf2(0.8f));
             applyPadding();
         }
 
         void applyPadding() {
+            final boolean flat = FGDrawerStyle.isFlat();
             setPadding(AndroidUtilities.dp(SIDE_PADDING_DP),
-                    AndroidUtilities.statusBarHeight + AndroidUtilities.dp(18),
+                    AndroidUtilities.statusBarHeight + AndroidUtilities.dp(flat ? 16 : 18),
                     AndroidUtilities.dp(SIDE_PADDING_DP),
-                    AndroidUtilities.dp(14));
+                    AndroidUtilities.dp(flat ? 20 : 14));
         }
 
         void updateColors() {
-            dividerPaint.setColor(ColorUtils.setAlphaComponent(
-                    Theme.isCurrentThemeDark() ? Color.WHITE : Color.BLACK, 28));
-            setBackground(Theme.createSelectorDrawable(
-                    Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL));
-            updateGlow(getMeasuredWidth(), getMeasuredHeight());
+            updateSurface();
             invalidate();
         }
 
-        private void updateGlow(int w, int h) {
-            if (w == 0 || h == 0) {
-                glowPaint.setShader(null);
+        private void updateSurface() {
+            final int w = getMeasuredWidth(), h = getMeasuredHeight();
+            if (w == 0 || h == 0) return;
+            final int side = AndroidUtilities.dp(10);
+            final int top = AndroidUtilities.statusBarHeight + AndroidUtilities.dp(6);
+            final int bottom = AndroidUtilities.dp(4);
+            surfaceBounds.set(side, top, w - side, h - bottom);
+            if (FGDrawerStyle.isFlat()) {
+                setBackground(FGDrawerStyle.header(resourcesProvider));
                 return;
             }
-            boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
-            final int accent = expressive
-                    ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider)
-                    : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
-            final int background = expressive
-                    ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider)
-                    : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-            surfacePaint.setColor(expressive
-                    ? background
-                    : ColorUtils.blendARGB(background, accent, Theme.isCurrentThemeDark() ? 0.10f : 0.06f));
-            outlinePaint.setColor(ColorUtils.setAlphaComponent(accent,
-                    Theme.isCurrentThemeDark() ? (expressive ? 56 : 40) : (expressive ? 38 : 26)));
-            surfaceBounds.set(AndroidUtilities.dp(10), AndroidUtilities.statusBarHeight + AndroidUtilities.dp(6),
-                    w - AndroidUtilities.dp(10), h - AndroidUtilities.dp(4));
-            glowPaint.setShader(new LinearGradient(0, surfaceBounds.top, w, surfaceBounds.bottom,
-                    ColorUtils.setAlphaComponent(accent, expressive ? 44 : 28), Color.TRANSPARENT,
-                    Shader.TileMode.CLAMP));
+            setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL));
+
+            final boolean dark = Theme.isCurrentThemeDark();
+            final boolean expressive = FGM3Expressive.isExpressiveListsEnabled();
+            final int tone = expressive ? FGM3Expressive.primary(resourcesProvider) : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider);
+            surfacePaint.setColor(expressive ? FGM3Expressive.primaryContainer(resourcesProvider)
+                    : ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), tone, dark ? 0.10f : 0.06f));
+            shadePaint.setShader(new LinearGradient(0, surfaceBounds.top, w, surfaceBounds.bottom,
+                    ColorUtils.setAlphaComponent(tone, expressive ? 44 : 28), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+            outlinePaint.setColor(ColorUtils.setAlphaComponent(tone, dark ? (expressive ? 56 : 40) : (expressive ? 38 : 26)));
         }
 
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
-            updateGlow(w, h);
+            updateSurface();
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            if (glowPaint.getShader() != null) {
-                final float radius = AndroidUtilities.dp(24);
-                canvas.drawRoundRect(surfaceBounds, radius, radius, surfacePaint);
-                canvas.drawRoundRect(surfaceBounds, radius, radius, glowPaint);
-                canvas.drawRoundRect(surfaceBounds, radius, radius, outlinePaint);
-            }
+            if (surfaceBounds.isEmpty() || FGDrawerStyle.isFlat()) return;
+            final float radius = AndroidUtilities.dp(24);
+            canvas.drawRoundRect(surfaceBounds, radius, radius, surfacePaint);
+            canvas.drawRoundRect(surfaceBounds, radius, radius, shadePaint);
+            canvas.drawRoundRect(surfaceBounds, radius, radius, outlinePaint);
         }
     }
 
@@ -525,7 +563,7 @@ public class FGDrawerView extends LinearLayout {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
+            if (FGM3Expressive.isExpressiveListsEnabled() && !FGDrawerStyle.isFlat()) {
                 return;
             }
             paint.setColor(ColorUtils.setAlphaComponent(
@@ -566,19 +604,21 @@ public class FGDrawerView extends LinearLayout {
             super(context);
             this.resourcesProvider = resourcesProvider;
             setLayoutDirection(LocaleController.isRTL ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
-            setMinimumHeight(AndroidUtilities.dp(ROW_HEIGHT_DP));
+            setMinimumHeight(rowHeight());
+
+            final int avatarSize = 32;
+            final int center = SIDE_PADDING_DP + 12;
 
             icon = new ImageView(context);
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            addView(icon, LayoutHelper.createFrameRelatively(ICON_SIZE_DP, ICON_SIZE_DP,
-                    Gravity.START | Gravity.CENTER_VERTICAL, SIDE_PADDING_DP, 0, 0, 0));
+            addView(icon, LayoutHelper.createFrameRelatively(24, 24,
+                    Gravity.START | Gravity.CENTER_VERTICAL, center - 12, 0, 0, 0));
 
             avatar = new BackupImageView(context);
-            avatar.setRoundRadius(AndroidUtilities.dp(ACCOUNT_AVATAR_DP / 2f));
+            avatar.setRoundRadius(AndroidUtilities.dp(avatarSize / 2f));
             avatar.setVisibility(GONE);
-            final int avatarInset = SIDE_PADDING_DP - (ACCOUNT_AVATAR_DP - ICON_SIZE_DP) / 2;
-            addView(avatar, LayoutHelper.createFrameRelatively(ACCOUNT_AVATAR_DP, ACCOUNT_AVATAR_DP,
-                    Gravity.START | Gravity.CENTER_VERTICAL, avatarInset, 0, 0, 0));
+            addView(avatar, LayoutHelper.createFrameRelatively(avatarSize, avatarSize,
+                    Gravity.START | Gravity.CENTER_VERTICAL, center - avatarSize / 2, 0, 0, 0));
 
             badge = new TextView(context);
             badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -626,12 +666,13 @@ public class FGDrawerView extends LinearLayout {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
-        void bind(int iconRes, CharSequence text, TLRPC.User user) {
+        void bind(int iconRes, CharSequence text) {
             icon.setVisibility(VISIBLE);
             avatar.setVisibility(GONE);
             icon.setImageResource(iconRes);
             title.setText(text);
             badge.setVisibility(GONE);
+            updateColors();
         }
 
         void bindAccount(TLRPC.User user, int unread) {
@@ -649,18 +690,18 @@ public class FGDrawerView extends LinearLayout {
 
         void updateColors() {
             title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-            boolean expressive = expressiveSegment && com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+            boolean expressive = expressiveSegment && FGM3Expressive.isExpressiveListsEnabled();
+            final boolean flat = FGDrawerStyle.isFlat();
             icon.setColorFilter(new PorterDuffColorFilter(
-                    expressive
-                            ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider)
+                    expressive ? FGM3Expressive.primary(resourcesProvider)
                             : Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider),
                     PorterDuff.Mode.SRC_IN));
-            badge.setTextColor(expressive
-                    ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.onPrimary(resourcesProvider)
+            badge.setTextColor(expressive || flat
+                    ? FGM3Expressive.onPrimary(resourcesProvider)
                     : Theme.getColor(Theme.key_chats_unreadCounterText, resourcesProvider));
             badge.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(11),
-                    expressive
-                            ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider)
+                    expressive || flat
+                            ? FGM3Expressive.primary(resourcesProvider)
                             : Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider)));
             if (expressive) {
                 float outer = AndroidUtilities.dpf2(20f);
@@ -668,10 +709,12 @@ public class FGDrawerView extends LinearLayout {
                 float top = segFirst ? outer : inner;
                 float bot = segLast ? outer : inner;
                 float[] radii = new float[]{top, top, top, top, bot, bot, bot, bot};
-                setBackground(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.roundedSelector(
+                setBackground(FGM3Expressive.roundedSelector(
                         radii,
-                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider),
-                        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, false)));
+                        FGM3Expressive.container(resourcesProvider),
+                        FGM3Expressive.ripple(resourcesProvider, false)));
+            } else if (flat) {
+                setBackground(FGDrawerStyle.row(resourcesProvider));
             } else {
                 setBackground(Theme.createSelectorDrawable(
                         Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL));

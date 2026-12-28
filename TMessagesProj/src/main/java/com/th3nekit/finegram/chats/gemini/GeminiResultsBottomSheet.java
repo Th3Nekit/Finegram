@@ -102,6 +102,8 @@ public class GeminiResultsBottomSheet extends BottomSheet {
 
     private static MessageObject selectedObject;
     private static TLRPC.Chat currentChat;
+    private final MessageObject sourceMessage = selectedObject;
+    private final TLRPC.Chat sourceChat = currentChat;
 
     public static int GEMINI_TYPE_TRANSLATE = 1;
     public static int GEMINI_TYPE_TRANSCRIBE = 2;
@@ -117,8 +119,8 @@ public class GeminiResultsBottomSheet extends BottomSheet {
         fixNavigationBar();
 
         MessagesController mc = MessagesController.getInstance(UserConfig.selectedAccount);
-        boolean isNoForwards = selectedObject.isNoForwards() || selectedObject.getDialogId() == UserObject.VERIFY;
-        boolean isNoForwardsOrPaidMedia = isNoForwards || selectedObject.type == MessageObject.TYPE_PAID_MEDIA;
+        boolean isNoForwards = sourceMessage != null && (sourceMessage.isNoForwards() || sourceMessage.getDialogId() == UserObject.VERIFY);
+        boolean isNoForwardsOrPaidMedia = isNoForwards || sourceMessage != null && sourceMessage.type == MessageObject.TYPE_PAID_MEDIA;
 
         containerView = new ContainerView(fragment.getContext());
         sheetTopAnimated = new AnimatedFloat(containerView, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -217,6 +219,8 @@ public class GeminiResultsBottomSheet extends BottomSheet {
                 dismiss();
             } else {
                 dismiss();
+                setMessageObject(sourceMessage);
+                setCurrentChat(sourceChat);
                 GeminiSDKImplementation.initGeminiConfig(
                         fragment,
                         null,
@@ -235,7 +239,7 @@ public class GeminiResultsBottomSheet extends BottomSheet {
         copyButton.setText(sb, false);
         copyButton.setOnClickListener(v -> {
             if (isNoForwardsOrPaidMedia) {
-                if (ChatObject.isChannel(currentChat) && !currentChat.megagroup) {
+                if (ChatObject.isChannel(sourceChat) && !sourceChat.megagroup) {
                     BulletinFactory.of(getContainer(), getResourcesProvider()).createErrorBulletin(getString(R.string.ForwardsRestrictedInfoChannel))
                             .setDuration(Bulletin.DURATION_LONG)
                             .show();
@@ -272,8 +276,6 @@ public class GeminiResultsBottomSheet extends BottomSheet {
     @Override
     public void dismissInternal() {
         super.dismissInternal();
-        selectedObject = null;
-        currentChat = null;
     }
 
     public static void setMessageObject(MessageObject messageObject) {
@@ -592,7 +594,10 @@ public class GeminiResultsBottomSheet extends BottomSheet {
                 toLanguageTextView.setOnClickListener(e -> {
                     openLanguagesSelect(() -> {
                         dismiss();
-                        chatActivity.getChatActivityHelper().processGeminiWithText(chatActivity, selectedObject, null, true, false);
+                        if (chatActivity == null || sourceMessage == null) return;
+                        setMessageObject(sourceMessage);
+                        setCurrentChat(sourceChat);
+                        chatActivity.getChatActivityHelper().processGeminiWithText(chatActivity, sourceMessage, null, true, false);
                     });
                 });
             }

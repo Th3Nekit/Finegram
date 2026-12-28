@@ -17,6 +17,8 @@ import android.view.View;
 
 import androidx.core.graphics.ColorUtils;
 
+import com.th3nekit.finegram.core.ui.FGLiveLayer;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
@@ -45,11 +47,15 @@ public final class FGGarland {
     private RadialGradient[] glows;
     private int glowAccent;
     private int bulbCount;
-    private long lastInvalidate;
     private boolean firedCheck;
+
+    private final FGLiveLayer layer;
+    private float left, right, top, alpha;
+    private boolean showGarland, showCountdown;
 
     public FGGarland(View host) {
         this.host = host;
+        layer = new FGLiveLayer(host, 33, this::paint);
         wire.setStyle(Paint.Style.STROKE);
         wire.setStrokeWidth(AndroidUtilities.dp(1.2f));
         wire.setStrokeCap(Paint.Cap.ROUND);
@@ -73,6 +79,17 @@ public final class FGGarland {
 
     public void draw(Canvas canvas, float left, float right, float top, float alpha, boolean showGarland, boolean showCountdown) {
         if (alpha <= 0f || right - left < AndroidUtilities.dp(80)) return;
+        this.left = left;
+        this.right = right;
+        this.top = top;
+        this.alpha = alpha;
+        this.showGarland = showGarland;
+        this.showCountdown = showCountdown;
+        final int margin = AndroidUtilities.dp(12);
+        layer.draw(canvas, left - margin, top - margin, right + margin, top + AndroidUtilities.dp(64), NewYear.motion());
+    }
+
+    private void paint(Canvas canvas) {
         prepareColors();
         long now = SystemClock.uptimeMillis();
         boolean dark = Theme.isCurrentThemeDark();
@@ -109,10 +126,6 @@ public final class FGGarland {
             }
         }
         if (showCountdown) drawCountdown(canvas, (left + right) / 2f, top + (showGarland ? sag * 2f : 0), alpha);
-        if (NewYear.motion() && now - lastInvalidate > 30) {
-            lastInvalidate = now;
-            host.postInvalidateDelayed(33);
-        }
     }
 
     private void drawBulb(Canvas canvas, int slot, int index, float x, float y, float time, long now, float alpha) {

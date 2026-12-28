@@ -6,6 +6,7 @@
  *
  * Copyright github.com/arsLan4k1390, 2022-2026.
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package com.th3nekit.finegram.helpers;
 
@@ -32,7 +33,9 @@ import com.th3nekit.finegram.core.FinegramLogger;
 
 public class ContactsVcfExporter {
 
-    public static void export(Context context, ArrayList<TLRPC.User> contacts) {
+    public static void export(Context context, ArrayList<TLRPC.User> source) {
+        ArrayList<TLRPC.User> contacts = new ArrayList<>(source);
+        contacts.removeIf(java.util.Objects::isNull);
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 String vcf = buildVcf(contacts);

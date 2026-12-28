@@ -275,7 +275,6 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
         return getString(R.string.UP_LastCheck) + ": " + LocaleController.formatDateTime(SharedConfig.lastUpdateCheckTime / 1000, true);
     }
 
-
     @Override
     protected String getKey() {
         return DeeplinkHelper.DeepLinksRepo.FG_About;

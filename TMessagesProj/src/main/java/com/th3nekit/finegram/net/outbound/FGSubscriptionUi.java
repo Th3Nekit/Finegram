@@ -118,7 +118,7 @@ public final class FGSubscriptionUi {
 
         FGSubscriptionOptions initialOptions = source == null ? FGSubscriptionOptions.none() : source.options;
         body.addView(label(context, "FG_Subscription_UserAgent"));
-        String[] agentNames = {"Finegram", "v2rayNG", "Hiddify", "Lean", text("FG_Subscription_UserAgentCustom")};
+        String[] agentNames = {"Finegram", "v2rayNG", "Hiddify", "Lean", "Happ", text("FG_Subscription_UserAgentCustom")};
         Spinner agent = new Spinner(context, Spinner.MODE_DROPDOWN);
         agent.setMinimumHeight(AndroidUtilities.dp(48));
         agent.setPopupBackgroundDrawable(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_dialogBackground)));

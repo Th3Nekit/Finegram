@@ -15,6 +15,10 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.Context;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -28,6 +32,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.browser.Browser;
 import com.th3nekit.finegram.plugins.FGPluginUpdates;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
@@ -182,7 +187,7 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
             installedHeader = new LinearLayout(context);
             installedHeader.setGravity(Gravity.CENTER_VERTICAL);
             installedHeader.setLayoutDirection(LocaleController.isRTL ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            installedHeader.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(8), AndroidUtilities.dp(14), 0);
+            installedHeader.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(16), AndroidUtilities.dp(22), AndroidUtilities.dp(12));
 
             installedTitle = new TextView(context);
             installedTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
@@ -195,16 +200,28 @@ public class PluginsPreferencesEntry extends BaseCGPreferencesEntry {
             filterView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
             filterView.setTypeface(AndroidUtilities.bold());
             filterView.setGravity(Gravity.CENTER);
-            filterView.setMinHeight(AndroidUtilities.dp(40));
-            filterView.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
+            filterView.setSingleLine(true);
+            filterView.setCompoundDrawablePadding(AndroidUtilities.dp(4));
+            filterView.setPaddingRelative(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(8), 0);
             filterView.setOnClickListener(this::showFilters);
-            installedHeader.addView(filterView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            installedHeader.addView(filterView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32));
         }
         installedTitle.setTextColor(FGM3Expressive.primary(getResourceProvider()));
         filterView.setText(getString(FILTER_TITLES[filter]));
-        filterView.setTextColor(FGM3Expressive.onPrimaryContainer(getResourceProvider()));
-        filterView.setBackground(FGM3Expressive.pillSelector(FGM3Expressive.primaryContainer(getResourceProvider()),
-                FGM3Expressive.ripple(getResourceProvider(), false), 20f));
+        final boolean filtered = filter != FILTER_ALL;
+        final int ink = filtered ? FGM3Expressive.onPrimaryContainer(getResourceProvider())
+                : getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+        filterView.setTextColor(ink);
+        final Drawable arrow = getContext().getDrawable(R.drawable.arrow_more).mutate();
+        arrow.setColorFilter(new PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN));
+        arrow.setBounds(0, 0, AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+        filterView.setCompoundDrawablesRelative(null, null, arrow, null);
+        final float radius = AndroidUtilities.dpf2(8);
+        filterView.setBackground(new LayerDrawable(new Drawable[]{
+                FGM3Expressive.outlinedPill(getContext(), filtered ? FGM3Expressive.primaryContainer(getResourceProvider()) : 0,
+                        filtered ? 0 : Theme.multAlpha(ink, .4f), 8f),
+                FGM3Expressive.rippleMask(new float[]{radius, radius, radius, radius, radius, radius, radius, radius},
+                        FGM3Expressive.ripple(getResourceProvider(), false))}));
         return installedHeader;
     }
 

@@ -23,6 +23,7 @@ public final class FGBypassVless {
     private static final AtomicLong generation = new AtomicLong();
     private static volatile LeaseProvider provider = VlessLeaseAuth::acquire;
     private static volatile VlessXray session;
+    private static volatile VlessXray checking;
     private static volatile int leaseAccount = -1;
     private static volatile long leaseOwner;
     private static volatile String leaseLocation = "";
@@ -36,23 +37,6 @@ public final class FGBypassVless {
     private static final long FALLBACK_COOLDOWN_MS = 60_000L;
     private static final long IDLE_VERIFY_NANOS = TimeUnit.SECONDS.toNanos(20);
     private static final java.util.concurrent.atomic.AtomicBoolean warming = new java.util.concurrent.atomic.AtomicBoolean();
-    private static final java.util.concurrent.ScheduledExecutorService RENEW = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread thread = new Thread(r, "bypass-vless-renew");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private static java.util.concurrent.ScheduledFuture<?> renewal;
-    private static long renewalFor;
-
-    private static void scheduleRenewal(VlessLease lease) {
-        long at = lease.expiresAtMs() - 150_000L;
-        synchronized (RENEW) {
-            if (renewalFor == at && renewal != null && !renewal.isDone()) return;
-            if (renewal != null) renewal.cancel(false);
-            renewalFor = at;
-            renewal = RENEW.schedule(() -> prewarm(false), Math.max(5_000L, at - VlessLeaseAuth.now()), TimeUnit.MILLISECONDS);
-        }
-    }
     private static final java.util.concurrent.ExecutorService WARM = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "bypass-vless-warm");
         thread.setDaemon(true);
@@ -68,8 +52,14 @@ public final class FGBypassVless {
         if (leaseAccount == account || UserConfig.selectedAccount == account) stop();
     }
 
+    static void renewSoon() {
+        prewarm(false);
+    }
+
     public static void stop() {
         generation.incrementAndGet();
+        VlessXray busy = checking;
+        if (busy != null) busy.close();
         synchronized (LOCK) {
             VlessXray old = session; session = null;
             leaseAccount = -1; leaseOwner = 0; leaseLocation = ""; state = "unavailable"; probeLatencyMs = 0;
@@ -95,6 +85,11 @@ public final class FGBypassVless {
 
     static void suspect() {
         suspect = true;
+    }
+
+    static void noteUnanswered(long livedMs) {
+        if (livedMs < 5_000L || System.nanoTime() - lastHealthyAt < TimeUnit.SECONDS.toNanos(10)) return;
+        markFailed();
     }
 
     static void markFailed() {
@@ -164,7 +159,14 @@ public final class FGBypassVless {
     private static Ready ensure(int dc, long deadline, BooleanSupplier routeCancelled, boolean verify) throws Exception {
         if (!FGBypassConfig.enabled || FGBypassConfig.source == FGBypassConfig.SOURCE_TGWS) throw unavailable();
         VlessXray.target(dc);
-        int account = UserConfig.selectedAccount;
+        int account = leaseAccount;
+        VlessXray running = session;
+        if (running == null || !running.isAlive() || account < 0 || !UserConfig.getInstance(account).isClientActivated()
+                || UserConfig.getInstance(account).getClientUserId() != leaseOwner) account = UserConfig.selectedAccount;
+        return ensure(account, dc, deadline, routeCancelled, verify);
+    }
+
+    private static Ready ensure(int account, int dc, long deadline, BooleanSupplier routeCancelled, boolean verify) throws Exception {
         if (!UserConfig.getInstance(account).isClientActivated()) throw unavailable();
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (owner == 0) throw unavailable();
@@ -172,7 +174,7 @@ public final class FGBypassVless {
         long token = generation.get();
         LeaseProvider acquisition = provider;
         BooleanSupplier cancelled = () -> routeCancelled.getAsBoolean() || generation.get() != token
-                || provider != acquisition || UserConfig.selectedAccount != account
+                || provider != acquisition
                 || !UserConfig.getInstance(account).isClientActivated()
                 || UserConfig.getInstance(account).getClientUserId() != owner
                 || !FGBypassConfig.enabled || FGBypassConfig.source == FGBypassConfig.SOURCE_TGWS
@@ -185,9 +187,15 @@ public final class FGBypassVless {
             lease = acquisition.acquire(account, location, () -> cancelled.getAsBoolean() || System.nanoTime() >= deadline);
             if (lease == null || !lease.isValid() || cancelled.getAsBoolean() || System.nanoTime() >= deadline) throw unavailable();
         } catch (Exception e) {
-            if (generation.get() == token) state = "unavailable";
-            failed(token, cancelled);
-            throw unavailable();
+            VlessXray warm = session;
+            if (warm != null && warm.isAlive() && leaseAccount == account && leaseOwner == owner
+                    && leaseLocation.equals(location) && !cancelled.getAsBoolean() && System.nanoTime() < deadline) {
+                lease = warm.lease();
+            } else {
+                if (generation.get() == token) state = "unavailable";
+                failed(token, cancelled);
+                throw unavailable();
+            }
         }
         VlessXray current;
         synchronized (LOCK) {
@@ -197,15 +205,17 @@ public final class FGBypassVless {
                     && leaseLocation.equals(location) && current.matches(lease);
             if (reuse) {
                 current.adopt(lease);
-                scheduleRenewal(lease);
             }
             if (reuse && (suspect || verify && System.nanoTime() - lastHealthyAt > IDLE_VERIFY_NANOS)) {
+                checking = current;
                 try {
                     VlessMtprotoProbe.verify(current, dc, Math.min(deadline, System.nanoTime() + TimeUnit.SECONDS.toNanos(4)), cancelled);
                     noteHealthy();
                     recovered();
                 } catch (Exception stale) {
                     reuse = false;
+                } finally {
+                    checking = null;
                 }
             }
             if (!reuse) {
@@ -221,6 +231,8 @@ public final class FGBypassVless {
                 try {
                     current = VlessXray.start(binary, directory, lease, cancelled, deadline, legacy);
                     if (cancelled.getAsBoolean()) { current.close(); throw unavailable(); }
+                    checking = current;
+                    if (cancelled.getAsBoolean()) { current.close(); throw unavailable(); }
                     long probeStarted = System.nanoTime();
                     VlessMtprotoProbe.verify(current, dc, deadline, cancelled);
                     probeLatencyMs = (int) Math.max(1, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - probeStarted));
@@ -228,13 +240,14 @@ public final class FGBypassVless {
                     session = current;
                     noteHealthy();
                     recovered();
-                    scheduleRenewal(lease);
                     state = "connected";
                 } catch (Exception e) {
                     if (current != null) current.close();
                     state = "unavailable";
                     failed(token, cancelled);
                     throw unavailable();
+                } finally {
+                    checking = null;
                 }
             }
         }

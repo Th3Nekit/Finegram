@@ -84,7 +84,14 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
     var iOSMessageInputField by sharedPreferences.boolean("CP_iOSMessageInputField", true) { !FinegramAppearanceConfig.classicAppearance }
     var joinedInputBubbles by sharedPreferences.boolean("FG_JoinedInputBubbles", false)
     var dynamicSendMerge by sharedPreferences.boolean("FG_DynamicSendMerge", true)
+    var aiAttachCapsule by sharedPreferences.boolean("FG_AiAttachCapsule", true)
     var menuBeforeAttach by sharedPreferences.boolean("FG_MenuBeforeAttach", false)
+    var iosChatHeader by sharedPreferences.boolean("FG_IosChatHeader", true) { !FinegramAppearanceConfig.classicAppearance }
+    var headerTopBlur by sharedPreferences.boolean("FG_HeaderTopBlur", true) { !FinegramAppearanceConfig.classicAppearance }
+    var glassContrast by sharedPreferences.boolean("FG_GlassContrast", true) { !FinegramAppearanceConfig.classicAppearance }
+    var giftButtonInInput by sharedPreferences.boolean("FG_GiftButtonInInput", true) { !FinegramAppearanceConfig.classicAppearance }
+    var searchPills by sharedPreferences.boolean("FG_SearchPills", true) { !FinegramAppearanceConfig.classicAppearance }
+    var compactChannelPanel by sharedPreferences.boolean("FG_CompactChannelPanel", true) { !FinegramAppearanceConfig.classicAppearance }
     var hideSendAsChannel by sharedPreferences.boolean("CP_HideSendAsChannel", false)
     var hideMuteUnmuteButton by sharedPreferences.boolean("CP_HideMuteUnmuteButton", false)
     var slider_RecentEmojisAmplifier by sharedPreferences.int("CP_Slider_RecentEmojisAmplifier", 45)

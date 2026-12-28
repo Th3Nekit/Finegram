@@ -43,6 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.th3nekit.finegram.chats.MessageInfoDialog;
+import com.th3nekit.finegram.chats.helpers.ChatActivityHelper;
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 
 public class MessageMenuOrderPreferencesEntry extends BaseFragment {
@@ -71,6 +73,18 @@ public class MessageMenuOrderPreferencesEntry extends BaseFragment {
             ChatActivity.OPTION_SHARE,
             ChatActivity.OPTION_TRANSLATE,
             ChatActivity.OPTION_EDIT,
+            ChatActivity.OPTION_COPY_EXCERPT,
+            ChatActivity.OPTION_VIEW_REPLIES_OR_THREAD,
+            ChatActivity.OPTION_COPY_LINK,
+            ChatActivity.OPTION_STATISTICS,
+            ChatActivityHelper.OPTION_FORWARD_WO_AUTHOR,
+            ChatActivityHelper.OPTION_FORWARD_WO_CAPTION,
+            ChatActivityHelper.OPTION_COPY_PHOTO,
+            ChatActivityHelper.OPTION_SAVE_MESSAGE_CHAT,
+            ChatActivityHelper.OPTION_VIEW_HISTORY,
+            MessageInfoDialog.OPTION_MESSAGE_INFO,
+            ChatActivity.OPTION_EDIT_LOCAL,
+            ChatActivity.OPTION_REPORT_CHAT,
     };
 
     private static Map<Integer, Integer> labelByOption() {
@@ -85,6 +99,18 @@ public class MessageMenuOrderPreferencesEntry extends BaseFragment {
         m.put(ChatActivity.OPTION_SHARE, R.string.ShareFile);
         m.put(ChatActivity.OPTION_TRANSLATE, R.string.TranslateMessage);
         m.put(ChatActivity.OPTION_DELETE, R.string.Delete);
+        m.put(ChatActivity.OPTION_COPY_EXCERPT, R.string.FG_CopyExcerpt);
+        m.put(ChatActivity.OPTION_VIEW_REPLIES_OR_THREAD, R.string.ViewThread);
+        m.put(ChatActivity.OPTION_COPY_LINK, R.string.CopyLink);
+        m.put(ChatActivity.OPTION_STATISTICS, R.string.ViewStatistics);
+        m.put(ChatActivityHelper.OPTION_FORWARD_WO_AUTHOR, R.string.FG_ForwardWoAuthor);
+        m.put(ChatActivityHelper.OPTION_FORWARD_WO_CAPTION, R.string.FG_ForwardWoCaption);
+        m.put(ChatActivityHelper.OPTION_COPY_PHOTO, R.string.FG_CopyPhoto);
+        m.put(ChatActivityHelper.OPTION_SAVE_MESSAGE_CHAT, R.string.FG_ToSaved);
+        m.put(ChatActivityHelper.OPTION_VIEW_HISTORY, R.string.AvatarPreviewSearchMessages);
+        m.put(MessageInfoDialog.OPTION_MESSAGE_INFO, R.string.FG_MessageInfoTitle);
+        m.put(ChatActivity.OPTION_EDIT_LOCAL, R.string.FG_EditMessageLocal);
+        m.put(ChatActivity.OPTION_REPORT_CHAT, R.string.ReportChat);
         return m;
     }
 
@@ -100,6 +126,18 @@ public class MessageMenuOrderPreferencesEntry extends BaseFragment {
         m.put(ChatActivity.OPTION_SHARE, R.drawable.msg_share);
         m.put(ChatActivity.OPTION_TRANSLATE, R.drawable.msg_translate);
         m.put(ChatActivity.OPTION_DELETE, R.drawable.msg_delete);
+        m.put(ChatActivity.OPTION_COPY_EXCERPT, R.drawable.msg_copy);
+        m.put(ChatActivity.OPTION_VIEW_REPLIES_OR_THREAD, R.drawable.msg_viewreplies);
+        m.put(ChatActivity.OPTION_COPY_LINK, R.drawable.msg_link);
+        m.put(ChatActivity.OPTION_STATISTICS, R.drawable.msg_stats);
+        m.put(ChatActivityHelper.OPTION_FORWARD_WO_AUTHOR, R.drawable.msg_forward);
+        m.put(ChatActivityHelper.OPTION_FORWARD_WO_CAPTION, R.drawable.msg_forward);
+        m.put(ChatActivityHelper.OPTION_COPY_PHOTO, R.drawable.msg_copy);
+        m.put(ChatActivityHelper.OPTION_SAVE_MESSAGE_CHAT, R.drawable.msg_saved);
+        m.put(ChatActivityHelper.OPTION_VIEW_HISTORY, R.drawable.msg_search);
+        m.put(MessageInfoDialog.OPTION_MESSAGE_INFO, R.drawable.msg_info);
+        m.put(ChatActivity.OPTION_EDIT_LOCAL, R.drawable.msg_edit);
+        m.put(ChatActivity.OPTION_REPORT_CHAT, R.drawable.msg_report);
         return m;
     }
 

@@ -71,8 +71,11 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int multiMicRow = 33, recordInStereoRow = 34;
     private final int lastSeenExactTimeRow = 35, showIdSearchRow = 36;
     private final int glassPeerTintRow = 48;
+    private final int aiCapsuleRow = 96;
     private final int glassSolidStrokeRow = 45, joinedInputRow = 46, menuBeforeAttachRow = 47;
     private final int swipeDictationRow = 49;
+    private final int giftButtonRow = 90, searchPillsRow = 91, compactChannelPanelRow = 92;
+    private final int iosChatHeaderRow = 93, headerTopBlurRow = 94, glassContrastRow = 95;
     private final int liquidGlassRow = 37;
     private final int headerRadiusRow = 38;
     private final int livingGlassRow = 39, headerAutoHideRow = 41, timelineScrubberRow = 42, pauseAnimationsRow = 43, invisibleInkRow = 44;
@@ -136,6 +139,9 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(glassPeerTintRow, getString(R.string.FG_GlassPeerTint), getString(R.string.FG_GlassPeerTint_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getGlassPeerTint())
                 .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()).slug("glassPeerTint"));
+        items.add(SettingsHelper.asSwitchCG(glassContrastRow, getString(R.string.FG_GlassContrast), getString(R.string.FG_GlassContrast_Desc))
+                .setChecked(FinegramChatsConfig.INSTANCE.getGlassContrast())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()).slug("glassContrast"));
         if (FinegramChatsConfig.INSTANCE.getGlareEffects()) {
             items.add(SettingsHelper.asSwitchCG(livingGlassRow,
                             applyNewSpan(getString(R.string.FG_LivingGlass)),
@@ -211,6 +217,14 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
                         .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
                 .slug("unreadBadgeIOS"));
             }
+            items.add(SettingsHelper.asSwitchCG(iosChatHeaderRow, getString(R.string.FG_IosChatHeader), getString(R.string.FG_IosChatHeader_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getIosChatHeader())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+            .slug("iosChatHeader"));
+            items.add(SettingsHelper.asSwitchCG(headerTopBlurRow, getString(R.string.FG_HeaderTopBlur), getString(R.string.FG_HeaderTopBlur_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getHeaderTopBlur())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+            .slug("headerTopBlur"));
             items.add(SettingsHelper.asSwitchCG(headerAutoHideRow,
                             applyNewSpan(getString(R.string.FG_HeaderAutoHide)),
                             getString(R.string.FG_HeaderAutoHide_Desc))
@@ -278,11 +292,26 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             items.add(SettingsHelper.asSwitchCG(dynamicSendMergeRow, getString(R.string.FG_DynamicSendMerge), getString(R.string.FG_DynamicSendMerge_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getDynamicSendMerge())
                     .setEnabled(FinegramChatsConfig.INSTANCE.getIOSMessageInputField() && !FinegramChatsConfig.INSTANCE.getJoinedInputBubbles()).slug("dynamicSendMerge"));
+            items.add(SettingsHelper.asSwitchCG(aiCapsuleRow, getString(R.string.FG_AiCapsule), getString(R.string.FG_AiCapsule_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getAiAttachCapsule())
+                    .setEnabled(FinegramChatsConfig.INSTANCE.getIOSMessageInputField() && !FinegramChatsConfig.INSTANCE.getJoinedInputBubbles()).slug("aiCapsule"));
             items.add(SettingsHelper.asSwitchCG(menuBeforeAttachRow, getString(R.string.FG_MenuBeforeAttach), getString(R.string.FG_MenuBeforeAttach_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getMenuBeforeAttach())
                     .setEnabled(FinegramChatsConfig.INSTANCE.getIOSMessageInputField()).slug("menuBeforeAttach"));
             items.add(SettingsHelper.asSwitchCG(swipeDictationRow, getString(R.string.FG_Dictation), getString(R.string.FG_Dictation_Desc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getSwipeDictation()).slug("dictation"));
+            items.add(SettingsHelper.asSwitchCG(giftButtonRow, getString(R.string.FG_GiftButtonInInput), getString(R.string.FG_GiftButtonInInput_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getGiftButtonInInput())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+            .slug("giftButton"));
+            items.add(SettingsHelper.asSwitchCG(searchPillsRow, getString(R.string.FG_SearchPills), getString(R.string.FG_SearchPills_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getSearchPills())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+            .slug("searchPills"));
+            items.add(SettingsHelper.asSwitchCG(compactChannelPanelRow, getString(R.string.FG_CompactChannelPanel), getString(R.string.FG_CompactChannelPanel_Desc))
+                    .setChecked(FinegramChatsConfig.INSTANCE.getCompactChannelPanel())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+            .slug("compactChannelPanel"));
             items.add(SettingsHelper.asSwitchCG(sendAsChannelButtonRow, getString(R.string.CP_HideSendAsChannel), getString(R.string.CP_HideSendAsChannelDesc))
                     .setChecked(FinegramChatsConfig.INSTANCE.getHideSendAsChannel())
             .slug("hideSendAs"));
@@ -502,9 +531,11 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramChatsConfig.INSTANCE.setGlassSolidStroke(!FinegramChatsConfig.INSTANCE.getGlassSolidStroke());
             updateRows(true);
             if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
-        } else if (item.id == joinedInputRow || item.id == dynamicSendMergeRow || item.id == menuBeforeAttachRow) {
+        } else if (item.id == joinedInputRow || item.id == dynamicSendMergeRow || item.id == menuBeforeAttachRow || item.id == aiCapsuleRow) {
             if (item.id == joinedInputRow) {
                 FinegramChatsConfig.INSTANCE.setJoinedInputBubbles(!FinegramChatsConfig.INSTANCE.getJoinedInputBubbles());
+            } else if (item.id == aiCapsuleRow) {
+                FinegramChatsConfig.INSTANCE.setAiAttachCapsule(!FinegramChatsConfig.INSTANCE.getAiAttachCapsule());
             } else if (item.id == dynamicSendMergeRow) {
                 FinegramChatsConfig.INSTANCE.setDynamicSendMerge(!FinegramChatsConfig.INSTANCE.getDynamicSendMerge());
             } else {
@@ -566,6 +597,21 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == timelineScrubberRow) {
             FinegramChatsConfig.INSTANCE.setTimelineScrubber(!FinegramChatsConfig.INSTANCE.getTimelineScrubber());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getTimelineScrubber());
+        } else if (item.id == iosChatHeaderRow || item.id == headerTopBlurRow || item.id == glassContrastRow) {
+            final boolean checked;
+            if (item.id == iosChatHeaderRow) {
+                FinegramChatsConfig.INSTANCE.setIosChatHeader(!FinegramChatsConfig.INSTANCE.getIosChatHeader());
+                checked = FinegramChatsConfig.INSTANCE.getIosChatHeader();
+            } else if (item.id == headerTopBlurRow) {
+                FinegramChatsConfig.INSTANCE.setHeaderTopBlur(!FinegramChatsConfig.INSTANCE.getHeaderTopBlur());
+                checked = FinegramChatsConfig.INSTANCE.getHeaderTopBlur();
+            } else {
+                FinegramChatsConfig.INSTANCE.setGlassContrast(!FinegramChatsConfig.INSTANCE.getGlassContrast());
+                checked = FinegramChatsConfig.INSTANCE.getGlassContrast();
+                org.telegram.ui.ActionBar.ThemeBind.updateAll();
+            }
+            SettingsHelper.updateCheckState(view, checked);
+            if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
         } else if (item.id == headerAutoHideRow) {
             FinegramChatsConfig.INSTANCE.setChatHeaderAutoHide(!FinegramChatsConfig.INSTANCE.getChatHeaderAutoHide());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getChatHeaderAutoHide());
@@ -601,6 +647,15 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == swipeDictationRow) {
             FinegramChatsConfig.INSTANCE.setSwipeDictation(!FinegramChatsConfig.INSTANCE.getSwipeDictation());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getSwipeDictation());
+        } else if (item.id == giftButtonRow) {
+            FinegramChatsConfig.INSTANCE.setGiftButtonInInput(!FinegramChatsConfig.INSTANCE.getGiftButtonInInput());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getGiftButtonInInput());
+        } else if (item.id == searchPillsRow) {
+            FinegramChatsConfig.INSTANCE.setSearchPills(!FinegramChatsConfig.INSTANCE.getSearchPills());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getSearchPills());
+        } else if (item.id == compactChannelPanelRow) {
+            FinegramChatsConfig.INSTANCE.setCompactChannelPanel(!FinegramChatsConfig.INSTANCE.getCompactChannelPanel());
+            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getCompactChannelPanel());
         } else if (item.id == customBackgroundInChatsRow) {
             FinegramChatsConfig.INSTANCE.setCustomWallpapers(!FinegramChatsConfig.INSTANCE.getCustomWallpapers());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getCustomWallpapers());
@@ -676,11 +731,14 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             showNotificationSoundSelector(() -> {
                 SettingsHelper.updateButtonValue(view, getNotificationSoundValue());
 
-                int tone = (FinegramChatsConfig.INSTANCE.getNotificationSound() == FinegramChatsConfig.NOTIF_SOUND_DEFAULT) ? R.raw.sound_in : R.raw.sound_in_ios;
-                try {
-                    MediaPlayer mp = MediaPlayer.create(getContext(), tone);
-                    mp.start();
-                } catch (Exception ignored) {}
+                final int sound = FinegramChatsConfig.INSTANCE.getNotificationSound();
+                if (sound != FinegramChatsConfig.NOTIF_SOUND_DISABLE) {
+                    try {
+                        MediaPlayer mp = MediaPlayer.create(getContext(), sound == FinegramChatsConfig.NOTIF_SOUND_IOS ? R.raw.sound_in_ios : R.raw.sound_in);
+                        mp.setOnCompletionListener(MediaPlayer::release);
+                        mp.start();
+                    } catch (Exception ignored) {}
+                }
 
                 showRestartBulletin();
             });
@@ -766,12 +824,13 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
     public BaseCGPreferencesEntry openAtSetting(int itemId) {
         if (itemId == centerTitleRow || itemId == centerTitleAdaptiveWidthRow || itemId == unreadBadgeRow
                 || itemId == iOSUnreadBadgeRow || itemId == headerAutoHideRow || itemId == hideActionBarStatusRow
-                || itemId == headerRadiusRow) {
+                || itemId == headerRadiusRow || itemId == iosChatHeaderRow || itemId == headerTopBlurRow) {
             expandedHeaderSettingsSection = true;
         }
-        if (itemId == joinedInputRow || itemId == dynamicSendMergeRow || itemId == menuBeforeAttachRow
+        if (itemId == joinedInputRow || itemId == dynamicSendMergeRow || itemId == menuBeforeAttachRow || itemId == aiCapsuleRow
                 || itemId == iOSMessageInputField || itemId == swipeDictationRow || itemId == sendAsChannelButtonRow
-                || itemId == hideBottomBarRow || itemId == recentEmojisStickersRow) {
+                || itemId == hideBottomBarRow || itemId == recentEmojisStickersRow
+                || itemId == giftButtonRow || itemId == searchPillsRow || itemId == compactChannelPanelRow) {
             expandedBottomBarSettingsSection = true;
         }
         return super.openAtSetting(itemId);
@@ -779,10 +838,10 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     public void scrollToRow(String slug, Runnable unknown) {
-        if (java.util.Set.of("centerTitle", "adaptiveWidth", "centerTitleAdaptiveWidth", "unreadBadge", "unreadBadgeIOS", "iOSUnreadBadge", "headerAutoHide", "hideActionBarStatus", "headerRadius", "chatMenuShortcuts").contains(slug)) {
+        if (java.util.Set.of("centerTitle", "adaptiveWidth", "centerTitleAdaptiveWidth", "unreadBadge", "unreadBadgeIOS", "iOSUnreadBadge", "headerAutoHide", "iosChatHeader", "headerTopBlur", "hideActionBarStatus", "headerRadius", "chatMenuShortcuts").contains(slug)) {
             expandedHeaderSettingsSection = true;
         }
-        if (java.util.Set.of("iosInputField", "iOSMessageInputField", "joinedInput", "dynamicSendMerge", "menuBeforeAttach", "dictation", "swipeDictation", "hideSendAs", "sendAsChannelButton", "hideBottomBar", "recentsCounter", "recentEmojisStickers").contains(slug)) {
+        if (java.util.Set.of("iosInputField", "iOSMessageInputField", "joinedInput", "dynamicSendMerge", "aiCapsule", "menuBeforeAttach", "dictation", "swipeDictation", "hideSendAs", "sendAsChannelButton", "giftButton", "searchPills", "compactChannelPanel", "hideBottomBar", "recentsCounter", "recentEmojisStickers").contains(slug)) {
             expandedBottomBarSettingsSection = true;
         }
         if (("glassLightOutline".equals(slug) || "glassOpacity".equals(slug))
@@ -1118,7 +1177,6 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             this.isCheckInvisible = isCheckInvisible;
         }
     }
-
 
     @Override
     protected String getKey() {

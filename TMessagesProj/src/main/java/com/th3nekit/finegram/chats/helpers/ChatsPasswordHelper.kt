@@ -9,6 +9,7 @@
 
 package com.th3nekit.finegram.chats.helpers
 
+import android.app.Activity
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -16,11 +17,11 @@ import androidx.core.content.edit
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import org.telegram.messenger.BaseController
+import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.SharedConfig
 import org.telegram.messenger.DialogObject
-import org.telegram.messenger.FingerprintController
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
@@ -36,6 +37,8 @@ import kotlin.random.Random
 class ChatsPasswordHelper private constructor(num: Int) : BaseController(num) {
 
     companion object {
+
+        private const val UNLOCK_GRACE_SECONDS = 3
 
         private val unlockedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -97,11 +100,20 @@ class ChatsPasswordHelper private constructor(num: Int) : BaseController(num) {
             ArchiveSession.generation else -1L
     }
 
-    fun rememberArchiveUnlocked(generation: Long): Boolean {
-        if (generation < 0 || getArchiveAuthGeneration() != generation) return false
+    fun unlockArchive(userId: Long, onUnlocked: Runnable) {
+        unlockArchive(userId, onUnlocked, 15)
+    }
+
+    private fun unlockArchive(userId: Long, onUnlocked: Runnable, attempts: Int) {
+        if (currentAccount != UserConfig.selectedAccount || userConfig.clientUserId != userId) return
+        val generation = getArchiveAuthGeneration()
+        if (generation < 0) {
+            if (attempts > 0) AndroidUtilities.runOnUIThread({ unlockArchive(userId, onUnlocked, attempts - 1) }, 100)
+            return
+        }
         archiveUnlockedGeneration = generation
-        archiveUnlockedUserId = userConfig.clientUserId
-        return true
+        archiveUnlockedUserId = userId
+        onUnlocked.run()
     }
 
     fun isArchiveLocked(): Boolean {
@@ -212,11 +224,11 @@ class ChatsPasswordHelper private constructor(num: Int) : BaseController(num) {
     fun checkLockedChatsEntities(messageObject: MessageObject, original: ArrayList<MessageEntity>?): ArrayList<MessageEntity>? {
         FinegramLogger.d { "запросил checkLockedChatsEntities2" }
         return if (isChatLocked(messageObject) || isEncryptedChat(messageObject)) {
-            val entities = original?.let { ArrayList(it) }
+            val entities = ArrayList<MessageEntity>(original.orEmpty())
             val spoiler = TL_messageEntitySpoiler()
             spoiler.offset = 0
             spoiler.length = messageObject.messageOwner.message.length
-            entities?.add(spoiler)
+            entities.add(spoiler)
             entities
         } else {
             original
@@ -303,13 +315,38 @@ class ChatsPasswordHelper private constructor(num: Int) : BaseController(num) {
     }
 
     fun rememberUnlocked(userID: Long, chatID: Long, encID: Long) {
-        if (FinegramPrivacyConfig.lockedChatsRememberSeconds <= 0) return
         unlockedAt[dialogKey(userID, chatID, encID)] = SystemClock.elapsedRealtime()
     }
 
+    private fun userIdOf(dialogId: Long) = if (DialogObject.isUserDialog(dialogId)) dialogId else 0L
+
+    private fun chatIdOf(dialogId: Long) = if (DialogObject.isChatDialog(dialogId)) -dialogId else 0L
+
+    private fun encryptedIdOf(dialogId: Long) =
+        if (DialogObject.isEncryptedDialog(dialogId)) DialogObject.getEncryptedChatId(dialogId).toLong() else 0L
+
+    fun isDialogLockedNow(dialogId: Long): Boolean {
+        return shouldRequireBiometrics(userIdOf(dialogId), chatIdOf(dialogId), encryptedIdOf(dialogId))
+    }
+
+    fun unlockDialog(activity: Activity?, dialogId: Long, action: Runnable): Boolean {
+        return unlock(activity, userIdOf(dialogId), chatIdOf(dialogId), encryptedIdOf(dialogId), action)
+    }
+
+    fun unlock(activity: Activity?, userID: Long, chatID: Long, encID: Long, action: Runnable): Boolean {
+        if (activity == null || !shouldRequireBiometrics(userID, chatID, encID)) {
+            action.run()
+            return false
+        }
+        FGBiometricPrompt.prompt(activity) {
+            rememberUnlocked(userID, chatID, encID)
+            action.run()
+        }
+        return true
+    }
+
     private fun isRecentlyUnlocked(key: String): Boolean {
-        val seconds = FinegramPrivacyConfig.lockedChatsRememberSeconds
-        if (seconds <= 0) return false
+        val seconds = FinegramPrivacyConfig.lockedChatsRememberSeconds.coerceAtLeast(UNLOCK_GRACE_SECONDS)
         val at = unlockedAt[key] ?: return false
         val passed = SystemClock.elapsedRealtime() - at
         if (passed in 0..(seconds * 1000L)) return true
@@ -337,15 +374,7 @@ class ChatsPasswordHelper private constructor(num: Int) : BaseController(num) {
     fun checkBiometricAvailable(): Boolean {
         FinegramLogger.d { "запросил checkBiometricAvailable" }
 
-        val hasBiometrics = FGBiometricPrompt.hasBiometricEnrolled()
-        if (!hasBiometrics) return false
-
-        val hasFingerprints = FGBiometricPrompt.hasEnrolledFingerprints()
-        return if (hasFingerprints) {
-            FingerprintController.isKeyReady() && !FingerprintController.checkDeviceFingerprintsChanged()
-        } else {
-            true
-        }
+        return FGBiometricPrompt.canAuthenticate()
     }
 
 }

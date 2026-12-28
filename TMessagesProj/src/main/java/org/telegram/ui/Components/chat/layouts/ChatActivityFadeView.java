@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Components.chat.layouts;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -8,6 +10,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -18,6 +21,11 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
+import org.telegram.utils.glass.GlassEngine;
+import org.telegram.utils.glass.fade.GlassFadeBlurredDrawable;
+import org.telegram.utils.glass.fade.GlassFadeDirection;
+import org.telegram.utils.glass.fade.GlassFadeRangeParams;
+import org.telegram.utils.glass.source.GlassSource;
 import org.telegram.utils.glass.source.GlassSourceColor;
 import java.util.HashSet;
 
@@ -58,6 +66,36 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         fadeDrawableBottom.setFadeHeight(dp(30), true);
     }
 
+    private GlassFadeBlurredDrawable topBlur;
+    private GlassEngine topBlurEngine;
+
+    public void setupTopBlur(GlassEngine engine, GlassSource source) {
+        releaseTopBlur();
+        if (engine == null || source == null) return;
+        topBlurEngine = engine;
+        topBlur = new GlassFadeBlurredDrawable(source);
+        topBlur.setInefficientRenderPathsAllowed(true);
+        topBlur.setDirection(GlassFadeDirection.TOP);
+        topBlur.setMaskRange(new GlassFadeRangeParams(dp(44), GlassFadeRangeParams.Gravity.START, 0, 0));
+        topBlur.setCallback(this);
+        engine.registerDrawable(this, topBlur);
+        checkBounds();
+    }
+
+    public void releaseTopBlur() {
+        if (topBlur != null) {
+            topBlurEngine.unregisterDrawable(topBlur);
+            topBlur.setCallback(null);
+            topBlur = null;
+            topBlurEngine = null;
+        }
+    }
+
+    @Override
+    protected boolean verifyDrawable(@NonNull Drawable who) {
+        return who == topBlur || super.verifyDrawable(who);
+    }
+
     public void setFadeHeightTop(int height, boolean opacity) {
         fadeDrawableTop.setFadeHeight(-height, opacity);
     }
@@ -95,12 +133,14 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     public void setFadeTopAlpha(int alpha) {
         if (fadeDrawableTop.getAlpha() != alpha) {
             fadeDrawableTop.setAlpha(alpha);
+            if (topBlur != null) topBlur.setAlpha(alpha);
             invalidate();
         }
     }
 
     private void checkBounds() {
         fadeDrawableTop.setBounds(0, 0, getMeasuredWidth(), fadeZoneTop);
+        if (topBlur != null) topBlur.setBounds(0, 0, getMeasuredWidth(), fadeZoneTop);
         fadeDrawableBottom.setBounds(0, getMeasuredHeight() - fadeZoneBottom, getMeasuredWidth(), getMeasuredHeight());
         overlayShaderTop = overlayShaderBottom = null;
     }
@@ -168,6 +208,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         if (Theme.isCompactMode(resourcesProvider)) {
             drawCompactFades(canvas);
         } else {
+            if (topBlur != null && topBlur.getGlassSettings().isBlurEnabled) topBlur.draw(canvas);
             fadeDrawableTop.draw(canvas);
             fadeDrawableBottom.draw(canvas);
         }

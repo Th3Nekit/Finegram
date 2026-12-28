@@ -485,7 +485,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private boolean openNewsSettings(View anchor) {
         if (getContext() == null || getParentActivity() == null || !MainTabsManager.INSTANCE.hasTab(MainTabsManager.TabType.NEWS)) return false;
-        anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
             if (fragment instanceof NewsActivity) {
@@ -1416,7 +1415,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             final MainTabsManager.TabType type = tab.getType();
 
             view.setOnClickListener(v -> {
-                if ((!MainTabsManager.INSTANCE.hasTab(MainTabsManager.TabType.PROFILE) && type == MainTabsManager.TabType.SETTINGS) || type == MainTabsManager.TabType.PROFILE) {
+                if (type != MainTabsManager.TabType.CHATS) lastChatsClickTime[0] = 0;
+                final boolean switchesAccount = type == MainTabsManager.TabType.PROFILE
+                        || type == MainTabsManager.TabType.SETTINGS && !MainTabsManager.INSTANCE.hasTab(MainTabsManager.TabType.PROFILE);
+                if (!switchesAccount) lastProfileClickTime[0] = 0;
+                if (switchesAccount) {
                     long currentTime = System.currentTimeMillis();
                     if (currentTime - lastProfileClickTime[0] < 500) {
                         switchToNextAccount();

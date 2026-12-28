@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Components;
 
 
@@ -226,6 +228,12 @@ public class UnreadCounterTextView extends View {
         }
     }
 
+    private float fitScale() {
+        final int available = getMeasuredWidth() - AndroidUtilities.dp(14);
+        final int needed = layoutTextWidth + circleWidth + (icon != null ? icon.getIntrinsicWidth() + AndroidUtilities.dp(6) : 0);
+        return available <= 0 || needed <= available ? 1f : Math.max(.7f, available / (float) needed);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         Layout layout = textLayout;
@@ -259,6 +267,8 @@ public class UnreadCounterTextView extends View {
         }
         if (textLayout != null) {
             canvas.save();
+            final float fit = fitScale();
+            if (fit < 1f) canvas.scale(fit, fit, getMeasuredWidth() / 2f, getMeasuredHeight() / 2f);
             if (replaceProgress != 1f && rollPrefix != null) {
 
                 final int oldAlpha = layoutPaint.getAlpha();

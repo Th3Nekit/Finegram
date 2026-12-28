@@ -29,15 +29,24 @@ public final class FGDeletedMark {
         return count > 12 ? value.substring(0, value.offsetByCodePoints(0, 12)) : value;
     }
 
+    public static String text(MessageObject message) {
+        if (message == null || message.messageOwner == null) return "";
+        if (!FGDeletedStore.isDeleted(message.currentAccount, message.getDialogId(), message.getId())) return "";
+        final String mark = FinegramPrivacyConfig.INSTANCE.getCustomDeletedMark()
+                ? normalizeText(FinegramPrivacyConfig.INSTANCE.getDeletedMarkText()) : "";
+        return TextUtils.isEmpty(mark) ? LocaleController.getString(R.string.FG_Saved_Mark) : mark;
+    }
+
+    public static int color() {
+        return FinegramPrivacyConfig.INSTANCE.getCustomDeletedMark() ? FinegramPrivacyConfig.INSTANCE.getDeletedMarkColor() : 0;
+    }
+
     public static CharSequence decorate(MessageObject message, CharSequence time) {
         try {
-            if (message == null || message.messageOwner == null) return time;
-            if (!FGDeletedStore.isDeleted(message.currentAccount, message.getDialogId(), message.getId())) return time;
-            final boolean custom = FinegramPrivacyConfig.INSTANCE.getCustomDeletedMark();
-            String mark = custom ? normalizeText(FinegramPrivacyConfig.INSTANCE.getDeletedMarkText()) : "";
-            if (TextUtils.isEmpty(mark)) mark = LocaleController.getString(R.string.FG_Saved_Mark);
+            final String mark = text(message);
+            if (mark.isEmpty()) return time;
             SpannableStringBuilder result = new SpannableStringBuilder(mark);
-            final int color = custom ? FinegramPrivacyConfig.INSTANCE.getDeletedMarkColor() : 0;
+            final int color = color();
             if (color != 0) result.setSpan(new ForegroundColorSpan(color), 0, result.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (!TextUtils.isEmpty(time)) result.append(", ").append(time);
             return result;

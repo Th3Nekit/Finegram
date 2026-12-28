@@ -89,6 +89,8 @@ object FGStore {
 
     private val loading = AtomicBoolean(false)
 
+    private val waiting = ArrayList<Runnable>()
+
     @Volatile
     private var items: List<Item> = emptyList()
 
@@ -119,6 +121,9 @@ object FGStore {
             ready?.run()
             return
         }
+        if (ready != null) {
+            synchronized(waiting) { waiting.add(ready) }
+        }
         if (!loading.compareAndSet(false, true)) {
             return
         }
@@ -126,8 +131,9 @@ object FGStore {
             try {
                 if (items.isEmpty()) {
                     readFromDisk()
-                    if (items.isNotEmpty() && ready != null) {
-                        AndroidUtilities.runOnUIThread(ready)
+                    if (items.isNotEmpty()) {
+                        val callbacks = synchronized(waiting) { ArrayList(waiting) }
+                        callbacks.forEach { AndroidUtilities.runOnUIThread(it) }
                     }
                 }
                 loadFromAnySource()
@@ -136,9 +142,8 @@ object FGStore {
                 FinegramLogger.e("FGStore", { "опись не загрузилась" }, e)
             } finally {
                 loading.set(false)
-                if (ready != null) {
-                    AndroidUtilities.runOnUIThread(ready)
-                }
+                val callbacks = synchronized(waiting) { ArrayList(waiting).also { waiting.clear() } }
+                callbacks.forEach { AndroidUtilities.runOnUIThread(it) }
             }
         }
     }

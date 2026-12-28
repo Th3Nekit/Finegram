@@ -11,6 +11,10 @@ package org.telegram.ui.Components;
 
 import com.th3nekit.finegram.core.configs.FinegramPlayerConfig;
 import com.th3nekit.finegram.core.ui.MusicPlayerSurface;
+import com.th3nekit.finegram.core.ui.PlayRing;
+import com.th3nekit.finegram.core.ui.PlayerPalette;
+import com.th3nekit.finegram.core.ui.PlayerShapeDrawable;
+import com.th3nekit.finegram.preferences.helpers.FGM3Expressive;
 import org.telegram.messenger.ImageReceiver;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -151,6 +155,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     private final Paint miniTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF miniTintRect = new RectF();
     private ImageView nextTrackButton;
+    private PlayerPalette miniPalette;
+    private PlayerShapeDrawable miniPlayShape;
+    private boolean miniMaterial;
     private ImageView playButton;
     private PlayPauseDrawable playPauseDrawable;
     private AudioPlayerAlert.ClippingTextViewSwitcher titleTextView;
@@ -352,7 +359,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                if (currentStyle == STYLE_AUDIO_PLAYER && miniTintColor != 0 && FinegramPlayerConfig.INSTANCE.getMiniPlayerArtworkTint()) {
+                if (currentStyle == STYLE_AUDIO_PLAYER && !miniMaterial && miniTintColor != 0 && FinegramPlayerConfig.INSTANCE.getMiniPlayerArtworkTint()) {
                     miniTintRect.set(0, 0, getWidth(), getHeight());
                     if (miniTintPaint.getShader() == null || miniTintRect.width() != miniTintPaint.getStrokeMiter()) {
                         miniTintPaint.setStrokeMiter(miniTintRect.width());
@@ -772,6 +779,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 builder.setPositiveButton(getString(R.string.Stop), (dialogInterface, i) -> {
                     if (fragment instanceof DialogsActivity) {
                         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                            if (!UserConfig.isValidAccount(a)) continue;
                             LocationController.getInstance(a).removeAllLocationSharings();
                         }
                     } else {
@@ -856,6 +864,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     account = fragment.getCurrentAccount();
                 } else if (LocationController.getLocationsCount() == 1) {
                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                        if (!UserConfig.isValidAccount(a)) continue;
                         ArrayList<LocationController.SharingLocationInfo> arrayList = LocationController.getInstance(a).sharingLocationsUI;
                         if (!arrayList.isEmpty()) {
                             LocationController.SharingLocationInfo info = LocationController.getInstance(a).sharingLocationsUI.get(0);
@@ -1164,6 +1173,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         if (holder == null) {
             miniTintColor = 0;
             miniTintPaint.setShader(null);
+            if (miniMaterial) updateMiniPlayerLayout();
             if (frameLayout != null) frameLayout.invalidate();
             return;
         }
@@ -1176,9 +1186,27 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 if (request != miniTintRequest || !isAttachedToWindow()) return;
                 miniTintColor = color;
                 miniTintPaint.setShader(null);
+                if (miniMaterial) updateMiniPlayerLayout();
                 if (frameLayout != null) frameLayout.invalidate();
             });
         });
+    }
+
+    private void setMiniMaterial(boolean value) {
+        if (miniMaterial == value) return;
+        miniMaterial = value;
+        playPauseDrawable = new PlayPauseDrawable(value ? 24 : 16);
+        playPauseDrawable.setPause(!MediaController.getInstance().isMessagePaused(), false);
+        playButton.setImageDrawable(playPauseDrawable);
+        if (value) return;
+        playButton.setColorFilter(playButtonFilter = new PorterDuffColorFilter(playButtonFilterColor = getThemedColor(Theme.key_inappPlayerPlayPause), PorterDuff.Mode.MULTIPLY));
+        closeButton.setColorFilter(closeButtonFilter = new PorterDuffColorFilter(closeButtonFilterColor = getThemedColor(Theme.key_inappPlayerClose), PorterDuff.Mode.MULTIPLY));
+    }
+
+    private void updateMiniPlayShape() {
+        if (!miniMaterial || miniPlayShape == null) return;
+        float radius = MediaController.getInstance().isMessagePaused() ? PlayerShapeDrawable.FULL : dp(14);
+        miniPlayShape.setShape(radius, radius);
     }
 
     private void updateMiniPlayerLayout() {
@@ -1197,7 +1225,13 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         boolean showCover = isMusic && FinegramPlayerConfig.INSTANCE.getMiniPlayerShowCover() && width - 68 - textRight >= 70;
         int textLeft = isMusic && !showCover ? 16 : 68;
         frameLayout.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, height - 8, Gravity.TOP | Gravity.LEFT, 8, 4, 8, 4));
-        if (FinegramPlayerConfig.INSTANCE.getMiniPlayerGlass()) {
+        setMiniMaterial(FinegramPlayerConfig.INSTANCE.getMiniPlayerMaterial());
+        if (miniMaterial) {
+            int seed = isMusic && FinegramPlayerConfig.INSTANCE.getMiniPlayerArtworkTint() ? miniTintColor : 0;
+            miniPalette = PlayerPalette.of(miniPalette, seed != 0 ? seed : FGM3Expressive.primary(resourcesProvider),
+                    getThemedColor(Theme.key_windowBackgroundWhite));
+            frameLayout.setBackground(Theme.createRoundRectDrawable(dp(20), miniPalette.secondaryContainer));
+        } else if (FinegramPlayerConfig.INSTANCE.getMiniPlayerGlass()) {
             GradientDrawable glass = new GradientDrawable();
             glass.setCornerRadius(dp(20));
             glass.setColor(Theme.multAlpha(getThemedColor(Theme.key_inappPlayerBackground), .42f));
@@ -1209,7 +1243,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         selector.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), Color.TRANSPARENT, getThemedColor(Theme.key_listSelector)));
         musicCover.setVisibility(showCover ? VISIBLE : GONE);
         nextTrackButton.setVisibility(showNext ? VISIBLE : GONE);
-        nextTrackButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_inappPlayerPlayPause), PorterDuff.Mode.SRC_IN));
+        nextTrackButton.setColorFilter(new PorterDuffColorFilter(miniMaterial ? miniPalette.onSecondaryContainer : getThemedColor(Theme.key_inappPlayerPlayPause), PorterDuff.Mode.SRC_IN));
         nextTrackButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)));
         musicCover.setLayoutParams(LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.LEFT, 16, (height - 40) / 2, 0, 0));
         nextTrackButton.setLayoutParams(LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.RIGHT, 0, buttonTop, 56, 0));
@@ -1218,9 +1252,19 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 ? LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.RIGHT, 0, buttonTop, showNext ? 100 : 56, 0)
                 : LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.LEFT, 12, buttonTop, 0, 0));
         playButton.setTranslationX(isMusic ? 0 : leftMargin);
-        int playAccent = getThemedColor(Theme.key_inappPlayerPlayPause);
-        playButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(22),
-                Theme.multAlpha(playAccent, .14f), Theme.multAlpha(playAccent, .24f)));
+        if (miniMaterial) {
+            if (miniPlayShape == null) miniPlayShape = new PlayerShapeDrawable().setPressedRadius(dp(10));
+            if (playButton.getBackground() != miniPlayShape) playButton.setBackground(miniPlayShape);
+            miniPlayShape.setColors(miniPalette.primary, miniPalette.onPrimary);
+            playButton.setColorFilter(new PorterDuffColorFilter(miniPalette.onPrimary, PorterDuff.Mode.SRC_IN));
+            closeButton.setColorFilter(new PorterDuffColorFilter(miniPalette.onSurfaceVariant, PorterDuff.Mode.SRC_IN));
+            updateMiniPlayShape();
+            updateMiniRing();
+        } else {
+            int playAccent = getThemedColor(Theme.key_inappPlayerPlayPause);
+            playButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(22),
+                    Theme.multAlpha(playAccent, .14f), Theme.multAlpha(playAccent, .24f)));
+        }
         playPauseDrawable.setPause(!MediaController.getInstance().isMessagePaused(), false);
         titleTextView.setPadding(0, 0, 0, 0);
         titleTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, isMusic ? titleHeight : height - 20, Gravity.TOP | Gravity.LEFT, textLeft, isMusic ? textTop : 10, textRight, 0));
@@ -1231,9 +1275,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             TextView artist = i == 0 ? subtitleTextView.getTextView() : subtitleTextView.getNextTextView();
             title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
             title.setTypeface(isMusic ? AndroidUtilities.bold() : Typeface.DEFAULT);
-            title.setTextColor(getThemedColor(Theme.key_inappPlayerTitle));
+            title.setTextColor(miniMaterial ? miniPalette.onSurface : getThemedColor(Theme.key_inappPlayerTitle));
             artist.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            artist.setTextColor(getThemedColor(Theme.key_inappPlayerPerformer));
+            artist.setTextColor(miniMaterial ? miniPalette.onSurfaceVariant : getThemedColor(Theme.key_inappPlayerPerformer));
             artist.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
         }
         if (playbackSpeedButton != null) {
@@ -1364,6 +1408,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         currentStyle = style;
+        if (style != STYLE_AUDIO_PLAYER) setMiniMaterial(false);
         musicCover.setVisibility(GONE);
         nextTrackButton.setVisibility(GONE);
         musicCover.setImageDrawable(null);
@@ -1596,7 +1641,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         removeObservers();
         if (!isLocation) {
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                GroupCallMessagesController.getInstance(a).unsubscribeFromCallMessages(0, this);
+                if (UserConfig.isValidAccount(a)) GroupCallMessagesController.getInstance(a).unsubscribeFromCallMessages(0, this);
             }
         }
 
@@ -1650,7 +1695,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     .add(NotificationCenter.historyImportProgressChanged)
                     .add(NotificationCenter.liveStoryUpdated)
                     .add(NotificationCenter.messagePlayingProgressDidChanged);
-                GroupCallMessagesController.getInstance(a).subscribeToCallMessages(0, this);
+                if (UserConfig.isValidAccount(a)) GroupCallMessagesController.getInstance(a).subscribeToCallMessages(0, this);
             }
 
             globalObserversGroup = NotificationCenter.getGlobalInstance()
@@ -1806,7 +1851,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             avatars.invalidate();
         } else if (id == NotificationCenter.messagePlayingProgressDidChanged) {
             if (currentStyle == STYLE_AUDIO_PLAYER) {
-                invalidate();
+                if (miniMaterial) updateMiniRing();
+                else invalidate();
             }
         }
     }
@@ -1902,6 +1948,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 String str;
                 ArrayList<LocationController.SharingLocationInfo> infos = new ArrayList<>();
                 for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                    if (!UserConfig.isValidAccount(a)) continue;
                     infos.addAll(LocationController.getInstance(a).sharingLocationsUI);
                 }
                 if (infos.size() == 1) {
@@ -2161,9 +2208,11 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 setVisibility(VISIBLE);
             }
             if (MediaController.getInstance().isMessagePaused()) {
+                updateMiniPlayShape();
                 playPauseDrawable.setPause(false, !create);
                 playButton.setContentDescription(getString(R.string.AccActionPlay));
             } else {
+                updateMiniPlayShape();
                 playPauseDrawable.setPause(true, !create);
                 playButton.setContentDescription(getString(R.string.AccActionPause));
             }
@@ -2846,8 +2895,6 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         this.collapseProgress = progress;
     }
 
-    private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
     public int getCurrentStyle() {
         return currentStyle;
     }
@@ -2876,21 +2923,21 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         }
         super.dispatchDraw(canvas);
 
-        if (currentStyle == STYLE_AUDIO_PLAYER) {
-            MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();
-            if (playingMessageObject != null) {
-                progressPaint.setColor(getThemedColor(Theme.key_inappPlayerPlayPause));
-                progressPaint.setStyle(Paint.Style.STROKE);
-                progressPaint.setStrokeWidth(dpf2(2));
-                progressPaint.setStrokeCap(Paint.Cap.ROUND);
-                AndroidUtilities.rectTmp.set(playButton.getX() + dp(4), playButton.getY() + dp(4), playButton.getX() + playButton.getWidth() - dp(4), playButton.getY() + playButton.getHeight() - dp(4));
-                progressPaint.setAlpha(48);
-                canvas.drawArc(AndroidUtilities.rectTmp, -90, 360, false, progressPaint);
-                progressPaint.setAlpha(255);
-                canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * Math.max(0f, Math.min(1f, playingMessageObject.audioProgress)), false, progressPaint);
+        if (currentStyle == STYLE_AUDIO_PLAYER && !miniMaterial && FinegramPlayerConfig.INSTANCE.getMiniPlayerRing()) {
+            final MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+            if (playing != null) {
+                AndroidUtilities.rectTmp.set(playButton.getX(), playButton.getY(), playButton.getX() + playButton.getWidth(), playButton.getY() + playButton.getHeight());
+                PlayRing.draw(canvas, AndroidUtilities.rectTmp, playButton.getHeight() / 2f, playing.audioProgress, getThemedColor(Theme.key_inappPlayerPlayPause));
             }
         }
         wasDraw = true;
+    }
+
+    private void updateMiniRing() {
+        if (!miniMaterial || miniPlayShape == null) return;
+        final MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+        miniPlayShape.setRing(playing != null && FinegramPlayerConfig.INSTANCE.getMiniPlayerRing(),
+                FGM3Expressive.primary(resourcesProvider), playing == null ? 0f : playing.audioProgress);
     }
 
     boolean drawOverlay;

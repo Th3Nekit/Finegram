@@ -31,6 +31,9 @@ import androidx.core.graphics.ColorUtils;
 import com.th3nekit.finegram.core.configs.FinegramPlayerConfig;
 import com.th3nekit.finegram.core.ui.MusicPlayerLayout;
 import com.th3nekit.finegram.core.ui.MusicPlayerSurface;
+import com.th3nekit.finegram.core.ui.PlayRing;
+import com.th3nekit.finegram.core.ui.PlayerPalette;
+import com.th3nekit.finegram.preferences.helpers.FGM3Expressive;
 import com.th3nekit.finegram.core.ui.ProfileMusicLayout;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -140,6 +143,9 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
         private MusicPlayerLayout.ToolRow tools;
         private int queueExtra;
         private float spin;
+        private final Path cookie = new Path();
+        private final float[] corners = new float[8];
+        private PlayerPalette palette;
         private long frame;
 
         Preview(Context context) {
@@ -159,10 +165,12 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
             float f = font();
             text.setTextSize(14 * f);
             text.setTypeface(AndroidUtilities.bold());
+            boolean material = FinegramPlayerConfig.INSTANCE.getMaterialPlayer();
             tools = MusicPlayerLayout.toolRow(Math.max(280, Math.round(w)), (int) Math.ceil(text.measureText(getString(R.string.Next))) + 54, MusicPlayerLayout.LYRICS_BUTTON_WIDTH);
-            queueExtra = tools.stacked ? Math.max(48, (int) Math.ceil(20 * f)) + 8 : 0;
-            full = MusicPlayerLayout.createScrollable(Math.max(280, Math.round(w)), 580 - queueExtra, f, false);
-            compact = MusicPlayerLayout.compact(f, false);
+            queueExtra = !material && tools.stacked ? Math.max(48, (int) Math.ceil(20 * f)) + 8 : 0;
+            full = material ? MusicPlayerLayout.material(Math.max(280, Math.round(w)), 640, f, false)
+                    : MusicPlayerLayout.createScrollable(Math.max(280, Math.round(w)), 580 - queueExtra, f, false);
+            compact = material ? MusicPlayerLayout.compactMaterial(f, false, 0) : MusicPlayerLayout.compact(f, false);
             profile = new ProfileMusicLayout(w, f, LocaleController.isRTL);
             stockProfile.measure(widthMeasureSpec, heightMeasureSpec);
             stockProfile.layout(0, 0, MeasureSpec.getSize(widthMeasureSpec), stockProfile.getMeasuredHeight());
@@ -189,17 +197,19 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
             int save = canvas.save();
             canvas.scale(AndroidUtilities.density, AndroidUtilities.density);
             canvas.translate(0, 16);
-            if (mode == FULL) drawFull(canvas, moving);
+            if (mode == FULL && FinegramPlayerConfig.INSTANCE.getMaterialPlayer()) drawMaterialFull(canvas, moving);
+            else if (mode == FULL) drawFull(canvas, moving);
+            else if (mode == MINI && FinegramPlayerConfig.INSTANCE.getMiniPlayerMaterial()) drawMaterialMini(canvas);
             else if (mode == MINI) drawMini(canvas);
             else drawProfile(canvas, moving);
             canvas.restoreToCount(save);
             boolean continuous = mode == FULL && (FinegramPlayerConfig.INSTANCE.getWavyProgress()
-                    || FinegramPlayerConfig.INSTANCE.getCoverStyle() == FinegramPlayerConfig.COVER_VINYL
+                    || FinegramPlayerConfig.INSTANCE.getCoverStyle() >= FinegramPlayerConfig.COVER_VINYL
                     || FinegramPlayerConfig.liveBackground())
                     || mode == PROFILE && !FinegramPlayerConfig.stockProfileCard() && (FinegramPlayerConfig.INSTANCE.getProfileRoundCover()
                     || FinegramPlayerConfig.INSTANCE.getProfileEqualizer()
                     || FinegramPlayerConfig.INSTANCE.getProfileProgress() == FinegramPlayerConfig.PROGRESS_WAVE);
-            if (moving && continuous) postInvalidateDelayed(40);
+            if (moving && continuous) postInvalidateDelayed(40 - now % 40);
         }
 
         private void box(Canvas c, float l, float t, float r, float b, float radius, int color) {
@@ -311,6 +321,159 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
             } else c.drawLine(left, y, split, y, paint);
         }
 
+        private void shape(Canvas c, float l, float t, float r, float b, float left, float right, int color) {
+            paint.setShader(null);
+            paint.setColor(color);
+            float half = Math.min(r - l, b - t) / 2;
+            corners[0] = corners[1] = corners[6] = corners[7] = Math.min(half, left);
+            corners[2] = corners[3] = corners[4] = corners[5] = Math.min(half, right);
+            path.rewind();
+            rect.set(l, t, r, b);
+            path.addRoundRect(rect, corners, Path.Direction.CW);
+            c.drawPath(path, paint);
+        }
+
+        private void cookieCover(Canvas c, float left, float top, float size) {
+            int save = c.save();
+            c.translate(left, top);
+            com.th3nekit.finegram.badges.FGBadgeShapes.cookie(cookie, size);
+            artMatrix.setScale(size, size);
+            artMatrix.postRotate(-spin * .4f, size / 2, size / 2);
+            artwork.setLocalMatrix(artMatrix);
+            paint.setShader(artwork);
+            c.rotate(spin * .4f, size / 2, size / 2);
+            c.drawPath(cookie, paint);
+            paint.setShader(null);
+            c.restoreToCount(save);
+        }
+
+        private void glyph(Canvas c, float cx, float cy, float s, int color) {
+            paint.setColor(color);
+            if (playing) {
+                c.drawRoundRect(cx - s * .75f, cy - s, cx - s * .2f, cy + s, 2, 2, paint);
+                c.drawRoundRect(cx + s * .2f, cy - s, cx + s * .75f, cy + s, 2, 2, paint);
+            } else {
+                path.rewind();
+                path.moveTo(cx - s * .55f, cy - s);
+                path.lineTo(cx + s, cy);
+                path.lineTo(cx - s * .55f, cy + s);
+                path.close();
+                c.drawPath(path, paint);
+            }
+        }
+
+        private PlayerPalette palette(boolean artworkSeed, int background) {
+            return palette = PlayerPalette.of(palette, artworkSeed ? ART : FGM3Expressive.primary(resourcesProvider), background);
+        }
+
+        private void materialSeek(Canvas c, float left, float right, float y, boolean moving, PlayerPalette p) {
+            boolean wave = FinegramPlayerConfig.INSTANCE.getWavyProgress();
+            float x = left + (right - left) * .42f, half = wave ? 2 : 6;
+            shape(c, x + 8, y - half, right, y + half, 2, half, p.secondaryContainer);
+            box(c, x - 2, y - (wave ? 12 : 16), x + 2, y + (wave ? 12 : 16), 2, p.primary);
+            if (!wave) {
+                shape(c, left, y - half, x - 8, y + half, half, 2, p.primary);
+                return;
+            }
+            float phase = moving ? spin / 30f : 0;
+            path.rewind();
+            for (float px = left + 2; px <= x - 10; px += 2) {
+                float py = y + (playing ? 3 : 0) * (float) Math.sin(((px - left) / 40 - phase) * Math.PI * 2);
+                if (px == left + 2) path.moveTo(px, py); else path.lineTo(px, py);
+            }
+            paint.setColor(p.primary);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(4);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            c.drawPath(path, paint);
+            paint.setStrokeCap(Paint.Cap.BUTT);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        private void drawMaterialFull(Canvas c, boolean moving) {
+            boolean expanded = FinegramPlayerConfig.INSTANCE.getFullscreenPlayer();
+            PlayerPalette p = palette(FinegramPlayerConfig.artworkAccent(), Theme.getColor(Theme.key_player_background, resourcesProvider));
+            int save = c.save();
+            float outerWidth = width;
+            if (expanded) {
+                width = Math.max(280, width);
+                c.translate((outerWidth - width * .6f) / 2, 0);
+                c.scale(.6f, .6f);
+            }
+            float height = expanded ? full.height : compact.height;
+            int side = MusicPlayerLayout.materialInset(Math.round(width));
+            box(c, 0, 0, width, height, 28, expanded ? p.surface : p.container);
+            if (expanded) {
+                int style = FinegramPlayerConfig.INSTANCE.getCoverStyle();
+                float size = full.artwork * (FinegramPlayerConfig.INSTANCE.getCoverBreath() && !playing ? .88f : 1);
+                float left = (width - size) / 2, top = full.artworkTop + 12 + (full.artwork - size) / 2;
+                if (style == FinegramPlayerConfig.COVER_COOKIE) cookieCover(c, left, top, size);
+                else cover(c, left, top, size, style == FinegramPlayerConfig.COVER_VINYL,
+                        style == FinegramPlayerConfig.COVER_VINYL ? spin : style == FinegramPlayerConfig.COVER_TILT ? -4 : 0, 28);
+            } else {
+                cover(c, side, 20, 56, false, 0, 16);
+            }
+            float textLeft = expanded ? side : side + 72;
+            label(c, getString(R.string.FG_Player_Preview_Title), textLeft, expanded ? full.titleTop : compact.titleTop, width - side - textLeft, expanded ? 24 : 18, p.onSurface, true);
+            label(c, getString(R.string.FG_Player_Preview_Artist), textLeft, expanded ? full.authorTop : compact.authorTop, width - side - textLeft, expanded ? 16 : 14, p.onSurfaceVariant, false);
+            float seekTop = expanded ? full.seekTop : compact.seekTop;
+            float timeTop = expanded ? full.timeTop : compact.timeTop;
+            materialSeek(c, side, width - side, seekTop + 22, moving, p);
+            label(c, "1:24", side, timeTop, 80, 12, p.onSurfaceVariant, false);
+            text.setTextSize(12 * font);
+            label(c, "3:20", width - side - text.measureText("3:20"), timeTop, 80, 12, p.onSurfaceVariant, false);
+
+            float top = expanded ? full.controlsTop : compact.controlsTop;
+            float controls = expanded ? full.controlsHeight : compact.controlsHeight;
+            float unit = (width - side * 2 - 16) / 3.5f;
+            shape(c, side, top, side + unit, top + controls, controls, controls, p.secondaryContainer);
+            float radius = playing ? expanded ? 26 : 20 : controls;
+            shape(c, side + unit + 8, top, width - side - unit - 8, top + controls, radius, radius, p.primary);
+            shape(c, width - side - unit, top, width - side, top + controls, controls, controls, p.secondaryContainer);
+            icon(c, -1, side + unit / 2, top + controls / 2, p.onSecondaryContainer);
+            glyph(c, width / 2, top + controls / 2, 13, p.onPrimary);
+            icon(c, -2, width - side - unit / 2, top + controls / 2, p.onSecondaryContainer);
+
+            top = expanded ? full.toolsTop : compact.toolsTop;
+            float step = (width - side * 2 + 2) / 6;
+            int[] icons = {R.drawable.player_new_shuffle, R.drawable.player_new_repeatall, 0, R.drawable.outline_caption_24, R.drawable.msg_list, R.drawable.ic_ab_other};
+            for (int i = 0; i < 6; i++) {
+                float left = side + step * i, right = left + step - 2;
+                boolean selected = i == 0;
+                shape(c, left, top, right, top + 48, selected ? 24 : 8, selected || i == 5 ? 24 : 8, selected ? p.primaryContainer : p.containerHigh);
+                int ink = selected ? p.onPrimaryContainer : p.onSurfaceVariant;
+                if (icons[i] != 0) icon(c, icons[i], (left + right) / 2, top + 24, ink);
+                else {
+                    text.setTextSize(14 * font);
+                    text.setTypeface(AndroidUtilities.bold());
+                    label(c, "1×", (left + right - text.measureText("1×")) / 2, top + 24 - 8 * font, step, 14, ink, true);
+                }
+            }
+            c.restoreToCount(save);
+            width = outerWidth;
+        }
+
+        private void drawMaterialMini(Canvas c) {
+            float h = Math.max(64, (float) Math.ceil(40 * font) + 24);
+            boolean next = FinegramPlayerConfig.INSTANCE.getMiniPlayerNextTrack() && width - 68 - 148 >= 80;
+            float right = next ? 148 : 104;
+            boolean showCover = FinegramPlayerConfig.INSTANCE.getMiniPlayerShowCover() && width - 68 - right >= 70;
+            PlayerPalette p = palette(FinegramPlayerConfig.INSTANCE.getMiniPlayerArtworkTint(), base);
+            box(c, 0, 0, width, h, 20, p.secondaryContainer);
+            if (showCover) cover(c, 16, (h - 40) / 2, 40, false, 0, 10);
+            float left = showCover ? 68 : 16;
+            label(c, getString(R.string.FG_Player_Preview_Title), left, (h - 40 * font) / 2, width - left - right, 15, p.onSurface, true);
+            label(c, getString(R.string.FG_Player_Preview_Artist), left, (h - 40 * font) / 2 + 22 * font, width - left - right, 13, p.onSurfaceVariant, false);
+            float cx = width - (next ? 122 : 78);
+            boolean ring = FinegramPlayerConfig.INSTANCE.getMiniPlayerRing();
+            float half = ring ? 18 : 22;
+            box(c, cx - half, h / 2 - half, cx + half, h / 2 + half, playing ? 14 : half, p.primary);
+            if (ring) ring(c, cx, h / 2, playing ? 18 : 22, FGM3Expressive.primary(resourcesProvider));
+            glyph(c, cx, h / 2, 8, p.onPrimary);
+            if (next) icon(c, -2, width - 78, h / 2, p.onSecondaryContainer);
+            icon(c, R.drawable.msg_close, width - 34, h / 2, p.onSurfaceVariant);
+        }
+
         private void drawFull(Canvas c, boolean moving) {
             boolean expanded = FinegramPlayerConfig.INSTANCE.getFullscreenPlayer();
             int save = c.save();
@@ -341,7 +504,8 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
                 int style = FinegramPlayerConfig.INSTANCE.getCoverStyle();
                 float scale = FinegramPlayerConfig.INSTANCE.getCoverBreath() && !playing ? .88f : 1;
                 float size = full.artwork * scale;
-                cover(c, (width - size) / 2, full.artworkTop + (full.artwork - size) / 2, size,
+                if (style == FinegramPlayerConfig.COVER_COOKIE) cookieCover(c, (width - size) / 2, full.artworkTop + (full.artwork - size) / 2, size);
+                else cover(c, (width - size) / 2, full.artworkTop + (full.artwork - size) / 2, size,
                         style == FinegramPlayerConfig.COVER_VINYL, style == FinegramPlayerConfig.COVER_VINYL ? spin : style == FinegramPlayerConfig.COVER_TILT ? -4 : 0);
                 titleTop = full.titleTop; authorTop = full.authorTop; seekTop = full.seekTop; controlsTop = full.controlsTop; toolsTop = full.toolsTop;
             } else {
@@ -404,8 +568,14 @@ public class PlayerPreviewCell extends LinearLayout implements Theme.Colorable {
             label(c, getString(R.string.FG_Player_Preview_Title), left, (h - 40 * font) / 2, width - left - right, 15, foreground, true);
             label(c, getString(R.string.FG_Player_Preview_Artist), left, (h - 40 * font) / 2 + 22 * font, width - left - right, 13, gray, false);
             play(c, width - (next ? 122 : 78), h / 2, 44, Theme.multAlpha(foreground, .14f), foreground);
+            if (FinegramPlayerConfig.INSTANCE.getMiniPlayerRing()) ring(c, width - (next ? 122 : 78), h / 2, 22, foreground);
             if (next) icon(c, -2, width - 78, h / 2, foreground);
             icon(c, R.drawable.msg_close, width - 34, h / 2, foreground);
+        }
+
+        private void ring(Canvas c, float cx, float cy, float radius, int color) {
+            rect.set(cx - 22, cy - 22, cx + 22, cy + 22);
+            PlayRing.draw(c, rect, radius, .42f, color, 2);
         }
 
         private void drawCapsule(Canvas c) {

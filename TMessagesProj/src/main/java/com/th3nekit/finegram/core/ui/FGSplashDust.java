@@ -9,11 +9,14 @@ package com.th3nekit.finegram.core.ui;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.Intent;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +26,9 @@ import android.widget.FrameLayout;
 import androidx.annotation.RequiresApi;
 
 import com.th3nekit.finegram.core.FinegramLogger;
+
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.util.Random;
 
@@ -35,11 +41,40 @@ public final class FGSplashDust {
 
     private static final float SPREAD = 2.6f;
 
+    private static int appliedTheme = -1;
+
     private FGSplashDust() {
+    }
+
+    public static void syncTheme(Activity activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        try {
+            final int theme = splashTheme();
+            if (appliedTheme == theme) return;
+            activity.getSplashScreen().setSplashScreenTheme(theme);
+            appliedTheme = theme;
+        } catch (Throwable t) {
+            FinegramLogger.e("FGSplash", () -> "не удалось сменить тему заставки", t);
+        }
+    }
+
+    private static int splashTheme() {
+        final Theme.ThemeInfo day = Theme.getCurrentTheme();
+        final Theme.ThemeInfo night = Theme.getCurrentNightTheme();
+        if (Theme.selectedAutoNightType == Theme.AUTO_NIGHT_TYPE_SYSTEM
+                && day != null && night != null && !day.isDark() && night.isDark()) {
+            return Resources.ID_NULL;
+        }
+        if (!Theme.isCurrentThemeDark()) return R.style.Theme_TMessages_Start_Light;
+        return (Theme.getColor(Theme.key_windowBackgroundWhite) & 0xFFFFFF) == 0
+                ? R.style.Theme_TMessages_Start_Black
+                : R.style.Theme_TMessages_Start_Dark;
     }
 
     public static void install(Activity activity) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        final Intent intent = activity.getIntent();
+        if (intent == null || !Intent.ACTION_MAIN.equals(intent.getAction()) || !intent.hasCategory(Intent.CATEGORY_LAUNCHER)) return;
         try {
             activity.getSplashScreen().setOnExitAnimationListener(view -> {
                 try {
@@ -77,28 +112,22 @@ public final class FGSplashDust {
                 iconAt[0] - rootAt[0] + iconView.getWidth(),
                 iconAt[1] - rootAt[1] + iconView.getHeight());
 
-        int background = activity.getColor(org.telegram.messenger.R.color.fg_splash_background);
-        int accent = 0xFFB8A1FF;
-        try {
-            if (org.telegram.ui.ActionBar.Theme.getActiveTheme() != null && org.telegram.ui.ActionBar.Theme.getActiveTheme().isMonet()) {
-                boolean night = org.telegram.ui.ActionBar.Theme.isCurrentThemeNight();
-                background = activity.getColor(night ? android.R.color.system_neutral1_900 : android.R.color.system_neutral1_10);
-                accent = activity.getColor(night ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
-            } else {
-                accent = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(null);
-            }
-        } catch (Throwable ignored) {
-        }
-        final DustView dust = new DustView(activity, icon, where, background, accent);
+        final int background = splash.getBackground() instanceof ColorDrawable
+                ? ((ColorDrawable) splash.getBackground()).getColor() | 0xFF000000
+                : activity.getColor(R.color.fg_splash_background);
+        final DustView dust = new DustView(activity, icon, where, background);
         dust.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         root.addView(dust, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         splash.remove();
-        dust.play(() -> {
+        final Runnable finish = () -> {
+            if (dust.getParent() == null) return;
             root.removeView(dust);
             icon.recycle();
-        });
+        };
+        dust.play(finish);
+        root.postDelayed(finish, DURATION_MS * 3);
     }
 
     private static boolean isWeakDevice(Activity activity) {
@@ -115,11 +144,9 @@ public final class FGSplashDust {
         private final PathInterpolator flight = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
 
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Bitmap icon;
         private final Rect where;
         private final int background;
-        private final int accent;
 
         private final int columns;
         private final int rows;
@@ -132,17 +159,12 @@ public final class FGSplashDust {
 
         private float progress;
 
-        DustView(Activity activity, Bitmap icon, Rect where, int background, int accent) {
+        DustView(Activity activity, Bitmap icon, Rect where, int background) {
             super(activity);
             this.icon = icon;
             this.where = where;
             this.background = background;
-            this.accent = accent;
             setWillNotDraw(false);
-            glowPaint.setShader(new android.graphics.RadialGradient(
-                    where.exactCenterX(), where.exactCenterY(), Math.max(1f, where.width() * 1.15f),
-                    androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 92),
-                    0x00000000, android.graphics.Shader.TileMode.CLAMP));
 
             columns = GRID;
             rows = Math.max(1, Math.round(GRID * (float) where.height() / where.width()));
@@ -189,8 +211,6 @@ public final class FGSplashDust {
             if (cover > 0f) {
                 canvas.drawColor(androidx.core.graphics.ColorUtils.setAlphaComponent(
                         background, (int) (255 * cover)));
-                glowPaint.setAlpha((int) (255 * cover * (1f - progress * 0.6f)));
-                canvas.drawCircle(where.exactCenterX(), where.exactCenterY(), where.width() * (0.95f + 0.35f * progress), glowPaint);
             }
 
             final float tileWidth = (float) where.width() / columns;

@@ -19,7 +19,6 @@ import android.view.Display;
 import android.view.Window;
 import android.view.WindowManager;
 
-
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 
@@ -84,7 +83,6 @@ public final class FinegramRefreshRateController implements Application.Activity
         } catch (RuntimeException ignored) {
         }
     }
-
 
     public static void refresh(Activity activity) {
         FinegramRefreshRateController controller = instance;

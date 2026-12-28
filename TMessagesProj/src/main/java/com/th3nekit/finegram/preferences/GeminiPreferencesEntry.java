@@ -221,7 +221,6 @@ public class GeminiPreferencesEntry extends BaseCGPreferencesEntry {
         return FGResourcesHelper.INSTANCE.getUrlNoUnderlineText(htmlParsed);
     }
 
-
     @Override
     protected String getKey() {
         return DeeplinkHelper.DeepLinksRepo.FG_Gemini;

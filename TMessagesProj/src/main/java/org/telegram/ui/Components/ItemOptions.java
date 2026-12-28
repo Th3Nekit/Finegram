@@ -1670,9 +1670,20 @@ public class ItemOptions {
                 }
             }
         };
+        final View.OnLayoutChangeListener containerResizeListener = (v, l, t, r, b, ol, ot, or, ob) -> {
+            if (or > ol && r - l != or - ol) {
+                v.post(() -> {
+                    if (actionBarPopupWindow != null) {
+                        actionBarPopupWindow.dismiss();
+                    }
+                });
+            }
+        };
+        container.addOnLayoutChangeListener(containerResizeListener);
         actionBarPopupWindow.setOnDismissListener(new PopupWindow.OnDismissListener() {
             @Override
             public void onDismiss() {
+                container.removeOnLayoutChangeListener(containerResizeListener);
                 actionBarPopupWindow = null;
                 dismissDim(container);
                 clearHoverListener();

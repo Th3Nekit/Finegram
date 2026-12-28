@@ -8,6 +8,7 @@ package com.th3nekit.finegram.net.outbound;
 
 import android.net.Uri;
 import android.text.TextUtils;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,12 +26,16 @@ public final class FGOutboundLink {
 
         public final JSONObject outbound;
         public final JSONObject xray;
+        final JSONObject spare;
+        final JSONObject config;
 
         Parsed(String kind, String host, int port, String title, JSONObject outbound) {
-            this(kind, host, port, title, outbound, null);
+            this(kind, host, port, title, outbound, null, null, null);
         }
 
-        Parsed(String kind, String host, int port, String title, JSONObject outbound, JSONObject xray) {
+        Parsed(String kind, String host, int port, String title, JSONObject outbound, JSONObject xray, JSONObject spare, JSONObject config) {
+            this.spare = spare;
+            this.config = config;
             this.kind = kind;
             this.host = host;
             this.port = port;
@@ -38,10 +43,30 @@ public final class FGOutboundLink {
             this.outbound = outbound;
             this.xray = xray;
         }
+
+        JSONObject identity() {
+            return outbound != null ? outbound : xray != null ? xray : config;
+        }
+
+        boolean hasChoice() {
+            return outbound != null && spare != null;
+        }
+
+        JSONObject template() throws org.json.JSONException {
+            if (config != null) return config;
+            return new JSONObject().put("outbounds", new JSONArray().put(xray != null ? xray : spare));
+        }
     }
 
     public static final String KIND_VLESS = "vless";
     public static final String KIND_HYSTERIA2 = "hysteria2";
+    public static final String KIND_XRAY = "xray";
+    private static final String CONFIG_SCHEME = "xray://";
+    private static final int MAX_CONFIG_LINK = 48 * 1024;
+    private static final int CONFIG_FLAGS = Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP;
+
+    private static final java.util.List<String> FINGERPRINTS = java.util.Arrays.asList("chrome", "firefox", "edge",
+            "safari", "360", "qq", "ios", "android", "random", "randomized");
 
     private FGOutboundLink() {
     }
@@ -49,7 +74,31 @@ public final class FGOutboundLink {
     public static boolean looksLikeLink(String text) {
         if (text == null) return false;
         final String s = text.trim().toLowerCase(Locale.ROOT);
-        return s.startsWith("vless://") || s.startsWith("hy2://") || s.startsWith("hysteria2://");
+        return s.startsWith("vless://") || s.startsWith("hy2://") || s.startsWith("hysteria2://") || s.startsWith(CONFIG_SCHEME);
+    }
+
+    public static boolean isConfig(String link) {
+        return link != null && link.regionMatches(true, 0, CONFIG_SCHEME, 0, CONFIG_SCHEME.length());
+    }
+
+    static String configLink(JSONObject config, String title) throws Exception {
+        final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream output = new java.util.zip.GZIPOutputStream(bytes)) {
+            output.write(config.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return CONFIG_SCHEME + Base64.encodeToString(bytes.toByteArray(), CONFIG_FLAGS) + "#" + Uri.encode(title);
+    }
+
+    static Parsed parseConfig(String link) throws Exception {
+        if (link.length() > MAX_CONFIG_LINK) throw new IllegalArgumentException("config is too large");
+        final int hash = link.indexOf('#');
+        final byte[] packed = Base64.decode(link.substring(CONFIG_SCHEME.length(), hash < 0 ? link.length() : hash), CONFIG_FLAGS);
+        final String text = FGSubscriptionParser.utf8(FGSubscriptionParser.gunzip(packed));
+        FGSubscriptionXray.checkDepth(text);
+        final JSONObject config = FGXrayConfig.clean(new JSONObject(text));
+        final FGXrayConfig.Server server = FGXrayConfig.server(config);
+        final String title = hash < 0 ? "" : Uri.decode(link.substring(hash + 1));
+        return new Parsed(KIND_XRAY, server.host, server.port, TextUtils.isEmpty(title) ? server.host : title, null, null, null, config);
     }
 
     public static Parsed parse(String link) {
@@ -80,11 +129,11 @@ public final class FGOutboundLink {
                     ? host : uri.getFragment();
 
             if ("vless".equals(scheme)) {
-                if (isXhttp(param(uri, "type"))) {
+                if (onlyXray(uri)) {
                     if (!FGXrayProcess.isAvailable()) return null;
-                    return new Parsed(KIND_VLESS, host, port, title, null, xhttp(uri, host, port, userInfo));
+                    return new Parsed(KIND_VLESS, host, port, title, null, xray(uri, host, port, userInfo), null, null);
                 }
-                return new Parsed(KIND_VLESS, host, port, title, vless(uri, host, port, userInfo));
+                return new Parsed(KIND_VLESS, host, port, title, vless(uri, host, port, userInfo), null, spare(uri, host, port, userInfo), null);
             }
             return new Parsed(KIND_HYSTERIA2, host, port, title, hysteria2(uri, host, port, userInfo));
         } catch (Throwable ignored) {
@@ -94,7 +143,7 @@ public final class FGOutboundLink {
 
     private static JSONObject vless(Uri uri, String host, int port, String uuid) throws Exception {
         final String encryption = param(uri, "encryption");
-        if (encryption != null && !"none".equals(encryption)) {
+        if (!TextUtils.isEmpty(encryption) && !"none".equals(encryption)) {
             throw new IllegalArgumentException("unsupported encryption");
         }
         final String security = lower(param(uri, "security"));
@@ -110,7 +159,7 @@ public final class FGOutboundLink {
         out.put("uuid", uuid);
 
         final String flow = param(uri, "flow");
-        if (!TextUtils.isEmpty(flow)) out.put("flow", flow);
+        if (!TextUtils.isEmpty(flow)) out.put("flow", "xtls-rprx-vision");
 
         final boolean reality = "reality".equals(security);
         if (reality || "tls".equals(security)) {
@@ -151,7 +200,26 @@ public final class FGOutboundLink {
         return "xhttp".equalsIgnoreCase(type) || "splithttp".equalsIgnoreCase(type);
     }
 
-    private static JSONObject xhttp(Uri uri, String host, int port, String uuid) throws Exception {
+    static boolean onlyXray(Uri uri) {
+        final String encryption = param(uri, "encryption");
+        return isXhttp(param(uri, "type")) || !TextUtils.isEmpty(encryption) && !"none".equals(encryption)
+                || !TextUtils.isEmpty(param(uri, "pcs")) || !TextUtils.isEmpty(param(uri, "vcn")) || multi(uri);
+    }
+
+    private static boolean multi(Uri uri) {
+        return "grpc".equalsIgnoreCase(param(uri, "type")) && "multi".equalsIgnoreCase(param(uri, "mode"));
+    }
+
+    private static JSONObject spare(Uri uri, String host, int port, String uuid) {
+        if (!FGXrayProcess.isAvailable()) return null;
+        try {
+            return xray(uri, host, port, uuid);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static JSONObject xray(Uri uri, String host, int port, String uuid) throws Exception {
         final String security = lower(param(uri, "security"));
         if (!TextUtils.isEmpty(security) && !"none".equals(security)
                 && !"tls".equals(security) && !"reality".equals(security)) {
@@ -161,6 +229,10 @@ public final class FGOutboundLink {
         final JSONObject user = new JSONObject();
         user.put("id", uuid);
         user.put("encryption", TextUtils.isEmpty(encryption) ? "none" : encryption);
+        final String transport = lower(param(uri, "type"));
+        final boolean raw = TextUtils.isEmpty(transport) || "tcp".equals(transport) || "raw".equals(transport);
+        final boolean encrypted = !TextUtils.isEmpty(encryption) && !"none".equals(encryption);
+        if (!TextUtils.isEmpty(param(uri, "flow")) && (raw || encrypted)) user.put("flow", "xtls-rprx-vision");
         final JSONObject server = new JSONObject();
         server.put("address", host);
         server.put("port", port);
@@ -173,7 +245,6 @@ public final class FGOutboundLink {
         final String fp = param(uri, "fp");
 
         final JSONObject stream = new JSONObject();
-        stream.put("network", "xhttp");
         if ("reality".equals(security)) {
             stream.put("security", "reality");
             final JSONObject r = new JSONObject();
@@ -183,9 +254,12 @@ public final class FGOutboundLink {
             if (!TextUtils.isEmpty(sid)) r.put("shortId", sid);
             final String spx = param(uri, "spx");
             if (!TextUtils.isEmpty(spx)) r.put("spiderX", spx);
+            final String pqv = param(uri, "pqv");
+            if (!TextUtils.isEmpty(pqv)) r.put("mldsa65Verify", pqv);
             r.put("fingerprint", TextUtils.isEmpty(fp) ? "chrome" : fp);
             stream.put("realitySettings", r);
         } else if ("tls".equals(security)) {
+            if (truthy(firstOf(uri, "allowInsecure", "insecure"))) throw new IllegalArgumentException("unsupported insecure");
             stream.put("security", "tls");
             final JSONObject t = new JSONObject();
             t.put("serverName", serverName);
@@ -204,6 +278,33 @@ public final class FGOutboundLink {
 
         final JSONObject settings = new JSONObject();
         final String path = param(uri, "path");
+        final JSONObject out = new JSONObject();
+        out.put("tag", "proxy");
+        out.put("protocol", "vless");
+        out.put("settings", new JSONObject().put("vnext", new JSONArray().put(server)));
+        out.put("streamSettings", stream);
+        if (!isXhttp(transport)) {
+            if (raw) {
+                final String header = lower(param(uri, "headerType"));
+                if (!TextUtils.isEmpty(header) && !"none".equals(header)) throw new IllegalArgumentException("unsupported TCP header");
+                stream.put("network", "tcp");
+            } else if ("ws".equals(transport) || "httpupgrade".equals(transport)) {
+                settings.put("path", TextUtils.isEmpty(path) ? "/" : path);
+                if (!TextUtils.isEmpty(hostHeader) || !TextUtils.isEmpty(sni)) settings.put("host", TextUtils.isEmpty(hostHeader) ? sni : hostHeader);
+                stream.put("network", transport);
+                stream.put(transport + "Settings", settings);
+            } else if ("grpc".equals(transport)) {
+                final String service = firstOf(uri, "serviceName", "path");
+                if (!TextUtils.isEmpty(service)) settings.put("serviceName", service);
+                if (multi(uri)) settings.put("multiMode", true);
+                stream.put("network", "grpc");
+                stream.put("grpcSettings", settings);
+            } else {
+                throw new IllegalArgumentException("unsupported transport");
+            }
+            return out;
+        }
+        stream.put("network", "xhttp");
         settings.put("path", TextUtils.isEmpty(path) ? "/" : path);
         settings.put("host", TextUtils.isEmpty(hostHeader) ? serverName : hostHeader);
         final String mode = param(uri, "mode");
@@ -213,12 +314,6 @@ public final class FGOutboundLink {
             settings.put("extra", FGSubscriptionXray.extra(extra));
         }
         stream.put("xhttpSettings", settings);
-
-        final JSONObject out = new JSONObject();
-        out.put("tag", "proxy");
-        out.put("protocol", "vless");
-        out.put("settings", new JSONObject().put("vnext", new JSONArray().put(server)));
-        out.put("streamSettings", stream);
         return out;
     }
 
@@ -351,7 +446,11 @@ public final class FGOutboundLink {
             in.put("users", new JSONArray().put(user));
             root.put("inbounds", new JSONArray().put(in));
 
-            root.put("outbounds", new JSONArray().put(parsed.outbound));
+            final JSONObject outbound = new JSONObject(parsed.outbound.toString());
+            final JSONObject tls = outbound.optJSONObject("tls");
+            final JSONObject utls = tls == null ? null : tls.optJSONObject("utls");
+            if (utls != null && !FINGERPRINTS.contains(utls.optString("fingerprint"))) utls.put("fingerprint", "chrome");
+            root.put("outbounds", new JSONArray().put(outbound));
             JSONObject resolver = new JSONObject();
             resolver.put("type", "local");
             resolver.put("tag", "system");

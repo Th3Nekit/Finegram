@@ -251,6 +251,10 @@ public class ConnectionsManager extends BaseController {
         return localInstance;
     }
 
+    public static boolean hasInstance(int account) {
+        return account >= 0 && account < Instance.length() && Instance.get(account) != null;
+    }
+
     public static int getCachedConnectionState(int account) {
         if (account < 0 || account >= Instance.length()) return ConnectionStateUnknown;
         ConnectionsManager manager = Instance.get(account);
@@ -814,7 +818,7 @@ public class ConnectionsManager extends BaseController {
     public static void setLangCode(String langCode) {
         langCode = langCode.replace('_', '-').toLowerCase();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            native_setLangCode(a, langCode);
+            if (hasInstance(a)) native_setLangCode(a, langCode);
         }
     }
 
@@ -831,14 +835,14 @@ public class ConnectionsManager extends BaseController {
             pushString = SharedConfig.pushStringStatus = "__" + tag + "_GENERATING_SINCE_" + getInstance(0).getCurrentTime() + "__";
         }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            native_setRegId(a, pushString);
+            if (hasInstance(a)) native_setRegId(a, pushString);
         }
     }
 
     public static void setSystemLangCode(String langCode) {
         langCode = langCode.replace('_', '-').toLowerCase();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            native_setSystemLangCode(a, langCode);
+            if (hasInstance(a)) native_setSystemLangCode(a, langCode);
         }
     }
 
@@ -906,6 +910,14 @@ public class ConnectionsManager extends BaseController {
 
     private void checkWebProxyInternal(ProxySettings settings, int port, RequestTimeDelegate requestTimeDelegate) {
         native_checkProxy(currentAccount, "127.0.0.1", port, "", "", settings.getSecret(), requestTimeDelegate);
+    }
+
+    public void releaseAppResume() {
+        if (appResumeCount > 1) {
+            appResumeCount--;
+        } else {
+            setAppPaused(true, false);
+        }
     }
 
     public void setAppPaused(final boolean value, final boolean byScreenState) {
@@ -1198,12 +1210,29 @@ public class ConnectionsManager extends BaseController {
         }
     }
 
+    private static final long[] OUTBOUND_RETRY_DELAYS = {2_000L, 5_000L, 15_000L, 30_000L, 60_000L};
+
     private static void startOutboundProxy(String link, int request, boolean checkPromo) {
+        startOutboundProxy(link, request, checkPromo, 0);
+    }
+
+    private static void retryOutboundProxy(String link, int request, int attempt) {
+        if (!com.th3nekit.finegram.net.outbound.FGOutboundCore.isSupported()
+                || com.th3nekit.finegram.net.outbound.FGOutboundLink.parse(link) == null) return;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (request == proxySettingsGeneration.get()) startOutboundProxy(link, request, false, attempt + 1);
+        }, OUTBOUND_RETRY_DELAYS[Math.min(attempt, OUTBOUND_RETRY_DELAYS.length - 1)]);
+    }
+
+    private static void startOutboundProxy(String link, int request, boolean checkPromo, int attempt) {
+        final long startedAt = android.os.SystemClock.elapsedRealtime();
         com.th3nekit.finegram.net.outbound.FGOutboundCore.start(link, localPort -> {
             if (request != proxySettingsGeneration.get()) return;
             FGOutboundCredentials credentials = com.th3nekit.finegram.net.outbound.FGOutboundCore.currentCredentials();
             if (credentials == null || credentials.port != localPort) {
                 credentials = FGOutboundCredentials.blocked();
+                retryOutboundProxy(link, request,
+                        android.os.SystemClock.elapsedRealtime() - startedAt > 60_000L ? 0 : attempt);
             }
             applyNativeProxySettings(true, "127.0.0.1", credentials.port,
                     credentials.username, credentials.password, "", checkPromo);
@@ -1216,7 +1245,7 @@ public class ConnectionsManager extends BaseController {
         appliedProxySettings = applied;
         proxyApplied = enabled;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            applied.apply(a);
+            if (hasInstance(a)) applied.apply(a);
             if (checkPromo) {
                 AccountInstance accountInstance = AccountInstance.getInstance(a);
                 if (accountInstance.getUserConfig().isClientActivated()) {

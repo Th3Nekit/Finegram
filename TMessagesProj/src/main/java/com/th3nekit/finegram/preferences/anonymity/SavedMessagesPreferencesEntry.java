@@ -46,6 +46,7 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
     private final int customMarkRow = 8, markTextRow = 9, markColorRow = 10;
     private final int selfDestructRow = 11;
     private final int keepDaysRow = 12, doubleTapRow = 13, doubleTapConfirmRow = 14, clearAllRow = 15;
+    private final int deletionRow = 16;
     private static final int[] MARK_COLORS = {0, 0xffe85b55, 0xffe68a2e, 0xff40a868, 0xff448fe5, 0xffa16ce0};
 
     @Override
@@ -100,6 +101,8 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
                     .setChecked(FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTapConfirm())
                     .setEnabled(FinegramPrivacyConfig.INSTANCE.getDeletedDoubleTap()));
             items.add(UItem.asShadow(null));
+            items.add(UItem.asButton(deletionRow, getString(R.string.FG_Deletion_Title)).slug("deletion"));
+            items.add(UItem.asShadow(getString(R.string.FG_Deletion_Link_Info)));
         }
 
         items.add(UItem.asButton(exceptionsRow, getString(R.string.FG_Saved_Exceptions),
@@ -162,6 +165,8 @@ public class SavedMessagesPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == selfDestructRow) {
             FinegramPrivacyConfig.INSTANCE.setSaveSelfDestruct(!FinegramPrivacyConfig.INSTANCE.getSaveSelfDestruct());
             SettingsHelper.updateCheckState(view, FinegramPrivacyConfig.INSTANCE.getSaveSelfDestruct());
+        } else if (item.id == deletionRow) {
+            presentFragment(new com.th3nekit.finegram.preferences.DeletionPreferencesEntry());
         } else if (item.id == editsRow) {
             FinegramPrivacyConfig.INSTANCE.setKeepEdits(!FinegramPrivacyConfig.INSTANCE.getKeepEdits());
             SettingsHelper.updateCheckState(view, FinegramPrivacyConfig.INSTANCE.getKeepEdits());

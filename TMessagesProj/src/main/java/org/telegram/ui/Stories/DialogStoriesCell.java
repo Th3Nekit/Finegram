@@ -620,7 +620,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         totalCount = Math.max(1, Math.max(storiesController.getTotalStoriesCount(hidden), size));
 
         currentTitle = null;
-        if (storiesController.hasOnlySelfStories()) {
+        if (!hidden && storiesController.hasOnlySelfStories()) {
             if (storiesController.hasUploadingStories(UserConfig.getInstance(currentAccount).getClientUserId())) {
                 String str = LocaleController.getString(R.string.UploadingStory);
                 int index = str.indexOf("…");
@@ -682,6 +682,19 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         invalidate();
     }
 
+    private float centeredTitleShift() {
+        if (!com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getCenterTitle() || actionBar == null || getWidth() == 0) {
+            return 0f;
+        }
+        final float ownTitle = animatorHasTitleText.getFloatValue();
+        final float icons = miniItems.isEmpty() ? 0f : dp(COLLAPSED_SIZE) + dp(COLLAPSED_DIS) * (miniItems.size() - 1) + dp(12);
+        final float title = lerp(dialogsTitleView.width(), titleView.width(), ownTitle);
+        final float status = titleEmojiStatusAllowed && statusDrawable.getDrawable() != null ? dp(30) * (showTitleEmojiStatus ? 1f : 1f - ownTitle) : 0f;
+        final float group = icons + title + status;
+        final float free = getWidth() - actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() - dp(12);
+        return Math.max(0f, Math.min((getWidth() - group) / 2f, free - group) - menuItemsOffset);
+    }
+
     private boolean shouldDrawSelfInMini() {
         long dialogId = UserConfig.getInstance(currentAccount).clientUserId;
         return storiesController.hasUnreadStories(dialogId) || (storiesController.hasSelfStories() && storiesController.getDialogListStories().size() <= 3);
@@ -699,7 +712,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         float bottomY = AndroidUtilities.lerp(0, maxY, collapsedProgress1);
         recyclerListView.setTranslationY(bottomY);
         listViewMini.setTranslationY(bottomY);
-        listViewMini.setTranslationX(menuItemsOffset);
+        final float collapsedLeft = menuItemsOffset + centeredTitleShift();
+        listViewMini.setTranslationX(collapsedLeft);
 
         for (int i = 0; i < viewsDrawInParent.size(); i++) {
             viewsDrawInParent.get(i).drawInParent = false;
@@ -828,7 +842,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 } else {
                     toX = dp(COLLAPSED_DIS) + dp(COLLAPSED_DIS) * cellCollapsedProgress - AndroidUtilities.dpf2(0.5f) + AndroidUtilities.lerp(dp(COLLAPSED_DIS + COLLAPSED_DIS), 0f, collapsedProgress);
                 }
-                toX += menuItemsOffset;
+                toX += collapsedLeft;
                 if (!collapsed) {
                     float dstCellX = 0;
                     if (overscrollProgress > 0) {
@@ -945,7 +959,11 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             titleView.setScaleY(lerp(1f, 0.95f, subtitleOverlayContainer.getTotalVisibility()));
             titleView.setTranslationY(bottomY - barOffset + dp(14) - offset + dp(FAKE_TOP_PADDING) - dp(6) * subtitleOverlayContainer.getTotalVisibility());
             int cellWidth = dp(72);
-            lastViewRight += -cellWidth + getAvatarRight(cellWidth, collapsedProgress) + dp(12);
+            if (lastViewRight == 0) {
+                lastViewRight = collapsedLeft;
+            } else {
+                lastViewRight += -cellWidth + getAvatarRight(cellWidth, collapsedProgress) + dp(12);
+            }
             titleView.setTranslationX(lastViewRight);
             titleView.getDrawable().setRightPadding(lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress + (titleEmojiStatusAllowed && showTitleEmojiStatus ? dp(28) : 0));
 
@@ -1341,6 +1359,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             this.clipTop = clipTop;
             invalidate();
         }
+    }
+
+    public boolean isMiniAvatarsAt(float x) {
+        final float left = listViewMini.getX();
+        final float width = dp(COLLAPSED_SIZE) + dp(COLLAPSED_DIS) * Math.max(0, miniItems.size() - 1);
+        return x >= left - dp(8) && x <= left + width + dp(8);
     }
 
     public void openSelfStories() {

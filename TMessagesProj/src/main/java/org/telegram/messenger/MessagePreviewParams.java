@@ -22,7 +22,6 @@ import org.telegram.ui.Components.MessagePreviewView;
 
 import java.util.ArrayList;
 
-import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 
 public class MessagePreviewParams {
@@ -183,8 +182,8 @@ public class MessagePreviewParams {
     public boolean isSecret;
     public boolean multipleUsers;
 
-    public boolean hideForwardSendersName = FinegramChatsConfig.INSTANCE.getNoAuthorship();
-    public boolean hideCaption = FinegramChatsConfig.INSTANCE.getNoCaptions();
+    public boolean hideForwardSendersName;
+    public boolean hideCaption;
     public boolean willSeeSenders;
 
     public boolean singleLink;

@@ -92,6 +92,17 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
     private boolean progressWasDrawn;
     private boolean progressIsDone;
     private float bounceScale = 1f;
+    private float musicScale = 1f;
+
+    public void setMusicScale(float scale) {
+        if (musicScale == scale) {
+            return;
+        }
+        musicScale = scale;
+        if (count > 0 || uploadingStoriesCount > 0) {
+            invalidate();
+        }
+    }
     private float progressToInsets = 1f;
     private float fragmentTransitionProgress;
     private int uploadingStoriesCount;
@@ -544,7 +555,7 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         progressToUploading = lerp(0f, progressToUploading, fragmentTransitionProgress);
 
         canvas.save();
-        canvas.scale(bounceScale, bounceScale, rect1.centerX(), rect1.centerY());
+        canvas.scale(bounceScale * musicScale, bounceScale * musicScale, rect1.centerX(), rect1.centerY());
 
         float cy = lerp(rect1.centerY(), this.expandY, expandProgress);
 

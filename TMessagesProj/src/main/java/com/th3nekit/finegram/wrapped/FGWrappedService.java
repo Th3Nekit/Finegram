@@ -45,6 +45,7 @@ public final class FGWrappedService extends Service {
     private static int lastNotifiedFlood = -1;
 
     private boolean stopped;
+    private boolean foreground;
 
     static void start(int account, int period, FGWrappedStats.Progress initial) {
         activeAccount = account;
@@ -261,6 +262,7 @@ public final class FGWrappedService extends Service {
             if (acc >= 0 && per >= 0) {
                 FGWrappedStats.cancel(acc, per);
             }
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
         if (!ACTION_START.equals(action)) {
@@ -269,10 +271,6 @@ public final class FGWrappedService extends Service {
         }
         int account = intent.getIntExtra(EXTRA_ACCOUNT, activeAccount);
         int period = intent.getIntExtra(EXTRA_PERIOD, activePeriod);
-        if (account < 0 || period < 0 || !FGWrappedStats.isCollecting(account, period)) {
-            stopSelf(startId);
-            return START_NOT_STICKY;
-        }
         stopped = false;
         FGWrappedStats.Progress progress = lastProgress != null ? lastProgress : FGWrappedStats.getActiveProgress(account, period);
         Notification notification = buildProgressNotification(this, account, period, progress);
@@ -282,17 +280,21 @@ public final class FGWrappedService extends Service {
             } else {
                 startForeground(NOTIFICATION_ID, notification);
             }
+            foreground = true;
         } catch (RuntimeException ignored) {
             stopSelf(startId);
+            return START_NOT_STICKY;
         }
+        if (account < 0 || period < 0 || !FGWrappedStats.isCollecting(account, period)) detachAndStop();
         return START_NOT_STICKY;
     }
 
     private void detachAndStop() {
-        if (stopped) {
+        if (stopped || !foreground) {
             return;
         }
         stopped = true;
+        foreground = false;
         if (Build.VERSION.SDK_INT >= 24) {
             stopForeground(STOP_FOREGROUND_REMOVE);
         } else {

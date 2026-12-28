@@ -34,11 +34,12 @@ public final class FGDrawerItems {
     public static final int ITEM_FINEGRAM = 11;
     public static final int ITEM_WRAPPED = 12;
     public static final int ITEM_NEWS = 13;
+    public static final int ITEM_GHOST = 14;
 
     private static final int[] DEFAULT_ORDER = {
             ITEM_PROFILE, ITEM_NEWS, ITEM_CONTACTS, ITEM_CALLS, ITEM_SAVED, ITEM_WRAPPED, ITEM_ARCHIVE,
             ITEM_NEW_GROUP, ITEM_NEW_CHANNEL,
-            ITEM_SETTINGS, ITEM_FINEGRAM, ITEM_PLUGINS, ITEM_QR
+            ITEM_SETTINGS, ITEM_FINEGRAM, ITEM_PLUGINS, ITEM_GHOST, ITEM_QR
     };
 
     public static boolean startsGroup(int item) {
@@ -69,6 +70,7 @@ public final class FGDrawerItems {
             case ITEM_FINEGRAM: return R.string.FGP_AdvancedSettings;
             case ITEM_WRAPPED: return R.string.FG_Wrapped;
             case ITEM_NEWS: return R.string.NewsTitle;
+            case ITEM_GHOST: return R.string.FG_Ghost;
             default: return 0;
         }
     }
@@ -105,8 +107,13 @@ public final class FGDrawerItems {
             case ITEM_FINEGRAM: return R.drawable.msg_settings_old;
             case ITEM_WRAPPED: return R.drawable.msg_stats;
             case ITEM_NEWS: return R.drawable.tabs_news_24;
+            case ITEM_GHOST: return R.drawable.fg_shortcut_ghost_glyph;
             default: return 0;
         }
+    }
+
+    public static int actionTitleOf(int item) {
+        return item == ITEM_GHOST ? com.th3nekit.finegram.privacy.FGGhost.toggleTitle() : titleOf(item);
     }
 
     private static final long WRAPPED_OPENS_AT = 1796072400000L;

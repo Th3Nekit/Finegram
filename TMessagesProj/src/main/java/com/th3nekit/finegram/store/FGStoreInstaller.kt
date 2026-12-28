@@ -124,7 +124,8 @@ object FGStoreInstaller {
             if (fingerprint != null) file.delete()
             return
         }
-        Utilities.globalQueue.postRunnable {
+        val installs = if (item.kind == FGStore.Kind.PLUGIN) FGPluginsController.queue else Utilities.globalQueue
+        installs.postRunnable {
             var ok = false
             var blocked: String? = null
             try {

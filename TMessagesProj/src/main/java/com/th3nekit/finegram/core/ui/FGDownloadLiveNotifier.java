@@ -126,6 +126,7 @@ public final class FGDownloadLiveNotifier {
         }
 
         if (!immediate && SystemClock.elapsedRealtime() - lastPostAt < UPDATE_INTERVAL_MS) {
+            if (posted) AndroidUtilities.runOnUIThread(recheckRunnable, 3000L);
             return;
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

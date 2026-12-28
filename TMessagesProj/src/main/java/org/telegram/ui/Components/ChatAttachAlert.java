@@ -8036,7 +8036,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         avatarPicker = 0;
         isPhotoPicker = false;
         isStickerMode = false;
-        allowLivePhotos = true;
         customStickerHandler = null;
         if (optionsItem != null) {
             selectedTextView.setTranslationY(0);
@@ -8054,6 +8053,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         avatarPicker = 0;
         isPhotoPicker = false;
         isStickerMode = false;
+        allowLivePhotos = true;
         customStickerHandler = null;
         if (optionsItem != null) {
             selectedTextView.setTranslationY(0);

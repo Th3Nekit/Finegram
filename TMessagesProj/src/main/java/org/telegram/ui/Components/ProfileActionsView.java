@@ -21,6 +21,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.Layout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -64,6 +65,7 @@ public class ProfileActionsView extends View {
 
     public boolean isAnimatingCallAction = false;
     public boolean isOpeningLayout = true;
+    private long firstDrawAt;
     public float clipHeight = -1;
 
     @Nullable
@@ -297,6 +299,9 @@ public class ProfileActionsView extends View {
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
+        if (firstDrawAt == 0) {
+            firstDrawAt = SystemClock.elapsedRealtime();
+        }
         glassUsed = 0;
         if (clipHeight >= 0f) {
             final float bottom = clipHeight - getY();
@@ -1198,7 +1203,7 @@ public class ProfileActionsView extends View {
                 return;
             }
 
-            if (isOpeningLayout) {
+            if (isOpeningLayout || SystemClock.elapsedRealtime() - firstDrawAt < 500) {
                 isOpening = false;
                 prevRect.set(rect);
                 from.set(rect);

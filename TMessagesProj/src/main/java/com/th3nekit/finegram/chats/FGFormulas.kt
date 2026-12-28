@@ -45,21 +45,24 @@ object FGFormulas {
 
         while (applied < MAX_PER_MESSAGE) {
             val start = indexOfOpening(text, index) ?: break
-            val end = text.indexOf('$', start + 1)
+            val marker = if (start + 1 < text.length && text[start + 1] == '$') 2 else 1
+            val end = indexOfClosing(text, start + marker, marker)
             if (end < 0) {
-                break
-            }
-            val source = text.subSequence(start + 1, end).toString().trim()
-            index = end + 1
-            if (source.isEmpty() || source.length > MAX_SOURCE_LENGTH || !looksLikeFormula(source)) {
+                index = start + marker
                 continue
             }
+            val source = text.subSequence(start + marker, end).toString().trim()
+            if (source.isEmpty() || source.length > MAX_SOURCE_LENGTH || !looksLikeFormula(source)) {
+                index = start + marker
+                continue
+            }
+            index = end + marker
 
             val span = render(source, color, size) ?: continue
             if (builder == null) {
                 builder = SpannableStringBuilder(text)
             }
-            builder.setSpan(span, start, end + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            builder.setSpan(span, start, end + marker, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             applied++
         }
 
@@ -75,6 +78,29 @@ object FGFormulas {
             i++
         }
         return null
+    }
+
+    private fun indexOfClosing(text: CharSequence, from: Int, marker: Int): Int {
+        if (from >= text.length || marker == 1 && text[from].isWhitespace()) {
+            return -1
+        }
+        val limit = minOf(text.length, from + MAX_SOURCE_LENGTH + marker)
+        var i = from
+        while (i < limit) {
+            val c = text[i]
+            if (c == '\n') {
+                return -1
+            }
+            if (c == '$' && text[i - 1] != '\\') {
+                if (marker == 2) {
+                    return if (i + 1 < text.length && text[i + 1] == '$') i else -1
+                }
+                val opensPrice = i + 1 < text.length && text[i + 1].isDigit()
+                return if (i == from || text[i - 1].isWhitespace() || opensPrice) -1 else i
+            }
+            i++
+        }
+        return -1
     }
 
     private fun looksLikeFormula(source: String): Boolean {

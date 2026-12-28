@@ -54,7 +54,7 @@
     <string name="FG_Subscription_ErrorBusy">Операция с подпиской ещё выполняется. Повторите чуть позже.</string>
     <string name="FG_Subscription_UserAgent">User-Agent</string>
     <string name="FG_Subscription_UserAgentCustom">Свой User-Agent</string>
-    <string name="FG_Subscription_UserAgentInfo">Определяет формат ответа провайдера. Выбирается независимо от ID устройства.</string>
+    <string name="FG_Subscription_UserAgentInfo">Определяет формат ответа провайдера. Если в Happ локаций больше или часть работает только там, выберите Happ. От ID устройства не зависит.</string>
     <string name="FG_Subscription_ErrorUserAgent">Введите User-Agent: до 256 печатных ASCII-символов, без переносов строк.</string>
     <string name="FG_Subscription_Skipped">Неподдерживаемых серверов пропущено: %1$d</string>
     <string name="FG_Subscription_ErrorDeviceLimit">Провайдер сообщает, что лимит устройств исчерпан. Если подписка уже работает в другом приложении на этом телефоне, укажите его ID и такой же User-Agent (для Lean — «Lean»).</string>

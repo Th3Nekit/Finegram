@@ -12,12 +12,12 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.URL;
 
-final class FGUpdateHttp {
+public final class FGUpdateHttp {
 
     private FGUpdateHttp() {
     }
 
-    static Proxy activeSocksProxy() {
+    public static Proxy activeSocksProxy() {
         if (!SharedConfig.isProxyEnabled()) {
             return null;
         }
@@ -31,7 +31,7 @@ final class FGUpdateHttp {
         return new Proxy(Proxy.Type.SOCKS, new InetSocketAddress(info.address, info.port));
     }
 
-    static HttpURLConnection openConnection(URL target, Proxy proxy) throws IOException {
+    public static HttpURLConnection openConnection(URL target, Proxy proxy) throws IOException {
         return (HttpURLConnection) (proxy == null ? target.openConnection() : target.openConnection(proxy));
     }
 }

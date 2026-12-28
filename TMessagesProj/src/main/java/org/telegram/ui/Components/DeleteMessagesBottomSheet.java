@@ -23,6 +23,8 @@ import android.widget.LinearLayout;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.ChatObject;
@@ -360,7 +362,7 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
         this.allowLocalCopy = !reactionsOnly
                 && (com.th3nekit.finegram.privacy.FGDeletedKeeper.enabledFor(currentAccount, -inChat.id, mode)
                 || mergeDialogId != 0 && com.th3nekit.finegram.privacy.FGDeletedKeeper.enabledFor(currentAccount, mergeDialogId, mode));
-        this.keepLocalCopy = allowLocalCopy;
+        this.keepLocalCopy = allowLocalCopy && com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.getKeepCopyChecked();
         this.onDelete = onDelete;
 
         this.defaultBannedRights = inChat.default_banned_rights;
@@ -493,6 +495,19 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
             banOrRestrict = new Action(ACTION_BAN, new ArrayList<>(0));
         }
 
+        if (isSingleUsersMode && !reactionsOnly) {
+            final FinegramMessagesConfig config = FinegramMessagesConfig.INSTANCE;
+            if (config.getDeleteReportSpam()) {
+                report.setAllChecks(true, false);
+            }
+            if (config.getDeleteBanAuthor() && banOrRestrict.isPresent()) {
+                banOrRestrict.setAllChecks(true, false);
+            }
+            if (config.getDeleteAllFromAuthor()) {
+                restrictUserDeleteAllMessages = true;
+                updateParticipantMessageCounts();
+            }
+        }
 
         adapter.update(false);
         actionBar.setTitle(getTitle());

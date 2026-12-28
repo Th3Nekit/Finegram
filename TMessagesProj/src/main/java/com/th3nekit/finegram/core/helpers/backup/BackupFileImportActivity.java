@@ -1158,7 +1158,6 @@ public class BackupFileImportActivity extends BaseFragment {
         private final ArrayList<HistoryEntry> history = new ArrayList<>();
         private final ArrayList<ListItem> recentItems = new ArrayList<>();
 
-
         private final Context mContext;
 
         public ListAdapter(Context context) {

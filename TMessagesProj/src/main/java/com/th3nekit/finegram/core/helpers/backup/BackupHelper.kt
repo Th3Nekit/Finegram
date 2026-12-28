@@ -13,6 +13,8 @@ import com.th3nekit.finegram.core.ui.FGTitles
 import android.app.Activity
 import android.content.Context
 import android.content.DialogInterface
+import android.content.Intent
+import android.os.Build
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.edit
@@ -25,12 +27,22 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.messenger.SendMessagesHelper
+import org.telegram.messenger.Utilities
+import com.th3nekit.finegram.core.FinegramLogger
 import org.telegram.ui.ActionBar.AlertDialog
 import com.th3nekit.finegram.helpers.FGFileSender
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import com.th3nekit.finegram.core.PermissionsUtils
 import com.th3nekit.finegram.core.helpers.AppRestartHelper
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig
+import com.th3nekit.finegram.core.configs.FinegramChatsConfig
+import com.th3nekit.finegram.core.configs.FinegramCoreConfig
+import com.th3nekit.finegram.core.configs.FinegramMessagesConfig
+import com.th3nekit.finegram.core.configs.FinegramNewYearConfig
+import com.th3nekit.finegram.core.configs.FinegramPlayerConfig
+import com.th3nekit.finegram.core.configs.FinegramPrivacyConfig
+import com.th3nekit.finegram.preferences.effectiveValues
 import java.io.File
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -40,6 +52,8 @@ import java.util.Locale
 object BackupHelper {
 
     const val FILE_TYPE_FG_BACKUP = 1390
+    private const val REQUEST_IMPORT = 1391
+    private const val MAX_IMPORT_BYTES = 16L * 1024 * 1024
 
     fun backupSettings(fragment: BaseFragment?) {
         if (fragment == null || fragment.parentActivity == null || fragment.context == null) return
@@ -60,7 +74,7 @@ object BackupHelper {
 
     fun importSettings(fragment: BaseFragment?) {
         if (fragment == null || fragment.parentActivity == null || fragment.context == null) return
-
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && openSystemPicker(fragment)) return
         if (!PermissionsUtils.isStoragePermissionGranted()) {
             PermissionsUtils.requestStoragePermission(fragment.parentActivity)
             return
@@ -94,6 +108,53 @@ object BackupHelper {
         }
 
         fragment.presentFragment(importActivity)
+    }
+
+    private fun openSystemPicker(fragment: BaseFragment): Boolean {
+        return try {
+            fragment.startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"),
+                REQUEST_IMPORT
+            )
+            true
+        } catch (e: Exception) {
+            FinegramLogger.e(e)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun onPickerResult(fragment: BaseFragment, requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQUEST_IMPORT) return false
+        val uri = data?.data
+        val context = fragment.parentActivity
+        if (resultCode != Activity.RESULT_OK || uri == null || context == null) return true
+        Utilities.globalQueue.postRunnable {
+            val file = File(context.cacheDir, "settings-exports/import.finegram")
+            try {
+                file.parentFile?.let { initDir(it) }
+                context.contentResolver.openInputStream(uri).use { input ->
+                    requireNotNull(input)
+                    file.outputStream().use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > MAX_IMPORT_BYTES) error("File is too large")
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                AndroidUtilities.runOnUIThread { if (!context.isFinishing) importSettings(file, context) }
+            } catch (e: Exception) {
+                AndroidUtilities.runOnUIThread { handleError(context, e) }
+            }
+        }
+        return true
     }
 
     fun importSettings(file: File, context: Context) {
@@ -168,6 +229,7 @@ object BackupHelper {
     private fun importSettingsConfirmed(file: File, context: Context) {
         try {
             val json = readJsonObjectWithGson(file)
+            require(json.has(MAIN_PREFS) && json.get(MAIN_PREFS).isJsonObject) { "Not a Finegram settings file" }
             restoreSharedPreferences(json, context)
 
             val dialog = AlertDialog(context, 0)
@@ -324,10 +386,35 @@ object BackupHelper {
         "sendVideosMaxQuality",
         "translationKeyboardTarget",
         "translationTarget",
-        "translationTargetGemini"
+        "translationTargetGemini",
+        "messagesSearchFilter"
     )
 
-    private val SECRET_KEYS = setOf("CP_GeminiApiKey")
+    private val CONFIGS: List<Any>
+        get() = listOf(
+            FinegramAppearanceConfig,
+            FinegramChatsConfig,
+            FinegramMessagesConfig,
+            FinegramPrivacyConfig,
+            FinegramPlayerConfig,
+            FinegramCoreConfig,
+            FinegramNewYearConfig
+        )
+
+    private val LOCAL_KEYS = setOf(
+        "FG_Install_Beta_Ver",
+        "FG_Check_Auto_OTA",
+        "FG_ForceFound",
+        "FG_Min_Finegram_Version",
+        "FG_SafeStarsURL",
+        "FG_SafeStarsURL_RU",
+        "FG_Round_Flash_Hint_Count",
+        "CP_CameraType",
+        "CP_CameraResolution",
+        "CP_CameraXFpsRangeValueF"
+    )
+
+    private val SECRET_KEYS = setOf("CP_GeminiApiKey", "FG_DeeplApiKey")
 
     private fun isOwnKey(key: String): Boolean =
         key !in SECRET_KEYS && (key in EXTRA_MAIN_KEYS || OWN_PREFIXES.any { key.startsWith(it) })
@@ -344,8 +431,14 @@ object BackupHelper {
     private fun spToJSON(name: String, target: JSONObject, context: Context, filterOwn: Boolean) {
         val prefs = context.getSharedPreferences(name, Activity.MODE_PRIVATE)
         val jsonPrefs = JSONObject()
+        val values = HashMap<String, Any?>()
+        if (filterOwn) {
+            CONFIGS.forEach { it.hashCode() }
+            prefs.effectiveValues().filterTo(values) { it.key !in LOCAL_KEYS }
+        }
+        values.putAll(prefs.all)
 
-        for ((keyRaw, value) in prefs.all) {
+        for ((keyRaw, value) in values) {
             if (value == null) continue
             if (filterOwn && !isOwnKey(keyRaw)) continue
             if (name == PREFS_OWED_REPLIES && keyRaw.startsWith("dismissed_")) continue

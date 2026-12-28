@@ -26,6 +26,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -37,7 +40,16 @@ abstract public class BaseTranslator {
 
     protected final LruCache<Pair<Object, String>, Result> cache = new LruCache<>(200);
 
-    protected String token;
+    protected static final ThreadPoolExecutor executor = new ThreadPoolExecutor(8, 8, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+
+    static {
+        executor.allowCoreThreadTimeOut(true);
+    }
+
+    private static final int MAX_ATTEMPTS = 4;
+    private static final long RETRY_DELAY_MS = 400;
+
+    protected volatile String token;
 
     abstract protected Result singleTranslate(Object query, String tl) throws Exception;
 
@@ -48,25 +60,28 @@ abstract public class BaseTranslator {
         AtomicReference<Exception> exception = new AtomicReference<>();
         for (int i = 0; i < count; i++) {
             final int j = i;
-            new Thread() {
-                @Override
-                public void run() {
-                    if (exception.get() == null) {
-                        for (int k = 0; k < 250 * 4 * 60; k++) {
-                            try {
-                                results.set(j, preProcessTranslation(translations.get(j), tl));
-                            } catch (Http429Exception e) {
-                                exception.set(e);
-                            } catch (Exception e) {
-                                SystemClock.sleep(250);
-                                continue;
-                            }
+            executor.execute(() -> {
+                try {
+                    for (int attempt = 1; exception.get() == null; attempt++) {
+                        try {
+                            results.set(j, preProcessTranslation(translations.get(j), tl));
                             break;
+                        } catch (Http429Exception | UnsupportedOperationException e) {
+                            exception.set(e);
+                        } catch (Exception e) {
+                            if (attempt >= MAX_ATTEMPTS) {
+                                exception.set(e);
+                            } else {
+                                SystemClock.sleep(RETRY_DELAY_MS << (attempt - 1));
+                            }
                         }
                     }
+                } catch (Throwable e) {
+                    exception.set(new Exception(e));
+                } finally {
                     semaphore.countDown();
                 }
-            }.start();
+            });
         }
         semaphore.await();
         if (exception.get() != null) {
@@ -85,7 +100,7 @@ abstract public class BaseTranslator {
         if (translation instanceof TLRPC.TL_textWithEntities) {
             return ((TLRPC.TL_textWithEntities) translation).text;
         } else if (translation instanceof CharSequence) {
-            return (String) translation;
+            return translation.toString();
         }
         throw new UnsupportedOperationException("Unsupported translation result type");
     }
@@ -115,8 +130,8 @@ abstract public class BaseTranslator {
         if (query instanceof CharSequence || query instanceof TLRPC.TL_textWithEntities) {
             resTranslation = singleTranslate(query, toLang);
         }
-        cache.put(key, resTranslation);
         if (resTranslation != null) {
+            cache.put(key, resTranslation);
             return resTranslation;
         }
         throw new UnsupportedOperationException("Unsupported translation query: " + query.getClass().getSimpleName());

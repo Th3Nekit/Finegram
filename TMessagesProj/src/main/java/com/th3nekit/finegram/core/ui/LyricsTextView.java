@@ -292,6 +292,7 @@ public final class LyricsTextView extends View {
                 RectF bounds = new RectF();
                 selection.computeBounds(bounds, true);
                 if (bounds.width() > 0 && bounds.height() > 0) {
+                    bounds.bottom += (line.background ? smallPaint : paint).getTextSize() * 0.12f;
                     int cp = line.text.codePointAt(start);
                     int ordinal = Character.isWhitespace(cp) || Character.isSpaceChar(cp) ? -1 : token.graphemeCount++;
                     token.fragments.add(new Fragment(bounds, value.layout.isRtlCharAt(start), ordinal));

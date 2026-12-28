@@ -11,7 +11,6 @@ import android.content.SharedPreferences;
 
 import org.telegram.messenger.ApplicationLoader;
 
-
 public final class FGBypassConfig {
 
     public static final String PREFS_NAME = "finegram_bypass";

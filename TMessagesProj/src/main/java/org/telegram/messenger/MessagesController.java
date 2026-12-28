@@ -1634,8 +1634,8 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         if (FinegramChatsConfig.INSTANCE.getSortByUnread()) {
-            boolean unread1 = dialog1.unread_count > 0;
-            boolean unread2 = dialog2.unread_count > 0;
+            boolean unread1 = dialog1.unread_count > 0 || dialog1.unread_mark;
+            boolean unread2 = dialog2.unread_count > 0 || dialog2.unread_mark;
             if (unread1 != unread2) {
                 return unread1 ? -1 : 1;
             }
@@ -1668,8 +1668,8 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         if (FinegramChatsConfig.INSTANCE.getSortByUnread()) {
-            boolean unread1 = dialog1.unread_count > 0;
-            boolean unread2 = dialog2.unread_count > 0;
+            boolean unread1 = dialog1.unread_count > 0 || dialog1.unread_mark;
+            boolean unread2 = dialog2.unread_count > 0 || dialog2.unread_mark;
             if (unread1 != unread2) {
                 return unread1 ? -1 : 1;
             }
@@ -5575,6 +5575,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 for (int a = 0; a < res.dialogs.size(); a++) {
                     TLRPC.Dialog dialog = res.dialogs.get(a);
                     DialogObject.initDialog(dialog);
+                    FinegramGhostPrefs.getInstance(currentAccount).applyDialog(dialog, true);
 
                     Integer value = dialogs_read_inbox_max.get(dialog.id);
                     if (value == null) {
@@ -7628,7 +7629,7 @@ public class MessagesController extends BaseController implements NotificationCe
         storage.getStorageQueue().postRunnable(() -> {
             if (getUserConfig().getClientUserId() != expectedOwnerId) return;
             final boolean marked = com.th3nekit.finegram.privacy.FGDeletedStore.isDeleted(account, dialogId, messageId)
-                    || com.th3nekit.finegram.privacy.FGDeletedStore.inDialog(account, dialogId, 20000).contains(messageId);
+                    || com.th3nekit.finegram.privacy.FGDeletedStore.isStored(account, dialogId, messageId);
             final boolean removed = marked && com.th3nekit.finegram.privacy.FGDeletedStore.forgetMessage(
                     account, expectedOwnerId, dialogId, messageId,
                     () -> getUserConfig().getClientUserId() == expectedOwnerId
@@ -10215,8 +10216,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             TLRPC.TL_messages_peerDialogs res = (TLRPC.TL_messages_peerDialogs) response;
                             if (!res.dialogs.isEmpty()) {
                                 TLRPC.Dialog dialog = res.dialogs.get(0);
-                                boolean localRead = ChatObject.isChannelAndNotMegaGroup(chat)
-                                        && FinegramGhostPrefs.getInstance(currentAccount).applyChannelHistory(dialog, dialogId);
+                                boolean localRead = FinegramGhostPrefs.getInstance(currentAccount).applyChannelHistory(dialog, dialogId);
                                 boolean fromLocalUnread = localRead && load_type == LOAD_FROM_UNREAD;
                                 boolean fullyRead = fromLocalUnread && dialog.unread_count == 0;
                                 int offsetId = max_id;
@@ -11426,6 +11426,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (d.id == 0) {
                     continue;
                 }
+                FinegramGhostPrefs.getInstance(currentAccount).applyDialog(d, true);
                 if (d.last_message_date == 0) {
                     ArrayList<MessageObject> messages = new_dialogMessage.get(d.id);
                     if (messages != null) {
@@ -12942,12 +12943,14 @@ public class MessagesController extends BaseController implements NotificationCe
                     return;
                 }
                 req.id.add(messageObject.getId());
+                com.th3nekit.finegram.privacy.FGGhost.allowExplicitRead(req);
                 getConnectionsManager().sendRequest(req, (response, error) -> {
 
                 });
             } else {
                 TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
                 req.id.add(messageObject.getId());
+                com.th3nekit.finegram.privacy.FGGhost.allowExplicitRead(req);
                 getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (error == null) {
                         TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
@@ -13249,8 +13252,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     value = 0;
                 }
                 dialogs_read_inbox_max.put(dialogId, Math.max(value, maxPositiveId));
-                if (dialogId < 0 && FinegramGhostPrefs.isLocalRead(dialogId)
-                        && ChatObject.isChannelAndNotMegaGroup(getChat(-dialogId))) {
+                if (FinegramGhostPrefs.isLocalRead(dialogId)) {
                     FinegramGhostPrefs.getInstance(currentAccount).readChannelHistory(dialogId, maxPositiveId);
                 }
 
@@ -15640,15 +15642,6 @@ public class MessagesController extends BaseController implements NotificationCe
                                     arr.add(obj);
                                 }
 
-                                AndroidUtilities.runOnUIThread(() -> {
-                                    for (int a = 0; a < messages.size(); a++) {
-                                        long key = messages.keyAt(a);
-                                        ArrayList<MessageObject> value = messages.valueAt(a);
-                                        updateInterfaceWithMessages(key, value, 0);
-                                    }
-                                    getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
-                                });
-
                                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                                     if (!pushMessages.isEmpty()) {
                                         AndroidUtilities.runOnUIThread(() -> getNotificationsController().processNewMessages(pushMessages, !(res instanceof TLRPC.TL_updates_differenceSlice), false, null));
@@ -15960,6 +15953,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (response != null) {
                 TLRPC.TL_messages_peerDialogs res = (TLRPC.TL_messages_peerDialogs) response;
                 ArrayList<TLRPC.Dialog> newPinnedDialogs = new ArrayList<>(res.dialogs);
+                for (TLRPC.Dialog dialog : res.dialogs) FinegramGhostPrefs.getInstance(currentAccount).applyDialog(dialog, true);
                 applyDialogsSpam(res.dialogs);
                 fetchFolderInLoadedPinnedDialogs(res);
                 TLRPC.TL_messages_dialogs toCache = new TLRPC.TL_messages_dialogs();
@@ -18437,7 +18431,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         if (editingMessages != null) {
-            com.th3nekit.finegram.privacy.FGEditHistory.rememberEdits(getMessagesStorage(), editingMessages);
+            com.th3nekit.finegram.privacy.FGEditHistory.rememberEdits(currentAccount, getMessagesStorage(), editingMessages);
             for (int b = 0, size = editingMessages.size(); b < size; b++) {
                 TLRPC.TL_messages_messages messagesRes = new TLRPC.TL_messages_messages();
                 ArrayList<MessageObject> messageObjects = editingMessages.valueAt(b);
@@ -21489,20 +21483,30 @@ public class MessagesController extends BaseController implements NotificationCe
         builder.setTopAnimation(R.raw.not_available, AlertsCreator.NEW_DENY_DIALOG_TOP_ICON_SIZE, false, fragment.getThemedColor(Theme.key_dialogTopBackground), colorsReplacement);
         builder.setTopAnimationIsNew(true);
         builder.setPositiveButton(LocaleController.getString(R.string.Close), null);
-        if (dialogId != 0 && com.th3nekit.finegram.privacy.FGDeletedStore.hasLocalChatData(fragment.getCurrentAccount(), dialogId)) {
-            builder.setNeutralButton(LocaleController.getString(R.string.FG_OpenSavedLocal), (d, w) -> {
-                Bundle args = new Bundle();
-                if (dialogId > 0) {
-                    args.putLong("user_id", dialogId);
-                } else {
-                    args.putLong("chat_id", -dialogId);
-                }
-                args.putBoolean("fg_open_local_saved", true);
-                fragment.presentFragment(new org.telegram.ui.ChatActivity(args));
-            });
-        }
         builder.setMessage(reason);
-        fragment.showDialog(builder.create());
+        if (dialogId == 0) {
+            fragment.showDialog(builder.create());
+            return;
+        }
+        MessagesStorage.getInstance(fragment.getCurrentAccount()).getStorageQueue().postRunnable(() -> {
+            final boolean saved = com.th3nekit.finegram.privacy.FGDeletedStore.hasLocalChatData(fragment.getCurrentAccount(), dialogId);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (fragment.getParentActivity() == null) return;
+                if (saved) {
+                    builder.setNeutralButton(LocaleController.getString(R.string.FG_OpenSavedLocal), (d, w) -> {
+                        Bundle args = new Bundle();
+                        if (dialogId > 0) {
+                            args.putLong("user_id", dialogId);
+                        } else {
+                            args.putLong("chat_id", -dialogId);
+                        }
+                        args.putBoolean("fg_open_local_saved", true);
+                        fragment.presentFragment(new org.telegram.ui.ChatActivity(args));
+                    });
+                }
+                fragment.showDialog(builder.create());
+            });
+        });
     }
 
     public boolean checkCanOpenChat(Bundle bundle, BaseFragment fragment) {

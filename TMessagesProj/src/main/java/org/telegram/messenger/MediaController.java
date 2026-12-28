@@ -1803,6 +1803,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         audioInfo = null;
         playMusicAgain = false;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.isValidAccount(a)) continue;
             DownloadController.getInstance(a).cleanup();
         }
         videoConvertQueue.clear();
@@ -3231,7 +3232,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void setVoiceMessagesPlaylist(ArrayList<MessageObject> playlist, boolean unread) {
-        if (!FinegramChatsConfig.INSTANCE.getVoiceMessagesAutoPlay()) return;
+        if (!FinegramChatsConfig.INSTANCE.getVoiceMessagesAutoPlay()) {
+            voiceMessagesPlaylist = null;
+            voiceMessagesPlaylistMap = null;
+            return;
+        }
         voiceMessagesPlaylist = playlist != null ? new ArrayList<>(playlist) : null;
         if (voiceMessagesPlaylist != null) {
             voiceMessagesPlaylistUnread = unread;
@@ -4654,6 +4659,10 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     public boolean isPlayingMessageAndReadyToDraw(MessageObject messageObject) {
         return isDrawingWasReady && isPlayingMessage(messageObject);
+    }
+
+    public float getMusicBeat() {
+        return audioPlayer != null && !isPaused ? audioPlayer.getMusicBeat() : 0f;
     }
 
     public boolean isMessagePaused() {

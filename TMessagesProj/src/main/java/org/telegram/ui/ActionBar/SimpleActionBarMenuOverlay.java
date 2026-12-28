@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.ActionBar;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -182,6 +184,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         setWillNotDraw(false);
         setClipChildren(false);
         setVisibility(GONE);
+        setOutlineProvider(null);
+        setTranslationZ(dp(64));
         dimPaint.setColor(0xFF000000);
     }
 

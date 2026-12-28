@@ -7,12 +7,15 @@
 package com.th3nekit.finegram.core.updater;
 
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
 
-import java.util.Arrays;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 final class FGUpdateSignatures {
     enum Result { MATCH, MISMATCH, UNREADABLE }
@@ -20,44 +23,46 @@ final class FGUpdateSignatures {
     private FGUpdateSignatures() {
     }
 
-    static Result compare(PackageManager manager, String name, String path,
-                          PackageInfo installed, PackageInfo archive) {
-        String[] currentInstalled;
-        String[] currentArchive;
-        try {
-            currentInstalled = signers(installed, Build.VERSION.SDK_INT >= 28);
-            currentArchive = signers(archive, Build.VERSION.SDK_INT >= 28);
-        } catch (RuntimeException error) {
-            return Result.UNREADABLE;
-        }
-        if (currentInstalled != null && currentArchive != null) {
-            return same(currentInstalled, currentArchive) ? Result.MATCH : Result.MISMATCH;
-        }
-        return Result.UNREADABLE;
+    static Result compare(PackageInfo installed, PackageInfo archive, File file) {
+        final String source = installed.applicationInfo == null ? null : installed.applicationInfo.sourceDir;
+        final Set<String> current = signers(installed, source == null ? null : new File(source));
+        final Set<String> next = signers(archive, file);
+        if (current.isEmpty() || next.isEmpty()) return Result.UNREADABLE;
+        return current.equals(next) ? Result.MATCH : Result.MISMATCH;
     }
 
-    private static String[] signers(PackageInfo info, boolean modern) {
-        if (info == null) return null;
-        Signature[] signatures;
-        try {
-            signatures = modern
-                    ? info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners()
-                    : info.signatures;
-        } catch (RuntimeException error) {
-            return null;
+    private static Set<String> signers(PackageInfo info, File file) {
+        Set<String> result = new HashSet<>();
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                if (info.signingInfo != null) result = hashes(info.signingInfo.getApkContentsSigners());
+            } catch (RuntimeException ignored) {
+            }
         }
-        if (signatures == null || signatures.length == 0) return null;
-        String[] result = new String[signatures.length];
-        for (int i = 0; i < signatures.length; i++) {
-            if (signatures[i] == null) throw new IllegalArgumentException("Incomplete signer set");
-            byte[] bytes = signatures[i].toByteArray();
-            if (bytes == null || bytes.length == 0) throw new IllegalArgumentException("Empty signing certificate");
-            result[i] = FGUpdateTransfer.hex(bytes);
+        if (result.isEmpty()) result = hashes(info.signatures);
+        if (result.isEmpty() && file != null) {
+            try {
+                result = encode(FGApkSigners.read(file));
+            } catch (IOException ignored) {
+            }
         }
         return result;
     }
 
-    private static boolean same(String[] left, String[] right) {
-        return new HashSet<>(Arrays.asList(left)).equals(new HashSet<>(Arrays.asList(right)));
+    private static Set<String> hashes(Signature[] signatures) {
+        final List<byte[]> values = new ArrayList<>();
+        if (signatures != null) {
+            for (Signature signature : signatures) values.add(signature == null ? null : signature.toByteArray());
+        }
+        return encode(values);
+    }
+
+    private static Set<String> encode(List<byte[]> values) {
+        final Set<String> result = new HashSet<>();
+        for (byte[] value : values) {
+            if (value == null || value.length == 0) return new HashSet<>();
+            result.add(FGUpdateTransfer.hex(value));
+        }
+        return result;
     }
 }

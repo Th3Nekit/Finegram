@@ -376,6 +376,9 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (needDivider && com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getDisableDividers()) {
+            return;
+        }
         if (needDivider && labelOnTop) {
             if (modernSeparatorPaint == null) modernSeparatorPaint = new Paint();
             modernSeparatorPaint.setColor(modernSeparator != 0 ? modernSeparator : Theme.getColor(Theme.key_divider, resourcesProvider));

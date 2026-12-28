@@ -941,7 +941,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
-        if (labelOnTop && modernDivider) {
+        if (labelOnTop && modernDivider && !com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getDisableDividers()) {
             if (modernSeparatorPaint == null) modernSeparatorPaint = new Paint();
             modernSeparatorPaint.setColor(modernSeparator != 0 ? modernSeparator : Theme.getColor(Theme.key_divider, resourcesProvider));
             canvas.drawRect(dp(16), getMeasuredHeight() - 1, getMeasuredWidth() - dp(16), getMeasuredHeight(), modernSeparatorPaint);

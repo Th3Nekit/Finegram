@@ -49,6 +49,40 @@ public final class MusicPlayerLayout {
         height = panelBottom + 12;
     }
 
+    private MusicPlayerLayout(int width, int artwork, float font, int extra, int drop, boolean small) {
+        this.artwork = artwork;
+        playSize = small ? 64 : 80;
+        skipSize = playSize;
+        controlsHeight = playSize;
+        artworkTop = 4 + drop * 2 / 5;
+        titleTop = artworkTop + artwork + 24 + drop / 5;
+        panelTop = titleTop - 20;
+        authorTop = titleTop + (int) Math.ceil(34 * font);
+        seekTop = authorTop + (int) Math.ceil(26 * font) + 8;
+        timeTop = seekTop + 38;
+        timeHeight = Math.max(20, (int) Math.ceil(18 * font));
+        controlsTop = timeTop + timeHeight + 16 + drop / 5;
+        toolsTop = controlsTop + controlsHeight + 12;
+        toolsHeight = 48;
+        panelBottom = toolsTop + toolsHeight + 16 + extra;
+        height = panelBottom;
+    }
+
+    public static MusicPlayerLayout material(int width, int availableHeight, float fontScale, boolean profileActions) {
+        if (width < 280 || !Float.isFinite(fontScale) || fontScale <= 0) return null;
+        float font = Math.max(1f, fontScale);
+        boolean small = width < 340 || availableHeight < 600;
+        int extra = profileActions ? 60 : 0;
+        int rest = new MusicPlayerLayout(width, 0, font, extra, 0, small).height;
+        int artwork = Math.min(Math.min(width - materialInset(width) * 2, 420), Math.max(120, availableHeight - rest));
+        int drop = Math.max(0, availableHeight - rest - artwork);
+        return new MusicPlayerLayout(width, artwork, font, extra, drop, small);
+    }
+
+    public static int materialInset(int width) {
+        return Math.max(width < 340 ? 16 : 24, (width - 560) / 2);
+    }
+
     public static MusicPlayerLayout create(int width, int availableHeight, float fontScale, boolean profileActions) {
         return create(width, availableHeight, fontScale, profileActions, false);
     }
@@ -79,6 +113,10 @@ public final class MusicPlayerLayout {
 
     public static Compact compact(float fontScale, boolean profileActions, int lyricsHeight) {
         return new Compact(Float.isFinite(fontScale) && fontScale > 0 ? Math.max(1f, fontScale) : 1f, profileActions, lyricsHeight);
+    }
+
+    public static Compact compactMaterial(float fontScale, boolean profileActions, int lyricsHeight) {
+        return new Compact(Float.isFinite(fontScale) && fontScale > 0 ? Math.max(1f, fontScale) : 1f, lyricsHeight, profileActions ? 60 : 0);
     }
 
     public static int panelSideInset(int width) {
@@ -126,7 +164,7 @@ public final class MusicPlayerLayout {
     }
 
     public static final class Compact {
-        public final int titleTop = 20;
+        public final int titleTop;
         public final int titleHeight;
         public final int authorTop;
         public final int authorHeight;
@@ -135,11 +173,31 @@ public final class MusicPlayerLayout {
         public final int timeTop;
         public final int timeHeight;
         public final int controlsTop;
+        public final int controlsHeight;
         public final int toolsTop;
         public final int toolsHeight;
         public final int height;
 
+        private Compact(float font, int lyricsHeight, int extra) {
+            titleHeight = (int) Math.ceil(24 * font);
+            authorHeight = (int) Math.ceil(20 * font);
+            int block = Math.max(56, titleHeight + authorHeight);
+            titleTop = 20 + (block - titleHeight - authorHeight) / 2;
+            authorTop = titleTop + titleHeight;
+            lyricsTop = 20 + block;
+            seekTop = lyricsTop + lyricsHeight + 4;
+            timeTop = seekTop + 38;
+            timeHeight = Math.max(20, (int) Math.ceil(18 * font));
+            controlsTop = timeTop + timeHeight + 10;
+            controlsHeight = 64;
+            toolsTop = controlsTop + controlsHeight + 10;
+            toolsHeight = 48;
+            height = toolsTop + toolsHeight + 16 + extra;
+        }
+
         private Compact(float font, boolean profileActions, int lyricsHeight) {
+            titleTop = 20;
+            controlsHeight = 66;
             titleHeight = (int) Math.ceil(24 * font);
             authorTop = titleTop + titleHeight + 3;
             authorHeight = (int) Math.ceil(20 * font);

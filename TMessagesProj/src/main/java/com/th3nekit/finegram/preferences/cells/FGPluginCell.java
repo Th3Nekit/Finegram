@@ -210,7 +210,7 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
         badgeView.setTextColor(badgeColor);
         badgeView.setBackground(Theme.createRoundRectDrawable(dp(9), ColorUtils.setAlphaComponent(badgeColor, 34)));
         cardColor = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.container(resourcesProvider);
-        dividerPaint.setColor(Theme.getColor(Theme.key_divider, resourcesProvider));
+        dividerPaint.setColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.outline(resourcesProvider));
         invalidate();
     }
 
@@ -288,7 +288,7 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        final float gap = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SEGMENT_GAP_DP) * 0.5f;
+        final float gap = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.segmentGap() * 0.5f;
         final float side = dp(SIDE_DP);
         cardRect.set(side, first ? dp(2) : gap, getMeasuredWidth() - side, getMeasuredHeight() - (last ? dp(2) : gap));
         final float[] r = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.segmentRadii(first, last);
@@ -296,12 +296,19 @@ public class FGPluginCell extends FrameLayout implements Theme.Colorable {
         cardPath.addRoundRect(cardRect, r, Path.Direction.CW);
         cardPaint.setColor(cardColor);
         canvas.drawPath(cardPath, cardPaint);
+        if (!last && gap == 0f && !com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getDisableDividers()) {
+            final boolean rtl = LocaleController.isRTL;
+            canvas.drawRect(rtl ? side : dp(TEXT_LEFT_DP), getMeasuredHeight() - 1,
+                    getMeasuredWidth() - (rtl ? dp(TEXT_LEFT_DP) : side), getMeasuredHeight(), dividerPaint);
+        }
     }
 
     @Override
     public void setPressed(boolean pressed) {
         super.setPressed(pressed);
-        com.th3nekit.finegram.preferences.helpers.FGM3Expressive.animatePress(this, pressed, 0.975f);
+        if (com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled()) {
+            com.th3nekit.finegram.preferences.helpers.FGM3Expressive.animatePress(this, pressed, 0.975f);
+        }
     }
 
     public static class Factory extends UItem.UItemFactory<FGPluginCell> {

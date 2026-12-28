@@ -165,9 +165,9 @@
     <string name="FGP_Appearance_Desc">Шрифты, иконки, аватарки, шапка и боковое меню</string>
     <string name="FGP_Folders_Desc">Вид и расположение панели папок</string>
     <string name="FGP_BottomTabs_Desc">Состав и порядок нижних вкладок</string>
-    <string name="FGP_MessagesProfiles_Desc">Профиль в стиле iOS, ID и DC, Premium-эмодзи</string>
+    <string name="FGP_MessagesProfiles_Desc">Профиль в стиле iOS, ID и DC, цвета и карточки</string>
     <string name="FGP_Chats_Desc">Шапка и поле ввода, жесты, медиа в переписке</string>
-    <string name="FGP_Messages_Desc">Пузыри, меню сообщения, свайпы и реакции</string>
+    <string name="FGP_Messages_Desc">Пузыри, время, ответы, меню и реакции</string>
     <string name="FGP_MessagesFilter_Desc">Фильтр сообщений и защита от спама</string>
     <string name="FGP_Camera_Desc">Движок камеры, кружки и объективы</string>
     <string name="FGP_Privacy_Desc">Блокировка, скрытие переписок и защита данных</string>
@@ -224,7 +224,7 @@
     <string name="FG_ProfileModern">Профиль в стиле iOS</string>
     <string name="FG_ProfileModernDesc">Круглые стеклянные кнопки, имя по центру, уровень отдельной кнопкой. Если выключить, вернётся прежний вид профиля</string>
     <string name="FG_ProfileAccentPage">Акцентный фон профиля</string>
-    <string name="FG_ProfileAccentPageDesc">Страница и карточки профиля окрашиваются в цвет фото или цвета профиля, в тёмной и светлой теме</string>
+    <string name="FG_ProfileAccentPageDesc">Страница профиля окрашивается в цвет фото или цвета профиля, в тёмной и светлой теме</string>
     <string name="FG_Ink_Title">Невидимые чернила</string>
     <string name="FG_Ink_Capsule">Капсула времени</string>
     <string name="FG_Ink_CapsuleLocked">Откроется %1$s, через %2$s</string>
@@ -960,8 +960,8 @@
     <string name="FG_AllowScreenshots_Desc">Снимает запрет на снимки экрана в секретных чатах.</string>
     <string name="FG_DimDeleted">Приглушать удалённые</string>
     <string name="FG_PseudoForward">Пересылать из закрытых чатов</string>
-    <string name="FG_PseudoForward_Desc">Разрешить пересылку содержимого сообщений из чатов с запретом пересылки.</string>
-    <string name="FG_PseudoForward_NotLoaded">Часть медиа ещё не скачана. Откройте его в чате и перешлите снова.</string>
+    <string name="FG_PseudoForward_Desc">Сообщения из чатов с запретом пересылки отправляются от вашего имени: с тем же текстом, оформлением, фото и файлами. Недостающие файлы скачаются сами</string>
+    <string name="FG_PseudoForward_NotLoaded">Часть сообщений скопировать не удалось. Проверьте связь и перешлите их снова</string>
     <string name="FG_KeepEdits">Хранить историю правок</string>
     <string name="FG_KeepEdits_Desc">Сохранять прежние версии изменённых сообщений. Открываются из меню сообщения → «История правок».</string>
     <string name="FG_Ghost_Exception_On">Не прятаться в этом чате</string>
@@ -1093,7 +1093,7 @@
     <string name="FG_RoundFx">Эффекты кружка</string>
     <string name="FG_RoundFxHeader">Эффекты кружков</string>
     <string name="FG_RoundBlur">Размытие фона</string>
-    <string name="FG_RoundBlur_Desc">Камера отделяет вас от фона и мягко размывает его — и в превью, и в записи</string>
+    <string name="FG_RoundBlur_Desc">Камера отделяет вас от фона и мягко размывает его в предпросмотре и в записи</string>
     <string name="FG_RoundLight">Студийный свет</string>
     <string name="FG_RoundLight_Desc">Мягкий свет на лице, тёплый тон кожи и приглушённый фон</string>
     <string name="FG_RoundBlurStrength">Сила размытия</string>

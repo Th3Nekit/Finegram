@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.community;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -53,8 +55,8 @@ public class CommunityArrowDrawable extends Drawable {
 
         canvas.drawCircle(cx, cy, dp(40 / 6f), Theme.fillingPaint(ColorUtils.setAlphaComponent(bgColor, alpha)));
         DrawableUtils.setBounds(arrowDrawable, cx, cy, Gravity.CENTER);
-        canvas.translate(0, dp(0.66f));
         canvas.save();
+        canvas.translate(0, dp(0.66f));
         canvas.rotate(90, cx, cy);
         DrawableUtils.drawWithScale(canvas, arrowDrawable, 0.8f);
         canvas.restore();

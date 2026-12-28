@@ -59,6 +59,7 @@ public final class TgwsDomains {
 
     private static final long REFRESH_INTERVAL_MS = 2L * 60 * 60 * 1000;
 
+    private static final long RETRY_INTERVAL_MS = 15L * 60 * 1000;
     private static final int FETCH_TIMEOUT_MS = 5_000;
 
     private static final int MIN_VALID = 3;
@@ -67,6 +68,7 @@ public final class TgwsDomains {
     private static final AtomicBoolean launchRefreshDone = new AtomicBoolean(false);
 
     private static volatile List<String> cached;
+    private static volatile long triedAt;
 
     private TgwsDomains() {}
 
@@ -121,7 +123,7 @@ public final class TgwsDomains {
     }
 
     static String decode(String source) {
-        String line = source.trim().toLowerCase();
+        String line = source.trim().toLowerCase(java.util.Locale.ROOT);
         if (!line.endsWith(".com")) {
             return line.endsWith(".co.uk") ? line : null;
         }
@@ -153,6 +155,7 @@ public final class TgwsDomains {
     }
 
     public static void refreshIfStale() {
+        if (triedAt != 0L && android.os.SystemClock.elapsedRealtime() - triedAt < RETRY_INTERVAL_MS) return;
         SharedPreferences prefs = FGBypassConfig.prefs();
         long last = prefs.getLong(KEY_FETCHED, 0);
         long now = System.currentTimeMillis();
@@ -162,6 +165,7 @@ public final class TgwsDomains {
 
     private static void startRefresh(SharedPreferences prefs, long now) {
         if (!fetching.compareAndSet(false, true)) return;
+        triedAt = android.os.SystemClock.elapsedRealtime();
         final Thread worker = new Thread(() -> {
             try {
                 LinkedHashSet<String> merged = new LinkedHashSet<>();

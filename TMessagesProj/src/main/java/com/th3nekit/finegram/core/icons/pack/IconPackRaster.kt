@@ -62,8 +62,10 @@ internal object IconPackRaster {
             val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             output.density = source.displayMetrics.densityDpi
             if (!content.isEmpty) {
-                val scale = minOf((target.right - target.left) / content.width(),
-                    (target.bottom - target.top) / content.height())
+                val scale = minOf(
+                    maxOf(target.right - target.left, target.bottom - target.top) / maxOf(content.width(), content.height()),
+                    width.toFloat() / content.width(),
+                    height.toFloat() / content.height())
                 val left = (target.left + target.right - content.width() * scale) / 2f - content.left * scale
                 val top = (target.top + target.bottom - content.height() * scale) / 2f - content.top * scale
                 Canvas(output).drawBitmap(artwork, null,

@@ -20,6 +20,7 @@ object FinegramPlayerConfig {
     const val COVER_FLAT = 0
     const val COVER_TILT = 1
     const val COVER_VINYL = 2
+    const val COVER_COOKIE = 3
 
     const val BACKGROUND_ARTWORK = 0
     const val BACKGROUND_LIVE = 1
@@ -40,6 +41,7 @@ object FinegramPlayerConfig {
     const val PROGRESS_WAVE = 1
     const val PROGRESS_NONE = 2
 
+    var materialPlayer by sharedPreferences.boolean("FG_PlayerMaterial", true)
     var fullscreenPlayer by sharedPreferences.boolean("FG_PlayerFullscreen", true)
     var coverStyle by sharedPreferences.int("FG_PlayerCoverStyle", COVER_FLAT)
     var coverBreath by sharedPreferences.boolean("FG_PlayerCoverBreath", true)
@@ -51,7 +53,9 @@ object FinegramPlayerConfig {
     var lyricsFollow by sharedPreferences.boolean("FG_PlayerLyricsFollow", true)
     var lyricsOffsetMs by sharedPreferences.int("FG_PlayerLyricsOffsetMs", 0)
 
+    var miniPlayerMaterial by sharedPreferences.boolean("FG_MiniPlayerMaterial", true) { !FinegramAppearanceConfig.classicAppearance }
     var miniPlayerShowCover by sharedPreferences.boolean("FG_MiniPlayerShowCover", true)
+    var miniPlayerRing by sharedPreferences.boolean("FG_MiniPlayerRing", true)
     var miniPlayerNextTrack by sharedPreferences.boolean("FG_MiniPlayerNextTrack", true)
     var miniPlayerGlass by sharedPreferences.boolean("FG_MiniPlayerGlass", true) { !FinegramAppearanceConfig.classicAppearance }
     var miniPlayerArtworkTint by sharedPreferences.boolean("FG_MiniPlayerArtworkTint", true)
@@ -71,6 +75,7 @@ object FinegramPlayerConfig {
     var profileRoundCover by sharedPreferences.boolean("FG_ProfileMusicRoundCover", false)
     var profileProgress by sharedPreferences.int("FG_ProfileMusicProgress", PROGRESS_LINE)
     var profileEqualizer by sharedPreferences.boolean("FG_ProfileMusicEqualizer", true)
+    var profileDance by sharedPreferences.boolean("FG_ProfileMusicDance", true)
 
     @JvmStatic
     fun liveBackground(): Boolean = background == BACKGROUND_LIVE

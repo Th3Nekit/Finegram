@@ -87,7 +87,7 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
                     stopSelf(startId);
                 }
             } else {
-                stopSelf(startId);
+                refuse(startId);
             }
             return START_NOT_STICKY;
         }
@@ -98,7 +98,7 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
         long id = intent.getLongExtra(EXTRA_REQUEST, -1);
         FGClientUpdates.Update candidate = FGClientUpdates.deserialize(intent.getStringExtra(EXTRA_UPDATE));
         if (candidate == null || !FGUpdateDownload.isCurrent(id)) {
-            if (requestId < 0) stopSelf(startId);
+            if (requestId < 0) refuse(startId);
             return START_NOT_STICKY;
         }
         update = candidate;
@@ -137,6 +137,16 @@ public final class FGUpdateService extends Service implements FGUpdateDownload.L
             detach();
             stopSelf();
         }
+    }
+
+    private void refuse(int startId) {
+        try {
+            foreground(notification(FGUpdateDownload.getState(), FGUpdateDownload.Phase.VERIFYING));
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+            else stopForeground(true);
+        } catch (RuntimeException ignored) {
+        }
+        stopSelf(startId);
     }
 
     private void pauseAndStop() {

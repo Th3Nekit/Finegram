@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.messenger.utils;
 
 import android.graphics.ColorMatrix;
@@ -43,6 +45,18 @@ public class RenderNodeEffects {
         }
 
         return saturationUpX4Effect;
+    }
+
+    private static RenderEffect glassSaturationEffect;
+
+    public static RenderEffect getGlassSaturationRenderEffect() {
+        if (!com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getGlassContrast()) {
+            return getSaturationX3RenderEffect();
+        }
+        if (glassSaturationEffect == null) {
+            glassSaturationEffect = createSaturationXRenderEffect(1.6f);
+        }
+        return glassSaturationEffect;
     }
 
     public static RenderEffect createSaturationXRenderEffect(float x) {

@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -7,6 +9,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+
+import com.th3nekit.finegram.core.icons.FGUIResources;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MediaDataController;
@@ -60,6 +64,7 @@ public class TopViewCell extends LinearLayout implements Theme.Colorable {
         textView.setTextColor(Theme.getColor(titleView.getVisibility() == View.VISIBLE ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider));
         textView.setLinkTextColor(Theme.getColor(Theme.key_chat_messageLinkIn, resourcesProvider));
 
+        updateStaticIcon(false);
         imageView.setLayoutParams(LayoutHelper.createLinear(imageSize, imageSize, Gravity.CENTER, 0, titleView.getVisibility() == View.VISIBLE ? 0 : 9, 0, 9));
     }
     @Override
@@ -82,14 +87,29 @@ public class TopViewCell extends LinearLayout implements Theme.Colorable {
     private int lastIconResId;
     public void setEmoji(int iconResId) {
         if (lastIconResId != iconResId) {
+            staticIconResId = 0;
             imageView.setImageDrawable(new RLottieDrawable(lastIconResId = iconResId, dp(90), dp(90)));
             imageView.getImageReceiver().setAutoRepeat(2);
         }
     }
+    private int staticIconResId;
+    private int staticIconColor;
     public void setEmojiStatic(int iconResId) {
-        if (lastIconResId != iconResId) {
-            imageView.clearImage();
-            imageView.setImageResource(lastIconResId = iconResId);
+        final boolean changed = lastIconResId != iconResId || staticIconResId != iconResId;
+        lastIconResId = staticIconResId = iconResId;
+        updateStaticIcon(changed);
+    }
+
+    private void updateStaticIcon(boolean force) {
+        if (staticIconResId == 0) return;
+        final int color = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        if (!force && staticIconColor == color) return;
+        staticIconColor = color;
+        imageView.clearImage();
+        if (getResources() instanceof FGUIResources) {
+            imageView.setImageDrawable(((FGUIResources) getResources()).getLargeDrawable(staticIconResId, dp(90), color));
+        } else {
+            imageView.setImageResource(staticIconResId, color);
         }
     }
 

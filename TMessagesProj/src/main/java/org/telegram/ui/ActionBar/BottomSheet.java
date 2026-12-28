@@ -1693,6 +1693,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             return;
         }
         float progress = dimBehindAlpha > 0 ? Math.min(1f, Math.max(0f, alpha / (float) dimBehindAlpha)) : 0f;
+        if (dismissed) {
+            progress = Math.max(0f, (progress - 0.4f) / 0.6f);
+        }
         int maxRadius = Math.min(42, dp(14));
         int radius = Math.round(maxRadius * progress);
         if (radius != lastWindowBlurRadius) {

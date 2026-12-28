@@ -24,7 +24,8 @@ public final class VlessLease {
             "public_key", "short_id", "fingerprint", "flow"));
     private final String ip, uuid, security, hostname, publicKey, shortId, fingerprint, flow;
     private final int port;
-    private final long expiresAtMs, deadlineNanos;
+    private static final long GRACE_MS = 180_000L;
+    private final long expiresAtMs, refreshAtMs, deadlineNanos;
 
     private VlessLease(JSONObject j, long now) throws Exception {
         Iterator<?> keys = j.keys();
@@ -33,6 +34,7 @@ public final class VlessLease {
         long expires = number(j, "expires_at");
         if (expires <= now / 1000 + 5 || expires > now / 1000 + 86400) throw invalid();
         expiresAtMs = expires * 1000;
+        refreshAtMs = expiresAtMs - Math.min(300_000L, (expiresAtMs - now) / 3);
         deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(expiresAtMs - now);
         ip = literalIp(string(j, "server_ip"));
         long p = number(j, "port");
@@ -85,6 +87,14 @@ public final class VlessLease {
 
     long expiresAtMs() {
         return expiresAtMs;
+    }
+
+    long refreshAtMs() {
+        return refreshAtMs;
+    }
+
+    boolean holds() {
+        return VlessLeaseAuth.now() < expiresAtMs + GRACE_MS;
     }
 
     public boolean isValid() {

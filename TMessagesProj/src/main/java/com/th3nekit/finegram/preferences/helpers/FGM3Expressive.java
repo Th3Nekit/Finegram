@@ -54,10 +54,10 @@ public final class FGM3Expressive {
         int bg = canvas(provider);
         boolean dark = isDark(provider);
         if (dark) {
-            if (ColorUtils.calculateLuminance(base) < 0.035 || ColorUtils.calculateContrast(base, bg) < 1.15) {
-                return ColorUtils.blendARGB(0xFF141418, primary(provider), 0.06f);
+            if (ColorUtils.calculateLuminance(base) < ColorUtils.calculateLuminance(bg) || ColorUtils.calculateContrast(base, bg) < 1.08) {
+                return ColorUtils.blendARGB(bg, Color.WHITE, 0.07f);
             }
-            return ColorUtils.blendARGB(base, primary(provider), 0.04f);
+            return base;
         }
         if (ColorUtils.calculateLuminance(base) > 0.96 && ColorUtils.calculateContrast(base, bg) < 1.08) {
             return 0xFFFFFFFF;
@@ -109,6 +109,13 @@ public final class FGM3Expressive {
             } catch (Throwable ignored) {
             }
         }
+        int bg = canvas(provider);
+        for (int key : keys) {
+            int c = ColorUtils.setAlphaComponent(Theme.getColor(key, provider), 255);
+            if (ColorUtils.calculateContrast(c, bg) >= 4.5) {
+                return c;
+            }
+        }
         return dark ? FALLBACK_DARK_PRIMARY : FALLBACK_LIGHT_PRIMARY;
     }
 
@@ -147,10 +154,27 @@ public final class FGM3Expressive {
 
     public static float[] segmentRadii(boolean first, boolean last) {
         float outer = AndroidUtilities.dpf2(CARD_OUTER_RADIUS_DP);
-        float inner = AndroidUtilities.dpf2(CARD_INNER_RADIUS_DP);
+        float inner = isExpressiveListsEnabled() ? AndroidUtilities.dpf2(CARD_INNER_RADIUS_DP) : 0f;
         float top = first ? outer : inner;
         float bottom = last ? outer : inner;
         return new float[]{top, top, top, top, bottom, bottom, bottom, bottom};
+    }
+
+    public static int segmentGap() {
+        return isExpressiveListsEnabled() ? AndroidUtilities.dp(SEGMENT_GAP_DP) : 0;
+    }
+
+    public static int accentContainer(Theme.ResourcesProvider provider) {
+        return isExpressiveListsEnabled() ? primaryContainer(provider) : container(provider);
+    }
+
+    public static int tileColor(Theme.ResourcesProvider provider) {
+        return isExpressiveListsEnabled() ? containerHigh(provider)
+                : ColorUtils.blendARGB(container(provider), Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider), 0.06f);
+    }
+
+    public static float tileRadius() {
+        return isExpressiveListsEnabled() ? CHIP_RADIUS_DP : 12f;
     }
 
     public static Drawable roundedSelector(float[] radii, int fill, int rippleColor) {

@@ -19,6 +19,7 @@ import org.telegram.messenger.SharedConfig;
 
 import com.th3nekit.finegram.net.bypass.FGBypassConfig;
 import com.th3nekit.finegram.net.bypass.WsBypassCore;
+import com.th3nekit.finegram.net.outbound.FGOutboundLink;
 import com.th3nekit.finegram.net.outbound.FGSubscriptionManager;
 import org.telegram.proxy.ProxySettings;
 
@@ -83,6 +84,7 @@ public final class ProxyController {
         }
         if (info.settings.getType() == org.telegram.proxy.ProxySettings.Type.OUTBOUND) {
             String link = info.settings.getSecret();
+            if (FGOutboundLink.isConfig(link)) return "Xray";
             return link != null && link.regionMatches(true, 0, "vless://", 0, 8) ? "VLESS" : "Hysteria2";
         }
         if (info.settings.getType() == org.telegram.proxy.ProxySettings.Type.WEB) {

@@ -132,6 +132,14 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         this(context, fromLanguage, toLanguage, text, entities, null, 0, false, null, resourcesProvider);
     }
 
+    private static ArrayList<TLRPC.MessageEntity> entitiesInside(ArrayList<TLRPC.MessageEntity> entities, CharSequence text) {
+        if (entities == null || text == null) return null;
+        for (TLRPC.MessageEntity entity : entities) {
+            if (entity.offset < 0 || entity.length < 0 || entity.offset + entity.length > text.length()) return null;
+        }
+        return entities;
+    }
+
     private TranslateAlert2(
         Context context,
         String fromLanguage, String toLanguage,
@@ -146,6 +154,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         fixNavigationBar();
 
         this.reqText = text;
+        this.reqMessageEntities = entitiesInside(entities, text);
         this.reqPeer = peer;
         this.reqMessageId = messageId;
         this.reqSum = sum;
@@ -326,7 +335,7 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
         }
 
         final String method = MessagesController.getInstance(currentAccount).config.translationsManualEnabled.get();
-        if ("alternative".equalsIgnoreCase(method)) {
+        if (!com.th3nekit.finegram.chats.translator.FGTranslation.active() && "alternative".equalsIgnoreCase(method)) {
             translateAlt();
             return;
         }
@@ -416,8 +425,10 @@ public class TranslateAlert2 extends BottomSheet implements NotificationCenter.N
             req.text.add(textWithEntities);
         }
         req.to_lang = normalizeLanguage(lang);
-        reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
+        final String requestedLanguage = toLanguage;
+        reqId = com.th3nekit.finegram.chats.translator.FGTranslation.send(currentAccount, req, java.util.Collections.singletonList(textWithEntities), (res, err) -> {
             AndroidUtilities.runOnUIThread(() -> {
+                if (!TextUtils.equals(requestedLanguage, toLanguage)) return;
                 reqId = null;
                 if (err != null && "TRANSLATIONS_DISABLED_ALT".equalsIgnoreCase(err.text)) {
                     translateAlt();

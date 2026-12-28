@@ -37,6 +37,7 @@ public final class FGVpnDetector {
     private static final int CAPTURE_PROBE_TIMEOUT_MS = 400;
     private static final long CAPTURE_RECHECK_ACTIVE_MS = 15_000L;
     private static final long CAPTURE_RECHECK_IDLE_MS = 30_000L;
+    private static final long CAPTURE_RECHECK_BACKGROUND_MS = 60_000L;
     private static final AtomicBoolean captureProbeRunning = new AtomicBoolean();
     private static final AtomicBoolean captureTickScheduled = new AtomicBoolean();
     private static volatile boolean captureActive;
@@ -167,16 +168,15 @@ public final class FGVpnDetector {
     }
 
     private static void scheduleCaptureTick() {
-        if (!captureActive && !leanInstalled()) return;
+        boolean background = ApplicationLoader.mainInterfacePaused;
+        if (!captureActive && (background || !leanInstalled())) return;
         if (!captureTickScheduled.compareAndSet(false, true)) return;
         AndroidUtilities.runOnUIThread(() -> {
             captureTickScheduled.set(false);
             if (captureActive || !ApplicationLoader.mainInterfacePaused) {
                 refreshCaptureAsync();
-            } else {
-                scheduleCaptureTick();
             }
-        }, captureActive ? CAPTURE_RECHECK_ACTIVE_MS : CAPTURE_RECHECK_IDLE_MS);
+        }, background ? CAPTURE_RECHECK_BACKGROUND_MS : captureActive ? CAPTURE_RECHECK_ACTIVE_MS : CAPTURE_RECHECK_IDLE_MS);
     }
 
     public static void start() {
@@ -220,6 +220,10 @@ public final class FGVpnDetector {
             }
         }
         refreshCaptureAsync();
+    }
+
+    public static void onAppResume() {
+        if (started) refreshCaptureAsync();
     }
 
     public static void recheckNow() {

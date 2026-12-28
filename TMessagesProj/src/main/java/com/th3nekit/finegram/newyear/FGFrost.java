@@ -96,7 +96,7 @@ public final class FGFrost {
         bitmapPaint.setAlpha((int) (255 * alpha));
         canvas.drawBitmap(bitmap, null, dst, bitmapPaint);
         canvas.restore();
-        if (regrowing) host.postInvalidateDelayed(48);
+        if (regrowing) host.postInvalidateDelayed(48 - SystemClock.uptimeMillis() % 48);
     }
 
     public void melt(float x, float y) {

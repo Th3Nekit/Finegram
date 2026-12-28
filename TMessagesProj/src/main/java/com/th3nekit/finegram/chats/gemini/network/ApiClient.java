@@ -101,7 +101,15 @@ public class ApiClient {
         int errorResponseCode = 0;
         String errorResponseMessage;
 
-        if (connection == null || connection.getErrorStream() == null) return;
+        if (connection == null || connection.getErrorStream() == null) {
+            AndroidUtilities.runOnUIThread(() -> new AlertDialog.Builder(context, AlertDialog.ALERT_TYPE_MESSAGE, resourcesProvider)
+                    .setTitle(getString(R.string.CP_GeminiAI_Header))
+                    .setMessage(getString(R.string.ErrorOccurred))
+                    .setPositiveButton(getString(R.string.OK), null)
+                    .create()
+                    .show());
+            return;
+        }
         try {
             BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getErrorStream()));
             StringBuilder errorJsonString = new StringBuilder();

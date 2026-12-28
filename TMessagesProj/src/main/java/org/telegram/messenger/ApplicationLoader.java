@@ -198,6 +198,10 @@ public class ApplicationLoader extends Application {
         return null;
     }
 
+    private static boolean isAccountUsed(int account) {
+        return account == 0 || account == UserConfig.selectedAccount || UserConfig.isValidAccount(account);
+    }
+
     public static void postInitApplication() {
         if (applicationInited || applicationContext == null) {
             return;
@@ -226,6 +230,7 @@ public class ApplicationLoader extends Application {
 
                     boolean isSlow = FinegramCoreConfig.INSTANCE.getSlowNetworkMode();
                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                        if (!ConnectionsManager.hasInstance(a)) continue;
                         ConnectionsManager.getInstance(a).checkConnection();
                         FileLoader.getInstance(a).onNetworkChanged(isSlow);
                     }
@@ -282,8 +287,9 @@ public class ApplicationLoader extends Application {
             if (com.th3nekit.finegram.net.bypass.FGBypassConfig.enabled
                     && com.th3nekit.finegram.net.bypass.FGBypassLocations.AUTO.equals(
                             com.th3nekit.finegram.net.bypass.FGBypassLocations.selectedId())) {
-                AndroidUtilities.runOnUIThread(() ->
-                        com.th3nekit.finegram.net.bypass.FGBypassLocations.measureAll(null), 6000);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!mainInterfacePaused) com.th3nekit.finegram.net.bypass.FGBypassLocations.measureAll(null);
+                }, 6000);
             }
         } catch (Throwable ignored) {
         }
@@ -302,6 +308,7 @@ public class ApplicationLoader extends Application {
 
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             UserConfig.getInstance(a).loadConfig();
+            if (!isAccountUsed(a)) continue;
             MessagesController.getInstance(a);
             if (a == 0) {
                 SharedConfig.pushStringStatus = "__FIREBASE_GENERATING_SINCE_" + ConnectionsManager.getInstance(a).getCurrentTime() + "__";
@@ -332,6 +339,7 @@ public class ApplicationLoader extends Application {
 
         MediaController.getInstance();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!isAccountUsed(a)) continue;
             ContactsController.getInstance(a).checkAppAccount();
             DownloadController.getInstance(a);
         }

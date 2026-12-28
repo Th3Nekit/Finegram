@@ -177,6 +177,10 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
         this.delegate = delegate;
     }
 
+    private static boolean expressive() {
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
+    }
+
     private int accent() {
         return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primary(resourcesProvider);
     }
@@ -194,7 +198,7 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
         statsView.setText(stats);
         statsView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
 
-        styleChip(storeChip, store, storeIcon, true, accent);
+        styleChip(storeChip, store, storeIcon, expressive(), accent);
         styleChip(installChip, install, installIcon, false, accent);
         styleChip(updatesChip, updates, updatesIcon, updatesHighlighted, accent);
 
@@ -211,10 +215,10 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
     private Drawable chipBackground(boolean filled, int accent) {
         int fill = filled
                 ? accent
-                : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.containerHigh(resourcesProvider);
+                : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.tileColor(resourcesProvider);
         int ripple = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.ripple(resourcesProvider, filled);
         return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.pillSelector(fill, ripple,
-                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CHIP_RADIUS_DP);
+                com.th3nekit.finegram.preferences.helpers.FGM3Expressive.tileRadius());
     }
 
     private void styleChip(TextView chip, CharSequence text, int icon, boolean filled, int accent) {
@@ -278,7 +282,7 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
             holder.addView(icon, LayoutHelper.createFrame(AVATAR_DP - 4, AVATAR_DP - 4));
             FGPluginIcon.load(icon, spec.icon, AVATAR_DP, () -> placeholder.setVisibility(GONE));
 
-            holder.setRotation(AVATAR_TILT[i % AVATAR_TILT.length]);
+            holder.setRotation(expressive() ? AVATAR_TILT[i % AVATAR_TILT.length] : 0f);
             final int right = (count - 1 - i) * AVATAR_STEP_DP;
             stackView.addView(holder, LayoutHelper.createFrameRelatively(AVATAR_DP, AVATAR_DP,
                     Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, right, 0));
@@ -286,7 +290,7 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
     }
 
     private int sectionColor() {
-        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider);
+        return com.th3nekit.finegram.preferences.helpers.FGM3Expressive.accentContainer(resourcesProvider);
     }
 
     @Override
@@ -319,9 +323,11 @@ public class FGPluginsHeroCell extends FrameLayout implements Theme.Colorable {
     protected void onDraw(Canvas canvas) {
         float inset = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.SECTION_INSET_DP);
         cardRect.set(inset, dp(6), getMeasuredWidth() - inset, getMeasuredHeight() - dp(4));
-        final float radius = dp(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.HERO_RADIUS_DP);
-        cardPaint.setColor(com.th3nekit.finegram.preferences.helpers.FGM3Expressive.primaryContainer(resourcesProvider));
+        final float radius = dp(expressive() ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.HERO_RADIUS_DP
+                : com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP);
+        cardPaint.setColor(sectionColor());
         canvas.drawRoundRect(cardRect, radius, radius, cardPaint);
+        if (!expressive()) return;
         final int curAccent = accent();
         if (glowWidth != getMeasuredWidth() || glowAccent != curAccent) {
             glowWidth = getMeasuredWidth();

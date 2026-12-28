@@ -39,10 +39,10 @@ public final class FGSubscriptionMetadata {
             try {
                 for (String part : info.split(";")) {
                     String[] pair = part.trim().split("=", 2);
-                    if (pair.length != 2) throw new IllegalArgumentException();
+                    if (pair.length != 2) continue;
                     String key = pair[0].trim().toLowerCase(Locale.ROOT);
                     String value = pair[1].trim();
-                    if (!value.matches("[0-9]{1,19}") || values.containsKey(key)) throw new IllegalArgumentException();
+                    if (!value.matches("[0-9]{1,19}") || values.containsKey(key)) continue;
                     values.put(key, Long.parseLong(value));
                 }
             } catch (RuntimeException ignored) {

@@ -2665,6 +2665,24 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
 
     private boolean retainedReadDialog;
 
+    private void keepUnlocked(BaseFragment fragment) {
+        if (!openedForSelect && fragment instanceof ChatActivity && fragment.getArguments() != null && fragment.getArguments().getLong("chat_id") == chatId) {
+            getChatsPasswordHelper().rememberUnlocked(0, chatId, 0);
+        }
+    }
+
+    @Override
+    public boolean presentFragment(BaseFragment fragment) {
+        keepUnlocked(fragment);
+        return super.presentFragment(fragment);
+    }
+
+    @Override
+    public boolean presentFragment(BaseFragment fragment, boolean removeLast) {
+        keepUnlocked(fragment);
+        return super.presentFragment(fragment, removeLast);
+    }
+
     @Override
     public boolean onFragmentCreate() {
         getMessagesController().loadFullChat(chatId, 0, true);

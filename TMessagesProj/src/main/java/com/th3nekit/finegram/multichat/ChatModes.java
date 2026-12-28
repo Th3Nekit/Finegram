@@ -2,6 +2,8 @@
 
 package com.th3nekit.finegram.multichat;
 
+import org.telegram.tgnet.TLRPC;
+import org.telegram.messenger.AndroidUtilities;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
@@ -30,7 +32,6 @@ public final class ChatModes {
     private static final WeakHashMap<BaseFragment, Binding> bindings = new WeakHashMap<>();
     private static final WeakHashMap<Activity, Map<Integer, WeakReference<BaseFragment>>> results = new WeakHashMap<>();
     private static final WeakHashMap<Activity, Map<Integer, WeakReference<BaseFragment>>> permissions = new WeakHashMap<>();
-
 
     private ChatModes() {}
 
@@ -190,7 +191,7 @@ public final class ChatModes {
         final boolean floating;
         Bundle first;
         long firstDialog, firstTopic;
-        boolean continuing, finished;
+        boolean continuing, finished, profileRequested;
         WeakReference<Activity> waitingActivity;
         android.view.ViewTreeObserver.OnPreDrawListener drawListener;
         android.view.ViewTreeObserver.OnWindowFocusChangeListener focusListener;
@@ -265,9 +266,31 @@ public final class ChatModes {
             if (!presenter.presentFragment(picker, presenter != source.get())) cancel();
         }
 
+        void loadProfile(BaseFragment presenter, TLRPC.User user) {
+            boolean[] shown = {false};
+            Runnable show = () -> {
+                if (shown[0]) return;
+                shown[0] = true;
+                if (finished || presenter.isFinishing() || presenter.getParentActivity() == null) cancel();
+                else explainFloating(presenter);
+            };
+            MessagesController.getInstance(account).loadFullUser(user, presenter.getClassGuid(), true,
+                    full -> AndroidUtilities.runOnUIThread(show, 60));
+            AndroidUtilities.runOnUIThread(show, 4000);
+        }
+
         void explainFloating(BaseFragment presenter) {
             if (!valid()) { hint(presenter, R.string.FG_ChatMode_Unavailable); cancel(); return; }
             FloatingChatData.Target target = new FloatingChatData.Target(account, owner, firstDialog, firstTopic);
+            if (!profileRequested && android.os.Build.VERSION.SDK_INT >= 26 && firstDialog > 0 && !target.valid()
+                    && target.unavailableReason() == R.string.FG_Floating_DataUnavailable) {
+                TLRPC.User user = MessagesController.getInstance(account).getUser(firstDialog);
+                if (user != null) {
+                    profileRequested = true;
+                    loadProfile(presenter, user);
+                    return;
+                }
+            }
             int reason = android.os.Build.VERSION.SDK_INT < 26 ? R.string.FG_Floating_AndroidRequired
                     : !target.valid() ? target.unavailableReason() : 0;
             if (reason != 0) {

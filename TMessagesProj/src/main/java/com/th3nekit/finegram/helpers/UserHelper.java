@@ -22,15 +22,13 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
-import java.util.Date;
-import java.util.Locale;
 
 import com.th3nekit.finegram.core.FinegramLogger;
 
@@ -64,7 +62,7 @@ public class UserHelper {
     }
 
     private static String formatCreationDate(String prefix, long timestamp) {
-        String formattedDate = formatDateTime(timestamp, true);
+        String formattedDate = LocaleController.formatYearMont(timestamp / 1000L, true);
 
         return switch (prefix) {
             case "~" -> LocaleController.formatString(R.string.FG_RegistrationDateApproximately, formattedDate);
@@ -81,7 +79,13 @@ public class UserHelper {
         String formattedDateValue;
 
         if (regDateFromTelegram != null && !TextUtils.isEmpty(regDateFromTelegram)) {
-            formattedDateValue = regDateFromTelegram;
+            String shown;
+            try {
+                shown = org.telegram.ui.Cells.UserInfoCell.displayDate(regDateFromTelegram);
+            } catch (Exception e) {
+                shown = regDateFromTelegram;
+            }
+            formattedDateValue = shown;
         } else {
             formattedDateValue = calculateDateFromJson(userId);
         }
@@ -94,7 +98,7 @@ public class UserHelper {
         );
     }
 
-    private static String calculateDateFromJson(long userId) {
+    private static synchronized String calculateDateFromJson(long userId) {
         if (profileDateDataList.isEmpty()) {
             loadData();
         }
@@ -121,46 +125,10 @@ public class UserHelper {
         if (userId <= 1000000) {
             return formatCreationDate("=", 1380326400000L);
         }
-        return formatCreationDate(">", 1711889200000L);
+        return formatCreationDate(">", profileDateDataList.get(profileDateDataList.size() - 1).date() * 1000L);
     }
 
     public record ProfileDateData(long id, long date) {
-    }
-
-    private static String formatDateTime(long timestamp, boolean useToday) {
-        try {
-            Calendar calNow = Calendar.getInstance();
-            Calendar calDate = Calendar.getInstance();
-            calDate.setTimeInMillis(timestamp);
-
-            int dayNow = calNow.get(Calendar.DAY_OF_YEAR);
-            int yearNow = calNow.get(Calendar.YEAR);
-
-            int dayDate = calDate.get(Calendar.DAY_OF_YEAR);
-            int yearDate = calDate.get(Calendar.YEAR);
-
-            SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm", Locale.getDefault());
-            SimpleDateFormat monthYearFormat = new SimpleDateFormat("MMMM, yyyy", Locale.getDefault());
-            SimpleDateFormat fullFormat = new SimpleDateFormat("d MMMM, yyyy", Locale.getDefault());
-
-            if (useToday && yearNow == yearDate) {
-                if (dayNow == dayDate) {
-                    return "Today at " + timeFormat.format(new Date(timestamp));
-                } else if (dayNow - 1 == dayDate) {
-                    return "Yesterday at " + timeFormat.format(new Date(timestamp));
-                }
-            }
-
-            if (Math.abs(calNow.getTimeInMillis() - timestamp) < 31536000000L) {
-                return monthYearFormat.format(new Date(timestamp));
-            } else {
-                return fullFormat.format(new Date(timestamp));
-            }
-
-        } catch (Exception e) {
-            FinegramLogger.e(e);
-            return "LOC_ERR";
-        }
     }
 
     public static void addBirthdayEvent(Activity parentActivity, long userID) {
@@ -184,7 +152,7 @@ public class UserHelper {
                 intent.putExtra("allDay", true);
                 intent.putExtra("rrule", (CharSequence) stringBuilder);
                 intent.putExtra("endTime", cal.getTimeInMillis() + 60 * 60 * 1000);
-                intent.putExtra("title",  "Birthday of " + userFull.user.first_name);
+                intent.putExtra("title",  LocaleController.getString(R.string.ContactBirthday) + ": " + UserObject.getUserName(userFull.user));
                 parentActivity.startActivity(intent);
             } catch (Exception ignored) {}
         }

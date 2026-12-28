@@ -42,7 +42,6 @@ import org.telegram.ui.ProfileActivity;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 
-
 public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
 
     public static final int ROLE_UNKNOWN = -1;
@@ -201,7 +200,6 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
         }
 
         boolean isLastInGroup = position == getItemCount() - 1 || isNextItemBoundary;
-
 
         boolean expressive = com.th3nekit.finegram.preferences.helpers.FGM3Expressive.isExpressiveListsEnabled();
         int cornerRadius = dp(expressive ? com.th3nekit.finegram.preferences.helpers.FGM3Expressive.CARD_OUTER_RADIUS_DP : config.cornerRadiusDp);
@@ -492,7 +490,6 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
             }
         }
     }
-
 
     public static boolean isMd3ContainersEnabled() {
         return true;

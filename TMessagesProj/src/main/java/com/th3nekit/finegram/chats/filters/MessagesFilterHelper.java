@@ -157,30 +157,18 @@ public class MessagesFilterHelper {
         return foldForSearch(s, true).text;
     }
 
-    public CharSequence obfuscatePreview(CharSequence text) {
-        if (text == null || text.length() == 0) return text;
-        List<String> keywords = getKeywords();
-        if (keywords.isEmpty()) return text;
-        String original = text.toString();
-        boolean translit = FinegramMessagesConfig.INSTANCE.getMsgFiltersDetectTranslit();
-        FoldedText folded = foldForSearch(original, translit);
-        StringBuilder sb = new StringBuilder(text.toString());
-        for (String kw : keywords) {
-            if (kw == null || kw.isEmpty()) continue;
-            int from = 0;
-            while (true) {
-                int idx = indexOfCodePointSafe(folded.text, kw, from);
-                if (idx < 0) break;
-                int originalStart = folded.originalOffset(idx);
-                int originalEnd = folded.originalOffset(idx + kw.length());
-                int[] expanded = expandWordBoundary(original, originalStart, originalEnd);
-                for (int p = expanded[0]; p < expanded[1] && p < sb.length(); p++) {
-                    sb.setCharAt(p, OBFUSCATE_GLYPHS[p % OBFUSCATE_GLYPHS.length]);
-                }
-                from = idx + kw.length();
+    public String hideInPreview(MessageObject msg, CharSequence text) {
+        if (text == null) return "";
+        StringBuilder out = new StringBuilder(text);
+        ArrayList<TLRPC.MessageEntity> own = msg != null && msg.messageOwner != null ? msg.messageOwner.entities : null;
+        for (TLRPC.MessageEntity entity : addSpoilerEntities(msg, text, own)) {
+            if (!(entity instanceof TLRPC.TL_messageEntitySpoiler)) continue;
+            int end = Math.min(out.length(), entity.offset + entity.length);
+            for (int p = Math.max(0, entity.offset); p < end; p++) {
+                out.setCharAt(p, OBFUSCATE_GLYPHS[p % OBFUSCATE_GLYPHS.length]);
             }
         }
-        return sb.toString();
+        return out.toString();
     }
 
     public static int[] expandWordBoundary(CharSequence text, int start, int end) {
@@ -221,6 +209,8 @@ public class MessagesFilterHelper {
 
     private Set<Long> cachedChatWhitelist = Collections.emptySet();
     private Set<Long> cachedChatBlacklist = Collections.emptySet();
+    private Set<Long> cachedExcluded = Collections.emptySet();
+    private String cachedExcludedSource;
     private String cachedChatWhitelistSource;
     private String cachedChatBlacklistSource;
     private String cachedChatWhitelistIdentity;
@@ -337,14 +327,17 @@ public class MessagesFilterHelper {
     }
 
     private boolean isInExcluded(long dialogId, int account) {
-        ArrayList<String> excluded = getArrayList(account, EXCLUDED_LIST_KEY);
-        if (excluded.isEmpty()) return false;
-        
-        String s = String.valueOf(dialogId);
-        if (excluded.contains(s)) return true;
-        if (dialogId > 0 && excluded.contains("-" + s)) return true;
-        if (dialogId < 0 && excluded.contains(String.valueOf(-dialogId))) return true;
-        return false;
+        String raw = FinegramMessagesConfig.msgFiltersChatList(EXCLUDED_LIST_KEY, account);
+        if (TextUtils.isEmpty(raw)) return false;
+        final Set<Long> excluded;
+        synchronized (lock) {
+            if (!raw.equals(cachedExcludedSource)) {
+                cachedExcluded = Collections.unmodifiableSet(parseChatIdSet(raw));
+                cachedExcludedSource = raw;
+            }
+            excluded = cachedExcluded;
+        }
+        return excluded.contains(dialogId) || excluded.contains(-dialogId);
     }
 
     private List<Pattern> getRegexPatterns() {
@@ -694,12 +687,6 @@ public class MessagesFilterHelper {
     public ArrayList<TLRPC.MessageEntity> addSpoilerEntities(MessageObject msg) {
         ArrayList<TLRPC.MessageEntity> base = (msg != null && msg.messageOwner != null) ? msg.messageOwner.entities : null;
         return addSpoilerEntities(msg, base);
-    }
-
-    public CharSequence addSpoilerEntities(CharSequence text) {
-        if (text == null || text.length() == 0) return text;
-        if (!FinegramMessagesConfig.INSTANCE.getEnableMsgFilters()) return text;
-        return obfuscatePreview(text);
     }
 
     private void addSpoilerRunsFor(CharSequence text, ArrayList<TLRPC.MessageEntity> out) {

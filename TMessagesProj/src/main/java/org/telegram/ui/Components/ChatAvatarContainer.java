@@ -647,8 +647,30 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
     }
 
+    private com.th3nekit.finegram.core.ui.glass.FGGlassPress glassPress;
+
+    public void setGlassPress(com.th3nekit.finegram.core.ui.glass.FGGlassPress glassPress) {
+        this.glassPress = glassPress;
+        invalidate();
+    }
+
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        if (glassPress == null || glassPress.getTarget() == com.th3nekit.finegram.core.ui.glass.FGGlassPress.NONE) {
+            return drawContent(canvas, child, drawingTime);
+        }
+        final boolean onAvatar = isCentered() && (child == avatarImageView || child == timeItem || child == communityItem);
+        if (!glassPress.isActive(onAvatar ? com.th3nekit.finegram.core.ui.glass.FGGlassPress.MENU : com.th3nekit.finegram.core.ui.glass.FGGlassPress.CENTER)) {
+            return drawContent(canvas, child, drawingTime);
+        }
+        canvas.save();
+        glassPress.apply(canvas, getX(), getY());
+        final boolean result = drawContent(canvas, child, drawingTime);
+        canvas.restore();
+        return result;
+    }
+
+    private boolean drawContent(Canvas canvas, View child, long drawingTime) {
         if (child == avatarImageView) {
             final boolean hasTimer = timeItem != null && timeItem.getVisibility() == VISIBLE;
             final boolean hasCommunity = communityItem != null && communityItem.getVisibility() == VISIBLE;
@@ -928,12 +950,17 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         final int availableWidth = Math.max(padding, width - dp(((avatarImageView.getVisibility() == VISIBLE || isCentered()) ? 54 : 0) + 16) - backButtonContentOffset);
 
         avatarImageView.measure(MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(avatarSizeInDp) - 2, MeasureSpec.EXACTLY));
-        titleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth - padding, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
+        int textWidth = availableWidth - padding;
+        if (isCentered() && isPreviewMode()) {
+            final int side = leftPadding + avatarImageView.getMeasuredWidth() + 1 + dp(16);
+            textWidth = Math.max(0, Math.min(textWidth, width - side * 2));
+        }
+        titleTextView.measure(MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
 
         if (subtitleTextView != null) {
-            subtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth - padding, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+            subtitleTextView.measure(MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
         } else if (animatedSubtitleTextView != null) {
-            animatedSubtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth - padding, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+            animatedSubtitleTextView.measure(MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
         }
         if (communityItem != null) {
             communityItem.measure(MeasureSpec.makeMeasureSpec(dp(14), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(14), MeasureSpec.EXACTLY));
@@ -1600,7 +1627,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
                     newStatus = FinegramDebugConfig.INSTANCE.getOldTimeStyle() ? LocaleController.formatUserStatus(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null) : LocaleController.formatUserStatusIOS(currentAccount, user, isOnline, allowShorterStatus ? statusMadeShorter : null);
                     useOnlineColor = isOnline[0];
                     if (!TextUtils.isEmpty(user.phone) && !FinegramAppearanceConfig.INSTANCE.getProfileHidePhoneNumber()) {
-                        String phoneCountry = com.th3nekit.finegram.helpers.PhoneCountryHelper.describe(user.phone);
+                        String phoneCountry = com.th3nekit.finegram.helpers.PhoneCountryHelper.flag(user.phone);
                         if (!TextUtils.isEmpty(phoneCountry) && !TextUtils.isEmpty(newStatus)) {
                             newStatus = newStatus + " · " + phoneCountry;
                         }
@@ -2027,7 +2054,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         StringBuilder sb = new StringBuilder();
-        sb.append(titleTextView.getText());
+        sb.append(com.th3nekit.finegram.badges.FGBadgeSpan.strip(titleTextView.getText()));
         if (rightDrawableContentDescription != null) {
             sb.append(", ");
             sb.append(rightDrawableContentDescription);

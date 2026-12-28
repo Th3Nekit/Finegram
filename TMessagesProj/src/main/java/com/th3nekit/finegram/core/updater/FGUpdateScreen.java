@@ -469,6 +469,10 @@ public class FGUpdateScreen extends BaseFragment implements NotificationCenter.N
             }
         } else if (update.document != null) {
             startDocumentDownload();
+        } else if (!TextUtils.isEmpty(update.url)) {
+            Browser.openUrl(getContext(), update.url);
+        } else {
+            checkForUpdates();
         }
     }
 

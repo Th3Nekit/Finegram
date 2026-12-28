@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Business;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -69,7 +71,7 @@ public class ProfileHoursCell extends LinearLayout {
                 FrameLayout line = new FrameLayout(context) {
                     @Override
                     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.max(MeasureSpec.getSize(heightMeasureSpec), dp(60)), MeasureSpec.getMode(heightMeasureSpec)));
+                        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.max(MeasureSpec.getSize(heightMeasureSpec), minHeight()), MeasureSpec.getMode(heightMeasureSpec)));
                     }
                 };
                 line.setMinimumHeight(dp(60));
@@ -163,6 +165,50 @@ public class ProfileHoursCell extends LinearLayout {
         }
 
         setWillNotDraw(false);
+    }
+
+    private boolean modern;
+    private CharSequence modernLabel;
+    private Paint modernSeparatorPaint;
+
+    private int minHeight() {
+        return dp(modern ? 64 : 60);
+    }
+
+    public void setModern(CharSequence label) {
+        modernLabel = label;
+        if (modern) return;
+        modern = true;
+        final boolean rtl = LocaleController.isRTL;
+        for (ViewGroup line : lines) {
+            final MarginLayoutParams params = (MarginLayoutParams) line.getLayoutParams();
+            if (rtl) params.rightMargin = dp(16);
+            else params.leftMargin = dp(16);
+        }
+        lines[0].setMinimumHeight(minHeight());
+        final FrameLayout.LayoutParams labelParams = (FrameLayout.LayoutParams) labelText[0].getLayoutParams();
+        labelParams.topMargin = dp(11);
+        labelParams.bottomMargin = 0;
+        final FrameLayout.LayoutParams textParams = (FrameLayout.LayoutParams) textView.getLayoutParams();
+        textParams.topMargin = dp(32);
+        textParams.bottomMargin = dp(10);
+        labelText[0].setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        labelText[0].setIncludeFontPadding(false);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        textView.setIncludeFontPadding(false);
+        requestLayout();
+    }
+
+    public void setModernColors(int label, int separator) {
+        if (!modern) return;
+        if (label != 0) {
+            labelText[0].setTextColor(label);
+        } else {
+            ThemeBind.textColor(labelText[0], Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
+        }
+        if (modernSeparatorPaint == null) modernSeparatorPaint = new Paint();
+        modernSeparatorPaint.setColor(separator);
+        invalidate();
     }
 
     protected int processColor(int color) {
@@ -269,7 +315,7 @@ public class ProfileHoursCell extends LinearLayout {
             for (int i = 0; i < 7; ++i) {
                 int weekday = (nowWeekday + i) % 7;
                 if (i == 0) {
-                    labelText[i].setText(getString(R.string.BusinessHoursProfile));
+                    labelText[i].setText(modern ? modernLabel : getString(R.string.BusinessHoursProfile));
                 } else {
                     String dayName = DayOfWeek.values()[weekday].getDisplayName(TextStyle.FULL, LocaleController.getInstance().getCurrentLocale());
                     dayName = dayName.substring(0, 1).toUpperCase() + dayName.substring(1);
@@ -343,6 +389,11 @@ public class ProfileHoursCell extends LinearLayout {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
 
+        if (needDivider && modern) {
+            if (com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getDisableDividers() || modernSeparatorPaint == null) return;
+            canvas.drawRect(dp(16), getMeasuredHeight() - 1, getMeasuredWidth() - dp(16), getMeasuredHeight(), modernSeparatorPaint);
+            return;
+        }
         if (needDivider) {
             Paint dividerPaint = Theme.getThemePaint(Theme.key_paint_divider, resourcesProvider);
             if (dividerPaint == null) dividerPaint = Theme.dividerPaint;
@@ -354,7 +405,7 @@ public class ProfileHoursCell extends LinearLayout {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            expanded ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(Math.max(dp(60), todayLinesCount > 2 || switchText.getVisibility() == View.VISIBLE ? todayLinesHeight + dp(12 + 3) + dp(switchText.getVisibility() == View.VISIBLE ? 21 : 0) : 0) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
+            expanded ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(Math.max(minHeight(), todayLinesCount > 2 || switchText.getVisibility() == View.VISIBLE ? todayLinesHeight + dp(12 + 3) + dp(switchText.getVisibility() == View.VISIBLE ? 21 : 0) : 0) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
         );
     }
 

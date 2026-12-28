@@ -167,9 +167,9 @@
     <string name="FGP_Appearance_Desc">Fonts, icons, avatars, header and side menu</string>
     <string name="FGP_Folders_Desc">Folder bar appearance and position</string>
     <string name="FGP_BottomTabs_Desc">Bottom tabs and their order</string>
-    <string name="FGP_MessagesProfiles_Desc">iOS-style profile, ID and DC, Premium emoji</string>
+    <string name="FGP_MessagesProfiles_Desc">iOS-style profile, ID and DC, colors and cards</string>
     <string name="FGP_Chats_Desc">Header and input field, gestures, media in chats</string>
-    <string name="FGP_Messages_Desc">Bubbles, message menu, swipes and reactions</string>
+    <string name="FGP_Messages_Desc">Bubbles, time, replies, menu and reactions</string>
     <string name="FGP_MessagesFilter_Desc">Message filtering and spam protection</string>
     <string name="FGP_Camera_Desc">Camera engine, round videos and lenses</string>
     <string name="FGP_Privacy_Desc">Privacy, chat locking/hiding, and data protection settings</string>
@@ -228,7 +228,7 @@
     <string name="FG_ProfileModern">iOS-style profile</string>
     <string name="FG_ProfileModernDesc">Round glass buttons, centered name, rating as a separate button. Turn it off to get the previous profile back</string>
     <string name="FG_ProfileAccentPage">Accent profile page</string>
-    <string name="FG_ProfileAccentPageDesc">The profile page and cards take the tint of the photo or profile color, in dark and light themes</string>
+    <string name="FG_ProfileAccentPageDesc">The profile page takes the tint of the photo or profile color, in dark and light themes</string>
     <string name="FG_Ink_Title">Invisible ink</string>
     <string name="FG_Ink_Capsule">Time capsule</string>
     <string name="FG_Ink_CapsuleLocked">Opens %1$s, in %2$s</string>
@@ -960,8 +960,8 @@ Add it to the proxy list?</string>
     <string name="FG_AllowScreenshots_Desc">Removes the screenshot ban in secret chats.</string>
     <string name="FG_DimDeleted">Dim deleted messages</string>
     <string name="FG_PseudoForward">Forward from restricted chats</string>
-    <string name="FG_PseudoForward_Desc">Allow forwarding message content from chats with forwarding restrictions.</string>
-    <string name="FG_PseudoForward_NotLoaded">Some media is not downloaded yet. Open it in the chat and forward again.</string>
+    <string name="FG_PseudoForward_Desc">Messages from chats with restricted forwarding are sent on your behalf with the same text, formatting, photos and files. Missing files are downloaded automatically</string>
+    <string name="FG_PseudoForward_NotLoaded">Some messages could not be copied. Check your connection and forward them again</string>
     <string name="FG_KeepEdits">Keep edit history</string>
     <string name="FG_KeepEdits_Desc">Keep earlier versions of edited messages. Open them from the message menu → “Edit history”.</string>
     <string name="FG_Ghost_Exception_On">Do not hide from this chat</string>

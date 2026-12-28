@@ -116,7 +116,11 @@ public final class FGBypassWake {
             try {
                 FGBypassController controller = FGBypassController.getInstance();
                 if (controller.isRunning()) {
-                    WsBypassCore.getInstance().wakeUp();
+                    if (org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+                        WsBypassCore.getInstance().resetResilienceState();
+                    } else {
+                        WsBypassCore.getInstance().wakeUp();
+                    }
                 } else {
                     controller.ensureStarted();
                 }

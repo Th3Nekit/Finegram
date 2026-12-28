@@ -1814,6 +1814,16 @@ public class StoriesController {
         return !hiddenListStories.isEmpty();
     }
 
+    public boolean hasOthersHiddenStories() {
+        final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
+        for (int i = 0; i < hiddenListStories.size(); i++) {
+            if (DialogObject.getPeerDialogId(hiddenListStories.get(i).peer) != selfId) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void checkExpiredStories() {
         checkExpireStories(dialogListStories);
         checkExpireStories(hiddenListStories);
@@ -2632,7 +2642,14 @@ public class StoriesController {
 
     @NonNull
     public StoriesList getStoriesList(long dialogId, int type) {
+        if (type == StoriesList.TYPE_ARCHIVE && FinegramPrivacyConfig.INSTANCE.getHideArchivedStories()) {
+            return null;
+        }
         return getStoriesList(dialogId, type, -1, true);
+    }
+
+    public StoriesList getArchiveForSelection(long dialogId) {
+        return getStoriesList(dialogId, StoriesList.TYPE_ARCHIVE, -1, true);
     }
 
     @NonNull
@@ -2647,9 +2664,6 @@ public class StoriesController {
 
     @Nullable
     private StoriesList getStoriesList(long dialogId, int type, int albumId, boolean createIfNotExist) {
-        if (type == StoriesList.TYPE_ARCHIVE && FinegramPrivacyConfig.INSTANCE.getHideArchivedStories()) {
-            return null;
-        }
         if (type == StoriesList.TYPE_ALBUMS && albumId > 0) {
             HashMap<Integer, StoriesList> map = storiesAlbumsLists.get(dialogId);
             if (map == null) {

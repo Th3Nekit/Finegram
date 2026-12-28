@@ -58,6 +58,7 @@ public final class VlessLeaseAuth {
         return thread;
     });
 
+    private static final java.util.concurrent.locks.ReentrantLock FLIGHT = new java.util.concurrent.locks.ReentrantLock();
     private static volatile long clockOffsetMs;
 
     private VlessLeaseAuth() {}
@@ -72,24 +73,29 @@ public final class VlessLeaseAuth {
     }
 
     public static VlessLease acquire(int account, String location, BooleanSupplier cancelled) throws Exception {
+        while (!FLIGHT.tryLock(100, TimeUnit.MILLISECONDS)) {
+            if (cancelled.getAsBoolean()) throw unavailable();
+        }
         try {
             return acquire(account, location, cancelled, true);
         } catch (ClockSkew skew) {
             return acquire(account, location, cancelled, false);
+        } finally {
+            FLIGHT.unlock();
         }
     }
 
     private static VlessLease acquire(int account, String location, BooleanSupplier cancelled, boolean correctClock) throws Exception {
         long owner = UserConfig.getInstance(account).getClientUserId();
         long generation = generations.computeIfAbsent(account, key -> new AtomicLong()).get();
-        BooleanSupplier invalid = () -> cancelled.getAsBoolean() || UserConfig.selectedAccount != account
+        BooleanSupplier invalid = () -> cancelled.getAsBoolean()
                 || !UserConfig.getInstance(account).isClientActivated()
                 || UserConfig.getInstance(account).getClientUserId() != owner
                 || generations.get(account).get() != generation;
         if (owner == 0 || invalid.getAsBoolean()) throw unavailable();
         Cached previous = cache.get(account);
         if (previous != null && previous.owner == owner && previous.location.equals(location)
-                && previous.lease.isValid() && System.nanoTime() < previous.refreshAt) return previous.lease;
+                && previous.lease.isValid() && now() < previous.lease.refreshAtMs()) return previous.lease;
 
         JSONObject request = request(owner);
         if (invalid.getAsBoolean()) throw unavailable();
@@ -142,9 +148,7 @@ public final class VlessLeaseAuth {
             String json = verifyResponse(bytes);
             if (invalid.getAsBoolean()) throw unavailable();
             VlessLease lease = VlessLease.parse(json);
-            long expires = new JSONObject(json).getLong("expires_at");
-            long remaining = Math.max(0, expires - now() / 1000 - 120);
-            Cached fresh = new Cached(owner, location, lease, System.nanoTime() + TimeUnit.SECONDS.toNanos(remaining));
+            Cached fresh = new Cached(owner, location, lease);
             if (invalid.getAsBoolean() || !lease.isValid()) throw unavailable();
             cache.put(account, fresh);
             if (invalid.getAsBoolean()) {
@@ -264,11 +268,11 @@ public final class VlessLeaseAuth {
     private static IOException unavailable() { return new IOException("VLESS authorization unavailable"); }
 
     private static final class Cached {
-        final long owner, refreshAt;
+        final long owner;
         final String location;
         final VlessLease lease;
-        Cached(long owner, String location, VlessLease lease, long refreshAt) {
-            this.owner = owner; this.location = location; this.lease = lease; this.refreshAt = refreshAt;
+        Cached(long owner, String location, VlessLease lease) {
+            this.owner = owner; this.location = location; this.lease = lease;
         }
     }
 

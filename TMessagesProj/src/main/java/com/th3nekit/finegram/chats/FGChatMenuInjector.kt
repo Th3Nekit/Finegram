@@ -116,7 +116,7 @@ object FGChatMenuInjector {
         if (isAnyButtonEnabled) headerItem.lazilyAddColoredGap()
 
         if (requireBiometrics) {
-            if (chatActivity.chatsPasswordHelper.shouldRequireBiometrics(currentUser?.id ?: 0, currentChat?.id ?: 0, 0)) {
+            if (chatActivity.chatsPasswordHelper.isChatLocked(currentUser?.id ?: 0) || chatActivity.chatsPasswordHelper.isChatLocked(currentChat?.id ?: 0)) {
                 headerItem.lazilyAddSubItem(
                     ChatActivityHelper.OPTION_DO_NOT_ASK_PASSCODE,
                     R.drawable.msg_secret,

@@ -32,16 +32,39 @@ object FinegramAppearanceConfig {
     var headerTitleMarquee by sharedPreferences.boolean("FG_HeaderTitleMarquee", true)
     var dialogIdentityAnimation by sharedPreferences.boolean("FG_DialogIdentityAnimation", true)
     var hideSearchFiled by sharedPreferences.boolean("AP_HideSearchField", false)
+    var iosSearchBar by sharedPreferences.boolean("FG_IosSearchBar", true) { !classicAppearance }
 
     var sideDrawer by sharedPreferences.boolean("FG_NavigationDrawer", true)
 
-    var bottomTabsWithDrawer by sharedPreferences.boolean("FG_BottomTabsWithDrawer", false)
+    var bottomTabsWithDrawer by sharedPreferences.boolean("FG_BottomTabsWithDrawer", bottomTabsByDefault())
+
+    private fun bottomTabsByDefault(): Boolean {
+        val key = "bottomTabsByDefault"
+        if (!sharedPreferences.contains(key)) {
+            val context = ApplicationLoader.applicationContext
+            val fresh = runCatching {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                info.firstInstallTime == info.lastUpdateTime
+            }.getOrDefault(false)
+            sharedPreferences.edit().putBoolean(key, fresh).apply()
+            return fresh
+        }
+        return sharedPreferences.getBoolean(key, false)
+    }
 
     fun bottomTabsVisible(): Boolean = showMainTabs && (!sideDrawer || bottomTabsWithDrawer)
 
     var sideDrawerRounded by sharedPreferences.boolean("FG_SideDrawerRounded", true)
 
+    var drawerColorful by sharedPreferences.boolean("FG_DrawerColorful", true) { !classicAppearance }
+
     var sideDrawerPhone by sharedPreferences.boolean("FG_SideDrawerPhone", true)
+
+    var whatsNewSection by sharedPreferences.boolean("FG_WhatsNewSection", true)
+    var badges by sharedPreferences.boolean("FG_Badges", true)
+    var badgeAnimation by sharedPreferences.boolean("FG_BadgeAnimation", true)
+    var badgeUnderName by sharedPreferences.boolean("FG_BadgeUnderName", true)
+
     var drawSnowInActionBar by sharedPreferences.boolean("AP_DrawSnowInActionBar", false)
 
     const val ICON_REPLACE_NONE = 0
@@ -94,6 +117,7 @@ object FinegramAppearanceConfig {
     const val SWITCH_TELEGRAM = 0
     const val SWITCH_ONE_UI = 1
     const val SWITCH_MATERIAL3 = 2
+    const val SWITCH_IOS = 3
 
     var switchStyle by sharedPreferences.int("AP_SwitchStyle", SWITCH_MATERIAL3)
 
@@ -136,6 +160,7 @@ object FinegramAppearanceConfig {
             sharedPreferences.edit().putBoolean("FG_SearchInTabs", value).apply()
         }
     var showMainTabsTitle by sharedPreferences.boolean("AP_ShowMainTabsTitle", true)
+    var tabBarLens by sharedPreferences.boolean("FG_TabBarLens", true) { !classicAppearance }
     var mainTabsForceOpenChats by sharedPreferences.boolean("AP_MainTabsForceOpenChats", false)
 
     var showSeconds by sharedPreferences.boolean("CP_ShowSeconds", false)
@@ -144,6 +169,7 @@ object FinegramAppearanceConfig {
     var replyCustomColors by sharedPreferences.boolean("CP_ReplyCustomColors", SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE)
     var replyBackgroundEmoji by sharedPreferences.boolean("CP_ReplyBackgroundEmoji", SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE)
     var profileHidePhoneNumber by sharedPreferences.boolean("CP_ProfileHidePhoneNumber", true)
+    var phoneCountry by sharedPreferences.boolean("FG_PhoneCountry", true)
     var profileChannelPreview by sharedPreferences.boolean("CP_ProfileChannelPreview", true)
 
     const val ID_DC_NONE = 0
@@ -158,6 +184,7 @@ object FinegramAppearanceConfig {
     var profileBackgroundEmoji by sharedPreferences.boolean("CP_ProfileBackgroundEmoji", SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_AVERAGE)
     var profileColorFade by sharedPreferences.boolean("FG_ProfileColorFade", true)
     var profileAccentPage by sharedPreferences.boolean("FG_ProfileAccentPage", true)
+    var profileTintCards by sharedPreferences.boolean("FG_ProfileTintCards", true)
     var profileModern by sharedPreferences.boolean("FG_ProfileModern", true) { !classicAppearance }
     var profileButtonLabels by sharedPreferences.boolean("FG_ProfileButtonLabels", false)
 

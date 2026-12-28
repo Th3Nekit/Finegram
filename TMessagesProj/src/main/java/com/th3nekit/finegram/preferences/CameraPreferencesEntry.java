@@ -45,7 +45,6 @@ import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
 public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
 
-
     private final int disableAttachCameraRow = 1;
     private final int cameraAspectRatioRow = 2;
 
@@ -84,6 +83,7 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
     private final int roundBlurRow = 1411;
     private final int roundLightRow = 1412;
     private final int roundBlurStrengthRow = 1413;
+    private final int roundFxFaceOnlyRow = 1414;
 
     private boolean expandedCameraEnhancementsSection = false;
 
@@ -192,6 +192,8 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(roundLightRow, applyNewSpan(getString(R.string.FG_RoundLight)),
                         getString(R.string.FG_RoundLight_Desc))
                 .setChecked(FinegramCameraConfig.INSTANCE.getRoundStudioLight()));
+        items.add(SettingsHelper.asSwitchCG(roundFxFaceOnlyRow, getString(R.string.FG_RoundFxFaceOnly), getString(R.string.FG_RoundFxFaceOnly_Desc))
+                .setChecked(FinegramCameraConfig.INSTANCE.getRoundFxFaceOnly()));
         items.add(UItem.asShadow(getString(R.string.FG_RoundFx_Desc)));
 
         items.add(SettingsHelper.asSwitchCG(roundWatermarkRow, getString(R.string.FG_RoundWatermark),
@@ -606,6 +608,9 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
             com.th3nekit.finegram.camera.roundfx.FGRoundFx fx = com.th3nekit.finegram.camera.roundfx.FGRoundFx.shared();
             fx.setLightEnabled(!FinegramCameraConfig.INSTANCE.getRoundStudioLight());
             SettingsHelper.updateCheckState(view, FinegramCameraConfig.INSTANCE.getRoundStudioLight());
+        } else if (item.id == roundFxFaceOnlyRow) {
+            FinegramCameraConfig.INSTANCE.setRoundFxFaceOnly(!FinegramCameraConfig.INSTANCE.getRoundFxFaceOnly());
+            SettingsHelper.updateCheckState(view, FinegramCameraConfig.INSTANCE.getRoundFxFaceOnly());
         } else if (item.id == roundBlurStrengthRow) {
             final ArrayList<String> labels = new ArrayList<>();
             for (int i = 0; i < 3; i++) {
@@ -728,7 +733,6 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
             default -> getString(R.string.Disable);
         };
     }
-
 
     @Override
     public ArrayList<UItem> collectItemsForSearch() {

@@ -94,7 +94,37 @@ public final class FGGhost {
     public static final int PASS = 0;
     public static final int DROP = 1;
 
-    private static boolean on() {
+    public static void toggle() {
+        final boolean enable = !on();
+        FinegramPrivacyConfig.INSTANCE.setGhostMode(enable);
+        if (enable) hideDefaultsIfEmpty();
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(
+                org.telegram.messenger.NotificationCenter.mainUserInfoChanged);
+        org.telegram.ui.Components.BulletinFactory.global().createSimpleBulletin(
+                org.telegram.messenger.R.raw.chats_infotip,
+                org.telegram.messenger.LocaleController.getString(enable
+                        ? org.telegram.messenger.R.string.FG_GhostShortcut_Enabled
+                        : org.telegram.messenger.R.string.FG_Ghost_Disabled)).show();
+    }
+
+    public static void hideDefaultsIfEmpty() {
+        final FinegramPrivacyConfig config = FinegramPrivacyConfig.INSTANCE;
+        if (config.getGhostHideOnline() || config.getGhostHideTyping() || config.getGhostHideReading()
+                || config.getGhostHideStoryViews() || config.getGhostOfflineAfterSend()) return;
+        config.setGhostHideOnline(true);
+        config.setGhostHideTyping(true);
+        config.setGhostHideReading(true);
+    }
+
+    public static int toggleTitle() {
+        return on() ? org.telegram.messenger.R.string.FG_Ghost_TurnOff : org.telegram.messenger.R.string.FG_Ghost_TurnOn;
+    }
+
+    public static boolean showsOwnLastSeen() {
+        return on() && FinegramPrivacyConfig.INSTANCE.getGhostHideOnline() && FinegramPrivacyConfig.INSTANCE.getOwnLastSeen();
+    }
+
+    public static boolean on() {
         return FinegramPrivacyConfig.INSTANCE.getGhostMode();
     }
 
@@ -176,6 +206,21 @@ public final class FGGhost {
             if (request instanceof TLRPC.TL_messages_readDiscussion) {
                 return peerId(((TLRPC.TL_messages_readDiscussion) request).peer);
             }
+            if (request instanceof TLRPC.TL_messages_readSavedHistory) {
+                return peerId(((TLRPC.TL_messages_readSavedHistory) request).parent_peer);
+            }
+            if (request instanceof TL_stories.TL_stories_readStories) {
+                return peerId(((TL_stories.TL_stories_readStories) request).peer);
+            }
+            if (request instanceof TL_stories.TL_stories_incrementStoryViews) {
+                return peerId(((TL_stories.TL_stories_incrementStoryViews) request).peer);
+            }
+            if (request instanceof TLRPC.TL_messages_setEncryptedTyping) {
+                return secretId(((TLRPC.TL_messages_setEncryptedTyping) request).peer);
+            }
+            if (request instanceof TLRPC.TL_messages_readEncryptedHistory) {
+                return secretId(((TLRPC.TL_messages_readEncryptedHistory) request).peer);
+            }
             if (request instanceof TLRPC.TL_channels_readMessageContents) {
                 final TLRPC.TL_channels_readMessageContents typed = (TLRPC.TL_channels_readMessageContents) request;
                 return typed.channel == null ? 0 : -typed.channel.channel_id;
@@ -183,6 +228,10 @@ public final class FGGhost {
         } catch (Throwable ignored) {
         }
         return 0;
+    }
+
+    private static long secretId(TLRPC.TL_inputEncryptedChat peer) {
+        return peer == null ? 0 : org.telegram.messenger.DialogObject.makeEncryptedDialogId(peer.chat_id);
     }
 
     private static long peerId(TLRPC.InputPeer peer) {
@@ -206,6 +255,7 @@ public final class FGGhost {
                 || request instanceof TLRPC.TL_channels_readHistory
                 || request instanceof TLRPC.TL_messages_readDiscussion
                 || request instanceof TLRPC.TL_messages_readEncryptedHistory
+                || request instanceof TLRPC.TL_messages_readSavedHistory
                 || request instanceof TLRPC.TL_channels_readMessageContents
                 || request instanceof TLRPC.TL_messages_readMessageContents;
     }
@@ -224,6 +274,9 @@ public final class FGGhost {
         return request instanceof TLRPC.TL_messages_sendMessage
                 || request instanceof TLRPC.TL_messages_sendMedia
                 || request instanceof TLRPC.TL_messages_sendMultiMedia
+                || request instanceof TLRPC.TL_messages_sendEncrypted
+                || request instanceof TLRPC.TL_messages_sendEncryptedFile
+                || request instanceof TLRPC.TL_messages_sendEncryptedMultiMedia
                 || request instanceof TLRPC.TL_messages_forwardMessages
                 || request instanceof TLRPC.TL_messages_sendInlineBotResult
                 || request instanceof TLRPC.TL_messages_editMessage

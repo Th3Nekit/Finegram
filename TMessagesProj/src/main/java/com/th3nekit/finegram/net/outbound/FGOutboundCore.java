@@ -104,7 +104,9 @@ public final class FGOutboundCore {
 
     private static void startOnWorker(String link, long request, IntConsumer onReady) {
         if (request != requests.get()) return;
-        if ((server != null || xray != null && xray.isAlive()) && link != null && link.equals(runningLink)) {
+        final FGOutboundLink.Parsed parsed = isSupported() ? FGOutboundLink.parse(link) : null;
+        final boolean throughXray = parsed != null && throughXray(parsed, link);
+        if ((throughXray ? xray != null && xray.isAlive() : server != null) && link != null && link.equals(runningLink)) {
             readyRequest = request;
             runningCallback = onReady;
             notifyReady(request, onReady, credentials.port);
@@ -119,13 +121,12 @@ public final class FGOutboundCore {
             return;
         }
 
-        final FGOutboundLink.Parsed parsed = FGOutboundLink.parse(link);
         if (parsed == null) {
             FinegramLogger.e("FGOutbound", () -> "ссылка не разобралась");
             notifyReady(request, onReady, 0);
             return;
         }
-        if (parsed.xray != null) {
+        if (throughXray) {
             startXrayOnWorker(link, parsed, request, onReady);
             return;
         }
@@ -189,7 +190,7 @@ public final class FGOutboundCore {
                 return;
             }
             final FGOutboundCredentials startedCredentials = FGOutboundCredentials.create(free);
-            started = FGXrayProcess.start(parsed.xray, startedCredentials, FGOutboundCore::onXrayExit,
+            started = FGXrayProcess.start(parsed.template(), startedCredentials, FGOutboundCore::onXrayExit,
                     () -> request != requests.get());
             if (request != requests.get()) {
                 started.close();
@@ -200,7 +201,7 @@ public final class FGOutboundCore {
             runningLink = link;
             runningCallback = onReady;
             readyRequest = request;
-            FinegramLogger.d("FGOutbound", () -> "xray поднят: XHTTP, SOCKS на " + free);
+            FinegramLogger.d("FGOutbound", () -> "xray поднят: " + parsed.kind + ", SOCKS на " + free);
             notifyReady(request, onReady, free);
         } catch (Throwable t) {
             FinegramLogger.e("FGOutbound", () -> "xray не поднялся: " + t.getClass().getSimpleName());
@@ -213,6 +214,26 @@ public final class FGOutboundCore {
             }
             notifyReady(request, onReady, 0);
         }
+    }
+
+    private static boolean throughXray(FGOutboundLink.Parsed parsed, String link) {
+        return parsed.outbound == null || parsed.hasChoice() && FGOutboundChoice.xray(link);
+    }
+
+    public static boolean hasOtherCore(String link) {
+        final FGOutboundLink.Parsed parsed = isSupported() ? FGOutboundLink.parse(link) : null;
+        return parsed != null && parsed.hasChoice();
+    }
+
+    public static void switchCore(String link) {
+        worker.execute(() -> {
+            FGOutboundChoice.remember(link, !FGOutboundChoice.xray(link));
+            final IntConsumer callback = runningCallback;
+            final long request = readyRequest;
+            if (callback != null && link.equals(runningLink) && requests.compareAndSet(request, request + 1)) {
+                startOnWorker(link, request + 1, callback);
+            }
+        });
     }
 
     private static void onXrayExit(FGXrayProcess exited) {
@@ -307,12 +328,13 @@ public final class FGOutboundCore {
         }
     }
 
-    public static Probe startProbe(String link) {
+    public static Probe startProbe(String link, boolean otherCore) {
         if (Thread.currentThread().isInterrupted()) return null;
         if (!isSupported()) return null;
         final FGOutboundLink.Parsed parsed = FGOutboundLink.parse(link);
         if (parsed == null) return null;
-        if (parsed.xray != null) return startXrayProbe(parsed);
+        if (otherCore && !parsed.hasChoice()) return null;
+        if (throughXray(parsed, link) != otherCore) return startXrayProbe(parsed);
         Probe probe = null;
         try {
             setup();
@@ -343,7 +365,7 @@ public final class FGOutboundCore {
             if (free == 0) return null;
             final FGOutboundCredentials startedCredentials = FGOutboundCredentials.create(free);
             final AtomicReference<Probe> owner = new AtomicReference<>();
-            final FGXrayProcess started = FGXrayProcess.start(parsed.xray, startedCredentials, exited -> {
+            final FGXrayProcess started = FGXrayProcess.start(parsed.template(), startedCredentials, exited -> {
                 final Probe running = owner.get();
                 if (running != null) running.close();
             });

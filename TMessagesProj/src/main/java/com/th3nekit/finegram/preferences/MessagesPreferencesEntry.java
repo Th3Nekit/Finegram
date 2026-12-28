@@ -13,12 +13,21 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import static com.th3nekit.finegram.preferences.helpers.SettingsHelper.applyNewSpan;
 
+import android.content.Context;
+import android.text.InputType;
+import android.util.TypedValue;
 import android.view.View;
+import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.IconBackgroundColors;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.TranscribeButton;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -29,10 +38,13 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.th3nekit.finegram.chats.gemini.GeminiButtonsLayout;
+import com.th3nekit.finegram.chats.translator.FGTranslation;
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 import com.th3nekit.finegram.core.helpers.DeeplinkHelper;
 import com.th3nekit.finegram.helpers.ui.PopupHelper;
+import com.th3nekit.finegram.preferences.cells.MessageStylePreview;
 import com.th3nekit.finegram.preferences.helpers.AlertDialogSwitchers;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
 
@@ -40,17 +52,28 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
 
     private final int messageMenuRow = 1, messageSizeRow = 2, directShareRow = 3,
             wideMessagesLayoutRow = 4, hideTimeOnStickersRow = 5, showForwardDateRow = 6, pencilIconForEditedRow = 7,
-            hideBubbleTailRow = 19, renderFormulasRow = 20, quoteImageRow = 21;
+            hideBubbleTailRow = 19, renderFormulasRow = 20;
 
     private final int geminiSettingsRow = 8, voiceTranscriptionRow = 9;
 
-    private final int messageFilterRow = 10, leftBottomBtnRow = 11, doubleTapRow = 12, slideActionRow = 13, deleteForAllRow = 14;
+    private final int messageFilterRow = 10, leftBottomBtnRow = 11, doubleTapRow = 12, slideActionRow = 13, deletionRow = 14;
 
     private final int reactionsOverlayRow = 15, reactionAnimationRow = 16, tapsOnPremiumStickersRow = 17, premiumStickersAutoplayRow = 18;
 
     private final int localPremiumEmojisRow = 22;
     private final int largePhotosRow = 23;
+    private final int stickerCornersRow = 26;
+    private final int translatorRow = 27, deeplKeyRow = 28;
+    private final int timeWithSecondsRow = 29, premiumStatusRow = 30, replyBackgroundRow = 31, replyColorRow = 32, replyEmojiRow = 33;
     private final int confirmVoiceBeforeSendRow = 24, confirmRoundBeforeSendRow = 25;
+
+    private MessageStylePreview preview;
+
+    @Override
+    public View createView(Context context) {
+        preview = null;
+        return super.createView(context);
+    }
 
     @Override
     protected CharSequence getTitle() {
@@ -62,6 +85,30 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asButton(messageMenuRow, R.drawable.msg_list, getString(R.string.CP_MessageMenu)).slug(DeeplinkHelper.DeepLinksRepo.FG_Message_Menu));
         items.add(UItem.asButton(messageSizeRow, R.drawable.msg_photo_settings, getString(R.string.CP_Messages_Size)).slug("bubbleSize"));
         items.add(UItem.asButton(directShareRow, R.drawable.msg_share, getString(R.string.DirectShare)).slug("directShare"));
+        items.add(UItem.asShadow(null));
+
+        if (adapter != null) {
+            if (preview == null) {
+                preview = new MessageStylePreview(getContext(), this);
+            }
+            items.add(UItem.asCustom(preview));
+        }
+        items.add(UItem.asHeader(getString(R.string.CP_CustomizeMessage)));
+        items.add(SettingsHelper.asSwitchCG(timeWithSecondsRow, getString(R.string.CP_ShowSeconds), getString(R.string.CP_ShowSeconds_Desc))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getShowSeconds())
+        .slug("timeWithSeconds"));
+        items.add(SettingsHelper.asSwitchCG(premiumStatusRow, getString(R.string.CP_DisablePremiumStatuses), getString(R.string.CP_DisablePremiumStatuses_Desc))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getDisablePremiumStatuses())
+        .slug("premiumStatus"));
+        items.add(SettingsHelper.asSwitchCG(replyBackgroundRow, getString(R.string.CP_ReplyBackground))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getReplyBackground())
+        .slug("replyBackground"));
+        items.add(SettingsHelper.asSwitchCG(replyColorRow, getString(R.string.CP_ReplyCustomColors))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getReplyCustomColors())
+        .slug("replyColor"));
+        items.add(SettingsHelper.asSwitchCG(replyEmojiRow, getString(R.string.CP_ReplyBackgroundEmoji))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getReplyBackgroundEmoji())
+        .slug("replyEmoji"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
@@ -91,10 +138,13 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(renderFormulasRow, getString(R.string.FG_Formulas), getString(R.string.FG_Formulas_Desc))
                 .setChecked(FinegramChatsConfig.INSTANCE.getRenderFormulas())
         );
-        items.add(SettingsHelper.asSwitchCG(quoteImageRow, getString(R.string.FG_Quote_Setting), getString(R.string.FG_Quote_Setting_Desc))
-                .setChecked(FinegramMessagesConfig.INSTANCE.getCreateQuoteImage())
-        );
         items.add(UItem.asShadow(null));
+
+        items.add(UItem.asHeader(getString(R.string.FG_StickerCorners)));
+        items.add(UItem.asIntSlideView(0, 0, FinegramMessagesConfig.INSTANCE.getStickerCorners(), 48,
+                (where, value) -> value == 0 ? getString(R.string.FG_Off) : String.valueOf(value),
+                FinegramMessagesConfig.INSTANCE::setStickerCorners).setId(stickerCornersRow));
+        items.add(UItem.asShadow(getString(R.string.FG_StickerCorners_Desc)));
 
         items.add(
                 SettingsActivity.SettingCell.Factory.of(
@@ -105,6 +155,13 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
         .slug(DeeplinkHelper.DeepLinksRepo.FG_Gemini));
         items.add(UItem.asButton(voiceTranscriptionRow, getString(R.string.CP_GeminiAI_VoiceTranscriptionProvider), getTranscriptionProviderValue()).slug("vttProvider"));
         items.add(UItem.asShadow(null));
+
+        items.add(UItem.asButton(translatorRow, getString(R.string.FG_Translator), FGTranslation.title(FinegramMessagesConfig.INSTANCE.getTranslator())).slug("translator"));
+        if (FinegramMessagesConfig.INSTANCE.getTranslator() == FinegramMessagesConfig.TRANSLATOR_DEEPL) {
+            items.add(UItem.asButton(deeplKeyRow, getString(R.string.FG_Translator_DeeplKey),
+                    getString(FGTranslation.ready(FinegramMessagesConfig.TRANSLATOR_DEEPL) ? R.string.FG_Translator_KeySet : R.string.FG_Translator_KeyMissing)));
+        }
+        items.add(UItem.asShadow(getString(R.string.FG_Translator_Desc)));
 
         items.add(UItem.asHeader(getString(R.string.ActionsChartTitle)));
         items.add(
@@ -119,9 +176,7 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asButton(leftBottomBtnRow, getString(R.string.CP_LeftBottomButtonAction), getLeftBottomButtonValue()).slug("leftButtonAction"));
         items.add(UItem.asButton(doubleTapRow, getString(R.string.CP_DoubleTapAction), getDoubleTapActionValue()).slug("doubleTapAction"));
         items.add(UItem.asButton(slideActionRow, getString(R.string.FG_MsgSlideAction), getSlideActionValue()).slug("slideAction"));
-        items.add(SettingsHelper.asSwitchCG(deleteForAllRow, getString(R.string.CP_DeleteForAll), getString(R.string.CP_DeleteForAll_Desc))
-                .setChecked(FinegramMessagesConfig.INSTANCE.getDeleteForAll())
-        .slug("deleteForAll"));
+        items.add(UItem.asButton(deletionRow, getString(R.string.FG_Deletion_Title)).slug("deletion"));
         items.add(SettingsHelper.asSwitchCG(confirmVoiceBeforeSendRow, getString(R.string.FG_ConfirmVoiceBeforeSend), getString(R.string.FG_ConfirmRecordingBeforeSend_Desc))
                 .setChecked(FinegramMessagesConfig.INSTANCE.getConfirmVoiceBeforeSend())
                 .slug("confirmVoiceBeforeSend"));
@@ -151,7 +206,29 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == confirmVoiceBeforeSendRow) {
+        if (item.id == timeWithSecondsRow) {
+            FinegramAppearanceConfig.INSTANCE.setShowSeconds(!FinegramAppearanceConfig.INSTANCE.getShowSeconds());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getShowSeconds());
+            LocaleController.getInstance().recreateFormatters();
+            getParentLayout().rebuildAllFragmentViews(false, false);
+            if (preview != null) preview.rebind();
+        } else if (item.id == premiumStatusRow) {
+            FinegramAppearanceConfig.INSTANCE.setDisablePremiumStatuses(!FinegramAppearanceConfig.INSTANCE.getDisablePremiumStatuses());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getDisablePremiumStatuses());
+            if (preview != null) preview.refresh();
+        } else if (item.id == replyBackgroundRow) {
+            FinegramAppearanceConfig.INSTANCE.setReplyBackground(!FinegramAppearanceConfig.INSTANCE.getReplyBackground());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getReplyBackground());
+            if (preview != null) preview.refresh();
+        } else if (item.id == replyColorRow) {
+            FinegramAppearanceConfig.INSTANCE.setReplyCustomColors(!FinegramAppearanceConfig.INSTANCE.getReplyCustomColors());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getReplyCustomColors());
+            if (preview != null) preview.refresh();
+        } else if (item.id == replyEmojiRow) {
+            FinegramAppearanceConfig.INSTANCE.setReplyBackgroundEmoji(!FinegramAppearanceConfig.INSTANCE.getReplyBackgroundEmoji());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getReplyBackgroundEmoji());
+            if (preview != null) preview.refresh();
+        } else if (item.id == confirmVoiceBeforeSendRow) {
             FinegramMessagesConfig.INSTANCE.setConfirmVoiceBeforeSend(!FinegramMessagesConfig.INSTANCE.getConfirmVoiceBeforeSend());
             SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getConfirmVoiceBeforeSend());
         } else if (item.id == confirmRoundBeforeSendRow) {
@@ -172,9 +249,6 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
             SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getWideMessagesLayout());
         } else if (item.id == directShareRow) {
             showDirectShareConfigurator(this);
-        } else if (item.id == quoteImageRow) {
-            FinegramMessagesConfig.INSTANCE.setCreateQuoteImage(!FinegramMessagesConfig.INSTANCE.getCreateQuoteImage());
-            SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getCreateQuoteImage());
         } else if (item.id == renderFormulasRow) {
             FinegramChatsConfig.INSTANCE.setRenderFormulas(!FinegramChatsConfig.INSTANCE.getRenderFormulas());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getRenderFormulas());
@@ -195,6 +269,10 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramPreferencesNavigator.INSTANCE.createGemini(this);
         } else if (item.id == voiceTranscriptionRow) {
             showTranscriptionProviderSelector(() -> SettingsHelper.updateButtonValue(view, getTranscriptionProviderValue()));
+        } else if (item.id == translatorRow) {
+            showTranslatorSelector();
+        } else if (item.id == deeplKeyRow) {
+            showDeeplKeyInput();
         } else if (item.id == messageFilterRow) {
             FinegramPreferencesNavigator.INSTANCE.createMessageFilter(this);
         } else if (item.id == leftBottomBtnRow) {
@@ -203,9 +281,8 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
             showDoubleTapSelector(() -> SettingsHelper.updateButtonValue(view, getDoubleTapActionValue()));
         } else if (item.id == slideActionRow) {
             showSlideActionSelector(() -> SettingsHelper.updateButtonValue(view, getSlideActionValue()));
-        } else if (item.id == deleteForAllRow) {
-            FinegramMessagesConfig.INSTANCE.setDeleteForAll(!FinegramMessagesConfig.INSTANCE.getDeleteForAll());
-            SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getDeleteForAll());
+        } else if (item.id == deletionRow) {
+            presentFragment(new DeletionPreferencesEntry());
         } else if (item.id == reactionsOverlayRow) {
             FinegramMessagesConfig.INSTANCE.setDisableReactionsOverlay(!FinegramMessagesConfig.INSTANCE.getDisableReactionsOverlay());
             SettingsHelper.updateCheckState(view, FinegramMessagesConfig.INSTANCE.getDisableReactionsOverlay());
@@ -360,6 +437,51 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
         });
     }
 
+    private void showTranslatorSelector() {
+        ArrayList<String> titles = new ArrayList<>();
+        for (int provider = FinegramMessagesConfig.TRANSLATOR_TELEGRAM; provider <= FinegramMessagesConfig.TRANSLATOR_GEMINI; provider++) {
+            titles.add(FGTranslation.title(provider));
+        }
+        PopupHelper.show(titles, getString(R.string.FG_Translator), FinegramMessagesConfig.INSTANCE.getTranslator(), getContext(), i -> {
+            FinegramMessagesConfig.INSTANCE.setTranslator(i);
+            updateRows(true);
+            if (i == FinegramMessagesConfig.TRANSLATOR_TELEGRAM || FGTranslation.ready(i)) return;
+            if (i == FinegramMessagesConfig.TRANSLATOR_DEEPL) {
+                showDeeplKeyInput();
+            } else {
+                FinegramPreferencesNavigator.INSTANCE.createGemini(this);
+            }
+        });
+    }
+
+    private void showDeeplKeyInput() {
+        final Context context = getContext();
+        if (context == null) return;
+        final EditTextBoldCursor input = new EditTextBoldCursor(context);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        input.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        input.setHintTextColor(getThemedColor(Theme.key_dialogTextHint));
+        input.setHint(getString(R.string.FG_Translator_DeeplKey));
+        input.setText(FinegramMessagesConfig.INSTANCE.getDeeplApiKey());
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        input.setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated));
+        input.setBackground(Theme.createEditTextDrawable(context, true));
+        input.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
+        final FrameLayout box = new FrameLayout(context);
+        box.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 24, 4, 24, 8));
+        showDialog(new AlertDialog.Builder(context, getResourceProvider())
+                .setTitle(getString(R.string.FG_Translator_DeeplKey))
+                .setMessage(getString(R.string.FG_Translator_DeeplKey_Desc))
+                .setView(box)
+                .setPositiveButton(getString(R.string.OK), (dialog, which) -> {
+                    FinegramMessagesConfig.INSTANCE.setDeeplApiKey(input.getText().toString().trim());
+                    updateRows(true);
+                })
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .create());
+    }
+
     private String getDoubleTapActionValue() {
         return switch (FinegramMessagesConfig.INSTANCE.getDoubleTapAction()) {
             case FinegramMessagesConfig.DOUBLE_TAP_ACTION_REACTION -> getString(R.string.Reactions);
@@ -467,7 +589,6 @@ public class MessagesPreferencesEntry extends BaseCGPreferencesEntry {
                 null
         );
     }
-
 
     @Override
     protected String getKey() {

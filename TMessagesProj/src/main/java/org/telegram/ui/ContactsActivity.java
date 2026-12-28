@@ -106,7 +106,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 
 import me.vkryl.android.animator.FactorAnimator;
-import com.th3nekit.finegram.core.FGBiometricPrompt;
 
 public class ContactsActivity extends BaseFragment implements FactorAnimator.Target, NotificationCenter.NotificationCenterDelegate, MainTabsActivity.TabFragmentDelegate, WindowAnimatedInsetsProvider.Listener {
     private static final int ANIMATOR_ID_SECTION_LETTERS = 0;
@@ -488,16 +487,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
                             Bundle args = new Bundle();
                             args.putLong("user_id", user.id);
                             if (getMessagesController().checkCanOpenChat(args, ContactsActivity.this)) {
-                                if (getParentActivity() != null
-                                        && getChatsPasswordHelper().isChatLocked(user.id)
-                                        && getChatsPasswordHelper().shouldRequireBiometricsToOpenChats()
-                                ) {
-                                    FGBiometricPrompt.prompt(getParentActivity(), () -> {
-                                        presentFragment(new ChatActivity(args), needFinishFragment);
-                                    });
-                                } else {
-                                    presentFragment(new ChatActivity(args), false);
-                                }
+                                presentFragment(new ChatActivity(args), false);
                             }
                         }
                     }
@@ -605,16 +595,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
                                 Bundle args = new Bundle();
                                 args.putLong("user_id", user.id);
                                 if (getMessagesController().checkCanOpenChat(args, ContactsActivity.this)) {
-                                    if (getParentActivity() != null
-                                            && getChatsPasswordHelper().isChatLocked(user.id)
-                                            && getChatsPasswordHelper().shouldRequireBiometricsToOpenChats()
-                                    ) {
-                                        FGBiometricPrompt.prompt(getParentActivity(), () -> {
-                                            presentFragment(new ChatActivity(args), needFinishFragment);
-                                        });
-                                    } else {
-                                        presentFragment(new ChatActivity(args), false);
-                                    }
+                                    presentFragment(new ChatActivity(args), false);
                                 }
                             }
                         }

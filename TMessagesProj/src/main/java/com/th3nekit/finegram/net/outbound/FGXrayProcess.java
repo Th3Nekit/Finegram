@@ -10,7 +10,6 @@ package com.th3nekit.finegram.net.outbound;
 
 import android.os.Environment;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 
@@ -70,35 +69,11 @@ final class FGXrayProcess implements AutoCloseable {
         return known > 0;
     }
 
-    static String config(JSONObject outbound, FGOutboundCredentials credentials) throws Exception {
-        final JSONObject root = new JSONObject();
-        root.put("log", new JSONObject().put("loglevel", "warning").put("access", "none").put("dnsLog", false));
-
-        final JSONObject account = new JSONObject();
-        account.put("user", credentials.username);
-        account.put("pass", credentials.password);
-        final JSONObject settings = new JSONObject();
-        settings.put("auth", "password");
-        settings.put("accounts", new JSONArray().put(account));
-        settings.put("udp", false);
-        settings.put("ip", "127.0.0.1");
-        final JSONObject in = new JSONObject();
-        in.put("tag", "in");
-        in.put("listen", "127.0.0.1");
-        in.put("port", credentials.port);
-        in.put("protocol", "socks");
-        in.put("settings", settings);
-        in.put("sniffing", new JSONObject().put("enabled", false));
-        root.put("inbounds", new JSONArray().put(in));
-        root.put("outbounds", new JSONArray().put(new JSONObject(outbound.toString())));
-        return root.toString();
+    static FGXrayProcess start(JSONObject template, FGOutboundCredentials credentials, Consumer<FGXrayProcess> onExit) throws Exception {
+        return start(template, credentials, onExit, () -> false);
     }
 
-    static FGXrayProcess start(JSONObject outbound, FGOutboundCredentials credentials, Consumer<FGXrayProcess> onExit) throws Exception {
-        return start(outbound, credentials, onExit, () -> false);
-    }
-
-    static FGXrayProcess start(JSONObject outbound, FGOutboundCredentials credentials, Consumer<FGXrayProcess> onExit,
+    static FGXrayProcess start(JSONObject template, FGOutboundCredentials credentials, Consumer<FGXrayProcess> onExit,
                                BooleanSupplier cancelled) throws Exception {
         checkCancelled(cancelled);
         final File binary = binary();
@@ -114,7 +89,8 @@ final class FGXrayProcess implements AutoCloseable {
                 throw new IllegalStateException("xray config permissions failed");
             }
             try (OutputStream output = new FileOutputStream(config)) {
-                output.write(config(outbound, credentials).getBytes(StandardCharsets.UTF_8));
+                output.write(FGXrayConfig.build(template, credentials.port, credentials.username, credentials.password)
+                        .toString().getBytes(StandardCharsets.UTF_8));
             }
             checkCancelled(cancelled);
             final ProcessBuilder builder;

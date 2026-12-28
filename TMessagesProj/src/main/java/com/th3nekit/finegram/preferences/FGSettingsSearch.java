@@ -63,6 +63,7 @@ public final class FGSettingsSearch {
             new Screen(MessagesPreferencesEntry::new),
             new Screen(MessageMenuPreferencesEntry::new),
             new Screen(MessageFiltersPreferencesEntry::new),
+            new Screen(DeletionPreferencesEntry::new),
             new Screen(CameraPreferencesEntry::new),
             new Screen(PrivacyPreferencesEntry::new),
             new Screen(com.th3nekit.finegram.preferences.anonymity.SavedMessagesPreferencesEntry::new),
@@ -75,6 +76,7 @@ public final class FGSettingsSearch {
             new Screen(FontsPreferencesEntry::new),
             new Screen(NetworkSpeedPreferencesEntry::new),
             new Screen(FGCardsPreferencesEntry::new),
+            new Screen(com.th3nekit.finegram.badges.ui.FGBadgesPreferencesEntry::new),
             new Screen(PluginsPreferencesEntry::new),
             new Screen(AboutPreferencesEntry::new),
     };

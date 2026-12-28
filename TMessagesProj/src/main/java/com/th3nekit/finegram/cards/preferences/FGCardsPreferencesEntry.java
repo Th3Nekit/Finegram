@@ -2,12 +2,6 @@
  * Licensed under GNU GPL v. 2 or later.
  */            
 /* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
-                                              
-  
-                                                                                                                                                                     
-                                                                                                                                                                    
-                                                         
-   
 
 package com.th3nekit.finegram.cards.preferences;
 
@@ -179,7 +173,6 @@ public class FGCardsPreferencesEntry extends BaseCGPreferencesEntry implements F
         }
     }
 
-
     @Override
     public void onToggle(int pillId, boolean active) {
         if (active) {
@@ -284,7 +277,6 @@ public class FGCardsPreferencesEntry extends BaseCGPreferencesEntry implements F
         });
     }
 
-
     private void showCurrencyPicker(int pillId) {
         ArrayList<String> labels = new ArrayList<>(Arrays.asList(CURRENCIES));
         labels.set(0, LocaleController.getString(R.string.Default));
@@ -294,7 +286,6 @@ public class FGCardsPreferencesEntry extends BaseCGPreferencesEntry implements F
             reload();
         });
     }
-
 
     private void moveToHidden(int pillId) {
         List<Integer> active = FGCardsConfig.getActiveCards();

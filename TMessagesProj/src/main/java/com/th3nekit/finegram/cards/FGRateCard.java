@@ -2,12 +2,6 @@
  * Licensed under GNU GPL v. 2 or later.
  */            
 /* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
-                                              
-  
-                                                                                                                                                                     
-                                                                                                                                                                    
-                                                         
-   
 
 package com.th3nekit.finegram.cards;
 
@@ -171,7 +165,7 @@ public class FGRateCard extends FGCard {
     private static final long RETRY_MAX_MS = 60_000;
     private int retryAttempt = 0;
     private final Runnable retryRunnable = () -> {
-        if (lifecycleAttached && isAttachedToWindow() && errorState) onUpdateData(true);
+        if (lifecycleAttached && isAttachedToWindow() && errorState && getWindowVisibility() == VISIBLE) onUpdateData(true);
     };
 
     private void setErrorState() {

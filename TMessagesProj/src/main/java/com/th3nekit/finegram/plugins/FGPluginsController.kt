@@ -274,7 +274,20 @@ object FGPluginsController {
         }
     }
 
-    private val HEADER = Regex("""^__(\w+)__\s*=\s*["'](.*?)["']""", RegexOption.MULTILINE)
+    private val HEADER = Regex("^\\uFEFF?__(\\w+)__\\s*=\\s*(\"{3}|'{3}|\"|')((?:\\\\[\\s\\S]|(?!\\2)[^\\\\])*)\\2", RegexOption.MULTILINE)
+
+    private fun readHead(input: java.io.InputStream): ByteArray {
+        val buffer = ByteArray(HEAD_SIZE)
+        var size = 0
+        while (size < buffer.size) {
+            val read = input.read(buffer, size, buffer.size - size)
+            if (read < 0) break
+            size += read
+        }
+        return buffer.copyOf(size)
+    }
+
+    private const val HEAD_SIZE = 8192
 
     private fun unescape(raw: String): String {
         if (raw.indexOf(SLASH) < 0) return raw
@@ -308,10 +321,9 @@ object FGPluginsController {
     private fun readHeader(file: File): Plugin? {
         val head = try {
             file.inputStream().use { input ->
-                val buffer = ByteArray(8192)
-                val read = input.read(buffer)
-                if (read <= 0) return null
-                String(buffer, 0, read, Charsets.UTF_8)
+                val head = readHead(input)
+                if (head.isEmpty()) return null
+                String(head, Charsets.UTF_8)
             }
         } catch (e: Throwable) {
             FinegramLogger.e("FGPlugins", { "не прочитать шапку ${file.name}" }, e)
@@ -320,7 +332,7 @@ object FGPluginsController {
 
         val meta = HashMap<String, String>()
         for (match in HEADER.findAll(head)) {
-            meta[match.groupValues[1]] = unescape(match.groupValues[2])
+            meta[match.groupValues[1]] = unescape(match.groupValues[3]).trim()
         }
         val id = meta["id"] ?: return null
         if (!FGPluginFiles.validId(id)) return null
@@ -344,10 +356,7 @@ object FGPluginsController {
         val context = ApplicationLoader.applicationContext ?: return null
         return try {
             val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                val head = ByteArray(8192)
-                val read = input.read(head)
-                if (read <= 0) return null
-                head.copyOfRange(0, read)
+                readHead(input).also { if (it.isEmpty()) return null }
             } ?: return null
             val temp = File.createTempFile("preview-", ".tmp", FGPluginFiles.staging(context.cacheDir))
             try {

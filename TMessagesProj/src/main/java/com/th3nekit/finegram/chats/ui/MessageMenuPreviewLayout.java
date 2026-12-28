@@ -3,7 +3,11 @@
 package com.th3nekit.finegram.chats.ui;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -16,6 +20,8 @@ import android.widget.ScrollView;
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+import org.telegram.ui.Components.ChatScrimPopupContainerLayout;
 import org.telegram.ui.Components.ReactionsContainerLayout;
 
 public final class MessageMenuPreviewLayout extends FrameLayout {
@@ -35,6 +41,8 @@ public final class MessageMenuPreviewLayout extends FrameLayout {
     private final Matrix hitMatrix = new Matrix();
     private final Matrix hitInverse = new Matrix();
     private final float[] hitPoint = new float[2];
+    private final Path menuClip = new Path();
+    private final RectF menuBounds = new RectF();
     private int menuX, menuY, menuWidth, menuHeight;
     private int reactionsX, reactionsY, reactionsWidth, reactionsHeight;
     private int viewportTop, viewportBottom;
@@ -79,6 +87,14 @@ public final class MessageMenuPreviewLayout extends FrameLayout {
         }
         scroller = new ScrollView(context) {
             @Override
+            protected void dispatchDraw(Canvas canvas) {
+                int save = canvas.save();
+                clipMenu(canvas, getScrollY(), getScrollY() + getHeight());
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(save);
+            }
+
+            @Override
             protected void onScrollChanged(int x, int y, int oldX, int oldY) {
                 super.onScrollChanged(x, y, oldX, oldY);
                 if (reactions != null) {
@@ -98,6 +114,27 @@ public final class MessageMenuPreviewLayout extends FrameLayout {
         setClipChildren(true);
     }
 
+    private void clipMenu(Canvas canvas, float top, float bottom) {
+        if (!(menu instanceof ChatScrimPopupContainerLayout)) return;
+        ActionBarPopupWindow.ActionBarPopupWindowLayout popup = ((ChatScrimPopupContainerLayout) menu).getPopupWindowLayout();
+        if (popup == null) return;
+        Rect padding = popup.getPadding();
+        float left = menu.getX() + popup.getX() + padding.left;
+        float right = menu.getX() + popup.getX() + popup.getWidth() - padding.right;
+        float menuTop = menu.getY() + popup.getY() + padding.top;
+        float menuBottom = menu.getY() + popup.getY() + popup.getHeight() - padding.bottom;
+        boolean cutTop = menuTop < top, cutBottom = menuBottom > bottom;
+        if (!cutTop && !cutBottom || menuBottom <= top || menuTop >= bottom) return;
+        float outset = AndroidUtilities.dp(40);
+        float radius = Math.min(AndroidUtilities.dp(30), (Math.min(bottom, menuBottom) - Math.max(top, menuTop)) / 2);
+        menuClip.rewind();
+        menuBounds.set(left, cutTop ? top : menuTop, right, cutBottom ? bottom : menuBottom);
+        menuClip.addRoundRect(menuBounds, radius, radius, Path.Direction.CW);
+        menuClip.addRect(left - outset, cutTop ? top + radius : top - outset,
+                right + outset, cutBottom ? bottom - radius : bottom + outset, Path.Direction.CW);
+        canvas.clipPath(menuClip);
+    }
+
     public void setViewport(int top, int bottom) {
         viewportTop = top;
         viewportBottom = Math.max(top + 1, bottom);
@@ -105,7 +142,7 @@ public final class MessageMenuPreviewLayout extends FrameLayout {
     }
 
     public int getInitialScroll() {
-        return Math.max(0, menuY + menuHeight - viewportBottom);
+        return Math.max(0, Math.min(menuY + menuHeight - viewportBottom, menuY - viewportTop));
     }
 
     public void setMenuPosition(int x, int y, int width, int height) {

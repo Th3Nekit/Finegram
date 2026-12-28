@@ -1,0 +1,35 @@
+uniform shader img;
+
+uniform float2 half_size;
+uniform float radius;
+uniform float thickness;
+uniform float power;
+uniform float dispersion;
+uniform float gloss;
+
+float outline(float2 p) {
+  float2 q = abs(p) - half_size + radius;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+half4 main(in float2 coord) {
+  float2 p = coord - half_size;
+  float d = min(outline(p), 0.0);
+  float edge = clamp(1.0 + d / thickness, 0.0, 1.0);
+  float bend = edge * edge;
+  float2 n = float2(outline(p + float2(1.0, 0.0)) - outline(p - float2(1.0, 0.0)), outline(p + float2(0.0, 1.0)) - outline(p - float2(0.0, 1.0)));
+  n /= max(length(n), 0.0001);
+
+  float2 shift = -n * bend * power;
+  float2 lo = float2(0.5);
+  float2 hi = half_size * 2.0 - 0.5;
+  half4 base = img.eval(clamp(coord + shift, lo, hi));
+  half red = img.eval(clamp(coord + shift * (1.0 + dispersion), lo, hi)).r;
+  half blue = img.eval(clamp(coord + shift * (1.0 - dispersion), lo, hi)).b;
+
+  float rim = edge * edge * edge * edge;
+  half light = half(gloss * rim * (0.3 + 0.7 * abs(dot(n, float2(-0.6, -0.8)))));
+  half alpha = max(base.a, light);
+  half3 color = min(half3(red, base.g, blue) + light, half3(alpha));
+  return half4(color, alpha);
+}

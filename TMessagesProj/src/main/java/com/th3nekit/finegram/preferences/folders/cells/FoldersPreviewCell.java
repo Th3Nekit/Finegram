@@ -155,6 +155,9 @@ public class FoldersPreviewCell extends FrameLayout {
 
                 textPaint.setTypeface(AndroidUtilities.bold());
 
+                final boolean cornerBadge = FinegramAppearanceConfig.INSTANCE.getFolderCornerBadges();
+                final float counterSpace = cornerBadge ? counterProgress * titleProgress : counterProgress;
+
                 for (int i = 0; i < filters.length; i++) {
                     textPaint.setTextSize(dp(15));
 
@@ -174,13 +177,13 @@ public class FoldersPreviewCell extends FrameLayout {
                     Drawable icon = ContextCompat.getDrawable(context, FolderIconHelper.getTabIcon(i == 0 ? allChatsTabIcon : filters[i][1])).mutate();
                     icon.setColorFilter(new PorterDuffColorFilter(ColorUtils.blendARGB(0x00, i == 0 ? textPaint.getColor() : color, iconProgress), PorterDuff.Mode.MULTIPLY));
 
-                    float sw = textPaint.measureText(name) + dp(30 + 4) * iconProgress + (i == 0 ? dpf2(24) * counterProgress : 1) + 14 * (1 - iconProgress) * titleProgress - dp(4) * iconProgress * (1 - titleProgress) * counterProgress;
+                    float sw = textPaint.measureText(name) + dp(30 + 4) * iconProgress + (i == 0 ? dpf2(24) * counterSpace : 1) + 14 * (1 - iconProgress) * titleProgress - dp(4) * iconProgress * (1 - titleProgress) * counterSpace;
                     float itemGap = dp(10);
 
                     if (i == 0) {
                         float chipTop = centerY - chipHeight / 2;
                         float chipBottom = centerY + chipHeight / 2;
-                        float chipRight = startX + sw + dpf2(4) * (1 - titleProgress) * (1 - counterProgress) + dpf2(22);
+                        float chipRight = startX + sw + dpf2(4) * (1 - titleProgress) * (1 - counterSpace) + dpf2(22);
                         float cornerRadius = chipHeight / 2;
 
                         selectorSource.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
@@ -195,7 +198,7 @@ public class FoldersPreviewCell extends FrameLayout {
                             canvas.drawRoundRect(startX, chipTop, chipRight, chipBottom, cornerRadius, cornerRadius, outlinePaint2);
                         }
 
-                        float iconOffset = startX + dpf2(6) * (1 - titleProgress) * (1 - counterProgress) + dpf2(11);
+                        float iconOffset = startX + dpf2(6) * (1 - titleProgress) * (1 - counterSpace) + dpf2(11);
                         int iconSizeHalf = dp(13);
                         icon.setBounds((int) (iconOffset), (int) (centerY - iconSizeHalf), (int) (dpf2(26) * iconProgress * hideAllChatsProgress + iconOffset), (int) (centerY + iconSizeHalf));
 
@@ -209,10 +212,9 @@ public class FoldersPreviewCell extends FrameLayout {
 
                         float counterX = startX + sw - dpf2(15.5f) + dpf2(12) - dp(1) * (1 - titleProgress);
                         float circleCenterX = counterX + dpf2(4);
-                        final boolean cornerBadge = FinegramAppearanceConfig.INSTANCE.getTabMode() == FinegramAppearanceConfig.TAB_TYPE_ICON
-                                && FinegramAppearanceConfig.INSTANCE.getFolderCornerBadges();
-                        final float badgeY = cornerBadge ? centerY - dp(9) : centerY;
-                        if (cornerBadge) {
+                        final boolean badgeInCorner = cornerBadge && FinegramAppearanceConfig.INSTANCE.getTabMode() == FinegramAppearanceConfig.TAB_TYPE_ICON;
+                        final float badgeY = badgeInCorner ? centerY - dp(9) : centerY;
+                        if (badgeInCorner) {
                             circleCenterX = iconOffset + dp(24);
                             textPaint.setTextSize(dp(11 * hideAllChatsProgress * counterProgress));
                         }
@@ -233,7 +235,7 @@ public class FoldersPreviewCell extends FrameLayout {
                         canvas.clipPath(path, Region.Op.DIFFERENCE);
 
                         textPaint.setColor(ColorUtils.blendARGB(0x00, Theme.getColor(Theme.key_windowBackgroundWhiteValueText), counterProgress * hideAllChatsProgress));
-                        canvas.drawCircle(circleCenterX, badgeY, dp((cornerBadge ? 8 : 10) * counterProgress * hideAllChatsProgress), textPaint);
+                        canvas.drawCircle(circleCenterX, badgeY, dp((badgeInCorner ? 8 : 10) * counterProgress * hideAllChatsProgress), textPaint);
                         canvas.restore();
 
                         startX += itemGap + sw + dpf2(22);

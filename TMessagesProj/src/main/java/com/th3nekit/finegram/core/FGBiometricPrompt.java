@@ -38,10 +38,11 @@ public class FGBiometricPrompt {
     private static BiometricPrompt.PromptInfo createPromptInfo() {
         BiometricPrompt.PromptInfo.Builder builder = new BiometricPrompt.PromptInfo.Builder();
         builder.setTitle(FGTitles.appName());
-        if (!FinegramPrivacyConfig.INSTANCE.getAllowSystemPasscode()) {
+        boolean allowCredential = FinegramPrivacyConfig.INSTANCE.getAllowSystemPasscode() || !hasBiometricEnrolled();
+        if (!allowCredential) {
             builder.setNegativeButtonText(getString(R.string.Cancel));
         }
-        builder.setDeviceCredentialAllowed(FinegramPrivacyConfig.INSTANCE.getAllowSystemPasscode());
+        builder.setDeviceCredentialAllowed(allowCredential);
         builder.setConfirmationRequired(false);
 
         return builder.build();
@@ -88,6 +89,7 @@ public class FGBiometricPrompt {
     }
 
     public static void prompt(Activity activity, Runnable successCallback, Runnable failCallback) {
+        if (!(activity instanceof FragmentActivity) || activity.isFinishing()) return;
         FGBiometricPrompt.callBiometricPrompt(activity, new FGBiometricPrompt.FGBiometricListener() {
             @Override
             public void onSuccess(BiometricPrompt.AuthenticationResult result) {
@@ -98,7 +100,6 @@ public class FGBiometricPrompt {
 
             @Override
             public void onFailed() {
-                if (failCallback != null) failCallback.run();
                 if (FinegramDebugConfig.INSTANCE.getShowRPCErrors())
                     Toast.makeText(activity, "Fail", Toast.LENGTH_SHORT).show();
             }
@@ -116,6 +117,15 @@ public class FGBiometricPrompt {
         void onSuccess(BiometricPrompt.AuthenticationResult result);
         void onFailed();
         void onError(int error, CharSequence msg);
+    }
+
+    public static boolean canAuthenticate() {
+        try {
+            return org.telegram.messenger.AndroidUtilities.isKeyguardSecure();
+        } catch (Exception e) {
+            FinegramLogger.e(e);
+            return hasBiometricEnrolled();
+        }
     }
 
     public static boolean hasBiometricEnrolled() {

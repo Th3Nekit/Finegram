@@ -52,6 +52,7 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int forceOpenChats = 5;
     private final int searchButtonRow = 6;
     private final int enableBottomBarWithDrawerRow = 7;
+    private final int tabBarLensRow = 8;
 
     private static final int TAB_ROW_BASE = 100;
 
@@ -122,7 +123,7 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
         tabsView.setEditMode(true);
         tabsView.setTabs(tabs, getContext(), getResourceProvider(), currentAccount, true, true);
 
-        previewContainer.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, dp(5), 0, dp(5), 0));
+        previewContainer.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 14, 0, 14, 0));
 
         if (FinegramAppearanceConfig.INSTANCE.getShowMainTabs()) {
             items.add(UItem.asShadow(null));
@@ -135,6 +136,10 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
             items.add(SettingsHelper.asSwitchCG(showTabTitleRow, getString(R.string.CP_MainTabs_ShowTabsTitle))
                     .setChecked(FinegramAppearanceConfig.INSTANCE.getShowMainTabsTitle())
             .slug("showTitles"));
+            items.add(SettingsHelper.asSwitchCG(tabBarLensRow, getString(R.string.FG_TabBarLens), getString(R.string.FG_TabBarLens_Desc))
+                    .setChecked(FinegramAppearanceConfig.INSTANCE.getTabBarLens())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+            .slug("tabBarLens"));
             items.add(SettingsHelper.asSwitchCG(searchButtonRow, applyNewSpan(getString(R.string.FG_MainTabs_SearchButton)),
                             getString(R.string.FG_MainTabs_SearchButton_Desc))
                     .setChecked(FinegramAppearanceConfig.INSTANCE.getShowSearchInTabs())
@@ -234,6 +239,10 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id >= TAB_ROW_BASE
                 && item.id < TAB_ROW_BASE + MainTabsManager.TabType.values().length) {
             toggleTab(tabOfRow(item.id), view);
+        } else if (item.id == tabBarLensRow) {
+            FinegramAppearanceConfig.INSTANCE.setTabBarLens(!FinegramAppearanceConfig.INSTANCE.getTabBarLens());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getTabBarLens());
+            postUpdateTabsNotification();
         } else if (item.id == searchButtonRow) {
             FinegramAppearanceConfig.INSTANCE.setShowSearchInTabs(!FinegramAppearanceConfig.INSTANCE.getShowSearchInTabs());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getShowSearchInTabs());
@@ -248,7 +257,6 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         return false;
     }
-
 
     @Override
     public boolean onBackPressed(boolean invoked) {
@@ -353,9 +361,8 @@ public class MainTabsPreferencesEntry extends BaseCGPreferencesEntry {
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.cgTabsUpdated),
                 200
         );
-        getParentLayout().rebuildAllFragmentViews(false, false);
+        if (getParentLayout() != null) getParentLayout().rebuildAllFragmentViews(false, false);
     }
-
 
     @Override
     protected String getKey() {

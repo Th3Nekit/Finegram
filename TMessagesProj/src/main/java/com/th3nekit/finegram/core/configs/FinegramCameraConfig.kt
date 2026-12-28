@@ -27,7 +27,6 @@ object FinegramCameraConfig {
         TELEGRAM_CAMERA
     }
 
-
     private val sharedPreferences: SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
 
     const val TELEGRAM_CAMERA = 0
@@ -78,6 +77,7 @@ object FinegramCameraConfig {
     var roundBackgroundBlur by sharedPreferences.boolean("FG_RoundBackgroundBlur", false)
     var roundStudioLight by sharedPreferences.boolean("FG_RoundStudioLight", false)
     var roundBlurStrength by sharedPreferences.int("FG_RoundBlurStrength", 1)
+    var roundFxFaceOnly by sharedPreferences.boolean("FG_RoundFxFaceOnly", true)
 
     const val EXPOSURE_SLIDER_NONE = 0
     const val EXPOSURE_SLIDER_BOTTOM = 1

@@ -5,6 +5,7 @@
  *
  * Copyright Nikolai Kudashov, 2013-2018.
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package org.telegram.ui.ActionBar;
 
@@ -20,6 +21,8 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
 import androidx.annotation.Nullable;
+
+import com.th3nekit.finegram.core.ui.glass.FGHeaderSelector;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
@@ -56,7 +59,25 @@ public class ActionBarMenu extends LinearLayout {
         for (int a = 0; a < count; a++) {
             View view = getChildAt(a);
             if (view instanceof ActionBarMenuItem) {
-                view.setBackgroundDrawable(Theme.createSelectorDrawable(isActionMode ? parentActionBar.itemsActionModeBackgroundColor : parentActionBar.itemsBackgroundColor));
+                view.setBackgroundDrawable(parentActionBar.createItemSelector(isActionMode ? parentActionBar.itemsActionModeBackgroundColor : parentActionBar.itemsBackgroundColor));
+            }
+        }
+    }
+
+    void applyHeaderSelectors() {
+        for (int a = 0, count = getChildCount(); a < count; a++) {
+            final View view = getChildAt(a);
+            if (view instanceof ActionBarMenuItem && ((ActionBarMenuItem) view).getIconView() != null && view.getBackground() != null) {
+                view.setBackgroundDrawable(parentActionBar.createItemSelector(isActionMode ? parentActionBar.itemsActionModeBackgroundColor : parentActionBar.itemsBackgroundColor));
+            }
+        }
+    }
+
+    void setSelectorsRadius(float radius) {
+        for (int a = 0, count = getChildCount(); a < count; a++) {
+            final Drawable background = getChildAt(a).getBackground();
+            if (background instanceof FGHeaderSelector) {
+                ((FGHeaderSelector) background).setCornerRadius(radius);
             }
         }
     }
@@ -122,6 +143,9 @@ public class ActionBarMenu extends LinearLayout {
     public ActionBarMenuItem addItemAt(int index, int id, int icon, CharSequence text, int backgroundColor, Drawable drawable, int width, CharSequence title, Theme.ResourcesProvider resourcesProvider) {
         ActionBarMenuItem menuItem = new ActionBarMenuItem(getContext(), this, backgroundColor, isActionMode ? parentActionBar.itemsActionModeColor : parentActionBar.itemsColor, text != null, resourcesProvider);
         menuItem.setTag(id);
+        if (text == null && backgroundColor != 0 && parentActionBar.isChatHeaderStyle()) {
+            menuItem.setBackgroundDrawable(parentActionBar.createItemSelector(backgroundColor));
+        }
         if (text != null) {
             menuItem.textView.setText(text);
             LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(width != 0 ? width : ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);

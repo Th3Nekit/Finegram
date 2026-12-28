@@ -3,12 +3,15 @@
 package com.th3nekit.finegram.camera.roundfx;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.os.SystemClock;
 
 import com.google.android.gms.tasks.Tasks;
 import com.google.android.gms.tflite.client.TfLiteInitializationOptions;
 import com.google.android.gms.tflite.gpu.support.TfLiteGpu;
 import com.google.android.gms.tflite.java.TfLite;
+import com.google.android.gms.vision.Frame;
+import com.google.android.gms.vision.face.FaceDetector;
 import com.th3nekit.finegram.core.configs.FinegramCameraConfig;
 
 import org.telegram.messenger.ApplicationLoader;
@@ -48,6 +51,15 @@ public final class FGRoundFx {
     private static float[] inputPixels;
     private static float[] outputPixels;
     private static byte[] framePixels;
+
+    private static final long FACE_INTERVAL_MS = 400;
+    private static final long FACE_HOLD_MS = 6000;
+    private static FaceDetector faceDetector;
+    private static boolean faceDetectorFailed;
+    private static Bitmap faceBitmap;
+    private static int[] facePixels;
+    private long lastFaceCheck;
+    private long lastFaceSeen;
 
     private final Fade blur = new Fade();
     private final Fade light = new Fade();
@@ -91,7 +103,10 @@ public final class FGRoundFx {
         readyAt = 0;
         syncFromConfig();
         try {
-            WORKER.execute(() -> hasSmooth = false);
+            WORKER.execute(() -> {
+                hasSmooth = false;
+                lastFaceCheck = lastFaceSeen = 0;
+            });
         } catch (Throwable ignored) {
         }
     }
@@ -220,6 +235,7 @@ public final class FGRoundFx {
                 lastCentroidTime = 0;
                 velX = velY = 0f;
                 closeEngine();
+                closeFaceDetector();
             });
         } catch (Throwable ignored) {
         }
@@ -261,7 +277,7 @@ public final class FGRoundFx {
             if (gen != generation) {
                 return;
             }
-            publish(outputPixels, captured);
+            publish(outputPixels, captured, hasPerson());
         } catch (Throwable t) {
             FileLog.e(t);
             engineState = -1;
@@ -289,7 +305,73 @@ public final class FGRoundFx {
         return Math.max(-MAX_SHIFT, Math.min(MAX_SHIFT, value));
     }
 
-    private void publish(float[] out, long captured) {
+    private boolean hasPerson() {
+        if (!FinegramCameraConfig.INSTANCE.getRoundFxFaceOnly()) {
+            return true;
+        }
+        final long now = SystemClock.uptimeMillis();
+        if (now - lastFaceCheck >= FACE_INTERVAL_MS) {
+            lastFaceCheck = now;
+            if (!detectFace()) {
+                return true;
+            }
+        }
+        return lastFaceSeen != 0 && now - lastFaceSeen < FACE_HOLD_MS;
+    }
+
+    private boolean detectFace() {
+        if (faceDetectorFailed) {
+            return false;
+        }
+        try {
+            if (faceDetector == null) {
+                faceDetector = new FaceDetector.Builder(ApplicationLoader.applicationContext)
+                        .setMode(FaceDetector.FAST_MODE)
+                        .setLandmarkType(FaceDetector.NO_LANDMARKS)
+                        .setProminentFaceOnly(true)
+                        .setMinFaceSize(0.1f)
+                        .setTrackingEnabled(false)
+                        .build();
+            }
+            if (!faceDetector.isOperational()) {
+                faceDetectorFailed = true;
+                return false;
+            }
+            if (faceBitmap == null) {
+                faceBitmap = Bitmap.createBitmap(MASK_SIZE, MASK_SIZE, Bitmap.Config.ARGB_8888);
+                facePixels = new int[PIXELS];
+            }
+            int o = 0;
+            for (int y = MASK_SIZE - 1; y >= 0; y--) {
+                int i = y * MASK_SIZE * 4;
+                for (int x = 0; x < MASK_SIZE; x++, i += 4) {
+                    facePixels[o++] = 0xFF000000 | (framePixels[i] & 0xFF) << 16 | (framePixels[i + 1] & 0xFF) << 8 | framePixels[i + 2] & 0xFF;
+                }
+            }
+            faceBitmap.setPixels(facePixels, 0, MASK_SIZE, 0, 0, MASK_SIZE, MASK_SIZE);
+            if (faceDetector.detect(new Frame.Builder().setBitmap(faceBitmap).build()).size() > 0) {
+                lastFaceSeen = SystemClock.uptimeMillis();
+            }
+            return true;
+        } catch (Throwable t) {
+            FileLog.e(t);
+            faceDetectorFailed = true;
+            return false;
+        }
+    }
+
+    private static void closeFaceDetector() {
+        if (faceDetector != null) {
+            try {
+                faceDetector.release();
+            } catch (Throwable ignored) {
+            }
+            faceDetector = null;
+        }
+        faceDetectorFailed = false;
+    }
+
+    private void publish(float[] out, long captured, boolean person) {
         final float k = hasSmooth ? 0.86f : 1f;
         double sum = 0;
         double mass = 0;
@@ -340,7 +422,7 @@ public final class FGRoundFx {
             lastCentroidTime = 0;
         }
         float mean = (float) (sum / PIXELS);
-        float target = mean <= 0.012f ? 0f : mean >= 0.045f ? 1f : (mean - 0.012f) / 0.033f;
+        float target = !person || mean <= 0.012f ? 0f : mean >= 0.045f ? 1f : (mean - 0.012f) / 0.033f;
         presence = hasSmooth ? presence + (target - presence) * 0.22f : target;
         hasSmooth = true;
         synchronized (maskLock) {

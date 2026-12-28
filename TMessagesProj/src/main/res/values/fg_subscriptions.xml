@@ -54,7 +54,7 @@
     <string name="FG_Subscription_ErrorBusy">Another subscription operation is running. Try again shortly.</string>
     <string name="FG_Subscription_UserAgent">User-Agent</string>
     <string name="FG_Subscription_UserAgentCustom">Custom User-Agent</string>
-    <string name="FG_Subscription_UserAgentInfo">Determines the response format from your provider. Independent of the device ID.</string>
+    <string name="FG_Subscription_UserAgentInfo">Defines the format of the provider response. If Happ shows more locations or some work only there, choose Happ. Independent of the device ID.</string>
     <string name="FG_Subscription_ErrorUserAgent">Enter up to 256 printable ASCII characters with no line breaks.</string>
     <string name="FG_Subscription_Skipped">Unsupported servers skipped: %1$d</string>
     <string name="FG_Subscription_ErrorDeviceLimit">The provider says the device limit is reached. If the subscription already works in another app on this phone, enter that app\'s ID and the same User-Agent (Lean for Lean).</string>

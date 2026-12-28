@@ -334,7 +334,6 @@ public class DebugPreferencesEntry extends BaseCGPreferencesEntry {
         showSuccessBulletin();
     }
 
-
     @Override
     protected String getKey() {
         return DeeplinkHelper.DeepLinksRepo.FG_Debug;

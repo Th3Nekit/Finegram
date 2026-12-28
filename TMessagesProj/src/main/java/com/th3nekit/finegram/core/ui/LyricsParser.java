@@ -13,6 +13,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -23,7 +24,7 @@ final class LyricsParser {
     private static final Pattern LRC_TIME = Pattern.compile("\\[([0-9]{1,3}:[0-5][0-9](?:[:.][0-9]{1,3})?|[0-9]{1,3}:[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,3})?)\\]");
     private static final Pattern WORD_TIME = Pattern.compile("<([0-9]{1,3}:[0-5][0-9](?:[:.][0-9]{1,3})?|[0-9]{1,3}:[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,3})?)>");
     private static final Pattern OFFSET = Pattern.compile("(?im)^\\s*\\[offset:([+-]?[0-9]{1,9})\\]\\s*$");
-    private static final Pattern HEADER = Pattern.compile("(?i)^\\s*\\[(ar|al|ti|au|by|offset|length|re|ve|la):[^\\]]*\\]\\s*$");
+    private static final Pattern HEADER = Pattern.compile("(?i)^\\s*\\[(ar|al|ti|au|by|offset|length|re|ve|la|id|tool|lr|hash|total|sign|qq|kana|language|encoding|#):[^\\]]*\\]\\s*$");
     private static final Pattern CUE = Pattern.compile("^\\s*([0-9:. ,]+?)\\s+-->\\s+([0-9:.,]+)(?:\\s+.*)?$");
     private static final Pattern CONTROL = Pattern.compile("[\\p{Cc}&&[^\\n\\t]]");
     private LyricsParser() {}
@@ -108,8 +109,9 @@ final class LyricsParser {
     private static LyricsDocument lrc(String s, String source) {
         long offset = 0;
         Matcher off = OFFSET.matcher(s);
-        while (off.find()) offset = Long.parseLong(off.group(1));
+        while (off.find()) offset = -Long.parseLong(off.group(1));
         ArrayList<LyricsDocument.Line> lines = new ArrayList<>();
+        IdentityHashMap<LyricsDocument.Line, Inline> tails = new IdentityHashMap<>();
         for (String raw : s.split("\n", -1)) {
             if (Thread.currentThread().isInterrupted() || lines.size() > 2048) return null;
             if (HEADER.matcher(raw).matches()) continue;
@@ -129,18 +131,33 @@ final class LyricsParser {
             for (long time : times) {
                 long start = shifted(time, offset);
                 Inline in = inline(content, time - first + offset);
-                lines.add(new LyricsDocument.Line(in.text, start, -1, in.words, false));
+                LyricsDocument.Line line = new LyricsDocument.Line(in.text, start, -1, in.words, false);
+                lines.add(line);
+                if (in.tailStart >= 0) tails.put(line, in);
             }
         }
         ArrayList<LyricsDocument.Line> ordered = new ArrayList<>(lines);
-        if (lines.stream().allMatch(l -> l.startMs >= 0)) ordered.sort(Comparator.comparingLong(l -> l.startMs));
+        IdentityHashMap<LyricsDocument.Line, Long> position = new IdentityHashMap<>();
+        long known = -1;
+        for (LyricsDocument.Line l : lines) {
+            if (l.startMs >= 0) known = l.startMs;
+            position.put(l, known);
+        }
+        ordered.sort(Comparator.comparingLong(position::get));
         for (int i = 0; i < ordered.size(); i++) {
             LyricsDocument.Line l = ordered.get(i);
             long end = -1;
             for (int j = i + 1; l.startMs >= 0 && j < ordered.size(); j++) {
                 if (ordered.get(j).startMs > l.startMs) {end = ordered.get(j).startMs; break;}
             }
-            ordered.set(i, new LyricsDocument.Line(l.text, l.startMs, end, l.words, l.background, l.opposite));
+            List<LyricsDocument.Word> words = l.words;
+            Inline tail = tails.get(l);
+            if (tail != null) {
+                words = new ArrayList<>(l.words);
+                long last = tail.tailStart + 2000;
+                addWord(words, tail.text, tail.tailFrom, tail.text.length(), tail.tailStart, end >= 0 ? Math.min(end, last) : last);
+            }
+            ordered.set(i, new LyricsDocument.Line(l.text, l.startMs, end, words, l.background, l.opposite));
         }
         return document(ordered, source);
     }
@@ -148,6 +165,8 @@ final class LyricsParser {
     private static final class Inline {
         String text;
         ArrayList<LyricsDocument.Word> words = new ArrayList<>();
+        int tailFrom;
+        long tailStart = -1;
     }
     private static Inline inline(String s, long offset) {
         Inline result = new Inline();
@@ -165,6 +184,10 @@ final class LyricsParser {
         }
         text.append(s.substring(at));
         result.text = text.toString();
+        if (wordStart >= 0 && !result.text.substring(wordStart).trim().isEmpty()) {
+            result.tailFrom = wordStart;
+            result.tailStart = start;
+        }
         return result;
     }
     private static void addWord(List<LyricsDocument.Word> words, CharSequence text, int from, int to, long start, long end) {
@@ -189,6 +212,7 @@ final class LyricsParser {
             String content = text.toString().replaceAll("</?(?:b|i|u|c(?:\\.[\\w-]+)*|v(?: [^>]*)?|lang(?: [^>]*)?|ruby|rt)>", "");
             content = entities(content);
             Inline in = inline(content, 0);
+            if (in.tailStart >= 0) addWord(in.words, in.text, in.tailFrom, in.text.length(), in.tailStart, end);
             lines.add(new LyricsDocument.Line(in.text, start, end, in.words, false));
             if (lines.size() >= 2048 || Thread.currentThread().isInterrupted()) break;
         }
@@ -457,7 +481,7 @@ final class LyricsParser {
         try {double d = Double.parseDouble(s);return Double.isFinite(d) && d > 0 ? d : fallback;} catch (Exception e) {return fallback;}
     }
     private static long shifted(long time, long offset) {
-        return time < 0 ? -1 : LyricsDocument.validTime(time + offset);
+        return time < 0 ? -1 : LyricsDocument.validTime(Math.max(0, time + offset));
     }
     private static long clock(String s, double fps, double sub, double tick) {
         if (s == null || s.isEmpty()) return -1;

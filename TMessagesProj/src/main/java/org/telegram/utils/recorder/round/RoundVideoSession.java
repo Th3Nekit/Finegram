@@ -433,6 +433,9 @@ public final class RoundVideoSession {
     private static final long DEFAULT_MAXIMUM_DURATION_MS = 60_000L;
     private static final long MINIMUM_TRIM_DURATION_MS = 800L;
     private static final long PREVIEW_PROGRESS_DELAY_MS = 33L;
+    private static final long MAXIMUM_ROUND_FILE_SIZE = 11_500_000L;
+    private static final int RESERVED_AUDIO_BITRATE = 160_000;
+    private static final int MINIMUM_FITTED_BITRATE = 600_000;
 
     private final Context context;
     private final TextureView previewView;
@@ -1114,18 +1117,21 @@ public final class RoundVideoSession {
                         + ", elapsedMs=" + elapsedMs(finishStartedNs));
                 ensureNotCancelled();
                 boolean exceedsLimit = actualDurationMs > maximumDurationMs;
-                if (includeAudio && !exceedsLimit) {
+                boolean exceedsSize = fittedBitrate(currentWriter.getFile(), actualDurationMs,
+                        0, Math.min(maximumDurationMs, actualDurationMs)) > 0;
+                if (includeAudio && !exceedsLimit && !exceedsSize) {
                     completeOutput(currentGeneration, currentWriter.getFile(), actualDurationMs, true);
                 } else {
                     File source = currentWriter.getFile();
                     try {
                         replaceWithFinalRange(
                                 source,
+                                actualDurationMs,
                                 currentWriter.getEncoderFrameRate(),
                                 0,
                                 Math.min(maximumDurationMs, actualDurationMs),
                                 includeAudio,
-                                exceedsLimit
+                                exceedsLimit || exceedsSize
                                         ? OutputInvalidationReason.TRIMMED
                                         : OutputInvalidationReason.AUDIO_REMOVED
                         );
@@ -1140,11 +1146,19 @@ public final class RoundVideoSession {
     }
 
     private void finishFromPreview(boolean includeAudio) {
-        final boolean replace = isTrimChanged() || !includeAudio;
-        final OutputInvalidationReason reason = isTrimChanged()
+        final boolean trimChanged = isTrimChanged();
+        final long rangeStartMs = trimStartMs;
+        final long rangeEndMs = trimEndMs;
+        final long sourceDurationMs = previewSourceDurationMs > 0
+                ? previewSourceDurationMs
+                : recordedDurationMs;
+        final File source = previewFile;
+        final boolean exceedsSize = source != null
+                && fittedBitrate(source, sourceDurationMs, rangeStartMs, rangeEndMs) > 0;
+        final boolean replace = trimChanged || !includeAudio || exceedsSize;
+        final OutputInvalidationReason reason = trimChanged || exceedsSize
                 ? OutputInvalidationReason.TRIMMED
                 : OutputInvalidationReason.AUDIO_REMOVED;
-        final File source = previewFile;
         final RoundVideoMp4Writer currentWriter = writer;
         final OutputGeneration currentGeneration = outputGeneration;
         fileExecutor.execute(() -> {
@@ -1158,9 +1172,10 @@ public final class RoundVideoSession {
                 if (replace) {
                     replaceWithFinalRange(
                             source,
+                            sourceDurationMs,
                             currentWriter.getEncoderFrameRate(),
-                            trimStartMs,
-                            trimEndMs,
+                            rangeStartMs,
+                            rangeEndMs,
                             includeAudio,
                             reason
                     );
@@ -1168,9 +1183,7 @@ public final class RoundVideoSession {
                     completeOutput(
                             currentGeneration,
                             currentWriter.getFile(),
-                            previewSourceDurationMs > 0
-                                    ? previewSourceDurationMs
-                                    : recordedDurationMs,
+                            sourceDurationMs,
                             true
                     );
                 }
@@ -1186,11 +1199,51 @@ public final class RoundVideoSession {
 
     private void replaceWithFinalRange(
             @NonNull File source,
+            long sourceDurationMs,
             int sourceEncoderFrameRate,
             long startMs,
             long endMs,
             boolean includeAudio,
             @NonNull OutputInvalidationReason reason
+    ) throws IOException {
+        int fittedBitrate = fittedBitrate(source, sourceDurationMs, startMs, endMs);
+        if (fittedBitrate > 0) {
+            try {
+                writeFinalRange(source, sourceEncoderFrameRate, startMs, endMs,
+                        includeAudio, reason, fittedBitrate);
+                return;
+            } catch (IOException e) {
+                ensureNotCancelled();
+                diagnostics.error("size limited re-encoding failed", e);
+                RoundVideoMp4Writer failedWriter = writer;
+                try {
+                    failedWriter.closeForReplacement();
+                } catch (IOException ignore) {
+                }
+                RoundVideoRemuxer.erase(failedWriter.getFile());
+            }
+        }
+        writeFinalRange(source, sourceEncoderFrameRate, startMs, endMs, includeAudio, reason, 0);
+    }
+
+    private int fittedBitrate(@NonNull File source, long sourceDurationMs, long startMs, long endMs) {
+        long rangeMs = endMs - startMs;
+        if (appendOnlyOutput || sourceDurationMs <= 0 || rangeMs <= 0) return 0;
+        double share = Math.min(1.0, rangeMs / (double) sourceDurationMs);
+        if (source.length() * share <= MAXIMUM_ROUND_FILE_SIZE) return 0;
+        long total = MAXIMUM_ROUND_FILE_SIZE * 8L * 1000L / rangeMs;
+        long video = (long) (total * 0.9) - RESERVED_AUDIO_BITRATE;
+        return (int) Math.max(MINIMUM_FITTED_BITRATE, Math.min(videoBitrate, video));
+    }
+
+    private void writeFinalRange(
+            @NonNull File source,
+            int sourceEncoderFrameRate,
+            long startMs,
+            long endMs,
+            boolean includeAudio,
+            @NonNull OutputInvalidationReason reason,
+            int fittedBitrate
     ) throws IOException {
         long remuxStartedNs = System.nanoTime();
         diagnostics.log("final range remux started: range=" + startMs + ".." + endMs
@@ -1206,7 +1259,7 @@ public final class RoundVideoSession {
                 startMs,
                 endMs,
                 includeAudio,
-                encoderConfig(sourceEncoderFrameRate)
+                encoderConfig(sourceEncoderFrameRate, fittedBitrate)
         );
         writer.finish();
         long outputDurationMs = writer.getDurationMs();
@@ -1222,18 +1275,19 @@ public final class RoundVideoSession {
 
     @NonNull
     private RoundVideoRemuxer.EncoderConfig encoderConfig(@NonNull RoundVideoMp4Writer sourceWriter) {
-        return encoderConfig(sourceWriter.getEncoderFrameRate());
+        return encoderConfig(sourceWriter.getEncoderFrameRate(), 0);
     }
 
 
     @NonNull
-    private RoundVideoRemuxer.EncoderConfig encoderConfig(int sourceEncoderFrameRate) {
+    private RoundVideoRemuxer.EncoderConfig encoderConfig(int sourceEncoderFrameRate, int fittedBitrate) {
         return new RoundVideoRemuxer.EncoderConfig(
                 outputResolution.getSize(),
-                videoBitrate,
+                fittedBitrate > 0 ? fittedBitrate : videoBitrate,
                 sourceEncoderFrameRate > 0
                         ? sourceEncoderFrameRate
-                        : requestedFrameRate.getValue()
+                        : requestedFrameRate.getValue(),
+                fittedBitrate > 0
         );
     }
 

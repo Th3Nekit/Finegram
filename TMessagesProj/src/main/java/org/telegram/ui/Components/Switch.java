@@ -181,7 +181,7 @@ public class Switch extends View implements Theme.Colorable {
         }
         drawRipple = value;
 
-        if (isStyle(FinegramAppearanceConfig.SWITCH_MATERIAL3)) {
+        if (isStyle(FinegramAppearanceConfig.SWITCH_MATERIAL3) || isStyle(FinegramAppearanceConfig.SWITCH_IOS)) {
             if (pressAnimator != null) {
                 pressAnimator.cancel();
             }
@@ -450,6 +450,7 @@ public class Switch extends View implements Theme.Colorable {
         }
 
         final boolean md3 = isStyle(FinegramAppearanceConfig.SWITCH_MATERIAL3);
+        final boolean ios = isStyle(FinegramAppearanceConfig.SWITCH_IOS);
 
         int x;
         float y;
@@ -467,7 +468,18 @@ public class Switch extends View implements Theme.Colorable {
         final float md3ThumbIdle = 8f + 4f * progress;
         final float md3ThumbRadius = width * (md3ThumbIdle + (14f - md3ThumbIdle) * pressProgress) / 52f;
 
-        if (md3) {
+        final float iosTrackHeight = ios ? Math.min(AndroidUtilities.dpf2(20), getMeasuredHeight()) : 0;
+        final float iosThumbHeight = iosTrackHeight * .8f;
+        final float iosThumbWidth = iosTrackHeight * (1.12f + .12f * pressProgress);
+
+        if (ios) {
+            width = (int) Math.min(iosTrackHeight * 1.85f, getMeasuredWidth());
+            thumb = (int) iosTrackHeight;
+            x = (getMeasuredWidth() - width) / 2;
+            y = (getMeasuredHeight() - iosTrackHeight) / 2f;
+            final float edge = (iosTrackHeight - iosThumbHeight + iosThumbWidth) / 2f;
+            tx = Math.round(x + AndroidUtilities.lerp(edge, width - edge, progress));
+        } else if (md3) {
             thumb = (int) md3TrackHeight;
             x = (getMeasuredWidth() - width) / 2;
             y = (getMeasuredHeight() - md3TrackHeight) / 2f;
@@ -529,7 +541,7 @@ public class Switch extends View implements Theme.Colorable {
             } else if (overrideColorProgress == 2) {
                 colorProgress = a == 0 ? 1 : 0;
             } else {
-                colorProgress = progress;
+                colorProgress = Math.max(0f, Math.min(1f, progress));
             }
 
             color1 = processColor(Theme.getColor(trackColorKey, resourcesProvider));
@@ -562,7 +574,11 @@ public class Switch extends View implements Theme.Colorable {
             paint4.setColor(color4);
             paint5.setColor(color5);
 
-            if (md3) {
+            if (ios) {
+                rectF.set(x, y, x + width, y + iosTrackHeight);
+                paint.setAlpha((int) (Color.alpha(color) * (0.55f + 0.45f * colorProgress)));
+                canvasToDraw.drawRoundRect(rectF, iosTrackHeight / 2f, iosTrackHeight / 2f, paint);
+            } else if (md3) {
                 final float radius = md3TrackHeight / 2f;
                 final int trackAlpha = Color.alpha(color);
 
@@ -602,7 +618,7 @@ public class Switch extends View implements Theme.Colorable {
                 canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
             }
 
-            if (a == 0 && rippleDrawable != null) {
+            if (a == 0 && rippleDrawable != null && !ios) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
                 rippleDrawable.draw(canvasToDraw);
             } else if (a == 1) {
@@ -627,7 +643,7 @@ public class Switch extends View implements Theme.Colorable {
             } else if (overrideColorProgress == 2) {
                 colorProgress = a == 0 ? 1 : 0;
             } else {
-                colorProgress = progress;
+                colorProgress = Math.max(0f, Math.min(1f, progress));
             }
 
             color1 = Theme.getColor(thumbColorKey, resourcesProvider);
@@ -647,7 +663,11 @@ public class Switch extends View implements Theme.Colorable {
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
-            if (md3) {
+            if (ios) {
+                final float centerY = getMeasuredHeight() / 2f;
+                rectF.set(tx - iosThumbWidth / 2f, centerY - iosThumbHeight / 2f, tx + iosThumbWidth / 2f, centerY + iosThumbHeight / 2f);
+                canvasToDraw.drawRoundRect(rectF, iosThumbHeight / 2f, iosThumbHeight / 2f, paint3);
+            } else if (md3) {
                 paint.setColor(blendColor(processColor(Theme.getColor(trackColorKey, resourcesProvider)),
                         paint.getColor(), colorProgress));
                 canvasToDraw.drawCircle(tx, ty, md3ThumbRadius, paint);

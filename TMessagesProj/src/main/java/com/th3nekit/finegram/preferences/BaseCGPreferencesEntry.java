@@ -327,6 +327,20 @@ public class BaseCGPreferencesEntry extends UniversalFragment {
         pendingSettingUnknown = null;
         int position = findSlugPosition(slug);
         if (position < 0) {
+            final String parent = com.th3nekit.finegram.preferences.helpers.LinkedRows.parentOf(getKey(), slug);
+            final int parentPosition = parent == null ? -1 : findSlugPosition(parent);
+            if (parentPosition >= 0) {
+                layoutManager.scrollToPositionWithOffset(parentPosition, AndroidUtilities.dp(80));
+                listView.highlightRow(() -> findSlugPosition(parent));
+                listView.post(() -> {
+                    if (getParentActivity() == null || getFragmentView() == null) return;
+                    BulletinFactory.of(BaseCGPreferencesEntry.this)
+                            .createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.FG_LinkedRowHidden))
+                            .show();
+                });
+                return;
+            }
+            if (parent != null || rowFieldId(slug) > 0) return;
             final Runnable fallback = unknown;
             listView.post(() -> {
                 try {

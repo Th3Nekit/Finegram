@@ -214,7 +214,7 @@ final class FGSubscriptionHttp {
                     throw new FGSubscriptionError(FGSubscriptionError.Code.HTTP_STATUS, status);
                 }
                 String contentType = headers.getOrDefault("content-type", "").toLowerCase(Locale.ROOT);
-                if (contentType.contains("html") || contentType.contains("yaml")) fail(FGSubscriptionError.Code.UNSUPPORTED_FORMAT);
+                if (contentType.contains("yaml")) fail(FGSubscriptionError.Code.UNSUPPORTED_FORMAT);
                 long size = connection.getContentLengthLong();
                 if (size > FGSubscriptionParser.MAX_BODY_BYTES) fail(FGSubscriptionError.Code.BODY_TOO_LARGE);
                 byte[] bytes;

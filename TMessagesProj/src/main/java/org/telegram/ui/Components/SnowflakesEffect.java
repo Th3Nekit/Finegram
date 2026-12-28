@@ -17,6 +17,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.View;
 
+import com.th3nekit.finegram.core.ui.FGLiveLayer;
+
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -174,6 +176,18 @@ public class SnowflakesEffect {
         if (parent == null || canvas == null || !LiteMode.isEnabled(LiteMode.FLAG_PARTICLES)) {
             return;
         }
+        if (layer == null || layerHost != parent) {
+            layerHost = parent;
+            layer = new FGLiveLayer(parent, FRAME_MS, c -> drawParticles(parent, c));
+        }
+        final int margin = dp(40);
+        layer.draw(canvas, -margin, 0, parent.getMeasuredWidth() + margin, parent.getMeasuredHeight() + margin * 2, true);
+    }
+
+    private FGLiveLayer layer;
+    private View layerHost;
+
+    private void drawParticles(View parent, Canvas canvas) {
         updateColors();
 
         if (batchParticlesBuffer != null) {
@@ -258,13 +272,11 @@ public class SnowflakesEffect {
 
         long newTime = System.currentTimeMillis();
         long dt = newTime - lastAnimationTime;
-        if (dt < FRAME_MS) {
-            parent.postInvalidateDelayed(FRAME_MS - dt);
+        if (dt < FRAME_MS / 2) {
             return;
         }
         updateParticles(Math.min(FRAME_MS * 2, dt));
         lastAnimationTime = newTime;
-        parent.invalidate();
     }
 
     private static final long FRAME_MS = 16;

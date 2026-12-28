@@ -13,7 +13,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
@@ -34,11 +33,6 @@ public final class FGSubscriptionParser {
     public static final int MAX_BODY_BYTES = 1024 * 1024;
     public static final int MAX_SERVERS = 256;
     public static final int MAX_LINK_LENGTH = 8192;
-    private static final Set<String> VLESS_PARAMS = new HashSet<>(Arrays.asList(
-            "encryption", "security", "sni", "peer", "allowInsecure", "insecure", "alpn",
-            "fp", "pbk", "sid", "spx", "pcs", "vcn", "enableSessionResumption", "type", "headerType", "host", "path", "serviceName", "flow", "mode", "extra"));
-    private static final Set<String> HY_PARAMS = new HashSet<>(Arrays.asList(
-            "sni", "peer", "allowInsecure", "insecure", "alpn", "obfs", "obfs-password"));
     private static final Set<String> OTHER_SCHEMES = new HashSet<>(Arrays.asList(
             "ss", "ssr", "vmess", "trojan", "tuic", "hysteria", "wg", "wireguard",
             "socks", "socks5", "http", "https", "v2rayn", "hysteria2+realm", "realm"));
@@ -55,7 +49,7 @@ public final class FGSubscriptionParser {
         private Server(String link, FGOutboundLink.Parsed parsed) throws Exception {
             this.link = link;
             this.parsed = parsed;
-            id = digest(canonical(parsed.outbound != null ? parsed.outbound : parsed.xray));
+            id = digest(canonical(parsed.identity()));
             kind = parsed.kind;
             host = parsed.host;
             port = parsed.port;
@@ -145,6 +139,7 @@ public final class FGSubscriptionParser {
         }
         LinkedHashMap<String, Server> servers = new LinkedHashMap<>();
         int skipped = 0;
+        int broken = 0;
         boolean unsupportedTransport = false;
         boolean xhttp = false;
         int count = 0;
@@ -161,7 +156,10 @@ public final class FGSubscriptionParser {
             if (line.startsWith("#") || line.startsWith("//")) continue;
             if (++count > MAX_SERVERS) fail(FGSubscriptionError.Code.TOO_MANY_SERVERS);
             int separator = line.indexOf("://");
-            if (separator <= 0) fail(FGSubscriptionError.Code.INVALID_FORMAT);
+            if (separator <= 0) {
+                broken++;
+                continue;
+            }
             String scheme = line.substring(0, separator).toLowerCase(Locale.ROOT);
             if (OTHER_SCHEMES.contains(scheme)) {
                 String fragment = Uri.parse(line).getFragment();
@@ -170,12 +168,19 @@ public final class FGSubscriptionParser {
                 skipped++;
                 continue;
             }
-            if (!FGOutboundLink.looksLikeLink(line)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+            if (!FGOutboundLink.looksLikeLink(line)) {
+                skipped++;
+                continue;
+            }
             try {
                 Server server = server(line);
                 servers.putIfAbsent(server.id, server);
             } catch (FGSubscriptionError error) {
-                if (error.code != FGSubscriptionError.Code.UNSUPPORTED_LINK) throw error;
+                if (refused(error)) throw error;
+                if (error.code != FGSubscriptionError.Code.UNSUPPORTED_LINK) {
+                    broken++;
+                    continue;
+                }
                 unsupportedTransport = true;
                 xhttp |= isXhttp(Uri.parse(line).getQueryParameter("type")) && !FGXrayProcess.isAvailable();
                 skipped++;
@@ -183,8 +188,13 @@ public final class FGSubscriptionParser {
         }
         if (servers.isEmpty()) fail(xhttp ? FGSubscriptionError.Code.UNSUPPORTED_XHTTP
                 : unsupportedTransport ? FGSubscriptionError.Code.UNSUPPORTED_LINK
-                : skipped > 0 ? FGSubscriptionError.Code.UNSUPPORTED_PROTOCOL : FGSubscriptionError.Code.NO_SERVERS);
-        return new Parsed(new ArrayList<>(servers.values()), skipped, title);
+                : skipped > 0 ? FGSubscriptionError.Code.UNSUPPORTED_PROTOCOL
+                : broken > 0 ? FGSubscriptionError.Code.INVALID_LINK : FGSubscriptionError.Code.NO_SERVERS);
+        return new Parsed(new ArrayList<>(servers.values()), skipped + broken, title);
+    }
+
+    static boolean refused(FGSubscriptionError error) {
+        return error.code == FGSubscriptionError.Code.APP_NOT_SUPPORTED || error.code == FGSubscriptionError.Code.HWID_REQUIRED;
     }
 
     static boolean isXhttp(String transport) {
@@ -194,12 +204,21 @@ public final class FGSubscriptionParser {
     static Server server(String link) throws FGSubscriptionError {
         try {
             if (!FGOutboundLink.looksLikeLink(link)) fail(FGSubscriptionError.Code.INVALID_LINK);
+            if (FGOutboundLink.isConfig(link)) {
+                if (!FGXrayProcess.isAvailable()) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+                FGOutboundLink.Parsed config = FGOutboundLink.parseConfig(link);
+                FGSubscriptionError.Code refusal = rejectionName(config.title);
+                if (refusal != null) fail(refusal);
+                return new Server(link, config);
+            }
             if (link.length() > MAX_LINK_LENGTH) fail(FGSubscriptionError.Code.INVALID_LINK);
-            URI strict = new URI(link);
             Uri uri = Uri.parse(link);
             boolean vless = "vless".equalsIgnoreCase(uri.getScheme());
-            String authority = strict.getRawAuthority();
-            if (authority == null || authority.indexOf('@') <= 0 || authority.indexOf('@') != authority.lastIndexOf('@')) fail(FGSubscriptionError.Code.INVALID_LINK);
+            int from = link.indexOf("://") + 3;
+            int to = from;
+            while (to < link.length() && "/?#".indexOf(link.charAt(to)) < 0) to++;
+            String authority = link.substring(from, to);
+            if (authority.indexOf('@') <= 0 || authority.indexOf('@') != authority.lastIndexOf('@')) fail(FGSubscriptionError.Code.INVALID_LINK);
             String endpoint = authority.substring(authority.indexOf('@') + 1);
             int colon = endpoint.startsWith("[") ? endpoint.indexOf(':', endpoint.indexOf(']')) : endpoint.indexOf(':');
             if (endpoint.startsWith("[") && endpoint.indexOf(']') < 0) fail(FGSubscriptionError.Code.INVALID_LINK);
@@ -208,56 +227,31 @@ public final class FGSubscriptionParser {
                 if (port.contains(",") || port.contains("-")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 if (!port.matches("[0-9]{1,5}") || Integer.parseInt(port) < 1 || Integer.parseInt(port) > 65535) fail(FGSubscriptionError.Code.INVALID_LINK);
             }
-            if (strict.getRawPath() != null && !strict.getRawPath().isEmpty() && !"/".equals(strict.getRawPath())) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-            Set<String> allowed = vless ? VLESS_PARAMS : HY_PARAMS;
-            for (String key : uri.getQueryParameterNames()) {
-                if (!allowed.contains(key)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (uri.getQueryParameters(key).size() != 1) fail(FGSubscriptionError.Code.INVALID_LINK);
-            }
+            if (uri.getPath() != null && !uri.getPath().isEmpty() && !"/".equals(uri.getPath())) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
             for (String key : Arrays.asList("insecure", "allowInsecure", "enableSessionResumption")) {
                 String value = uri.getQueryParameter(key);
-                if (value != null && !value.matches("(?i)0|1|true|false")) fail(FGSubscriptionError.Code.INVALID_LINK);
+                if (value != null && !value.isEmpty() && !value.matches("(?i)0|1|true|false")) fail(FGSubscriptionError.Code.INVALID_LINK);
             }
-            String sni = uri.getQueryParameter("sni"), peer = uri.getQueryParameter("peer");
-            if (sni != null && peer != null && !sni.equals(peer)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
             String insecure = uri.getQueryParameter("insecure"), allowInsecure = uri.getQueryParameter("allowInsecure");
-            if (insecure != null && allowInsecure != null && truthy(insecure) != truthy(allowInsecure)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
             if (vless) {
                 if (uri.getUserInfo() == null || !uri.getUserInfo().matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) fail(FGSubscriptionError.Code.INVALID_LINK);
                 String flow = uri.getQueryParameter("flow");
-                if (flow != null && !flow.isEmpty() && !"xtls-rprx-vision".equals(flow)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+                if (flow != null && !flow.isEmpty() && !flow.startsWith("xtls-rprx-vision")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 String security = uri.getQueryParameter("security");
-                if (!"reality".equalsIgnoreCase(security) && (nonempty(uri, "pbk") || nonempty(uri, "sid"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 String type = uri.getQueryParameter("type");
                 boolean xhttp = isXhttp(type);
-                if (xhttp && flow != null && !flow.isEmpty()) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (xhttp && (truthy(insecure) || truthy(allowInsecure))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if ((nonempty(uri, "pcs") || nonempty(uri, "vcn"))
-                        && (!xhttp || !"tls".equalsIgnoreCase(security))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (truthy(uri.getQueryParameter("enableSessionResumption"))
-                        && (!xhttp || !"tls".equalsIgnoreCase(security))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (xhttp && !FGXrayProcess.isAvailable()) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+                boolean xray = FGOutboundLink.onlyXray(uri);
+                if (xray && (truthy(insecure) || truthy(allowInsecure))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+                if ((nonempty(uri, "pcs") || nonempty(uri, "vcn")) && !"tls".equalsIgnoreCase(security)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+                if (xray && !FGXrayProcess.isAvailable()) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 if (type != null && !xhttp && !Arrays.asList("", "tcp", "raw", "ws", "httpupgrade", "http", "h2", "grpc")
                         .contains(type.toLowerCase(Locale.ROOT))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (!xhttp && (nonempty(uri, "mode") || nonempty(uri, "extra"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 if (xhttp && nonempty(uri, "mode") && !Arrays.asList("auto", "packet-up", "stream-up", "stream-one")
                         .contains(uri.getQueryParameter("mode"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 if (xhttp && nonempty(uri, "extra")) {
                     FGSubscriptionXray.extra(uri.getQueryParameter("extra"));
                 }
-                if (nonempty(uri, "spx") && !"reality".equalsIgnoreCase(security)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                boolean tcp = type == null || type.isEmpty() || "tcp".equalsIgnoreCase(type) || "raw".equalsIgnoreCase(type);
-                boolean grpc = "grpc".equalsIgnoreCase(type);
-                boolean tls = "tls".equalsIgnoreCase(security) || "reality".equalsIgnoreCase(security);
-                if (!grpc && nonempty(uri, "serviceName") || tcp && nonempty(uri, "path")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 if (nonempty(uri, "headerType") && !"none".equalsIgnoreCase(uri.getQueryParameter("headerType"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (grpc && nonempty(uri, "serviceName") && nonempty(uri, "path")
-                        && !uri.getQueryParameter("serviceName").equals(uri.getQueryParameter("path"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (!tls && (nonempty(uri, "fp") || nonempty(uri, "alpn") || nonempty(uri, "peer")
-                        || truthy(insecure) || truthy(allowInsecure))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                boolean hostTransport = xhttp || Arrays.asList("ws", "httpupgrade", "http", "h2").contains(type == null ? "" : type.toLowerCase(Locale.ROOT));
-                if (!tls && !hostTransport && (nonempty(uri, "host") || nonempty(uri, "sni"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-                if (!tls && nonempty(uri, "sni") && (nonempty(uri, "host") || "http".equalsIgnoreCase(type) || "h2".equalsIgnoreCase(type))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 if ("reality".equalsIgnoreCase(uri.getQueryParameter("security"))) {
                     String key = uri.getQueryParameter("pbk");
                     if (key == null || base64(key).length != 32) fail(FGSubscriptionError.Code.INVALID_LINK);
@@ -268,7 +262,7 @@ public final class FGSubscriptionParser {
                 String obfs = uri.getQueryParameter("obfs");
                 if (obfs != null && !obfs.isEmpty() && !"salamander".equalsIgnoreCase(obfs)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 if (obfs != null && !obfs.isEmpty() && (uri.getQueryParameter("obfs-password") == null || uri.getQueryParameter("obfs-password").isEmpty())) fail(FGSubscriptionError.Code.INVALID_LINK);
-                if ((obfs == null || obfs.isEmpty()) && nonempty(uri, "obfs-password")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+                if (nonempty(uri, "pinSHA256")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
             }
             FGOutboundLink.Parsed parsed = FGOutboundLink.parseUnchecked(link);
             if (parsed == null || parsed.host.length() > 253 || parsed.host.matches(".*[\\s\\p{Cntrl}].*")) fail(FGSubscriptionError.Code.INVALID_LINK);

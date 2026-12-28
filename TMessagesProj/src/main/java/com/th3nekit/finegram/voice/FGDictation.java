@@ -20,6 +20,7 @@ import org.telegram.messenger.LocaleController;
 
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
@@ -87,8 +88,12 @@ public final class FGDictation {
         return intent;
     }
 
-    private static SpeechRecognizer create(Context context) {
-        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+    private static boolean hasLocal(Context context) {
+        return Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context);
+    }
+
+    private static SpeechRecognizer create(Context context, boolean local) {
+        if (local && Build.VERSION.SDK_INT >= 31) {
             return SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
         }
         if (!SpeechRecognizer.isRecognitionAvailable(context)) return null;
@@ -101,7 +106,7 @@ public final class FGDictation {
         return list == null || list.isEmpty() ? null : list.get(0);
     }
 
-    private static RecognitionListener listener(SpeechRecognizer recognizer, Target target, Runnable finish) {
+    private static RecognitionListener listener(SpeechRecognizer recognizer, Target target, Runnable finish, BooleanSupplier retry) {
         return new RecognitionListener() {
             private boolean gotText, closed;
 
@@ -143,6 +148,12 @@ public final class FGDictation {
 
             @Override
             public void onError(int error) {
+                if (closed) return;
+                if (!gotText && retry != null && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    close();
+                    if (!retry.getAsBoolean()) target.onFailed();
+                    return;
+                }
                 if (!gotText) target.onFailed();
                 else target.onText(null, true);
                 close();
@@ -153,8 +164,12 @@ public final class FGDictation {
     public static boolean recognize(Context context, short[] samples, Target target) {
         if (context == null || samples == null || samples.length < RATE / 4) return false;
         if (Build.VERSION.SDK_INT < 33) return listen(context, target);
+        return recognize(context, samples, target, hasLocal(context));
+    }
+
+    private static boolean recognize(Context context, short[] samples, Target target, boolean local) {
         try {
-            SpeechRecognizer recognizer = create(context);
+            SpeechRecognizer recognizer = create(context, local);
             if (recognizer == null) return false;
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             Intent intent = intent();
@@ -167,7 +182,7 @@ public final class FGDictation {
                     pipe[0].close();
                 } catch (Throwable ignored) {
                 }
-            }));
+            }, local ? () -> recognize(context, samples, target, false) : null));
             recognizer.startListening(intent);
             new Thread(() -> {
                 try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
@@ -202,13 +217,17 @@ public final class FGDictation {
     }
 
     public static boolean listen(Context context, Target target) {
+        return listen(context, target, context != null && hasLocal(context));
+    }
+
+    private static boolean listen(Context context, Target target, boolean local) {
         if (context == null) return false;
         try {
             stopListening();
-            SpeechRecognizer recognizer = create(context);
+            SpeechRecognizer recognizer = create(context, local);
             if (recognizer == null) return false;
             live = recognizer;
-            recognizer.setRecognitionListener(listener(recognizer, target, null));
+            recognizer.setRecognitionListener(listener(recognizer, target, null, local ? () -> listen(context, target, false) : null));
             recognizer.startListening(intent());
             return true;
         } catch (Throwable e) {

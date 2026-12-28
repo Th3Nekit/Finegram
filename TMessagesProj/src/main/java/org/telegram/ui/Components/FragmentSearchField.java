@@ -12,10 +12,12 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.transition.ChangeBounds;
 import android.transition.Transition;
@@ -60,12 +62,18 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     private static final int ANIMATOR_ID_SEARCH_FILTERS_WIDTH = 2;
     private static final int ANIMATOR_ID_MENU_BUTTON_VISIBLE = 3;
     private static final int ANIMATOR_ID_INFO_CARDS_VISIBLE = 4;
+    private static final int ANIMATOR_ID_HINT_CENTERED = 5;
 
     private final BoolAnimator animatorCloseIconVisible = new BoolAnimator(ANIMATOR_ID_CLOSE_BUTTON_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, false);
     private final BoolAnimator animatorSearchIconVisible = new BoolAnimator(ANIMATOR_ID_SEARCH_ICON_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, true);
     private final FactorAnimator animatorSearchFiltersWidth = new FactorAnimator(ANIMATOR_ID_SEARCH_FILTERS_WIDTH, this, AnimatorUtils.DECELERATE_INTERPOLATOR, 280);
     private final BoolAnimator animatorMenuIconVisible = new BoolAnimator(ANIMATOR_ID_MENU_BUTTON_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, false);
     private final BoolAnimator animatorInfoCardsVisible = new BoolAnimator(ANIMATOR_ID_INFO_CARDS_VISIBLE, this, CubicBezierInterpolator.EASE_OUT_QUINT, 250, true);
+
+    private final BoolAnimator animatorHintCentered = new BoolAnimator(ANIMATOR_ID_HINT_CENTERED, this, CubicBezierInterpolator.EASE_OUT_QUINT, 380, false);
+
+    private final boolean iosStyle = com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getIosSearchBar();
+    private float hintShift;
 
     private final Theme.ResourcesProvider resourcesProvider;
 
@@ -105,6 +113,24 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             }
 
             @Override
+            protected void onDraw(Canvas canvas) {
+                if (hintShift == 0 || length() > 0) {
+                    super.onDraw(canvas);
+                    return;
+                }
+                canvas.save();
+                canvas.translate(hintShift, 0);
+                super.onDraw(canvas);
+                canvas.restore();
+            }
+
+            @Override
+            protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
+                super.onFocusChanged(focused, direction, previouslyFocusedRect);
+                checkHintCentered(true);
+            }
+
+            @Override
             public boolean onKeyDown(int keyCode, KeyEvent event) {
                 if (keyCode == KeyEvent.KEYCODE_DEL && editText.length() == 0 && hasRemovableFilters()) {
                     if (hasRemovableFilters()) {
@@ -119,7 +145,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 return super.onKeyDown(keyCode, event);
             }
         };
-        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, iosStyle ? 16 : 15);
         editText.setCursorWidth(1.5f);
         editText.setInputType(editText.getInputType() | InputType.TYPE_TEXT_VARIATION_FILTER);
         editText.setSingleLine(true);
@@ -145,11 +171,20 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 }
                 checkCloseButtonVisible();
                 checkMenuButtonVisible(showMenu);
+                checkHintCentered(s.length() == 0);
             }
         });
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             editText.setLocalePreferredLineHeightForMinimumUsed(false);
         }
+        editText.setOnLongClickListener(v -> {
+            if (editText.isFocused() || editText.length() > 0) {
+                return false;
+            }
+            editText.requestFocus();
+            AndroidUtilities.showKeyboard(editText);
+            return true;
+        });
         addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, 0, 0, 0));
 
         searchIcon = new ImageView(context);
@@ -216,6 +251,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         }
 
         setWillNotDraw(false);
+        checkHintCentered(false);
         checkUi_editTextPaddings();
         updateColors();
     }
@@ -271,7 +307,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     public void setupBlurredBackground(BlurredBackgroundDrawable drawable) {
-        drawable.setRadius(dp(20));
+        drawable.setRadius(dp(iosStyle ? 22 : 20));
         drawable.setPadding(dp(4));
         blurredBackgroundDrawable = drawable;
     }
@@ -302,6 +338,49 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         checkUi_editTextPaddings();
     }
 
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        checkUi_hintPosition();
+    }
+
+    private void checkHintCentered(boolean animated) {
+        final boolean centered = iosStyle && !closeButtonForcedVisible && !editText.isFocused()
+                && editText.length() == 0 && currentSearchFilters.isEmpty();
+        animatorHintCentered.setValue(centered, animated && isLaidOut());
+    }
+
+    public void checkUi_hintPosition() {
+        final float factor = animatorHintCentered.getFloatValue();
+        final CharSequence hint = editText.getHintLayoutEx() != null ? editText.getHintLayoutEx().getText() : editText.getHint();
+        float textShift = 0;
+        float iconShift = 0;
+        if (factor > 0 && editText.getWidth() > 0 && !TextUtils.isEmpty(hint)) {
+            final boolean rtl = LocaleController.isRTL;
+            final int startPadding = rtl ? editText.getPaddingRight() : editText.getPaddingLeft();
+            final int endPadding = rtl ? editText.getPaddingLeft() : editText.getPaddingRight();
+            final float textStart = startPadding + (rtl ? getWidth() - editText.getRight() : editText.getLeft());
+            final float textEnd = textStart + editText.getWidth() - startPadding - endPadding;
+            final float iconCenter = rtl ? getWidth() - (searchIcon.getLeft() + searchIcon.getRight()) / 2f : (searchIcon.getLeft() + searchIcon.getRight()) / 2f;
+
+            final float textOffset = dp(14) + dp(6);
+            final float groupWidth = textOffset + Math.min(editText.getPaint().measureText(hint, 0, hint.length()), textEnd - textStart);
+            final float groupStart = Math.min((getWidth() - groupWidth) / 2f, textEnd - groupWidth);
+
+            textShift = Math.max(0, groupStart + textOffset - textStart) * factor;
+            iconShift = Math.max(0, groupStart + dp(7) - iconCenter) * factor;
+            if (rtl) {
+                textShift = -textShift;
+                iconShift = -iconShift;
+            }
+        }
+        searchIcon.setTranslationX(iconShift);
+        if (hintShift != textShift) {
+            hintShift = textShift;
+            editText.invalidate();
+        }
+    }
+
     private void checkUi_additionalIconsVisibility() {
         boolean show = infoCards == null || infoCardsSuppressed || animatorInfoCardsVisible.getFloatValue() == 0f;
         int visibility = show ? View.VISIBLE : View.GONE;
@@ -328,6 +407,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         );
         editText.setClipBounds(AndroidUtilities.rectTmp2);
         editText.setPadding(pLeft, 0, pRight, 0);
+        checkUi_hintPosition();
     }
 
     public boolean isSectionBackground;
@@ -347,10 +427,11 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     @Override
     public void updateColors() {
         final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        final int radius = dp(iosStyle ? 22 : 20);
         bg = isSectionBackground ?
-            Theme.createRoundRectDrawableShadowed(dp(20), getThemedColor(Theme.key_windowBackgroundWhite)) :
-            Theme.createRoundRectDrawable(dp(20), isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
-        searchIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
+            Theme.createRoundRectDrawableShadowed(radius, getThemedColor(Theme.key_windowBackgroundWhite)) :
+            Theme.createRoundRectDrawable(radius, isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
+        searchIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, iosStyle ? 0.5f : 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(17)));
         menuIconImageView.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
@@ -408,6 +489,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         closeButtonForcedVisible = visible;
         checkCloseButtonVisible();
         checkMenuButtonVisible(false);
+        checkHintCentered(true);
     }
 
     private long closeButtonHideDuration = -1;
@@ -447,6 +529,8 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 infoCards.setVisibilityFactor(infoCardsSuppressed ? 0f : factor);
             }
             checkUi_editTextPaddings();
+        } else if (id == ANIMATOR_ID_HINT_CENTERED) {
+            checkUi_hintPosition();
         }
     }
 
@@ -526,6 +610,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         final boolean visible = !currentSearchFilters.isEmpty();
 
         animatorSearchIconVisible.setValue(!visible, true);
+        checkHintCentered(!visible);
 
 
         ArrayList<FiltersView.MediaFilterData> localFilters = new ArrayList<>(currentSearchFilters);

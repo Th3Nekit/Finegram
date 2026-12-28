@@ -58,7 +58,7 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         return super.dispatchTouchEvent(ev)
-            || ev.getAction() == MotionEvent.ACTION_DOWN && backgroundDrawable != null && backgroundDrawable.getBounds().contains((int) ev.getX(), (int) ev.getY());
+            || ev.getAction() == MotionEvent.ACTION_DOWN && backgroundDrawable != null && getMetadata().getTotalHeight() >= 1 && backgroundDrawable.getBounds().contains((int) ev.getX(), (int) ev.getY());
     }
 
     private final Path clipPath = new Path();
@@ -123,7 +123,7 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (getMetadata().getTotalVisibility() == 0) return;
+        if (getMetadata().getTotalVisibility() == 0 || getMetadata().getTotalHeight() < 1) return;
 
         if (backgroundDrawable != null) {
             backgroundDrawable.draw(canvas);

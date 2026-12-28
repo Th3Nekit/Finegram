@@ -2,6 +2,8 @@
 
 package com.th3nekit.finegram.helpers;
 
+import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
+
 import org.telegram.messenger.LocaleController;
 
 import java.util.LinkedHashMap;
@@ -107,7 +109,17 @@ public final class PhoneCountryHelper {
     }
 
     public static String describe(String rawPhone) {
-        if (rawPhone == null || rawPhone.isEmpty()) {
+        Country country = find(rawPhone);
+        return country == null ? null : country.label();
+    }
+
+    public static String flag(String rawPhone) {
+        Country country = find(rawPhone);
+        return country == null ? null : country.flag;
+    }
+
+    private static Country find(String rawPhone) {
+        if (rawPhone == null || rawPhone.isEmpty() || !FinegramAppearanceConfig.INSTANCE.getPhoneCountry()) {
             return null;
         }
         StringBuilder digits = new StringBuilder(rawPhone.length());
@@ -123,7 +135,7 @@ public final class PhoneCountryHelper {
         String norm = digits.toString();
         for (Map.Entry<String, Country> e : PREFIXES.entrySet()) {
             if (norm.startsWith(e.getKey())) {
-                return e.getValue().label();
+                return e.getValue();
             }
         }
         return null;

@@ -1526,7 +1526,7 @@ public class MessageObject {
             final boolean wide = !isDocuments && wideProbe.isWideModeSupported() && !AndroidUtilities.isTablet();
             if (wide) {
                 final int side = Math.max(1, Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y));
-                maxSizeWidth = Math.max(800, 1000 - (int) Math.ceil(AndroidUtilities.dp(wideProbe.getWideMessageBounds()) * 1000f / side));
+                maxSizeWidth = Math.max(800, 1000 - (int) Math.ceil(AndroidUtilities.dp(wideProbe.getWideMessageBounds() / 2) * 1000f / side));
                 firstSpanAdditionalSize = 1000 - maxSizeWidth;
             } else if (needShare) {
                 maxSizeWidth -= 50;
@@ -3900,7 +3900,6 @@ public class MessageObject {
             (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) &&
             TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage)
         ) {
-            if (messageOwner.translatedText != null && messageOwner.translatedText == translateController.newsTranslationText(messageOwner)) android.util.Log.d("NEWSTR", "show " + getDialogId() + "_" + getId() + " translated=" + translated + " type=" + type + " obj=" + System.identityHashCode(this));
             if (translated && !summarized) {
                 return replyUpdated || false;
             }
@@ -14134,27 +14133,25 @@ public class MessageObject {
     }
 
     public boolean hasMediaSpoilersCG(boolean notifications) {
-        long chatID;
-        boolean require;
-        boolean addSpoiler = false;
-
-        BaseFragment currentFragment = LaunchActivity.getSafeLastFragment();
-        boolean isProperActivity = currentFragment instanceof DialogsActivity || notifications;
-
-        if (isProperActivity && (FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenChat() || FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenEncrypted())) {
-            chatID = messageOwner.dialog_id;
-            require = ChatsPasswordHelper.getInstance(currentAccount).isChatLocked(chatID) || ChatsPasswordHelper.getInstance(currentAccount).isEncryptedChat(chatID);
-            addSpoiler = require;
+        if ((FinegramMessagesConfig.INSTANCE.getMsgFiltersHideAllUnderSpoiler() || FinegramMessagesConfig.INSTANCE.getMsgFiltersHideFromBlocked()) && shouldBlockMessage()) {
+            return true;
         }
-
-        return shouldBlockMessage() && (FinegramMessagesConfig.INSTANCE.getMsgFiltersHideAllUnderSpoiler() || FinegramMessagesConfig.INSTANCE.getMsgFiltersHideFromBlocked()) || addSpoiler;
+        if (!FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenChat() && !FinegramPrivacyConfig.INSTANCE.getAskBiometricsToOpenEncrypted()) {
+            return false;
+        }
+        if (!notifications && !(LaunchActivity.getSafeLastFragment() instanceof DialogsActivity)) {
+            return false;
+        }
+        final ChatsPasswordHelper helper = ChatsPasswordHelper.getInstance(currentAccount);
+        return helper.isChatLocked(messageOwner.dialog_id) || helper.isEncryptedChat(messageOwner.dialog_id);
     }
 
     public boolean isWideModeSupported() {
+        if (!FinegramMessagesConfig.INSTANCE.getWideMessagesLayout()) {
+            return false;
+        }
         final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-getDialogId());
-        return FinegramMessagesConfig.INSTANCE.getWideMessagesLayout()
-
-                && ChatObject.isChannelCG(chat)
+        return ChatObject.isChannelCG(chat)
                 && !chat.signature_profiles
                 && (this.messageOwner.grouped_id == 0 || type == TYPE_FILE || type == TYPE_PHOTO
                         || type == TYPE_VIDEO || type == TYPE_GIF || type == TYPE_EXTENDED_MEDIA_PREVIEW)

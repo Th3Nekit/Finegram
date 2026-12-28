@@ -5,6 +5,7 @@
  * Based on Cherrygram (Copyright github.com/arsLan4k1390, 2022-2026),
  * itself based on Telegram for Android (github.com/DrKLO/Telegram).
  */
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
 package com.th3nekit.finegram.helpers;
 
@@ -43,7 +44,6 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LinkifyPort;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
@@ -415,7 +415,7 @@ public class QRCodeSheet extends BottomSheetWithRecyclerListView {
             TLRPC.TL_auth_acceptLoginToken request = new TLRPC.TL_auth_acceptLoginToken();
             request.token = decodedToken;
 
-            ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error != null) {
                     dismiss();
                     AlertsCreator.showSimpleAlert(
@@ -451,6 +451,10 @@ public class QRCodeSheet extends BottomSheetWithRecyclerListView {
         }
     }
 
+    private static boolean isWpa(String type) {
+        return "WPA".equalsIgnoreCase(type) || "WPA2".equalsIgnoreCase(type) || "WPA/WPA2".equalsIgnoreCase(type);
+    }
+
     private String unescapeWifiString(String value) {
         return value.replace("\\\\", "\\")
                 .replace("\\;", ";")
@@ -481,9 +485,19 @@ public class QRCodeSheet extends BottomSheetWithRecyclerListView {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            connectWifiModern(wifiManager);
+            try {
+                connectWifiModern(wifiManager);
+            } catch (Exception e) {
+                FinegramLogger.e(e);
+                showErrorBulletin(getString(R.string.FG_WifiFailed));
+            }
         } else {
-            connectWifiLegacy(wifiManager);
+            try {
+                connectWifiLegacy(wifiManager);
+            } catch (Exception e) {
+                FinegramLogger.e(e);
+                showErrorBulletin(getString(R.string.FG_WifiFailed));
+            }
         }
     }
 
@@ -494,7 +508,7 @@ public class QRCodeSheet extends BottomSheetWithRecyclerListView {
 
         boolean noPassword = TextUtils.isEmpty(wifiAuthType) || "nopass".equalsIgnoreCase(wifiAuthType);
         if (!TextUtils.isEmpty(password) && !noPassword) {
-            if ("WPA".equalsIgnoreCase(wifiAuthType)) {
+            if (isWpa(wifiAuthType)) {
                 configuration.preSharedKey = String.format("\"%s\"", password);
             } else if ("WEP".equalsIgnoreCase(wifiAuthType)) {
                 configuration.wepKeys[0] = String.format("\"%s\"", password);
@@ -525,9 +539,9 @@ public class QRCodeSheet extends BottomSheetWithRecyclerListView {
                 .setIsAppInteractionRequired(true);
 
         if (!TextUtils.isEmpty(password)) {
-            if ("WPA".equalsIgnoreCase(wifiAuthType)) {
+            if (isWpa(wifiAuthType)) {
                 builder.setWpa2Passphrase(password);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && "SAE".equalsIgnoreCase(wifiAuthType)) {
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && ("SAE".equalsIgnoreCase(wifiAuthType) || "WPA3".equalsIgnoreCase(wifiAuthType))) {
                 builder.setWpa3Passphrase(password);
             }
         }

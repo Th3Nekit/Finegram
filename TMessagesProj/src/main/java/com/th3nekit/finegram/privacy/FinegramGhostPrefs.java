@@ -257,7 +257,7 @@ public final class FinegramGhostPrefs {
         if (owner == 0 || message == null || message.id <= 0) return;
         long dialogId = MessageObject.getDialogId(message);
         if (dialogId == 0 || DialogObject.isEncryptedDialog(dialogId)) return;
-        if (!message.out && dialogId < 0 && message.id <= channelReadMax(dialogId)) message.unread = false;
+        if (!message.out && message.id <= channelReadMax(dialogId)) message.unread = false;
         String key = key(dialogId, message.id);
         boolean hasLocalRead = getBoolean("m:" + key, false) || values.containsKey("r:" + key);
         if (!message.mentioned && message.reactions == null && !hasLocalRead) return;
@@ -434,7 +434,7 @@ public final class FinegramGhostPrefs {
     public synchronized void applyDialog(TLRPC.Dialog dialog, boolean fromServer) {
         if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder || !fromServer && appliedCounters.contains(dialog)) return;
         long dialogId = dialog.id != 0 ? dialog.id : DialogObject.getPeerDialogId(dialog.peer);
-        if (dialogId < 0) applyChannelHistory(dialog, dialogId);
+        if (dialogId != 0 && !DialogObject.isEncryptedDialog(dialogId)) applyChannelHistory(dialog, dialogId);
         dialog.unread_mentions_count = serverCount(dialogId, 0, dialog.unread_mentions_count, false);
         dialog.unread_reactions_count = serverCount(dialogId, 0, dialog.unread_reactions_count, true);
         appliedCounters.add(dialog);

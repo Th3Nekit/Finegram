@@ -63,9 +63,9 @@ public final class FGInlineHighlights {
         }
     }
 
-    private static final Pattern PRICE_PREFIX = Pattern.compile("(?<![\\w.,])([\\$€£₽¥₴₸])\\s?(\\d{1,3}(?:[\\s,]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)(?![\\w])");
-    private static final Pattern PRICE_SUFFIX = Pattern.compile("(?<![\\w.,])(\\d{1,3}(?:[\\s,]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)\\s?(USD|USDT|EUR|RUB|GBP|UAH|KZT|BYN|TRY|CNY|JPY|PLN|AED|CHF|CAD|AUD|₽|€|\\$|£|₴|₸|руб\\.?|долл\\.?|евро)(?![\\p{L}\\d])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern UNIT_PATTERN = Pattern.compile("(?<![\\w.,])(-?\\d+(?:[.,]\\d{1,3})?)\\s?(km/h|mph|m/s|км/ч|м/с|fl\\s?oz|mm|cm|km|in|ft|yd|mi|mg|kg|oz|lb|lbs|ml|gal|°C|°F|°K|мм|см|км|кг|мл|дюйм(?:а|ов)?|фут(?:а|ов)?|мил[ьия]|фунт(?:а|ов)?|KB|MB|GB|TB|КБ|МБ|ГБ|ТБ)(?![\\p{L}\\d/])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PRICE_PREFIX = Pattern.compile("(?<![\\w.,])([\\$€£₽¥₴₸])\\s?(\\d{1,3}(?:[ \\u00A0\\u202F,]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)(?![\\w])");
+    private static final Pattern PRICE_SUFFIX = Pattern.compile("(?<![\\w.,])(\\d{1,3}(?:[ \\u00A0\\u202F,]\\d{3})*(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)\\s?(USD|USDT|EUR|RUB|GBP|UAH|KZT|BYN|TRY|CNY|JPY|PLN|AED|CHF|CAD|AUD|₽|€|\\$|£|₴|₸|руб\\.?|долл\\.?|евро)(?![\\p{L}\\d])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern UNIT_PATTERN = Pattern.compile("(?<![\\w.,])(-?\\d+(?:[.,]\\d{1,3})?)\\s?(km/h|mph|m/s|км/ч|м/с|fl\\s?oz|mm|cm|km|in(?!\\s+\\p{L})|ft|yd|mi|mg|kg|oz|lb|lbs|ml|gal|°C|°F|°K|мм|см|км|кг|мл|дюйм(?:а|ов)?|фут(?:а|ов)?|мил[ьия]|фунт(?:а|ов)?|KB|MB|GB|TB|КБ|МБ|ГБ|ТБ)(?![\\p{L}\\d/])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern TIME_PATTERN = Pattern.compile("(?<![\\w:])(\\d{1,2})(?::(\\d{2}))?\\s?(AM|PM)?\\s?(UTC|GMT|MSK|МСК|EST|EDT|CST|CDT|MST|MDT|PST|PDT|CET|CEST|BST|IST|JST|KST|EET|EEST|TRT|YEKT|ЕКБ|ALMT)([+-]\\d{1,2}(?::\\d{2})?)?(?![\\p{L}\\d])", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private static final Map<String, Integer> TZ_OFFSETS = new HashMap<>();
@@ -140,6 +140,7 @@ public final class FGInlineHighlights {
             int s = m2.start();
             int e = m2.end();
             if (overlaps(occupied, s, e)) continue;
+            if ("try".equals(m2.group(2))) continue;
             String code = mapCurrency(m2.group(2));
             double val = parseNumber(m2.group(1));
             if (code != null && val > 0 && Double.isFinite(val)) {
@@ -237,7 +238,7 @@ public final class FGInlineHighlights {
 
     private static double parseNumber(String raw) {
         if (raw == null) return Double.NaN;
-        String clean = raw.replace(" ", "").replace("\u00A0", "");
+        String clean = raw.replaceAll("[\\s\\u00A0\\u202F]", "");
         int lastComma = clean.lastIndexOf(',');
         int lastDot = clean.lastIndexOf('.');
         if (lastComma > lastDot && clean.length() - lastComma <= 3) {

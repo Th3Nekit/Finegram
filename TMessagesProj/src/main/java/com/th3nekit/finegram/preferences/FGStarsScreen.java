@@ -422,6 +422,4 @@ public class FGStarsScreen extends GradientHeaderActivity implements Notificatio
         return str;
     }
 
-
-
 }

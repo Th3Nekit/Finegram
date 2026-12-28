@@ -178,7 +178,6 @@ public class NetworkPreferencesEntry extends BaseCGPreferencesEntry
         items.add(UItem.asButton(speedRow, R.drawable.msg_speed, getString(R.string.FG_NetworkSpeed_Title)).slug("speed"));
         items.add(UItem.asShadow(getString(R.string.FG_NetworkSpeed_Desc)));
 
-
         boolean settled = FGBypassController.STATE_RUNNING.equals(state)
                 || FGBypassController.STATE_FAILED.equals(state)
                 || FGBypassController.STATE_VPN.equals(state)

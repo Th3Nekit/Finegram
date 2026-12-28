@@ -278,12 +278,19 @@ public class ViewPagerFixed extends FrameLayout {
             setTranslationX(viewPages[1], -tX);
         }
 
+        final long duration = getManualScrollDuration();
+        final float maxStep = MANUAL_SCROLL_FRAME_MS / getAnimatorDurationScale();
+        final float[] clock = new float[2];
         manualScrolling = ValueAnimator.ofFloat(0, 1);
         manualScrolling.addUpdateListener(anm -> {
-            float progress = (float) anm.getAnimatedValue();
             if (viewPages[1] == null) {
+                anm.cancel();
                 return;
             }
+            final float now = anm.getCurrentPlayTime();
+            clock[1] += Math.max(0, Math.min(maxStep, now - clock[0]));
+            clock[0] = now;
+            final float progress = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(1f, clock[1] / duration));
             if (animatingForward) {
                 setTranslationX(viewPages[1], viewPages[0].getMeasuredWidth() * (1f - progress));
                 setTranslationX(viewPages[0], -viewPages[0].getMeasuredWidth() * progress);
@@ -297,6 +304,9 @@ public class ViewPagerFixed extends FrameLayout {
                 tabsView.listView.invalidate();
                 tabsView.listView.invalidateViews();
                 tabsView.invalidate();
+            }
+            if (clock[1] >= duration) {
+                anm.cancel();
             }
         });
         manualScrolling.addListener(new AnimatorListenerAdapter() {
@@ -320,10 +330,17 @@ public class ViewPagerFixed extends FrameLayout {
                 notificationsLocker.unlock();
             }
         });
-        manualScrolling.setDuration(getManualScrollDuration());
-        manualScrolling.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        manualScrolling.setDuration(duration);
+        manualScrolling.setRepeatCount(ValueAnimator.INFINITE);
         manualScrolling.start();
         return true;
+    }
+
+    private static final float MANUAL_SCROLL_FRAME_MS = 17f;
+
+    private float getAnimatorDurationScale() {
+        final float scale = android.provider.Settings.Global.getFloat(getContext().getContentResolver(), android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        return Math.max(0.1f, Math.min(1f, scale));
     }
 
     protected long getManualScrollDuration() {

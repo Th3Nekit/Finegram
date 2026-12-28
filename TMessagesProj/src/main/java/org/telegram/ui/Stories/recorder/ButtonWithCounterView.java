@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Stories.recorder;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -23,6 +25,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.content.ContextCompat;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -211,6 +214,10 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         if (filled) {
             customBackgroundColor = true;
             setBackground(Theme.createRoundRectDrawable(dp(radiusDp), backgroundColor = color));
+            if (!customTextColor) {
+                text.setTextColor(readableText(textKey()));
+                subText.setTextColor(readableText(neutral ? Theme.key_buttonNeutralText : Theme.key_featuredStickers_buttonText));
+            }
         } else {
             customTextColor = true;
             text.setTextColor(color);
@@ -230,8 +237,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             backgroundColor = Theme.getColor(neutral ? Theme.key_buttonNeutral : Theme.key_featuredStickers_addButton, resourcesProvider);
         }
         if (!customTextColor) {
-            final int key = textColorKey >= 0 ? textColorKey : filled ? (neutral ? Theme.key_buttonNeutralText : Theme.key_featuredStickers_buttonText) : Theme.key_featuredStickers_addButton;
-            text.setTextColor(Theme.getColor(key, resourcesProvider));
+            text.setTextColor(readableText(textKey()));
         }
         if (filled) {
             setRippleColor(Theme.getColor(Theme.key_listSelector, resourcesProvider));
@@ -239,11 +245,25 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             setRippleColor(Theme.multAlpha(text.getTextColor(), .10f));
         }
         if (!customTextColor) {
-            subText.setTextColor(Theme.getColor(filled ? (neutral ? Theme.key_buttonNeutralText : Theme.key_featuredStickers_buttonText) : Theme.key_featuredStickers_addButton, resourcesProvider));
+            subText.setTextColor(readableText(filled ? (neutral ? Theme.key_buttonNeutralText : Theme.key_featuredStickers_buttonText) : Theme.key_featuredStickers_addButton));
         }
         countText.setTextColor(backgroundColor);
-        paint.setColor(Theme.getColor(Theme.key_featuredStickers_buttonText, resourcesProvider));
+        paint.setColor(readableText(Theme.key_featuredStickers_buttonText));
         invalidate();
+    }
+
+    private int textKey() {
+        if (textColorKey >= 0) return textColorKey;
+        if (!filled) return Theme.key_featuredStickers_addButton;
+        return neutral ? Theme.key_buttonNeutralText : Theme.key_featuredStickers_buttonText;
+    }
+
+    private int readableText(int key) {
+        final int color = Theme.getColor(key, resourcesProvider);
+        if (!filled || Color.alpha(backgroundColor) < 0xC0) return color;
+        final int background = ColorUtils.setAlphaComponent(backgroundColor, 0xFF);
+        if (ColorUtils.calculateContrast(ColorUtils.setAlphaComponent(color, 0xFF), background) >= 1.6) return color;
+        return ColorUtils.calculateLuminance(background) > .4 ? 0xFF1C1B1F : Color.WHITE;
     }
 
     private int rippleColor;

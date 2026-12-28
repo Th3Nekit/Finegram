@@ -123,7 +123,8 @@ public final class WaylineTunnel {
 
     static Socket dial(String host, int port, long timeoutMs) throws IOException {
         int ms = (int) Math.max(1000L, Math.min(30000L, timeoutMs));
-        InetAddress[] addrs = InetAddress.getAllByName(host);
+        InetAddress[] addrs = RawWebSocket.resolveUntil(host,
+                System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(ms), null);
         if (addrs == null || addrs.length == 0) {
             throw new IOException("no addresses for " + host);
         }

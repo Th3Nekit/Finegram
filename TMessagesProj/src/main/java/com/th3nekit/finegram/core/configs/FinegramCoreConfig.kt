@@ -175,7 +175,6 @@ object FinegramCoreConfig: CoroutineScope by CoroutineScope(
         migratePreferences()
     }
 
-
     var allowSafeStars by sharedPreferences.boolean("FG_AllowSafeStars", true)
 
     var notificationReactions by sharedPreferences.boolean("FG_NotificationReactions", true)

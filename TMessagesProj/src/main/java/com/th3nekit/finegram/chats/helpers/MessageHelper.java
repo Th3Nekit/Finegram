@@ -206,7 +206,11 @@ public class MessageHelper extends BaseController {
                 showOlderDaysPicker(fragment, days -> createDeleteOwnMessagesAlert(fragment, dialogId, topicId, mergeDialogId,
                         OwnMessageHistorySearch.cutoff(getConnectionsManager().getCurrentTime(), days))));
         builder.setPositiveButton(getString(R.string.DeleteAll), (dialog, which) -> {
-            progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
+            if (fragment.getParentActivity() == null) return;
+            progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_LOADING, provider);
+            progressDialog.setMessage(getString(R.string.FG_OwnMessages_Searching));
+            progressDialog.setCanceledOnTouchOutside(false);
+            progressDialog.setCancelDialog(true);
             progressDialog.show();
             deleteUserHistoryWithSearch(fragment, dialogId, topicId, topicId, mergeDialogId, before,
                     (count, action) -> showDeleteHistoryBulletin(fragment, count, true, action, provider));
@@ -345,6 +349,7 @@ public class MessageHelper extends BaseController {
         final int cutoff = before < 0 ? OwnMessageHistorySearch.cutoff(getConnectionsManager().getCurrentTime(), 0) : before;
         final TLRPC.InputPeer myself = MessagesController.getInputPeer(getUserConfig().getCurrentUser());
         final OwnMessageHistorySearch[] job = new OwnMessageHistorySearch[1];
+        final int[] found = {0};
         job[0] = new OwnMessageHistorySearch((peerId, topic, date, offset, complete) -> {
             TLRPC.TL_messages_search request = new TLRPC.TL_messages_search();
             request.peer = getMessagesController().getInputPeer(peerId);
@@ -367,33 +372,22 @@ public class MessageHelper extends BaseController {
                     request.flags |= 2;
                 }
             }
-            ownHistoryRequest = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (ownHistorySearch != job[0]) return;
-                ownHistoryRequest = 0;
-                if (error != null) {
-                    complete.complete(null, error.text);
-                } else if (response instanceof TLRPC.messages_Messages page && !(page instanceof TLRPC.TL_messages_messagesNotModified)) {
-                    ArrayList<OwnMessageHistorySearch.Entry> entries = new ArrayList<>();
-                    for (TLRPC.Message message : page.messages) {
-                        entries.add(new OwnMessageHistorySearch.Entry(message.id, message.date, message.out, message.post));
-                    }
-                    complete.complete(entries, null);
-                } else {
-                    complete.complete(null, "SEARCH_FAILED");
-                }
-            }), ConnectionsManager.RequestFlagFailOnServerErrors);
-        }, (found, error) -> {
+            searchOwnHistoryPage(job[0], request, found, complete);
+        }, (messages, error) -> {
             if (ownHistorySearch != job[0]) return;
             ownHistorySearch = null;
             ownHistoryRequest = 0;
             if (progressDialog != null && progressDialog.isShowing()) progressDialog.dismiss();
             if (error != null) {
-                AlertsCreator.showSimpleAlert(fragment, getString(R.string.ErrorOccurred) + "\n" + error);
+                final int wait = floodWait(error);
+                AlertsCreator.showSimpleAlert(fragment, wait > 0
+                        ? formatString(R.string.FloodWaitTime, LocaleController.formatPluralString("Minutes", (wait + 59) / 60))
+                        : getString(R.string.ErrorOccurred) + "\n" + error);
                 return;
             }
             final int[] count = {0};
             ArrayList<Runnable> actions = new ArrayList<>();
-            for (var entry : found.entrySet()) {
+            for (var entry : messages.entrySet()) {
                 ArrayList<Integer> ids = entry.getValue();
                 count[0] += ids.size();
                 for (int i = 0; i < ids.size(); i += 100) {
@@ -424,6 +418,46 @@ public class MessageHelper extends BaseController {
             });
         }
         job[0].start();
+    }
+
+    private static final int OWN_HISTORY_MAX_WAIT = 15 * 60;
+
+    private static int floodWait(String error) {
+        return error != null && error.startsWith("FLOOD_WAIT_") ? Math.max(1, Utilities.parseInt(error)) : 0;
+    }
+
+    private void searchOwnHistoryPage(OwnMessageHistorySearch job, TLRPC.TL_messages_search request, int[] found, OwnMessageHistorySearch.PageCallback complete) {
+        ownHistoryRequest = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (ownHistorySearch != job) return;
+            ownHistoryRequest = 0;
+            final int wait = error == null ? 0 : floodWait(error.text);
+            if (wait > 0 && wait <= OWN_HISTORY_MAX_WAIT) {
+                showOwnHistoryProgress(found[0], 0, wait);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (ownHistorySearch == job) searchOwnHistoryPage(job, request, found, complete);
+                }, (wait + 1) * 1000L);
+            } else if (error != null) {
+                complete.complete(null, error.text);
+            } else if (response instanceof TLRPC.messages_Messages page && !(page instanceof TLRPC.TL_messages_messagesNotModified)) {
+                ArrayList<OwnMessageHistorySearch.Entry> entries = new ArrayList<>();
+                for (TLRPC.Message message : page.messages) {
+                    entries.add(new OwnMessageHistorySearch.Entry(message.id, message.date, message.out, message.post));
+                }
+                found[0] += entries.size();
+                showOwnHistoryProgress(found[0], page.count, 0);
+                complete.complete(entries, null);
+            } else {
+                complete.complete(null, "SEARCH_FAILED");
+            }
+        }), ConnectionsManager.RequestFlagFailOnServerErrors);
+    }
+
+    private void showOwnHistoryProgress(int found, int total, int wait) {
+        if (progressDialog == null || !progressDialog.isShowing()) return;
+        progressDialog.setMessage(wait > 0
+                ? formatString(R.string.FG_OwnMessages_Waiting, found, wait)
+                : formatString(R.string.FG_OwnMessages_Found, found));
+        if (total > 0) progressDialog.setProgress(Math.min(100, Math.round(found * 100f / total)));
     }
 
     private interface SearchMessagesResultCallback {

@@ -254,6 +254,7 @@ public final class DialogIdentityTransition extends View {
         canvas.drawBitmap(sourceImage, null, currentAvatar, paint);
         paint.setAlpha(Math.round(255 * p * avatarAlpha));
         canvas.drawBitmap(targetImage, null, currentAvatar, paint);
+        cell.drawIdentityAvatarBadge(canvas, currentAvatar, 1 - p);
         float x = mix(sourceName.left + sourceTextX, targetName.left + targetTextX * targetScale, p);
         float y = mix(sourceName.top + sourceTextY, targetName.top + targetTextY * targetScale, p);
         float textSize = mix(sourceTextSize, targetTextSize * targetScale, p);

@@ -40,6 +40,7 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
@@ -51,12 +52,91 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.th3nekit.finegram.core.FinegramLogger;
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 
 public class GeminiSDKImplementation {
+
+    public interface TranscriptionResult {
+        void onText(String text);
+
+        void onError(String message);
+    }
+
+    public static Runnable transcribe(File mediaFile, TranscriptionResult result) {
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final AtomicReference<ListenableFuture<GenerateContentResponse>> request = new AtomicReference<>();
+        Utilities.globalQueue.postRunnable(() -> {
+            if (cancelled.get()) return;
+            try {
+                GenerationConfig.Builder config = new GenerationConfig.Builder();
+                config.temperature = 0f;
+                config.maxOutputTokens = 8192;
+                GenerativeModel gm = new GenerativeModel(
+                        FinegramMessagesConfig.INSTANCE.getGeminiModelName(),
+                        FinegramMessagesConfig.INSTANCE.getGeminiApiKey(),
+                        config.build(),
+                        safetySettings()
+                );
+                ListenableFuture<GenerateContentResponse> future = GenerativeModelFutures.from(gm)
+                        .generateContent(buildContent("", mediaFile, false, false, true, false));
+                request.set(future);
+                if (cancelled.get()) {
+                    future.cancel(true);
+                    return;
+                }
+                Futures.addCallback(future, new FutureCallback<>() {
+                    @Override
+                    public void onSuccess(GenerateContentResponse response) {
+                        if (cancelled.get()) return;
+                        String text = null;
+                        try {
+                            text = response.getText();
+                        } catch (Exception e) {
+                            FinegramLogger.e(e);
+                        }
+                        if (TextUtils.isEmpty(text) || text.strip().isEmpty()) {
+                            result.onError(getString(R.string.UnknownError));
+                        } else {
+                            result.onText(text.strip());
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(@NonNull Throwable t) {
+                        if (cancelled.get()) return;
+                        FinegramLogger.e(t);
+                        String message = GoogleGenerativeAIException.Companion.from(t).getMessage();
+                        result.onError(TextUtils.isEmpty(message) ? getString(R.string.UnknownError) : message);
+                    }
+                }, AndroidUtilities::runOnUIThread);
+            } catch (Exception e) {
+                FinegramLogger.e(e);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!cancelled.get()) result.onError(getString(R.string.UnknownError));
+                });
+            }
+        });
+        return () -> {
+            cancelled.set(true);
+            ListenableFuture<GenerateContentResponse> future = request.get();
+            if (future != null) future.cancel(true);
+        };
+    }
+
+    private static ArrayList<SafetySetting> safetySettings() {
+        ArrayList<SafetySetting> settings = new ArrayList<>();
+        settings.add(new SafetySetting(HarmCategory.HARASSMENT, BlockThreshold.NONE));
+        settings.add(new SafetySetting(HarmCategory.HATE_SPEECH, BlockThreshold.NONE));
+        settings.add(new SafetySetting(HarmCategory.SEXUALLY_EXPLICIT, BlockThreshold.NONE));
+        settings.add(new SafetySetting(HarmCategory.DANGEROUS_CONTENT, BlockThreshold.NONE));
+        return settings;
+    }
 
     public static void initGeminiConfig(
             BaseFragment baseFragment,
@@ -74,15 +154,9 @@ public class GeminiSDKImplementation {
         configBuilder.topP = 0.5f;
         configBuilder.maxOutputTokens = 4096;
 
-        ArrayList<SafetySetting> safetySettings = new ArrayList<>();
-        safetySettings.add(new SafetySetting(HarmCategory.HARASSMENT, BlockThreshold.NONE));
-        safetySettings.add(new SafetySetting(HarmCategory.HATE_SPEECH, BlockThreshold.NONE));
-        safetySettings.add(new SafetySetting(HarmCategory.SEXUALLY_EXPLICIT, BlockThreshold.NONE));
-        safetySettings.add(new SafetySetting(HarmCategory.DANGEROUS_CONTENT, BlockThreshold.NONE));
-
         createGenerativeModel(
                 configBuilder,
-                safetySettings,
+                safetySettings(),
                 baseFragment,
                 chatActivity,
                 inputText, translateText, summarize,
@@ -143,34 +217,74 @@ public class GeminiSDKImplementation {
             }
         });
 
-        Content content = buildContent(inputText, mediaFile, ocr, translateText, transcribe, summarize);
-
-        GenerativeModelFutures model = GenerativeModelFutures.from(gm);
-        ListenableFuture<GenerateContentResponse> response = model.generateContent(content);
-
+        final AtomicBoolean dismissed = new AtomicBoolean();
+        final AtomicReference<ListenableFuture<GenerateContentResponse>> request = new AtomicReference<>();
+        progressDialog.setOnDismissListener(dialogInterface -> {
+            dismissed.set(true);
+            shutdownGeminiSDK(request.get());
+        });
         Executor executor = ContextCompat.getMainExecutor(baseFragment.getContext());
+        Utilities.globalQueue.postRunnable(() -> {
+            if (dismissed.get()) return;
+            final boolean image = isImage(mediaFile);
+            try {
+                Content content = buildContent(inputText, mediaFile, ocr, translateText, transcribe, summarize);
+                ListenableFuture<GenerateContentResponse> response = GenerativeModelFutures.from(gm).generateContent(content);
+                request.set(response);
+                if (dismissed.get()) {
+                    shutdownGeminiSDK(response);
+                    return;
+                }
+                receive(response, progressDialog, baseFragment, chatActivity, translateText, summarize, image, ocr, transcribe, executor);
+            } catch (Throwable e) {
+                FinegramLogger.e(e);
+                AndroidUtilities.runOnUIThread(() -> {
+                    dismissProgress(progressDialog);
+                    BulletinFactory.global().createErrorBulletin(getString(R.string.UnknownError), baseFragment.getResourceProvider()).show();
+                });
+            }
+        });
+    }
 
-        progressDialog.setOnDismissListener((dialogInterface) -> shutdownGeminiSDK(response));
+    private static void dismissProgress(AlertDialog progressDialog) {
+        try {
+            if (progressDialog.isShowing()) progressDialog.dismiss();
+        } catch (Exception e) {
+            FinegramLogger.e(e);
+        }
+    }
 
+    private static boolean isImage(File file) {
+        if (file == null || !file.exists()) return false;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+        return options.outWidth > 0 && options.outHeight > 0;
+    }
+
+    private static void receive(
+            ListenableFuture<GenerateContentResponse> response, AlertDialog progressDialog,
+            BaseFragment baseFragment, ChatActivity chatActivity,
+            boolean translateText, boolean summarize, boolean image, boolean ocr, boolean transcribe,
+            Executor executor
+    ) {
         Futures.addCallback(response, new FutureCallback<>() {
             @Override
             public void onSuccess(GenerateContentResponse result) {
-                if (result.getText() != null) {
-                    String resultText = result.getText().strip();
+                dismissProgress(progressDialog);
+                String answer = null;
+                try {
+                    answer = result.getText();
+                } catch (Exception e) {
+                    FinegramLogger.e(e);
+                }
+                if (answer == null || answer.strip().isEmpty()) {
+                    BulletinFactory.global().createErrorBulletin(getString(R.string.UnknownError), baseFragment.getResourceProvider()).show();
+                } else {
+                    String resultText = answer.strip();
                     FinegramLogger.i(() -> "успешный ответ: " + resultText);
-
-                    AndroidUtilities.runOnUIThread(() -> {
-                        try {
-                            if (!baseFragment.getParentActivity().isFinishing() && progressDialog.isShowing()) progressDialog.dismiss();
-                        } catch (Exception e) {
-                            FinegramLogger.e(e);
-                        }
-                    });
-
-                    Bitmap inputBitmap = getBitmapFromFile(mediaFile);
-
-                    if (translateText || transcribe || summarize || inputBitmap != null || ocr) {
-                        int subtitle = getBottomSheetSubtitle(translateText, transcribe, summarize, inputBitmap, ocr);
+                    if (translateText || transcribe || summarize || image || ocr) {
+                        int subtitle = getBottomSheetSubtitle(translateText, transcribe, summarize, image, ocr);
                         GeminiResultsBottomSheet.showAlert(baseFragment, chatActivity, resultText, subtitle);
                     } else {
                         BulletinFactory.global()
@@ -189,16 +303,9 @@ public class GeminiSDKImplementation {
             public void onFailure(@NonNull Throwable t) {
                 FinegramLogger.e(t);
 
+                if (response.isCancelled()) return;
                 GoogleGenerativeAIException ex = GoogleGenerativeAIException.Companion.from(t);
-
-                AndroidUtilities.runOnUIThread(() -> {
-                    try {
-                        if (!baseFragment.getParentActivity().isFinishing() && progressDialog.isShowing()) progressDialog.dismiss();
-                    } catch (Exception e) {
-                        FinegramLogger.e(e);
-                    }
-                });
-
+                dismissProgress(progressDialog);
                 if (ex.getMessage() != null && ex.getMessage().contains("Unexpected")) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (baseFragment.getParentActivity() != null && !baseFragment.getParentActivity().isFinishing()) {
@@ -212,7 +319,7 @@ public class GeminiSDKImplementation {
                     });
                 } else {
                     BulletinFactory.global()
-                            .createErrorBulletin(ex.getMessage(), baseFragment.getResourceProvider())
+                            .createErrorBulletin(TextUtils.isEmpty(ex.getMessage()) ? getString(R.string.UnknownError) : ex.getMessage(), baseFragment.getResourceProvider())
                             .setDuration(Bulletin.DURATION_SHORT)
                             .show();
 
@@ -251,6 +358,7 @@ public class GeminiSDKImplementation {
                 content.addText(imagePrompt);
             }
 
+            if (inputBitmap == null) throw new IllegalStateException("image");
             content.addImage(inputBitmap);
 
             FinegramLogger.d(() -> "промпт: " + imagePrompt);
@@ -265,7 +373,8 @@ public class GeminiSDKImplementation {
             FinegramLogger.d(() -> "промпт: " + translationPrompt);
         } else if (transcribe) {
             byte[] audioBytes = readBytesCompat(mediaFile);
-            Part audioPart = new BlobPart("audio/ogg", audioBytes);
+            boolean video = mediaFile.getName().toLowerCase(Locale.ROOT).endsWith(".mp4");
+            Part audioPart = new BlobPart(video ? "video/mp4" : "audio/ogg", audioBytes);
 
             String voiceToTextPrompt;
 
@@ -314,12 +423,13 @@ public class GeminiSDKImplementation {
             boolean transcribe,
             boolean summarize
     ) {
-        if (getMediaFile(messageObject, baseFragment).exists()) {
+        File mediaFile = getMediaFile(messageObject, baseFragment);
+        if (mediaFile != null && mediaFile.exists()) {
             initGeminiConfig(
                     baseFragment,
                     chatActivity,
                     "", false, summarize,
-                    getMediaFile(messageObject, baseFragment),
+                    mediaFile,
                     isOCR, transcribe
             );
             if ((transcribe || summarize) && !messageObject.isOut() && messageObject.isContentUnread()) baseFragment.getMessagesController().markMessageContentAsRead(messageObject);
@@ -345,18 +455,25 @@ public class GeminiSDKImplementation {
         return file;
     }
 
-    private static int getBottomSheetSubtitle(boolean translateText, boolean transcribe, boolean summarize, Bitmap inputBitmap, boolean ocr) {
+    private static int getBottomSheetSubtitle(boolean translateText, boolean transcribe, boolean summarize, boolean image, boolean ocr) {
         if (summarize) return GeminiResultsBottomSheet.GEMINI_TYPE_SUMMARIZE;
         if (translateText) return GeminiResultsBottomSheet.GEMINI_TYPE_TRANSLATE;
         if (transcribe) return GeminiResultsBottomSheet.GEMINI_TYPE_TRANSCRIBE;
-        if (inputBitmap != null && !ocr) return GeminiResultsBottomSheet.GEMINI_TYPE_EXPLANATION;
-        if (inputBitmap != null && ocr) return GeminiResultsBottomSheet.GEMINI_TYPE_OCR;
+        if (image && !ocr) return GeminiResultsBottomSheet.GEMINI_TYPE_EXPLANATION;
+        if (ocr) return GeminiResultsBottomSheet.GEMINI_TYPE_OCR;
         return 0;
     }
 
     private static Bitmap getBitmapFromFile(File file) {
         if (file != null && file.exists()) {
-            return BitmapFactory.decodeFile(file.getAbsolutePath());
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            if (options.outWidth <= 0 || options.outHeight <= 0) return null;
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = 1;
+            while (Math.max(options.outWidth, options.outHeight) / (options.inSampleSize * 2) >= 1600) options.inSampleSize *= 2;
+            return BitmapFactory.decodeFile(file.getAbsolutePath(), options);
         } else {
             return null;
         }

@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -58,7 +60,7 @@ public class SelectStoriesBottomSheet extends BottomSheetWithRecyclerListView im
         this.dialogId = dialogId;
         this.columnsCount = columnsCount;
 
-        storiesList = MessagesController.getInstance(fragment.getCurrentAccount()).getStoriesController().getStoriesList(dialogId, StoriesController.StoriesList.TYPE_ARCHIVE);
+        storiesList = MessagesController.getInstance(fragment.getCurrentAccount()).getStoriesController().getArchiveForSelection(dialogId);
         storiesList.load(false, 30);
 
         headerMoveTop = dp(12);

@@ -51,7 +51,7 @@ public final class WaylineAuth {
         }
         Thread worker = new Thread(() -> {
             try {
-                getSession();
+                refresh();
             } catch (Throwable ignored) {
             } finally {
                 prefetching.set(false);
@@ -84,8 +84,17 @@ public final class WaylineAuth {
         if (ready != null) {
             return ready;
         }
+        final String expiring = cachedSession;
+        if (expiring != null && !expiring.isEmpty() && System.currentTimeMillis() / 1000L + 60L < cachedExpirySec) {
+            prefetchAsync();
+            return expiring;
+        }
+        return refresh();
+    }
+
+    private static String refresh() throws IOException {
         synchronized (LOCK) {
-            ready = validCached();
+            String ready = validCached();
             if (ready != null) {
                 return ready;
             }

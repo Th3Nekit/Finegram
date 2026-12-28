@@ -173,7 +173,9 @@ public class FilterTabsView extends FrameLayout {
             }
 
             final int counterResultWidth;
-            if (c > 0) {
+            if (c > 0 && hasCornerBadges() && !isEditing) {
+                counterResultWidth = 0;
+            } else if (c > 0) {
                 String counterText = Integer.toString(c);
                 int counterWidth = (int) Math.ceil(textCounterPaint.measureText(counterText));
                 int countWidth = Math.max(dp(TAB_COUNTER_HEIGHT - 10), counterWidth) + dp(10);
@@ -202,6 +204,10 @@ public class FilterTabsView extends FrameLayout {
     private static final float TAB_PADDING_WIDTH = FolderIconHelper.getPaddingTabWidth();
     private static final float TAB_INTERNAL_PADDING = FolderIconHelper.getInternalPaddingTab();
     private static final float TAB_COUNTER_HEIGHT = 17.333f;
+
+    private boolean hasCornerBadges() {
+        return !verticalIconTabs && tabMode == FinegramAppearanceConfig.TAB_TYPE_ICON && FinegramAppearanceConfig.INSTANCE.getFolderCornerBadges();
+    }
 
     public class TabView extends View {
 
@@ -434,7 +440,10 @@ public class FilterTabsView extends FrameLayout {
             }
 
             tabCounterVisible = (countWidth != 0 && !animateCounterRemove) ? (counterText != null ? 1.0f : editingStartAnimationProgress) : 0;
-            if (verticalIconTabs) {
+            final boolean cornerBadge = hasCornerBadges() && !isEditing && editingStartAnimationProgress == 0;
+            if (cornerBadge) {
+                tabWidth = currentTab.iconWidth;
+            } else if (verticalIconTabs) {
                 tabWidth = Math.max(currentTab.iconWidth, currentTab.titleWidth) + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(-2 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             } else if (tabMode == FinegramAppearanceConfig.TAB_TYPE_ICON) {
                 tabWidth = currentTab.iconWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(-2 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
@@ -460,10 +469,6 @@ public class FilterTabsView extends FrameLayout {
 
             int iconX = 0;
             float titleOffsetX = 0;
-            final boolean cornerBadge = !verticalIconTabs
-                    && tabMode == FinegramAppearanceConfig.TAB_TYPE_ICON
-                    && FinegramAppearanceConfig.INSTANCE.getFolderCornerBadges()
-                    && !isEditing && editingStartAnimationProgress == 0;
             if (verticalIconTabs) {
                 int emoticonSize = dp(19);
                 if (!TextUtils.equals(currentTab.emoticon, currentEmoticon) || icon == null) {
@@ -820,7 +825,10 @@ public class FilterTabsView extends FrameLayout {
                 countWidth = 0;
             }
             int tabWidth;
-            if (verticalIconTabs) {
+            final boolean cornerBadge = hasCornerBadges() && !isEditing && editingStartAnimationProgress == 0;
+            if (cornerBadge) {
+                tabWidth = currentTab.iconWidth;
+            } else if (verticalIconTabs) {
                 tabWidth = Math.max(currentTab.iconWidth, currentTab.titleWidth) + (countWidth != 0 ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             } else if (tabMode != FinegramAppearanceConfig.TAB_TYPE_ICON) {
                 tabWidth = currentTab.iconWidth + currentTab.titleWidth + (countWidth != 0 ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
@@ -891,7 +899,7 @@ public class FilterTabsView extends FrameLayout {
             }
 
             if (tabMode != FinegramAppearanceConfig.TAB_TYPE_TEXT) {
-                int iconX = verticalIconTabs ? (getMeasuredWidth() - currentTab.iconWidth) / 2 : (int) ((getMeasuredWidth() - tabWidth) / 2f);
+                int iconX = verticalIconTabs ? (getMeasuredWidth() - currentTab.iconWidth) / 2 : cornerBadge ? (getMeasuredWidth() - FolderIconHelper.getIconWidth()) / 2 : (int) ((getMeasuredWidth() - tabWidth) / 2f);
 
                 if (iconX != lastIconX) {
                     animateIconX = true;

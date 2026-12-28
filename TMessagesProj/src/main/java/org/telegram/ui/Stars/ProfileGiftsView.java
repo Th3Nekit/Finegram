@@ -234,6 +234,18 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         invalidate();
     }
 
+    private float musicScale = 1f;
+
+    public void setMusicScale(float scale) {
+        if (musicScale == scale) {
+            return;
+        }
+        musicScale = scale;
+        if (frameValid) {
+            invalidate();
+        }
+    }
+
     private float progressToInsets = 1f;
 
     public void setProgressToStoriesInsets(float progressToInsets) {
@@ -702,9 +714,18 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         final float suck = 1f - Utilities.clamp01((collapseProgress - 0.15f) / 0.85f);
         final java.util.List<com.th3nekit.finegram.profile.FGGiftOrbit.Satellite> list = orbit.satellites();
         final int n = list.size();
-        final float[] px = new float[n], py = new float[n], pr = new float[n], pa = new float[n], pz = new float[n];
-        final Gift[] pg = new Gift[n];
-        final Integer[] order = new Integer[n];
+        if (framePx.length != n) {
+            framePx = new float[n];
+            framePy = new float[n];
+            frameRadius = new float[n];
+            frameAlpha = new float[n];
+            frameDepth = new float[n];
+            frameGifts = new Gift[n];
+            frameOrder = new Integer[n];
+        }
+        final float[] px = framePx, py = framePy, pr = frameRadius, pa = frameAlpha, pz = frameDepth;
+        final Gift[] pg = frameGifts;
+        final Integer[] order = frameOrder;
         dropLight.reset();
         for (int i = 0; i < n; ++i) {
             final com.th3nekit.finegram.profile.FGGiftOrbit.Satellite s = list.get(i);
@@ -712,8 +733,12 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
             order[i] = i;
             pz[i] = s.z;
             pg[i] = gift;
-            if (gift == null) continue;
-            final float[] p = com.th3nekit.finegram.profile.FGGiftOrbit.suction(acx + s.x * unit, acy + s.y * unit, acx, acy, realCX, realCY, suck, unit);
+            if (gift == null) {
+                px[i] = py[i] = pr[i] = pa[i] = 0f;
+                continue;
+            }
+            final float push = unit * (1f + (musicScale - 1f) * avatarRadius / Math.max(avatarRadius, (float) Math.hypot(s.x, s.y) * unit));
+            final float[] p = com.th3nekit.finegram.profile.FGGiftOrbit.suction(acx + s.x * push, acy + s.y * push, acx, acy, realCX, realCY, suck, unit);
             final float sucked = p[2];
             px[i] = p[0];
             py[i] = p[1];
@@ -749,21 +774,15 @@ public class ProfileGiftsView extends View implements NotificationCenter.Notific
         frameLightAlpha = realW > 0 && realH > 0 ? (1f - expandProgress) * (1f - actionBarProgress) * closedAlpha : 0f;
         frameLightCX = realCX;
         frameLightCY = realCY;
-        frameLightHalfW = realW / 2f;
-        frameLightHalfH = realH / 2f;
-        frameLightCorner = realW / 2f;
+        final float lightInset = avatarImage.getStoriesInset();
+        frameLightHalfW = (realW / 2f - lightInset * avatarContainer.getScaleX()) * musicScale;
+        frameLightHalfH = (realH / 2f - lightInset * avatarContainer.getScaleY()) * musicScale;
+        frameLightCorner = frameLightHalfW;
         try {
-            frameLightCorner = avatarImage.getImageReceiver().getRoundRadius()[0] * avatarContainer.getScaleX();
+            frameLightCorner = avatarImage.getImageReceiver().getRoundRadius()[0] * avatarContainer.getScaleX() * musicScale;
         } catch (Throwable ignored) {
         }
         frameCount = n;
-        framePx = px;
-        framePy = py;
-        frameRadius = pr;
-        frameAlpha = pa;
-        frameDepth = pz;
-        frameGifts = pg;
-        frameOrder = order;
         frameTime = time;
         frameClip = expandY;
         frameCX = acx;

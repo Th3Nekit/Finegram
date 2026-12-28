@@ -10,6 +10,9 @@
 package org.telegram.ui.Cells;
 
 import com.th3nekit.finegram.core.ui.FGAvatars;
+import com.th3nekit.finegram.badges.FGBadgeSpan;
+import com.th3nekit.finegram.badges.FGBadges;
+
 import org.telegram.messenger.FileLog;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -379,7 +382,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
     }
 
     public CharSequence getName() {
-        return nameTextView.getText();
+        return FGBadgeSpan.strip(nameTextView.getText());
     }
 
     public void setData(Object object, CharSequence name, CharSequence status, int resId) {
@@ -711,7 +714,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
-            nameTextView.setText(name);
+            nameTextView.setText(selfAsSavedMessages ? name : FGBadges.name(name, currentUser != null ? currentUser : currentChat, nameTextView));
         } else {
             if (currentUser != null) {
                 lastName = newName == null ? UserObject.getUserName(currentUser) : AndroidUtilities.removeRTL(AndroidUtilities.removeDiacritics(newName));
@@ -729,7 +732,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
                     name = Emoji.replaceEmoji(name, nameTextView.getPaint().getFontMetricsInt(), false);
                 } catch (Exception ignore) {}
             }
-            nameTextView.setText(name);
+            nameTextView.setText(newName != null ? name : FGBadges.name(name, currentUser != null ? currentUser : currentChat, nameTextView));
         }
         long botVerificationIcon = 0;
         if (currentUser != null) {
@@ -817,7 +820,7 @@ public class UserCell extends FrameLayout implements NotificationCenter.Notifica
 if (mutualView != null) {
             mutualView.setVisibility(currentUser != null && currentUser.mutual_contact ? VISIBLE : GONE);
             if (currentUser != null && currentUser.mutual_contact) {
-                nameTextView.setContentDescription(nameTextView.getText() + " (" + getString(R.string.AP_MutualContacts_Description) + ")");
+                nameTextView.setContentDescription(getName() + " (" + getString(R.string.AP_MutualContacts_Description) + ")");
             }
         }
     }
@@ -895,7 +898,7 @@ if (mutualView != null) {
         }
         StringBuilder sb = new StringBuilder();
         if (nameTextView != null) {
-            CharSequence name = nameTextView.getText();
+            CharSequence name = getName();
             if (!TextUtils.isEmpty(name)) {
                 sb.append(name);
             }

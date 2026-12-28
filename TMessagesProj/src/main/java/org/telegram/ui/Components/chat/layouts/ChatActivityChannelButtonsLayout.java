@@ -44,7 +44,9 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
     public static final int BUTTON_RECENT_ACTIONS_INFO = 4;
     public static final int BUTTON_MUTE = 5;
     public static final int BUTTON_UNMUTE = 6;
-    private static final int BUTTONS_COUNT = 7;
+    public static final int BUTTON_DISCUSS = 7;
+    private static final int BUTTONS_COUNT = 8;
+    private static final int COMPACT_STEP = 40;
 
     private final ButtonHolder[] buttonHolders = new ButtonHolder[BUTTONS_COUNT];
     private final OnClickListener[] onClickListeners = new OnClickListener[BUTTONS_COUNT];
@@ -62,7 +64,8 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
         R.drawable.msg_help,
         R.drawable.msg_help,
         R.drawable.msg_mute,
-        R.drawable.msg_unmute
+        R.drawable.msg_unmute,
+        R.drawable.menu_comments
     };
     private static final int[] buttonsOrderLeft = new int[] {
         BUTTON_GIFT,
@@ -70,6 +73,16 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
         BUTTON_GIGA_GROUP_INFO,
         BUTTON_MUTE, BUTTON_UNMUTE
     };
+    private static final int[] buttonsOrderCompact = new int[] {
+        BUTTON_GIGA_GROUP_INFO,
+        BUTTON_MUTE, BUTTON_UNMUTE,
+        BUTTON_DISCUSS,
+        BUTTON_DIRECT,
+        BUTTON_GIFT
+    };
+    private int[] leftOrder = buttonsOrderLeft;
+    private boolean compact;
+    private BlurredBackgroundDrawable compactDrawable;
     private static final int[] buttonsOrderRight = new int[] {
         BUTTON_SEARCH,
         BUTTON_RECENT_ACTIONS_INFO
@@ -97,11 +110,54 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
 
     @Override
     public void updateColors() {
+        if (compactDrawable != null) compactDrawable.updateColors();
         for (ButtonHolder holder : buttonHolders) {
             if (holder != null && holder.button != null) {
                 holder.button.updateColors();
             }
         }
+    }
+
+    public void setCompact(boolean compact) {
+        if (this.compact == compact) return;
+        this.compact = compact;
+        leftOrder = compact ? buttonsOrderCompact : buttonsOrderLeft;
+        if (compact && compactDrawable == null) {
+            compactDrawable = blurredBackgroundDrawableViewFactory.create(this, colorProvider).setRadius(dp(22)).setPadding(dp(6));
+        }
+        for (int buttonId : buttonsOrderCompact) {
+            if (buttonHolders[buttonId] != null) buttonHolders[buttonId].button.setDrawGlass(!compact);
+        }
+        checkContainerPaddings(true);
+        checkButtonsPositionsAndVisibility();
+        invalidate();
+    }
+
+    private boolean discussDistinct;
+
+    public void setDiscussDistinct(boolean distinct) {
+        if (discussDistinct == distinct) return;
+        discussDistinct = distinct;
+        if (buttonHolders[BUTTON_DISCUSS] != null) {
+            buttonHolders[BUTTON_DISCUSS].button.setIcon(discussIcon());
+        }
+    }
+
+    private int discussIcon() {
+        return discussDistinct ? R.drawable.msg_discuss_solar : buttonIcons[BUTTON_DISCUSS];
+    }
+
+    private float leftVisibility() {
+        float sum = 0;
+        for (final int buttonId : leftOrder) {
+            if (buttonHolders[buttonId] != null) sum += buttonHolders[buttonId].visibilityAnimator.getFloatValue();
+        }
+        return sum;
+    }
+
+    private float leftWidth() {
+        final float sum = leftVisibility();
+        return compact ? Math.min(sum, 1f) * dp(44 + 10) + Math.max(sum - 1f, 0f) * dp(COMPACT_STEP) : sum * dp(44 + 10);
     }
 
     public FrameLayout getContainer() {
@@ -131,12 +187,14 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
                 blurredBackgroundDrawableViewFactory,
                 colorProvider,
                 resourcesProvider,
-                buttonIcons[buttonId],
+                buttonId == BUTTON_DISCUSS ? discussIcon() : buttonIcons[buttonId],
                 48
             );
 
             if (buttonId == BUTTON_GIFT) {
                 button.setContentDescription(getString(R.string.ProfileActionsGift));
+            } else if (buttonId == BUTTON_DISCUSS) {
+                button.setContentDescription(getString(R.string.ProfileActionsDiscuss));
             } else if (buttonId == BUTTON_DIRECT) {
                 button.setContentDescription(getString(R.string.ChannelOpenDirect));
             } else if (buttonId == BUTTON_SEARCH) {
@@ -147,6 +205,7 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
 
             ScaleStateListAnimator.apply(button, .13f, 2f);
             button.setVisibility(GONE);
+            button.setDrawGlass(!compact || buttonId == BUTTON_SEARCH || buttonId == BUTTON_RECENT_ACTIONS_INFO);
             button.setOnClickListener(v -> {
                 final int actionId = buttonId == BUTTON_MUTE ? muteButtonId : buttonId;
                 if (onClickListeners[actionId] != null) {
@@ -295,13 +354,7 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
 
     private void checkContainerPaddings(boolean canRequestLayout) {
         int paddingLeft = dp(7), paddingRight = dp(7);
-        for (final int buttonId : buttonsOrderLeft) {
-            final ButtonHolder holder = buttonHolders[buttonId];
-            if (holder == null) {
-                continue;
-            }
-            paddingLeft += Math.round(holder.visibilityAnimator.getFloatValue() * dp(44 + 10));
-        }
+        paddingLeft += Math.round(leftWidth());
 
         for (final int buttonId : buttonsOrderRight) {
             final ButtonHolder holder = buttonHolders[buttonId];
@@ -338,16 +391,16 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
             holder.button.setScaleY(lerp(0.4f, 1f, visibility));
         }
 
-        for (final int buttonId : buttonsOrderLeft) {
+        for (final int buttonId : leftOrder) {
             final ButtonHolder holder = buttonHolders[buttonId];
             if (holder == null) {
                 continue;
             }
 
-            final float width = holder.visibilityAnimator.getFloatValue() * dp(44 + 10);
             holder.button.setTranslationX(dp(1) + totalWidthLeft);
-            totalWidthLeft += width;
+            totalWidthLeft += holder.visibilityAnimator.getFloatValue() * dp(compact ? COMPACT_STEP : 44 + 10);
         }
+        totalWidthLeft = leftWidth();
 
         for (final int buttonId : buttonsOrderRight) {
             final ButtonHolder holder = buttonHolders[buttonId];
@@ -361,7 +414,7 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
         }
 
         if (totalVisibilityFactor < 1) {
-            for (final int buttonId : buttonsOrderLeft) {
+            for (final int buttonId : leftOrder) {
                 final ButtonHolder holder = buttonHolders[buttonId];
                 if (holder == null) {
                     continue;
@@ -458,8 +511,20 @@ public class ChatActivityChannelButtonsLayout extends FrameLayout implements Fac
         return super.drawChild(canvas, child, drawingTime);
     }
 
+    private void drawCompactGlass(Canvas canvas) {
+        final float visibility = Math.min(1f, leftVisibility());
+        if (!compact || compactDrawable == null || visibility * totalVisibilityFactor <= 0) return;
+        final float width = leftWidth();
+        final float shift = width * (1f - totalVisibilityFactor);
+        final int left = Math.round(dp(1) - shift);
+        compactDrawable.setBounds(left, 0, left + Math.round(Math.max(width - dp(10) * visibility, dp(44) * visibility)) + dp(12), getMeasuredHeight());
+        compactDrawable.setAlpha((int) (255 * visibility * totalVisibilityFactor));
+        compactDrawable.draw(canvas);
+    }
+
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        drawCompactGlass(canvas);
         final int accentAlpha = (int) (255 * totalVisibilityFactor * animatorCenterAccentBackground.getFloatValue());
         if (accentAlpha > 0 && !centerMenuVisible) {
             tmpRect.set(

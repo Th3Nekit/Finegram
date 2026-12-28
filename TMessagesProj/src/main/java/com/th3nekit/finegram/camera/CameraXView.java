@@ -82,7 +82,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
-
 public class CameraXView extends BaseCameraView implements CameraZoomTarget, CameraXProviderCoordinator.Owner {
 
     private static final long FLOOD_GUARD_MS = 1250L;

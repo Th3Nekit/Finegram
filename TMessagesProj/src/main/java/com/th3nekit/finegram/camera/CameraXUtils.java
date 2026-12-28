@@ -1,7 +1,5 @@
 /* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
 
-                                               
-
 package com.th3nekit.finegram.camera;
 
 import android.annotation.SuppressLint;
@@ -53,7 +51,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-
 
 public final class CameraXUtils {
 

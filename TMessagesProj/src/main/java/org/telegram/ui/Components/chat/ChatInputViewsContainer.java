@@ -297,7 +297,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
 
         if (leftBubbleDrawable != null && leftBubbleSet && leftBubbleAlpha > 0) {
             int bTop = blurTop + (int) bubbleInputTranlationY + inputBubbleHeightRound - BUBBLE_BUTTON_SIZE;
-            tmpRect2.set(leftBubbleLeft, bTop, leftBubbleRight, bTop + BUBBLE_BUTTON_SIZE);
+            tmpRect2.set(leftBubbleLeft, bTop - leftBubbleExtraHeight, leftBubbleRight, bTop + BUBBLE_BUTTON_SIZE);
             leftBubbleDrawable.setBounds(tmpRect2);
             leftBubbleDrawable.setAlpha(leftBubbleAlpha);
             leftBubbleDrawable.draw(canvas);
@@ -434,6 +434,14 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     private int leftBubbleLeft, leftBubbleRight;
     private int rightBubbleLeft, rightBubbleRight;
     private boolean leftBubbleSet, rightBubbleSet;
+
+    private int leftBubbleExtraHeight;
+
+    public void setLeftBubbleExtraHeight(int height) {
+        if (leftBubbleExtraHeight == height) return;
+        leftBubbleExtraHeight = height;
+        invalidate();
+    }
 
     public void setLeftBubbleBounds(int left, int right) {
         leftBubbleLeft = left;

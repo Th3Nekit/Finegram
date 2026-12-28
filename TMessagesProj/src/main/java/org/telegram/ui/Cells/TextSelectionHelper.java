@@ -1775,7 +1775,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                     AndroidUtilities.runOnUIThread(showActionsRunnable);
                     return true;
                 } else if (itemId == TRANSLATE) {
-                    translateText();
+                    translateText(translateFromLanguage);
                     hideActions();
                     return true;
                 } else if (itemId == R.id.menu_quote) {
@@ -1920,8 +1920,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
         clear(true);
     }
 
-    private String fromLang = null;
-    private void translateText() {
+    private void translateText(String detectedLanguage) {
         if (!isInSelectionMode()) {
             return;
         }
@@ -1939,11 +1938,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
             return;
         }
 
-        LanguageDetector.detectLanguage(getSelectedText().toString(), lng -> fromLang = lng, err -> {
-            FileLog.e("mlkit: failed to detect language in selection");
-            FileLog.e(err);
-            fromLang = null;
-        });
+        String fromLang = detectedLanguage;
         if (fromLang == null && messageObject != null) {
             fromLang = messageObject.messageOwner.originalLanguage;
         }

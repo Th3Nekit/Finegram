@@ -2232,7 +2232,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         return containerView.getMeasuredHeight() - containerViewTop;
     }
 
-    private boolean showSendersName = !com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getNoAuthorship();
+    private boolean showSendersName = true;
     private ActionBarPopupWindow sendPopupWindow;
     private boolean onSendLongClick(View view) {
         if (parentActivity == null) {
@@ -4341,13 +4341,14 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
             });
 
+            filterTabsView.setPadding(0, dp(7), 0, dp(7));
             addView(filterTabsView, LayoutHelper.createFrame(
-                    LayoutHelper.MATCH_PARENT, getFoldersHeight(),
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                     Gravity.LEFT | Gravity.TOP,
-                    0,
-                    45,
-                    0,
-                    10
+                    4,
+                    47,
+                    4,
+                    0
             ));
 
             updateFilterTabs(true, true);
@@ -4367,13 +4368,10 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
         protected void onDraw(Canvas canvas) {
             if (!hasFolders()) return;
 
-            float w = foldersView.getMeasuredWidth();
-            float h = foldersView.getMeasuredHeight();
-
-            float radius = dp(50);
-
             float stroke = outlinePaint.getStrokeWidth() / 2;
-            rect.set(stroke + dp(8), stroke + dp(8) + (h / 2), w - stroke - dp(8), h - stroke - dp(2));
+            rect.set(dp(11) + stroke, filterTabsView.getTop() + dp(7) + stroke,
+                    getMeasuredWidth() - dp(11) - stroke, filterTabsView.getBottom() - dp(7) - stroke);
+            float radius = rect.height() / 2;
 
             canvas.drawRoundRect(rect, radius, radius, backgroundPaint);
             canvas.drawRoundRect(rect, radius, radius, outlinePaint);
@@ -4484,15 +4482,7 @@ public class ShareAlert extends BottomSheet implements NotificationCenter.Notifi
 
     private int getSearchContainerPadding() {
         if (hasFolders()) {
-            return 35;
-        } else {
-            return 0;
-        }
-    }
-
-    private int getFoldersHeight() {
-        if (hasFolders()) {
-            return 55;
+            return 39;
         } else {
             return 0;
         }

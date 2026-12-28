@@ -25,6 +25,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationsService;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.ActionBar.Theme;
@@ -709,7 +710,7 @@ public class GeneralPreferencesEntry extends BaseCGPreferencesEntry {
 
                 FinegramLogger.d(() -> "old ignored chats array: " + ignoredChats);
 
-                ignoredChats.clear();
+                ignoredChats.removeIf(id -> getMessagesController().getChat(-Utilities.parseLong(id)) != null);
 
                 if (!chatIds.isEmpty()) {
                     for (Long id : chatIds) {
@@ -751,7 +752,6 @@ if (chat != null) {
         activity.asIgnoredChats();
         return activity;
     }
-
 
     private class NotificationReactionCell extends android.widget.FrameLayout {
         private final android.widget.TextView textView;

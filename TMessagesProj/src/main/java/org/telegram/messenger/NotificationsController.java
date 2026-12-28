@@ -2596,12 +2596,12 @@ public class NotificationsController extends BaseController implements Notificat
         if (ChatsPasswordHelper.getInstance(currentAccount).isChatLocked(messageObject) || ChatsPasswordHelper.getInstance(currentAccount).isEncryptedChat(messageObject)) {
             entities = ChatsPasswordHelper.getInstance(currentAccount).checkLockedChatsEntities(messageObject);
         } else {
-            entities = MessagesFilterHelper.INSTANCE.addSpoilerEntities(messageObject);
+            entities = MessagesFilterHelper.INSTANCE.addSpoilerEntities(messageObject, text, messageObject.messageOwner.entities);
         }
         for (int i = 0; i < entities.size(); i++) {
             if (entities.get(i) instanceof TLRPC.TL_messageEntitySpoiler) {
                 TLRPC.TL_messageEntitySpoiler spoiler = (TLRPC.TL_messageEntitySpoiler) entities.get(i);
-                for (int j = 0; j < spoiler.length; j++) {
+                for (int j = 0; j < spoiler.length && spoiler.offset + j < stringBuilder.length(); j++) {
                     stringBuilder.setCharAt(spoiler.offset + j, spoilerChars[j % spoilerChars.length]);
                 }
             }
@@ -4241,8 +4241,13 @@ public class NotificationsController extends BaseController implements Notificat
 
             Object lastNotification = null;
             long maxDate = 0;
+            long ignoredMentionDate = 0;
             for (int i = 0; i < pushMessages.size(); ++i) {
                 MessageObject message = pushMessages.get(i);
+                if (message.messageOwner.mentioned && ChatsNotificationsHelper.getInstance(currentAccount).shouldIgnoreMention(Math.abs(message.getDialogId()))) {
+                    ignoredMentionDate = Math.max(ignoredMentionDate, message.messageOwner.date);
+                    continue;
+                }
                 if (maxDate < message.messageOwner.date) {
                     lastNotification = message;
                     maxDate = message.messageOwner.date;
@@ -4257,6 +4262,9 @@ public class NotificationsController extends BaseController implements Notificat
             }
             if (lastNotification == null) {
                 return;
+            }
+            if (ignoredMentionDate > maxDate) {
+                notifyAboutLast = false;
             }
 
             Bitmap largeBitmap = null;
@@ -4324,12 +4332,6 @@ public class NotificationsController extends BaseController implements Notificat
             long override_dialog_id = dialog_id;
             if (lastMessageObject.messageOwner.mentioned) {
                 override_dialog_id = lastMessageObject.getFromChatId();
-            }
-            if (lastMessageObject.messageOwner.mentioned) {
-                long mentionChatId = Math.abs(lastMessageObject.getDialogId());
-                if (ChatsNotificationsHelper.getInstance(currentAccount).shouldIgnoreMention(mentionChatId)) {
-                    return;
-                }
             }
             int mid = lastMessageObject.getId();
             long chatId = lastMessageObject.messageOwner.peer_id.chat_id != 0 ? lastMessageObject.messageOwner.peer_id.chat_id : lastMessageObject.messageOwner.peer_id.channel_id;
@@ -4501,7 +4503,7 @@ public class NotificationsController extends BaseController implements Notificat
                 notifyDisabled = true;
             }
 
-            if (FinegramCoreConfig.INSTANCE.getSilenceNonContacts() && getContactsController().contactsDict.get(userId) == null) {
+            if (FinegramCoreConfig.INSTANCE.getSilenceNonContacts() && isNonContact(userId, user)) {
                 notifyDisabled = true;
             }
 
@@ -5594,8 +5596,8 @@ public class NotificationsController extends BaseController implements Notificat
                                         String finalText = messageObject.caption.toString();
                                         if (ChatsPasswordHelper.getInstance(currentAccount).isChatLocked(lastMessageObject) || ChatsPasswordHelper.getInstance(currentAccount).isEncryptedChat(lastMessageObject)) {
                                             finalText = ChatsPasswordHelper.getInstance(currentAccount).replaceStringToSpoilers(messageObject.caption.toString(), true);
-                                        } else if (lastMessageObject.shouldBlockMessage()) {
-                                            finalText = MessagesFilterHelper.INSTANCE.addSpoilerEntities(messageObject.caption.toString()).toString();
+                                        } else if (messageObject.shouldBlockMessage()) {
+                                            finalText = MessagesFilterHelper.INSTANCE.hideInPreview(messageObject, messageObject.caption);
                                         }
                                         messagingStyle.addMessage(finalText, ((long) messageObject.messageOwner.date) * 1000, person);
                                     }
@@ -5961,6 +5963,13 @@ public class NotificationsController extends BaseController implements Notificat
             avatars.clear();
         }
         return new Pair<>(storiesCount, hidden);
+    }
+
+    private boolean isNonContact(long userId, TLRPC.User user) {
+        if (userId <= 0 || userId == getUserConfig().getClientUserId() || UserObject.isService(userId)) return false;
+        if (user != null && (user.contact || user.mutual_contact)) return false;
+        if (getContactsController().contactsDict.get(userId) != null) return false;
+        return user != null || getContactsController().contactsLoaded;
     }
 
     private Bitmap loadNotificationAvatar(TLObject peer, TLRPC.FileLocation photoPath) {

@@ -81,7 +81,10 @@ import org.telegram.ui.MainTabsLayout;
 
 import java.util.ArrayList;
 
+import com.th3nekit.finegram.badges.FGBadgeSpan;
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
+import com.th3nekit.finegram.core.ui.glass.FGGlassPress;
+import com.th3nekit.finegram.core.ui.glass.FGHeaderSelector;
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 
 import me.vkryl.android.animator.BoolAnimator;
@@ -251,7 +254,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private final TextPaint tileSubtitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private CharSequence tileTitle;
     private CharSequence tileSubtitle;
-    private float tileTitleWidth, tileSubtitleWidth;
+    private float tileTitleWidth, tileSubtitleWidth, tileBadgesWidth;
     private CharSequence tileSourceTitle, tileSourceSubtitle;
     private float tileTextLimit;
     private final boolean lowPerformanceHeader = SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW;
@@ -348,9 +351,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             tileSourceTitle = title;
             tileSourceSubtitle = subtitle;
             tileTextLimit = maxText;
-            tileTitle = TextUtils.isEmpty(title) ? "" : TextUtils.ellipsize(title.toString(), tileTitlePaint, maxText, TextUtils.TruncateAt.END);
+            tileBadgesWidth = FGBadgeSpan.badgesWidth(title, tileTitlePaint);
+            tileTitle = TextUtils.isEmpty(title) ? "" : TextUtils.ellipsize(FGBadgeSpan.strip(title).toString(), tileTitlePaint, Math.max(0, maxText - tileBadgesWidth), TextUtils.TruncateAt.END);
             tileSubtitle = TextUtils.isEmpty(subtitle) ? null : TextUtils.ellipsize(subtitle.toString(), tileSubtitlePaint, maxText, TextUtils.TruncateAt.END);
-            tileTitleWidth = tileTitlePaint.measureText(tileTitle, 0, tileTitle.length());
+            tileTitleWidth = tileTitlePaint.measureText(tileTitle, 0, tileTitle.length()) + tileBadgesWidth;
             tileSubtitleWidth = tileSubtitle == null ? 0 : tileSubtitlePaint.measureText(tileSubtitle, 0, tileSubtitle.length());
         }
         final float width = dp(TILE_PADDING_LEFT_DP) + Math.max(tileTitleWidth, tileSubtitleWidth) + avatarPart;
@@ -376,6 +380,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int subtitleColor = tileSubtitlePaint.getColor();
         tileTitlePaint.setColor(Theme.multAlpha(titleColor, alpha));
         canvas.drawText(tileTitle, 0, tileTitle.length(), textRight - tileTitleWidth, top - titleMetrics.ascent, tileTitlePaint);
+        if (tileBadgesWidth > 0) {
+            FGBadgeSpan.drawBadges(canvas, tileSourceTitle, tileTitlePaint, textRight - tileBadgesWidth, top - titleMetrics.ascent);
+        }
         tileTitlePaint.setColor(titleColor);
         if (tileSubtitle != null) {
             tileSubtitlePaint.setColor(Theme.multAlpha(subtitleColor, alpha));
@@ -398,6 +405,73 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         canvas.restore();
     }
 
+    private int chatPillWidth(int textWidth) {
+        final boolean ios = FinegramChatsConfig.INSTANCE.getIosChatHeader();
+        return Math.max(dp(ios ? 190 : 100), textWidth + dp(ios ? 44 : 56));
+    }
+
+    private final FGGlassPress glassPress = new FGGlassPress();
+
+    private int glassPressTarget(float x, float y) {
+        if (!chatHeaderStyle || !glassMode || !FinegramChatsConfig.INSTANCE.getIosChatHeader() || !SharedConfig.animationsEnabled() || getActionModeFactor() > 0 || searchFactor > 0 || getHeaderCollapse() > 0f) {
+            return FGGlassPress.NONE;
+        }
+        final int px = (int) x, py = (int) y;
+        if (glassDrawableBack != null && backButtonImageView != null && backButtonImageView.getVisibility() == VISIBLE && glassDrawableBack.getBounds().contains(px, py)) {
+            return FGGlassPress.BACK;
+        }
+        if (glassDrawableMenu != null && !glassOnlyBack && glassDrawableMenu.getBounds().contains(px, py)) {
+            return FGGlassPress.MENU;
+        }
+        if (glassDrawable != null && !glassOnlyBack && glassDrawable.getBounds().contains(px, py)) {
+            return FGGlassPress.CENTER;
+        }
+        return FGGlassPress.NONE;
+    }
+
+    private void trackGlassPress(MotionEvent ev, boolean handled) {
+        final int action = ev.getActionMasked();
+        boolean changed = false;
+        if (action == MotionEvent.ACTION_DOWN) {
+            final int which = handled ? glassPressTarget(ev.getX(), ev.getY()) : FGGlassPress.NONE;
+            if (which != FGGlassPress.NONE) {
+                glassPress.down(which, ev.getX(), ev.getY());
+                changed = true;
+            }
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            changed = glassPress.move(ev.getX(), ev.getY());
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            changed = glassPress.up();
+        }
+        if (changed) {
+            invalidate();
+        }
+    }
+
+    private void drawPressedGlass(Canvas canvas, BlurredBackgroundDrawable drawable, int which, float radius) {
+        if (!glassPress.isActive(which)) {
+            drawable.draw(canvas);
+            return;
+        }
+        canvas.save();
+        glassPress.apply(canvas, 0, 0);
+        drawable.draw(canvas);
+        glassPress.drawHighlight(canvas, radius);
+        canvas.restore();
+    }
+
+    private boolean drawPressedChild(Canvas canvas, View child, long drawingTime) {
+        final int which = child == backButtonImageView || child == countLayout ? FGGlassPress.BACK : child == menu ? FGGlassPress.MENU : FGGlassPress.NONE;
+        if (!glassPress.isActive(which)) {
+            return super.drawChild(canvas, child, drawingTime);
+        }
+        canvas.save();
+        glassPress.apply(canvas, 0, 0);
+        final boolean result = super.drawChild(canvas, child, drawingTime);
+        canvas.restore();
+        return result;
+    }
+
     private void applySideCollapse(Canvas canvas, float collapse, float cx, float cy) {
         final float scale = 1f - 0.35f * collapse;
         canvas.translate((tileRect.centerX() - cx) * 0.3f * collapse, (tileRect.centerY() - cy) * collapse);
@@ -412,7 +486,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         drawable.setAlpha((int) (alpha * visible));
         if (collapse <= 0f) {
-            drawable.draw(canvas);
+            drawPressedGlass(canvas, drawable, drawable == glassDrawableBack ? FGGlassPress.BACK : FGGlassPress.MENU, dp(chatSideRadius));
             return;
         }
         final Rect bounds = drawable.getBounds();
@@ -463,6 +537,27 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     public void setChatHeaderStyle() {
         chatHeaderStyle = true;
         applyChatHeaderRadius(FinegramChatsConfig.INSTANCE.getChatHeaderRadius());
+        if (backButtonImageView != null) {
+            backButtonImageView.setBackgroundDrawable(createBackSelector(actionModeVisible ? itemsActionModeBackgroundColor : itemsBackgroundColor));
+        }
+        if (menu != null) menu.applyHeaderSelectors();
+        if (actionMode != null) actionMode.applyHeaderSelectors();
+    }
+
+    private float chatSideRadius = FinegramChatsConfig.CHAT_HEADER_RADIUS_MAX;
+
+    private Drawable createBackSelector(int color) {
+        final Drawable selector = createItemSelector(color);
+        if (selector instanceof FGHeaderSelector) ((FGHeaderSelector) selector).setGrowth(getBackPillGrowth());
+        return selector;
+    }
+
+    Drawable createItemSelector(int color) {
+        return chatHeaderStyle ? new FGHeaderSelector(color, chatSideRadius) : Theme.createSelectorDrawable(color);
+    }
+
+    boolean isChatHeaderStyle() {
+        return chatHeaderStyle;
     }
 
     public void applyChatHeaderRadius(int radius) {
@@ -477,6 +572,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (glassDrawableMenu != null) {
             glassDrawableMenu.setRadius(dp(buttonRadius));
         }
+        chatSideRadius = buttonRadius;
+        if (backButtonImageView != null && backButtonImageView.getBackground() instanceof FGHeaderSelector) {
+            ((FGHeaderSelector) backButtonImageView.getBackground()).setCornerRadius(buttonRadius);
+        }
+        if (menu != null) menu.setSelectorsRadius(buttonRadius);
+        if (actionMode != null) actionMode.setSelectorsRadius(buttonRadius);
         invalidate();
     }
 
@@ -656,7 +757,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         backButtonImageView = new UnreadImageView(getContext());
         backButtonImageView.setScaleType(ImageView.ScaleType.CENTER);
-        backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
+        backButtonImageView.setBackgroundDrawable(createBackSelector(itemsBackgroundColor));
         backButtonImageView.setPadding(dp(1), 0, 0, 0);
         addView(backButtonImageView, LayoutHelper.createFrame(54, 54, Gravity.LEFT | Gravity.TOP));
 
@@ -795,7 +896,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             canvas.save();
             canvas.clipRect(0, -getTranslationY() + (occupyStatusBar ? getStatusBarInset() : 0), getMeasuredWidth(), getMeasuredHeight());
         }
-        boolean result = super.drawChild(canvas, child, drawingTime);
+        boolean result = drawPressedChild(canvas, child, drawingTime);
         if (supportsHolidayImage && (child == titleTextView[0] || child == titleTextView[1] || child == titlesContainer && useContainerForTitles)) {
             if (!titleOverlayShown && !LocaleController.isRTL) {
                 Drawable drawable = Theme.getCurrentHolidayDrawable();
@@ -1372,7 +1473,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 if (drawable instanceof BackDrawable) {
                     ((BackDrawable) drawable).setRotation(1, true);
                 }
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
+                backButtonImageView.setBackgroundDrawable(createBackSelector(itemsActionModeBackgroundColor));
             }
         } else {
             actionMode.setAlpha(1.0f);
@@ -1428,7 +1529,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 if (drawable instanceof BackDrawable) {
                     ((BackDrawable) drawable).setRotation(1, false);
                 }
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
+                backButtonImageView.setBackgroundDrawable(createBackSelector(itemsActionModeBackgroundColor));
             }
         }
     }
@@ -1530,7 +1631,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             if (drawable instanceof BackDrawable) {
                 ((BackDrawable) drawable).setRotation(0, true);
             }
-            backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
+            backButtonImageView.setBackgroundDrawable(createBackSelector(itemsBackgroundColor));
         }
     }
 
@@ -2315,7 +2416,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             itemsActionModeBackgroundColor = color;
             if (actionModeVisible) {
                 if (backButtonImageView != null) {
-                    backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsActionModeBackgroundColor));
+                    backButtonImageView.setBackgroundDrawable(createBackSelector(itemsActionModeBackgroundColor));
                 }
             }
             if (actionMode != null) {
@@ -2324,7 +2425,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         } else {
             itemsBackgroundColor = color;
             if (backButtonImageView != null) {
-                backButtonImageView.setBackgroundDrawable(Theme.createSelectorDrawable(itemsBackgroundColor));
+                backButtonImageView.setBackgroundDrawable(createBackSelector(itemsBackgroundColor));
             }
             if (menu != null) {
                 menu.updateItemsBackgroundColor();
@@ -2439,7 +2540,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
         }
 
-        return super.dispatchTouchEvent(ev);
+        final boolean handled = super.dispatchTouchEvent(ev);
+        trackGlassPress(ev, handled);
+        return handled;
     }
 
     public static View findChildUnder(ViewGroup parent, float x, float y, View exclude) {
@@ -2829,7 +2932,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
             int textWidth = Math.max(titleWidth, subtitleWidth);
 
-            int targetWidth = Math.max(dp(100), textWidth + dp(56));
+            int targetWidth = chatPillWidth(textWidth);
 
             final int p = dp(6);
             final int s = dp(46);
@@ -2972,6 +3075,18 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int p = dp(6);
         final int s = dp(46);
 
+        if (glassPress.getTarget() != FGGlassPress.NONE) {
+            if (glassDrawable != null) glassPress.setBounds(FGGlassPress.CENTER, glassDrawable.getBounds(), p);
+            if (glassDrawableBack != null) glassPress.setBounds(FGGlassPress.BACK, glassDrawableBack.getBounds(), p);
+            if (glassDrawableMenu != null) glassPress.setBounds(FGGlassPress.MENU, glassDrawableMenu.getBounds(), p);
+            if (glassPress.advance()) {
+                postInvalidateOnAnimation();
+            }
+            if (collapseContainer() != null) {
+                collapseContainer().setGlassPress(glassPress);
+            }
+        }
+
         final float actionModeFactor = getActionModeFactor();
         int defaultMenuWidth = Math.max(0, menu != null ? menu.getItemsWidth() - dp(1) - dp(1) : 0);
         if (chatAvatarContainer == null && menu != null && menu.isCenteredTitle()) {
@@ -3035,7 +3150,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                                 subtitleWidth = (int) Math.ceil(animatedTextView.getDrawable().getCurrentWidth());
                             }
                         }
-                        width = Math.max(dp(100), Math.max(titleWidth, subtitleWidth) + dp(56));
+                        width = chatPillWidth(Math.max(titleWidth, subtitleWidth));
                         width = Math.min(widthDefault, width);
                         animatorAdaptiveWidth.forceFactor(width);
                     }
@@ -3087,7 +3202,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     glassDrawable.setRadius(dp(chatHeaderRadius));
                 }
             }
-            if (!doNotDrawCenterGlass) glassDrawable.draw(canvas);
+            if (!doNotDrawCenterGlass) drawPressedGlass(canvas, glassDrawable, FGGlassPress.CENTER, dp(chatHeaderRadius));
             }
         }
         if (chatAvatarContainer2 != null) {
@@ -3100,11 +3215,15 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 countLayout.setAlpha(Math.min(1f, extra / (float) fullWidth));
             }
             glassDrawableBack.setBounds(0, t, getBackPillWidth(), b);
+            if (backButtonImageView.getBackground() instanceof FGHeaderSelector) {
+                ((FGHeaderSelector) backButtonImageView.getBackground()).setGrowth(getBackPillGrowth());
+            }
             drawCollapsingSidePill(canvas, glassDrawableBack, 255);
         }
         if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !skipMenuGlass() && !isMenuPillInOverlay()) {
             glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
-            drawCollapsingSidePill(canvas, glassDrawableMenu, hasForcedMenuWidth || isTitleCentered() ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
+            final float avatarPillAlpha = hasForcedMenuMinWidth && !hasForcedMenuWidth && menuWidthA < dp(12) ? Math.max(0f, 1f - searchFactor * 2.5f) : 1f;
+            drawCollapsingSidePill(canvas, glassDrawableMenu, hasForcedMenuWidth || isTitleCentered() ? (int) (255 * avatarPillAlpha) : (int) (255 * Math.max(animatorHasMenuItems.getFloatValue(), actionModeFactor)));
         }
 
         if (blurredBackground && actionBarColor != Color.TRANSPARENT) {

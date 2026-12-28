@@ -260,23 +260,8 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
         String shortNumber = ignoreShort ? String.valueOf(result[0] = 1234567) : LocaleController.formatShortNumber(1234567, result);
         subscribersView.setText(LocaleController.formatPluralString("Subscribers", result[0]).replace(String.format("%d", result[0]), shortNumber), true);
 
-        ArrayList<DialogCell.CustomDialog> dialogs = new ArrayList<>();
-
-        DialogCell.CustomDialog customDialog = new DialogCell.CustomDialog();
-        customDialog.name = com.th3nekit.finegram.core.ui.FGTitles.appName() + " \uD83C\uDF52";
-        customDialog.message = LocaleController.getString(R.string.FG_FollowChannelInfo);
-        customDialog.id = 1390;
-        customDialog.unread_count = 0;
-        customDialog.pinned = false;
-        customDialog.muted = false;
-        customDialog.type = 0;
-        customDialog.date = (int) (System.currentTimeMillis() / 1000);
-        customDialog.verified = true;
-        customDialog.isMedia = false;
-        customDialog.sent = DialogCell.SENT_STATE_NOTHING;
-        dialogs.add(customDialog);
-
-        dialogCell.setDialog(dialogs.get(0));
+        dialogCell.setDialog(com.th3nekit.finegram.preferences.cells.ThemePreviewContent.channel(
+                LocaleController.getString(R.string.FG_FollowChannelInfo), (int) (System.currentTimeMillis() / 1000)));
 
         invalidate();
 

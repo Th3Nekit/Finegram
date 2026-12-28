@@ -114,6 +114,10 @@ final class VlessXray implements AutoCloseable {
         }
     }
 
+    VlessLease lease() {
+        return lease;
+    }
+
     boolean matches(VlessLease other) {
         return isAlive() && lease.sameEndpoint(other);
     }
@@ -124,7 +128,7 @@ final class VlessXray implements AutoCloseable {
 
     boolean isAlive() {
         Process current = process;
-        if (closed.get() || current == null || !lease.isValid() || cancelled.getAsBoolean()) return false;
+        if (closed.get() || current == null || !lease.holds() || cancelled.getAsBoolean()) return false;
         try { current.exitValue(); return false; } catch (IllegalThreadStateException alive) { return true; }
     }
 
@@ -207,7 +211,7 @@ final class VlessXray implements AutoCloseable {
     }
 
     private void check(long deadline) throws Exception {
-        if (closed.get() || cancelled.getAsBoolean() || !lease.isValid() || Thread.currentThread().isInterrupted()
+        if (closed.get() || cancelled.getAsBoolean() || !lease.holds() || Thread.currentThread().isInterrupted()
                 || System.nanoTime() >= deadline || (process != null && !isAlive())) throw failed();
     }
     private void drain() {
@@ -218,7 +222,13 @@ final class VlessXray implements AutoCloseable {
     }
     private void watch() {
         Thread thread = new Thread(() -> {
-            try { while (isAlive()) Thread.sleep(250); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            try {
+                while (isAlive()) {
+                    final long left = lease.refreshAtMs() - VlessLeaseAuth.now();
+                    if (left <= 0) FGBypassVless.renewSoon();
+                    Thread.sleep(left <= 0 ? 15_000L : Math.max(250L, Math.min(30_000L, left)));
+                }
+            } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             finally { close(); }
         }, "bypass-vless-lease"); thread.setDaemon(true); thread.start();
     }
@@ -228,9 +238,13 @@ final class VlessXray implements AutoCloseable {
         Process current = process;
         if (current != null) {
             current.destroy();
-            try { if (android.os.Build.VERSION.SDK_INT >= 26 && !current.waitFor(250, TimeUnit.MILLISECONDS)) current.destroyForcibly(); }
-            catch (InterruptedException e) { current.destroyForcibly(); Thread.currentThread().interrupt(); }
-            try { current.getInputStream().close(); current.getOutputStream().close(); } catch (Exception ignored) {}
+            Thread reaper = new Thread(() -> {
+                try { if (android.os.Build.VERSION.SDK_INT >= 26 && !current.waitFor(250, TimeUnit.MILLISECONDS)) current.destroyForcibly(); }
+                catch (InterruptedException e) { current.destroyForcibly(); Thread.currentThread().interrupt(); }
+                try { current.getInputStream().close(); current.getOutputStream().close(); } catch (Exception ignored) {}
+            }, "bypass-vless-stop");
+            reaper.setDaemon(true);
+            reaper.start();
         }
         config.delete();
         java.util.Arrays.fill(username, (byte)0); java.util.Arrays.fill(password, (byte)0);

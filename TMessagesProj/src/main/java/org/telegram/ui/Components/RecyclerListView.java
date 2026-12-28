@@ -1739,7 +1739,26 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         checkSection(false);
         if (pendingHighlightPosition != null) {
             highlightRowInternal(pendingHighlightPosition, 700, false);
+        } else {
+            updateHighlightBounds();
         }
+    }
+
+    private void updateHighlightBounds() {
+        if (removeHighlighSelectionRunnable == null || selectorDrawable == null || highlightPosition == NO_POSITION) {
+            return;
+        }
+        final RecyclerView.ViewHolder holder = findViewHolderForLayoutPosition(highlightPosition);
+        if (holder == null) {
+            return;
+        }
+        final View row = holder.itemView;
+        final int bottomPadding = getAdapter() instanceof SelectionAdapter
+                ? ((SelectionAdapter) getAdapter()).getSelectionBottomPadding(row) : 0;
+        selectorView = row;
+        selectorRect.set(row.getLeft(), row.getTop(), row.getRight(), row.getBottom() - bottomPadding);
+        selectorDrawable.setBounds(selectorRect);
+        invalidate();
     }
 
     public void setSelectorType(int type) {
@@ -2730,7 +2749,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void drawSelector(Canvas canvas) {
-        if (sectionsItemDecoration != null) {
+        if (sectionsItemDecoration != null || bitmapSectionsItemDecoration != null && ownSectionsBackground) {
             canvas.save();
             clipChild(canvas, selectorView);
             selectorDrawable.draw(canvas);
@@ -2744,7 +2763,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     @Override
     public boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        if (sectionsItemDecoration != null && !ignoreClipChild) {
+        if ((sectionsItemDecoration != null || ownSectionsBackground && clipsToOwnSection(child)) && !ignoreClipChild) {
             canvas.save();
             clipChild(canvas, child);
             boolean r = super.drawChild(canvas, child, drawingTime);
@@ -3803,15 +3822,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private boolean hasAbove(View view, int index) {
         if (view == null || index > 0 || getAdapter() == null || isViewTypeSection == null) return false;
-        final int position = getChildAdapterPosition(view);
-        if (position == NO_POSITION || position == 0) return false;
+        final int position = sectionPosition(view);
+        if (position == NO_POSITION || position == 0 || position > getAdapter().getItemCount()) return false;
         final int viewType = getAdapter().getItemViewType(position - 1);
         return isViewTypeSection.run(viewType);
     }
     private boolean hasBelow(View view, int index) {
         if (view == null || index < getChildCount() - 1 || getAdapter() == null || isViewTypeSection == null) return false;
-        final int position = getChildAdapterPosition(view);
-        if (position == NO_POSITION || position == getAdapter().getItemCount() - 1) return false;
+        final int position = sectionPosition(view);
+        if (position == NO_POSITION || position >= getAdapter().getItemCount() - 1) return false;
         final int viewType = getAdapter().getItemViewType(position + 1);
         return isViewTypeSection.run(viewType);
     }
@@ -3874,7 +3893,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     child == emptyView ||
                     child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0 ||
                     !sectionsItemDecoration.isSectionItem.run(child) ||
-                    isInsideForcedSection(getChildAdapterPosition(child))
+                    isInsideForcedSection(sectionPosition(child))
                 ) {
                     if (expressive) {
                         drawExpressiveSectionGroup(canvas, startIndex, prevIndex, hasAbove(start, startIndex), hasBelow(prev, prevIndex));
@@ -3991,17 +4010,21 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private final Path clipPath = new Path();
 
+    protected boolean clipsToOwnSection(View child) {
+        return false;
+    }
+
     protected boolean shouldClipChildToSection(View child) {
         return true;
     }
 
     private void clipChild(Canvas canvas, View child) {
-        if (bitmapSectionsItemDecoration != null || child == null || !shouldClipChildToSection(child) || !sectionsItemDecoration.isSectionItem.run(child) || !isVisualSectionItem(child))
+        if (bitmapSectionsItemDecoration != null && !ownSectionsBackground || child == null || !shouldClipChildToSection(child) || !isVisualSectionItem(child))
             return;
 
         boolean prev, next;
         View prevChild = null;
-        int position = getChildAdapterPosition(child);
+        int position = sectionPosition(child);
         if (position == RecyclerView.NO_POSITION) {
             prev = next = false;
         } else {
@@ -4104,7 +4127,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (child.getParent() != this || !hasSections() || !isVisualSectionItem(child)) return null;
 
         boolean prev, next;
-        int position = getChildAdapterPosition(child);
+        int position = sectionPosition(child);
         if (position == RecyclerView.NO_POSITION) {
             prev = next = false;
         } else {
@@ -4193,6 +4216,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             @Override
             public int getOpacity() { return PixelFormat.TRANSPARENT; }
         };
+    }
+
+    private int sectionPosition(View child) {
+        final int position = getChildAdapterPosition(child);
+        return position != NO_POSITION ? position : getChildLayoutPosition(child);
     }
 
     private boolean isVisualSectionItem(View view) {

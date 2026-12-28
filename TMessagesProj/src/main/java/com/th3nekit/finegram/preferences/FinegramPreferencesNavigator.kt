@@ -32,7 +32,6 @@ object FinegramPreferencesNavigator {
 
     fun createCamera(fragment: BaseFragment) = fragment.presentFragment(CameraPreferencesEntry())
 
-
     fun createPrivacy(fragment: BaseFragment) = fragment.presentFragment(PrivacyPreferencesEntry())
 
     fun createStars(fragment: BaseFragment, customTitle: String?, userName: String?, type: Int) =

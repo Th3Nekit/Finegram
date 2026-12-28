@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import com.th3nekit.finegram.chats.translator.FGTranslation;
 
 public class TranslateController extends BaseController {
 
@@ -244,7 +245,6 @@ public class TranslateController extends BaseController {
 
 
     public void openedNewsTranslation(MessageObject post, String from, String to) {
-        android.util.Log.d("NEWSTR", "opened " + (post == null ? null : post.getDialogId() + "_" + post.getId()) + " " + from + ">" + to + " text=" + (post != null && post.messageOwner.translatedText != null) + " tlang=" + (post == null ? null : post.messageOwner.translatedToLanguage) + " edit=" + (post == null ? 0 : post.messageOwner.edit_date));
         if (post == null || post.messageOwner == null || TextUtils.isEmpty(from) || TextUtils.isEmpty(to) || from.equals(to)) return;
         final TLRPC.Message m = post.messageOwner;
         if (m.translatedText == null || TextUtils.isEmpty(m.translatedText.text) || !to.equals(m.translatedToLanguage)) return;
@@ -257,7 +257,6 @@ public class TranslateController extends BaseController {
         synchronized (newsTranslations) {
             newsTranslations.put(dialogId + "_" + m.id, t);
         }
-        android.util.Log.d("NEWSTR", "premium=" + getUserConfig().isPremium() + " chatTr=" + isChatTranslateEnabled() + " avail=" + isFeatureAvailable(dialogId) + " hasSetting=" + translatingDialogs.indexOfKey(dialogId) + " hidden=" + isTranslateDialogHidden(dialogId) + " restricted=" + isLanguageRestricted(from) + " chatTo=" + getDialogTranslateTo(dialogId));
         if (!isChatTranslateEnabled() || !isFeatureAvailable(dialogId)) return;
         if (translatingDialogs.indexOfKey(dialogId) >= 0 || isTranslateDialogHidden(dialogId) || isLanguageRestricted(from)) return;
         synchronized (this) {
@@ -288,7 +287,6 @@ public class TranslateController extends BaseController {
             if (newsTranslations.isEmpty()) return false;
             t = newsTranslations.get(MessageObject.getDialogId(m) + "_" + m.id);
         }
-        android.util.Log.d("NEWSTR", "apply " + MessageObject.getDialogId(m) + "_" + m.id + " found=" + (t != null) + " edit=" + m.edit_date + "/" + (t == null ? 0 : t.editDate) + " has=" + (m.translatedText != null) + " tlang=" + m.translatedToLanguage + " chatTo=" + getDialogTranslateTo(MessageObject.getDialogId(m)) + " translating=" + isTranslatingDialog(MessageObject.getDialogId(m)));
         if (t == null || t.editDate != m.edit_date) return false;
         if (m.translatedText != null && t.to.equals(m.translatedToLanguage)) return false;
 
@@ -299,14 +297,6 @@ public class TranslateController extends BaseController {
         if (m.originalLanguage == null) m.originalLanguage = t.from;
         getMessagesStorage().updateMessageCustomParams(MessageObject.getDialogId(m), m);
         return true;
-    }
-
-
-    public TLRPC.TL_textWithEntities newsTranslationText(TLRPC.Message m) {
-        synchronized (newsTranslations) {
-            NewsTranslation t = newsTranslations.get(MessageObject.getDialogId(m) + "_" + m.id);
-            return t == null ? null : t.text;
-        }
     }
 
     private int hash(MessageObject messageObject) {
@@ -1170,7 +1160,7 @@ public class TranslateController extends BaseController {
                 }
 
                 final String method = getMessagesController().config.translationsAutoEnabled.get();
-                if ("alternative".equals(method) || "system".equals(method) || !UserConfig.getInstance(currentAccount).isPremiumReal()) {
+                if (!FGTranslation.active() && ("alternative".equals(method) || "system".equals(method) || !UserConfig.getInstance(currentAccount).isPremiumReal())) {
                     final String toLanguage = pendingTranslation1.language;
                     for (int i = 0; i < pendingTranslation1.messageIds.size(); ++i) {
                         final int id = pendingTranslation1.messageIds.get(i);
@@ -1204,7 +1194,7 @@ public class TranslateController extends BaseController {
                 }
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = FGTranslation.send(currentAccount, req, pendingTranslation1.messageTexts, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     final ArrayList<Integer> ids;
                     final ArrayList<Utilities.Callback4<Boolean, Integer, TLRPC.TL_textWithEntities, String>> callbacks;
                     final ArrayList<TLRPC.TL_textWithEntities> texts;
@@ -1345,7 +1335,7 @@ public class TranslateController extends BaseController {
                 }
 
                 final String method = getMessagesController().config.translationsAutoEnabled.get();
-                if ("alternative".equals(method) || "system".equals(method) || !UserConfig.getInstance(currentAccount).isPremiumReal()) {
+                if (!FGTranslation.active() && ("alternative".equals(method) || "system".equals(method) || !UserConfig.getInstance(currentAccount).isPremiumReal())) {
                     translatePollsAlternative(pendingTranslation1.messageIds, pendingTranslation1.messageTexts, pendingTranslation1.callbacks, pendingTranslation1.language);
                     return;
                 }
@@ -1369,7 +1359,7 @@ public class TranslateController extends BaseController {
                 }
                 req.to_lang = normalizeLanguage(pendingTranslation1.language);
 
-                final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                final int reqId = FGTranslation.send(currentAccount, req, req.text, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     final ArrayList<Integer> ids;
                     final ArrayList<Utilities.Callback3<Integer, PollText, String>> callbacks;
                     final ArrayList<Pair<PollText, PollText>> texts;
@@ -1991,7 +1981,7 @@ public class TranslateController extends BaseController {
         text.entities = storyItem.entities;
         req.text.add(text);
         req.to_lang = normalizeLanguage(toLang);
-        getConnectionsManager().sendRequest(req, (res, err) -> {
+        FGTranslation.send(currentAccount, req, req.text, (res, err) -> {
             if (res instanceof TLRPC.TL_messages_translateResult) {
                 ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
                 if (result.size() <= 0) {
@@ -2129,7 +2119,7 @@ public class TranslateController extends BaseController {
         req.text.add(text);
         req.to_lang = normalizeLanguage(toLang);
         final long start = System.currentTimeMillis();
-        getConnectionsManager().sendRequest(req, (res, err) -> {
+        FGTranslation.send(currentAccount, req, req.text, (res, err) -> {
             if (res instanceof TLRPC.TL_messages_translateResult) {
                 ArrayList<TLRPC.TL_textWithEntities> result = ((TLRPC.TL_messages_translateResult) res).result;
                 if (result.size() <= 0) {

@@ -13,6 +13,8 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextPaint;
 import android.view.MotionEvent;
 
@@ -22,6 +24,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Components.TextStyleSpan;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,9 +42,20 @@ public final class FGGift {
     private static final RectF area = new RectF();
     private static final Path path = new Path();
     private static final Path band = new Path();
+    private static final RectF gradientArea = new RectF();
+    private static LinearGradient gradient;
     private static ChatMessageCell pressed;
 
     private FGGift() {
+    }
+
+    public static CharSequence wrap(CharSequence text) {
+        final SpannableStringBuilder result = new SpannableStringBuilder(text);
+        result.insert(0, MARK);
+        final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
+        run.flags |= TextStyleSpan.FLAG_STYLE_SPOILER;
+        result.setSpan(new TextStyleSpan(run), MARK.length(), result.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return result;
     }
 
     private static SharedPreferences prefs() {
@@ -117,7 +131,11 @@ public final class FGGift {
         path.rewind();
         path.addRoundRect(area, radius, radius, Path.Direction.CW);
         canvas.clipPath(path);
-        paint.setShader(new LinearGradient(area.left, area.top, area.right, area.bottom, 0xFFE53935, 0xFFB71C1C, Shader.TileMode.CLAMP));
+        if (gradient == null || !gradientArea.equals(area)) {
+            gradientArea.set(area);
+            gradient = new LinearGradient(area.left, area.top, area.right, area.bottom, 0xFFE53935, 0xFFB71C1C, Shader.TileMode.CLAMP);
+        }
+        paint.setShader(gradient);
         paint.setAlpha((int) (255 * alpha));
         canvas.drawRect(area, paint);
         paint.setShader(null);

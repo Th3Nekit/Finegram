@@ -47,6 +47,8 @@ public class MessageMenuCompactView extends LinearLayout {
     private static final int MIN_PANEL_WIDTH_DP = 224;
     private static final int TARGET_PANEL_WIDTH_DP = 256;
     private static final int ACTION_HEIGHT_DP = 60;
+    private static final float LABEL_SIZE_DP = 11;
+    private static final float MIN_LABEL_SIZE_DP = 8.5f;
 
     public LinearLayout linearLayout;
 
@@ -54,6 +56,7 @@ public class MessageMenuCompactView extends LinearLayout {
     private final int panelColor;
     private int cornerRadius;
     private View initialFocusView;
+    private final ArrayList<TextView> labels = new ArrayList<>(MAX_ACTIONS);
 
     public MessageMenuCompactView(
             ChatActivity chatActivity, MessageObject messageObject, int optionsSize,
@@ -310,12 +313,11 @@ public class MessageMenuCompactView extends LinearLayout {
         tile.setOrientation(VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(
-                AndroidUtilities.dp(2),
+                0,
                 AndroidUtilities.dp(4),
-                AndroidUtilities.dp(2),
+                0,
                 AndroidUtilities.dp(3)
         );
-        tile.setMinimumWidth(AndroidUtilities.dp(52));
         tile.setMinimumHeight(AndroidUtilities.dp(ACTION_HEIGHT_DP));
         tile.setClickable(true);
         tile.setFocusable(true);
@@ -361,7 +363,7 @@ public class MessageMenuCompactView extends LinearLayout {
         TextView label = new TextView(getContext());
         label.setText(title);
         label.setTextColor(textColor);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, LABEL_SIZE_DP);
         label.setGravity(Gravity.CENTER);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -373,11 +375,12 @@ public class MessageMenuCompactView extends LinearLayout {
                 LayoutHelper.MATCH_PARENT,
                 17,
                 Gravity.CENTER_HORIZONTAL,
-                2,
+                0,
                 1,
-                2,
+                0,
                 0
         ));
+        labels.add(label);
         tile.setOnClickListener(v -> {
             if (source.isEnabled()) {
                 source.performClick();
@@ -389,12 +392,49 @@ public class MessageMenuCompactView extends LinearLayout {
                 AndroidUtilities.dp(ACTION_HEIGHT_DP),
                 1f
         );
-        int spacing = AndroidUtilities.dp(2);
+        int spacing = AndroidUtilities.dp(1);
         params.setMargins(spacing, 0, spacing, 0);
         addView(tile, params);
         if (initialFocusView == null) {
             initialFocusView = tile;
         }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                ? getMinimumWidth() : MeasureSpec.getSize(widthMeasureSpec);
+        fitLabels(width - getPaddingLeft() - getPaddingRight());
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    private void fitLabels(int available) {
+        int count = labels.size();
+        if (count == 0 || available <= 0) {
+            return;
+        }
+        available -= count * AndroidUtilities.dp(2);
+        float base = AndroidUtilities.dpf2(LABEL_SIZE_DP);
+        int inset = AndroidUtilities.dp(4);
+        float total = 0;
+        for (TextView label : labels) {
+            total += labelWidth(label, base);
+        }
+        float scale = Math.min(1f, (available - count * inset) / Math.max(1f, total));
+        float size = Math.max(AndroidUtilities.dpf2(MIN_LABEL_SIZE_DP), base * scale);
+        int minimum = Math.min(AndroidUtilities.dp(44), available / count);
+        for (TextView label : labels) {
+            if (Math.abs(label.getTextSize() - size) > .1f) {
+                label.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+            }
+            View tile = (View) label.getParent();
+            tile.getLayoutParams().width = Math.max(minimum, (int) Math.ceil(labelWidth(label, size)) + inset);
+        }
+    }
+
+    private static float labelWidth(TextView label, float size) {
+        CharSequence text = label.getText();
+        return label.getPaint().measureText(text, 0, text.length()) * size / label.getTextSize();
     }
 
     private Drawable copyIcon(ActionBarMenuSubItem source) {

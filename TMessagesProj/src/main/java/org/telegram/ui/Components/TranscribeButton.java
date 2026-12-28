@@ -45,8 +45,6 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
-import org.telegram.ui.ChatActivity;
-import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.PremiumPreviewFragment;
 
 import java.util.ArrayList;
@@ -54,7 +52,6 @@ import java.util.HashMap;
 import java.util.Objects;
 
 import com.th3nekit.finegram.chats.gemini.GeminiButtonsLayout;
-import com.th3nekit.finegram.chats.gemini.GeminiResultsBottomSheet;
 import com.th3nekit.finegram.chats.gemini.GeminiSDKImplementation;
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 
@@ -215,27 +212,11 @@ public class TranscribeButton {
         if (parent == null) {
             return;
         }
-        if (useGeminiTranscription()) {
-            GeminiResultsBottomSheet.setMessageObject(parent.getMessageObject());
-            GeminiResultsBottomSheet.setCurrentChat(MessagesController.getInstance(UserConfig.selectedAccount).getChat(parent.getMessageObject().getChatId()));
-            GeminiSDKImplementation.injectGeminiForMedia(
-                    LaunchActivity.getSafeLastFragment(),
-                    (ChatActivity) LaunchActivity.getSafeLastFragment(),
-                    parent.getMessageObject(),
-                    false,
-                    true,
-                    false
-            );
-            pressed = false;
-            selectorDrawable.setState(StateSet.NOTHING);
-            parent.invalidate();
-            return;
-        }
         clickedToOpen = false;
         boolean processClick, toOpen = !shouldBeOpen;
         if (!shouldBeOpen) {
             processClick = !loading;
-            if ((premium || canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
+            if ((premium || useGeminiTranscription() || canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject())) && parent.getMessageObject().isSent()) {
                 setLoading(true, true);
             }
         } else {
@@ -250,7 +231,7 @@ public class TranscribeButton {
         pressed = false;
         if (processClick) {
             if (!premium && toOpen) {
-                if (canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject()) || parent.getMessageObject() != null && parent.getMessageObject().messageOwner != null && !TextUtils.isEmpty(parent.getMessageObject().messageOwner.voiceTranscription)) {
+                if (useGeminiTranscription() || canTranscribeTrial(parent.getMessageObject()) || useLocal(parent.getMessageObject()) || parent.getMessageObject() != null && parent.getMessageObject().messageOwner != null && !TextUtils.isEmpty(parent.getMessageObject().messageOwner.voiceTranscription)) {
                     transcribePressed(parent.getMessageObject(), toOpen, parent.getDelegate());
                 } else {
                     if (parent.getDelegate() != null) {
@@ -707,6 +688,8 @@ public class TranscribeButton {
                 AndroidUtilities.runOnUIThread(() -> {
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) true);
                 });
+            } else if (useGeminiTranscription() && !isSecret(messageObject)) {
+                transcribeWithGemini(messageObject);
             } else if (useLocal(messageObject)) {
 
 
@@ -810,6 +793,7 @@ public class TranscribeButton {
             }
         } else {
             stopLocal(messageObject);
+            stopGemini(messageObject);
             if (transcribeOperationsByDialogPosition != null) {
                 transcribeOperationsByDialogPosition.remove((Integer) reqInfoHash(messageObject));
             }
@@ -899,6 +883,7 @@ public class TranscribeButton {
 
     private static boolean isCloudPending(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null || !useLocal(messageObject) || isSecret(messageObject)) return false;
+        if (geminiRequests.containsKey(reqInfoHash(messageObject))) return false;
         final TLRPC.Message owner = messageObject.messageOwner;
         if (owner.voiceTranscriptionLocal || owner.voiceTranscriptionFinal || localTranscriptions.containsKey(reqInfoHash(messageObject))) return false;
         return owner.voiceTranscriptionOpen || isTranscribing(messageObject);
@@ -1053,6 +1038,84 @@ public class TranscribeButton {
                 }, Math.max(0, 350 - (SystemClock.elapsedRealtime() - start)));
             }
         }));
+    }
+
+
+    private static final HashMap<Integer, Runnable> geminiRequests = new HashMap<>();
+
+    private static void transcribeWithGemini(MessageObject messageObject) {
+        final Integer key = reqInfoHash(messageObject);
+        if (geminiRequests.containsKey(key)) {
+            return;
+        }
+        final java.io.File file = org.telegram.messenger.FileLoader.getInstance(messageObject.currentAccount).getPathToMessage(messageObject.messageOwner);
+        if (transcribeOperationsByDialogPosition == null) {
+            transcribeOperationsByDialogPosition = new HashMap<>();
+        }
+        transcribeOperationsByDialogPosition.put(key, messageObject);
+        if (file != null && file.exists()) {
+            requestGemini(messageObject, key, file);
+            return;
+        }
+        final String name = org.telegram.messenger.FileLoader.getAttachFileName(messageObject.getDocument());
+        final NotificationCenter center = NotificationCenter.getInstance(messageObject.currentAccount);
+        final NotificationCenter.NotificationCenterDelegate observer = new NotificationCenter.NotificationCenterDelegate() {
+            @Override
+            public void didReceivedNotification(int id, int account, Object... args) {
+                if (!name.equals(args[0])) return;
+                center.removeObserver(this, NotificationCenter.fileLoaded);
+                center.removeObserver(this, NotificationCenter.fileLoadFailed);
+                if (id == NotificationCenter.fileLoaded && args.length > 1 && args[1] instanceof java.io.File) {
+                    requestGemini(messageObject, key, (java.io.File) args[1]);
+                } else {
+                    geminiFailed(messageObject, key);
+                }
+            }
+        };
+        center.addObserver(observer, NotificationCenter.fileLoaded);
+        center.addObserver(observer, NotificationCenter.fileLoadFailed);
+        geminiRequests.put(key, () -> {
+            center.removeObserver(observer, NotificationCenter.fileLoaded);
+            center.removeObserver(observer, NotificationCenter.fileLoadFailed);
+        });
+        org.telegram.messenger.FileLoader.getInstance(messageObject.currentAccount).loadFile(messageObject.getDocument(), messageObject, org.telegram.messenger.FileLoader.PRIORITY_HIGH, 0);
+    }
+
+    private static void requestGemini(MessageObject messageObject, Integer key, java.io.File file) {
+        geminiRequests.put(key, GeminiSDKImplementation.transcribe(file, new GeminiSDKImplementation.TranscriptionResult() {
+            @Override
+            public void onText(String text) {
+                geminiRequests.remove(key);
+                final long id = Utilities.random.nextLong();
+                messageObject.messageOwner.voiceTranscriptionId = id;
+                messageObject.messageOwner.voiceTranscription = text;
+                messageObject.messageOwner.voiceTranscriptionRated = true;
+                messageObject.messageOwner.voiceTranscriptionOpen = true;
+                openVideoTranscription(messageObject);
+                finishTranscription(messageObject, id, text);
+            }
+
+            @Override
+            public void onError(String message) {
+                geminiFailed(messageObject, key);
+                BulletinFactory.global().createErrorBulletin(message).show();
+            }
+        }));
+    }
+
+    private static void geminiFailed(MessageObject messageObject, Integer key) {
+        geminiRequests.remove(key);
+        if (transcribeOperationsByDialogPosition != null) {
+            transcribeOperationsByDialogPosition.remove(key);
+        }
+        NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+    }
+
+    private static void stopGemini(MessageObject messageObject) {
+        final Runnable cancel = geminiRequests.remove(reqInfoHash(messageObject));
+        if (cancel != null) {
+            cancel.run();
+        }
     }
 
 

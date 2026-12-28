@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.messenger.voip;
 
 import android.Manifest;
@@ -611,7 +613,7 @@ public class VoIPPreNotificationService {
         stopRinging();
         if (!answered) {
             for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; ++i) {
-                MessagesController.getInstance(i).ignoreSetOnline = false;
+                if (UserConfig.isValidAccount(i)) MessagesController.getInstance(i).ignoreSetOnline = false;
             }
             AndroidUtilities.runOnUIThread(() -> {
                 final LaunchActivity activity = LaunchActivity.instance;

@@ -29,7 +29,6 @@ public class NewYearPreferencesEntry extends BaseCGPreferencesEntry {
     private final int tiltRow = 8;
     private final int greetingRow = 9;
     private final int giftRow = 10;
-    private final int lettersRow = 11;
     private final int fireworksRow = 12;
     private final int snowHeaderRow = 13;
     private final int snowChatsRow = 14;
@@ -78,8 +77,6 @@ public class NewYearPreferencesEntry extends BaseCGPreferencesEntry {
                 .setChecked(config.getGreeting()).slug("greeting"));
         items.add(SettingsHelper.asSwitchCG(giftRow, getString(R.string.FG_NY_Gift), getString(R.string.FG_NY_Gift_Desc))
                 .setChecked(config.getGiftBox()).slug("gift"));
-        items.add(SettingsHelper.asSwitchCG(lettersRow, getString(R.string.FG_NY_Letters), getString(R.string.FG_NY_Letters_Desc))
-                .setChecked(config.getFrostLetters()).slug("letters"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asButton(fireworksRow, getString(R.string.FG_NY_Fireworks)).slug("fireworks"));
@@ -143,8 +140,6 @@ public class NewYearPreferencesEntry extends BaseCGPreferencesEntry {
             config.setGreeting(value = !config.getGreeting());
         } else if (item.id == giftRow) {
             config.setGiftBox(value = !config.getGiftBox());
-        } else if (item.id == lettersRow) {
-            config.setFrostLetters(value = !config.getFrostLetters());
         } else {
             if (item.id == fireworksRow && getParentActivity() != null) FGFireworksView.show(getParentActivity());
             return;

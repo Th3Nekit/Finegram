@@ -5448,11 +5448,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                 if (topicKey.topicId != 0) {
                                     ForumUtilities.applyTopic(chatActivity, topicKey);
                                 }
-                                if (((LaunchActivity) parentActivity).presentFragment(chatActivity, true, false)) {
-                                    chatActivity.showFieldPanelForForward(true, fmessages);
-                                } else {
-                                    fragment1.finishFragment();
-                                }
+                                chatActivity.getChatsPasswordHelper().unlockDialog(parentActivity, did, () -> {
+                                    if (((LaunchActivity) parentActivity).presentFragment(chatActivity, true, false)) {
+                                        chatActivity.showFieldPanelForForward(true, fmessages);
+                                    } else {
+                                        fragment1.finishFragment();
+                                    }
+                                });
                             }
                             return true;
                         });
@@ -5506,7 +5508,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         }
                     }
 
-                    final boolean[] deleteForAll = {FinegramMessagesConfig.INSTANCE.getDeleteForAll()};
+                    final boolean[] deleteForAll = {false};
+                    final boolean allowLocalCopy = currentMessageObject != null && currentMessageObject.isSent() && !imagesArr.isEmpty()
+                            && com.th3nekit.finegram.privacy.FGDeletedKeeper.enabledFor(currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getChatMode());
+                    final boolean[] keepLocalCopy = {allowLocalCopy && FinegramPrivacyConfig.INSTANCE.getKeepCopyChecked()};
+                    final LinearLayout deleteOptions = new LinearLayout(parentActivity);
+                    deleteOptions.setOrientation(LinearLayout.VERTICAL);
                     if (currentMessageObject != null && !currentMessageObject.scheduled) {
                         long dialogId = currentMessageObject.getDialogId();
                         if (!DialogObject.isEncryptedDialog(dialogId)) {
@@ -5533,27 +5540,40 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                 if (currentUser != null && currentUser.id != UserConfig.getInstance(currentAccount).getClientUserId() || currentChat != null) {
                                     boolean canRevokeInbox = currentUser != null && MessagesController.getInstance(currentAccount).canRevokePmInbox;
                                     if ((currentMessageObject.messageOwner.action == null || currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) && (currentMessageObject.isOut() || canRevokeInbox || ChatObject.hasAdminRights(currentChat)) && (currentDate - currentMessageObject.messageOwner.date) <= revokeTimeLimit) {
-                                        FrameLayout frameLayout = new FrameLayout(parentActivity);
+                                        deleteForAll[0] = FinegramMessagesConfig.INSTANCE.getDeleteForAll();
                                         CheckBoxCell cell = new CheckBoxCell(parentActivity, 1, resourcesProvider);
                                         cell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
                                         if (currentChat != null) {
-                                            cell.setText(getString("DeleteForAll", R.string.DeleteForAll), "", FinegramMessagesConfig.INSTANCE.getDeleteForAll(), false);
+                                            cell.setText(getString("DeleteForAll", R.string.DeleteForAll), "", deleteForAll[0], false);
                                         } else {
-                                            cell.setText(LocaleController.formatString("DeleteForUser", R.string.DeleteForUser, UserObject.getFirstName(currentUser)), "", FinegramMessagesConfig.INSTANCE.getDeleteForAll(), false);
+                                            cell.setText(LocaleController.formatString("DeleteForUser", R.string.DeleteForUser, UserObject.getFirstName(currentUser)), "", deleteForAll[0], false);
                                         }
                                         cell.setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
-                                        frameLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
+                                        deleteOptions.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
                                         cell.setOnClickListener(v -> {
                                             CheckBoxCell cell1 = (CheckBoxCell) v;
                                             deleteForAll[0] = !deleteForAll[0];
                                             cell1.setChecked(deleteForAll[0], true);
                                         });
-                                        builder.setView(frameLayout);
-                                        builder.setCustomViewOffset(9);
                                     }
                                 }
                             }
                         }
+                    }
+                    if (allowLocalCopy) {
+                        CheckBoxCell keepCell = new CheckBoxCell(parentActivity, 1, resourcesProvider);
+                        keepCell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
+                        keepCell.setText(getString(R.string.FG_SaveLocally), "", keepLocalCopy[0], false);
+                        keepCell.setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
+                        deleteOptions.addView(keepCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+                        keepCell.setOnClickListener(v -> {
+                            keepLocalCopy[0] = !keepLocalCopy[0];
+                            keepCell.setChecked(keepLocalCopy[0], true);
+                        });
+                    }
+                    if (deleteOptions.getChildCount() > 0) {
+                        builder.setView(deleteOptions);
+                        builder.setCustomViewOffset(9);
                     }
                     builder.setPositiveButton(getString("Delete", R.string.Delete), (dialogInterface, i) -> {
                         if (!placeProvider.onDeletePhoto(currentIndex)) {
@@ -5582,7 +5602,11 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                     encryptedChat = MessagesController.getInstance(currentAccount).getEncryptedChat(DialogObject.getEncryptedChatId(obj.getDialogId()));
                                 }
 
-                                MessagesController.getInstance(currentAccount).deleteMessages(arr, random_ids, encryptedChat, obj.getDialogId(), obj.getQuickReplyId(), deleteForAll[0], obj.getChatMode());
+                                if (allowLocalCopy) {
+                                    MessagesController.getInstance(currentAccount).deleteMessagesWithLocalCopy(arr, random_ids, encryptedChat, obj.getDialogId(), obj.getQuickReplyId(), deleteForAll[0], obj.getChatMode(), keepLocalCopy[0]);
+                                } else {
+                                    MessagesController.getInstance(currentAccount).deleteMessages(arr, random_ids, encryptedChat, obj.getDialogId(), obj.getQuickReplyId(), deleteForAll[0], obj.getChatMode());
+                                }
                             }
                         } else if (!avatarsArr.isEmpty()) {
                             if (currentIndex < 0 || currentIndex >= avatarsArr.size()) {
@@ -8477,7 +8501,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             public void sendSticker(String emoji) {
                                 if (placeProvider == null)
                                     return;
-                                FinegramMessagesConfig.INSTANCE.setPhotoAsSticker(true);
                                 if (placeProvider.isEditingSticker()) {
                                     if (parentChatActivity == null) return;
                                     stickerEmptySent = true;
@@ -8487,6 +8510,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                     stickerEmptySent = true;
                                     generateThumb();
                                     photoEntry.imagePath = fullStickerPath;
+                                    FinegramMessagesConfig.INSTANCE.setPhotoAsSticker(true);
                                     placeProvider.sendButtonPressed(currentIndex, finalVideoEditedInfo, notify, scheduleDate, scheduleRepeatPeriod, forceDocument);
                                     NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationNameOnUIThread(NotificationCenter.customStickerCreated, true);
                                 }
@@ -21731,6 +21755,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 maxSize = 2560.0f;
                 break;
             case 5:
+            case 6:
                 maxSize = 3840.0f;
                 break;
         }

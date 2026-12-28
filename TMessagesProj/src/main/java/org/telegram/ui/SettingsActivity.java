@@ -114,6 +114,7 @@ import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
@@ -532,6 +533,14 @@ return true;
         telegramSettingsHelper.bindViews(avatarTouchView, avatarView, cameraButton, imageUpdater, listView);
         telegramSettingsHelper.checkAvatarActions();
 
+        final Bulletin.Delegate bulletinOffset = new Bulletin.Delegate() {
+            @Override
+            public int getBottomOffset(int tag) {
+                return navigationBarHeight + additionNavigationBarHeight;
+            }
+        };
+        Bulletin.addDelegate(this, bulletinOffset);
+        Bulletin.addDelegate(contentView, bulletinOffset);
         ViewCompat.setOnApplyWindowInsetsListener(contentView, this::onApplyWindowInsets);
         return fragmentView = contentView;
     }
@@ -1475,6 +1484,8 @@ return true;
 
             valueView = new TextView(context);
             valueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            valueView.setSingleLine(true);
+            valueView.setEllipsize(TextUtils.TruncateAt.END);
             if (LocaleController.isRTL) {
                 arrowView.setScaleX(-1);
                 addView(arrowView, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL | Gravity.LEFT, 12, 0, 0, 0));
@@ -1529,10 +1540,8 @@ return true;
             final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             if (expressive && hasBackground) {
                 int tone = ColorUtils.blendARGB(iconColorTop, iconColorBottom, 0.35f);
-                int badgeFill = dark ? ColorUtils.blendARGB(tone, Color.WHITE, 0.28f) : ColorUtils.blendARGB(tone, Color.WHITE, 0.10f);
-                iconBackground.setSolidColor(badgeFill);
-                int glyphColor = ColorUtils.calculateLuminance(badgeFill) > 0.36 ? 0xFF14161A : Color.WHITE;
-                iconView.setColorFilter(new PorterDuffColorFilter(MonetHelper.getSettingsIconForegroundColor(glyphColor), PorterDuff.Mode.SRC_IN));
+                iconBackground.setSolidColor(dark ? ColorUtils.blendARGB(tone, Color.BLACK, 0.06f) : tone);
+                iconView.setColorFilter(new PorterDuffColorFilter(MonetHelper.getSettingsIconForegroundColor(Color.WHITE), PorterDuff.Mode.SRC_IN));
             } else {
                 iconBackground.setColor(iconColorTop, iconColorBottom);
                 if (hasBackground) {
@@ -1556,6 +1565,7 @@ return true;
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            valueView.setMaxWidth(Math.round(MeasureSpec.getSize(widthMeasureSpec) * .4f));
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(

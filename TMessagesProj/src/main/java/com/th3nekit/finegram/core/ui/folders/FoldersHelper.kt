@@ -123,7 +123,11 @@ object FoldersHelper {
             if (filterTabsView != null && filterTabsView.visibility == View.VISIBLE) {
                 val top = filterTabsView.y
                 iBlur3PositionFolders.set(0f, top, width.toFloat(), top + filterTabsView.height)
-                iBlur3Positions.add(iBlur3PositionFolders)
+                if (iBlur3PositionMainTabs.isEmpty) {
+                    iBlur3Positions.add(iBlur3PositionFolders)
+                } else {
+                    iBlur3PositionMainTabs.union(iBlur3PositionFolders)
+                }
             } else {
                 iBlur3PositionFolders.setEmpty()
             }

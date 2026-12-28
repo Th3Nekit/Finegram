@@ -42,6 +42,10 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
     private final int lyricsLookupRow = 15;
     private final int lyricsFillRow = 16;
     private final int lyricsFollowRow = 17;
+    private final int materialRow = 18;
+    private final int miniRingRow = 40;
+    private final int miniMaterialRow = 19;
+    private final int danceRow = 20;
 
     private PlayerPreviewCell preview;
 
@@ -51,7 +55,7 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
     }
 
     private static String[] coverNames() {
-        return new String[]{getString(R.string.FG_Player_Cover_Flat), getString(R.string.FG_Player_Cover_Tilt), getString(R.string.FG_Player_Cover_Vinyl)};
+        return new String[]{getString(R.string.FG_Player_Cover_Flat), getString(R.string.FG_Player_Cover_Tilt), getString(R.string.FG_Player_Cover_Vinyl), getString(R.string.FG_Player_Cover_Cookie)};
     }
 
     private static String[] backgroundNames() {
@@ -60,6 +64,10 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
 
     private static String[] accentNames() {
         return new String[]{getString(R.string.FG_Player_Accent_Artwork), getString(R.string.FG_Player_Accent_Theme), getString(R.string.FG_Player_Accent_ArtworkAll)};
+    }
+
+    private static String[] materialAccentNames() {
+        return new String[]{getString(R.string.FG_Player_Accent_Artwork), getString(R.string.FG_Player_Accent_Theme)};
     }
 
     private static String[] cardNames() {
@@ -84,14 +92,22 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
 
         FinegramPlayerConfig config = FinegramPlayerConfig.INSTANCE;
         items.add(UItem.asHeader(getString(R.string.FG_Player_Screen)));
+        items.add(SettingsHelper.asSwitchCG(materialRow, getString(R.string.FG_Player_Material),
+                getString(R.string.FG_Player_Material_Desc)).setChecked(config.getMaterialPlayer()));
         items.add(SettingsHelper.asSwitchCG(fullscreenRow, getString(R.string.FG_Player_Fullscreen),
                 getString(R.string.FG_Player_Fullscreen_Desc)).setChecked(config.getFullscreenPlayer()));
         if (config.getFullscreenPlayer()) {
             items.add(UItem.asButton(coverRow, getString(R.string.FG_Player_Cover), pick(coverNames(), config.getCoverStyle())));
-            items.add(UItem.asButton(backgroundRow, getString(R.string.FG_Player_Background), pick(backgroundNames(), config.getBackground())));
-            items.add(UItem.asButton(accentRow, getString(R.string.FG_Player_Accent), pick(accentNames(), config.getAccent())));
+            if (!config.getMaterialPlayer()) {
+                items.add(UItem.asButton(backgroundRow, getString(R.string.FG_Player_Background), pick(backgroundNames(), config.getBackground())));
+            }
             items.add(SettingsHelper.asSwitchCG(breathRow, getString(R.string.FG_Player_CoverBreath),
                     getString(R.string.FG_Player_CoverBreath_Desc)).setChecked(config.getCoverBreath()));
+        }
+        if (config.getMaterialPlayer()) {
+            items.add(UItem.asButton(accentRow, getString(R.string.FG_Player_Accent), materialAccentNames()[FinegramPlayerConfig.artworkAccent() ? 0 : 1]));
+        } else if (config.getFullscreenPlayer()) {
+            items.add(UItem.asButton(accentRow, getString(R.string.FG_Player_Accent), pick(accentNames(), config.getAccent())));
         }
         items.add(SettingsHelper.asSwitchCG(waveRow, getString(R.string.FG_Player_Wave),
                 getString(R.string.FG_Player_Wave_Desc)).setChecked(config.getWavyProgress()));
@@ -107,13 +123,20 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.FG_Player_Mini)));
+        items.add(SettingsHelper.asSwitchCG(miniMaterialRow, getString(R.string.FG_Player_MiniMaterial),
+                getString(R.string.FG_Player_MiniMaterial_Desc)).setChecked(config.getMiniPlayerMaterial())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()));
         items.add(SettingsHelper.asSwitchCG(miniCoverRow, getString(R.string.FG_Player_MiniCover),
                 getString(R.string.FG_Player_MiniCover_Desc)).setChecked(config.getMiniPlayerShowCover()));
         items.add(SettingsHelper.asSwitchCG(miniNextRow, getString(R.string.FG_Player_MiniNext),
                 getString(R.string.FG_Player_MiniNext_Desc)).setChecked(config.getMiniPlayerNextTrack()));
-        items.add(SettingsHelper.asSwitchCG(miniGlassRow, getString(R.string.FG_Player_MiniGlass),
-                getString(R.string.FG_Player_MiniGlass_Desc)).setChecked(config.getMiniPlayerGlass())
-                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()));
+        items.add(SettingsHelper.asSwitchCG(miniRingRow, getString(R.string.FG_Player_MiniRing),
+                getString(R.string.FG_Player_MiniRing_Desc)).setChecked(config.getMiniPlayerRing()).slug("miniRing"));
+        if (!config.getMiniPlayerMaterial()) {
+            items.add(SettingsHelper.asSwitchCG(miniGlassRow, getString(R.string.FG_Player_MiniGlass),
+                    getString(R.string.FG_Player_MiniGlass_Desc)).setChecked(config.getMiniPlayerGlass())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance()));
+        }
         items.add(SettingsHelper.asSwitchCG(miniTintRow, getString(R.string.FG_Player_MiniTint),
                 getString(R.string.FG_Player_MiniTint_Desc)).setChecked(config.getMiniPlayerArtworkTint()));
         items.add(UItem.asShadow(null));
@@ -130,6 +153,8 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
                         getString(R.string.FG_Player_Equalizer_Desc)).setChecked(config.getProfileEqualizer()));
             }
         }
+        items.add(SettingsHelper.asSwitchCG(danceRow, getString(R.string.FG_Player_Dance),
+                getString(R.string.FG_Player_Dance_Desc)).setChecked(config.getProfileDance()));
         items.add(UItem.asShadow(getString(R.string.FG_Player_Profile_Hint)));
     }
 
@@ -143,18 +168,27 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id < fullscreenRow || item.id > lyricsFollowRow) return;
+        if (item.id < fullscreenRow || item.id > danceRow) return;
         FinegramPlayerConfig config = FinegramPlayerConfig.INSTANCE;
-        if (item.id >= lyricsLookupRow) {
+        if (item.id >= lyricsLookupRow && item.id <= lyricsFollowRow) {
             if (item.id == lyricsLookupRow) { config.setLyricsLookup(!config.getLyricsLookup()); SettingsHelper.updateCheckState(view, config.getLyricsLookup()); }
             else if (item.id == lyricsFillRow) { config.setLyricsWordFill(!config.getLyricsWordFill()); SettingsHelper.updateCheckState(view, config.getLyricsWordFill()); }
             else if (item.id == lyricsFollowRow) { config.setLyricsFollow(!config.getLyricsFollow()); SettingsHelper.updateCheckState(view, config.getLyricsFollow()); }
             return;
         }
-        if (preview != null) preview.showMode(item.id >= cardRow && item.id <= equalizerRow ? PlayerPreviewCell.PROFILE
-                : item.id == miniGlassRow || item.id == miniTintRow || item.id == miniCoverRow || item.id == miniNextRow
+        if (preview != null) preview.showMode(item.id >= cardRow && item.id <= equalizerRow || item.id == danceRow ? PlayerPreviewCell.PROFILE
+                : item.id == miniMaterialRow || item.id == miniGlassRow || item.id == miniTintRow || item.id == miniCoverRow || item.id == miniNextRow
                 ? PlayerPreviewCell.MINI : PlayerPreviewCell.FULL);
-        if (item.id == fullscreenRow) {
+        if (item.id == materialRow) {
+            config.setMaterialPlayer(!config.getMaterialPlayer());
+            SettingsHelper.updateCheckState(view, config.getMaterialPlayer());
+            updateRows(true);
+        } else if (item.id == miniMaterialRow) {
+            if (FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) return;
+            config.setMiniPlayerMaterial(!config.getMiniPlayerMaterial());
+            SettingsHelper.updateCheckState(view, config.getMiniPlayerMaterial());
+            updateRows(true);
+        } else if (item.id == fullscreenRow) {
             config.setFullscreenPlayer(!config.getFullscreenPlayer());
             SettingsHelper.updateCheckState(view, config.getFullscreenPlayer());
             updateRows(true);
@@ -163,7 +197,11 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == backgroundRow) {
             choose(view, getString(R.string.FG_Player_Background), backgroundNames(), config.getBackground(), config::setBackground);
         } else if (item.id == accentRow) {
-            choose(view, getString(R.string.FG_Player_Accent), accentNames(), config.getAccent(), config::setAccent);
+            if (config.getMaterialPlayer()) {
+                choose(view, getString(R.string.FG_Player_Accent), materialAccentNames(), FinegramPlayerConfig.artworkAccent() ? 0 : 1, config::setAccent);
+            } else {
+                choose(view, getString(R.string.FG_Player_Accent), accentNames(), config.getAccent(), config::setAccent);
+            }
         } else if (item.id == cardRow) {
             choose(view, getString(R.string.FG_Player_ProfileCard), cardNames(), config.getProfileCardStyle(), index -> {
                 config.setProfileCardStyle(index);
@@ -183,6 +221,9 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == miniNextRow) {
             config.setMiniPlayerNextTrack(!config.getMiniPlayerNextTrack());
             SettingsHelper.updateCheckState(view, config.getMiniPlayerNextTrack());
+        } else if (item.id == miniRingRow) {
+            config.setMiniPlayerRing(!config.getMiniPlayerRing());
+            SettingsHelper.updateCheckState(view, config.getMiniPlayerRing());
         } else if (item.id == miniGlassRow) {
             config.setMiniPlayerGlass(!config.getMiniPlayerGlass());
             SettingsHelper.updateCheckState(view, config.getMiniPlayerGlass());
@@ -195,6 +236,9 @@ public class MusicPlayerPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == equalizerRow) {
             config.setProfileEqualizer(!config.getProfileEqualizer());
             SettingsHelper.updateCheckState(view, config.getProfileEqualizer());
+        } else if (item.id == danceRow) {
+            config.setProfileDance(!config.getProfileDance());
+            SettingsHelper.updateCheckState(view, config.getProfileDance());
         }
         if (preview != null) preview.refresh();
     }

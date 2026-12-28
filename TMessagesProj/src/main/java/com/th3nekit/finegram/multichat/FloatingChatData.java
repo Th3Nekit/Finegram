@@ -2,6 +2,7 @@
 
 package com.th3nekit.finegram.multichat;
 
+import org.telegram.messenger.FileLog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -174,6 +175,8 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
     boolean loggedOut;
     boolean loading;
     private boolean draftUnsupported;
+    private String savedDraft = "";
+    private int savedReplyId;
     private final Listener listener;
     private final SharedPreferences preferences;
     private final int guid = ConnectionsManager.generateClassGuid();
@@ -201,7 +204,7 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
         state = new FloatingChatState(target.account, target.owner, target.dialogId, target.topicId);
         preferences = ApplicationLoader.applicationContext.getSharedPreferences("floating_chat_drafts", Context.MODE_PRIVATE);
         String key = target.draftKey();
-        if (preferences.contains(key)) {
+        if (!TextUtils.isEmpty(preferences.getString(key, ""))) {
             draft = preferences.getString(key, "");
             replyId = preferences.getInt(key + ":reply", 0);
             draftUnsupported = preferences.getBoolean(key + ":unsupported", false);
@@ -216,6 +219,8 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
                     || source.reply_to.reply_to_peer_id != null
                     && DialogObject.getPeerDialogId(source.reply_to.reply_to_peer_id) != target.dialogId));
         }
+        savedDraft = draft;
+        savedReplyId = replyId;
         TLRPC.Dialog dialog = MessagesController.getInstance(target.account).dialogs_dict.get(target.dialogId);
         TLRPC.TL_forumTopic topic = target.topicId == 0 ? null : MessagesController.getInstance(target.account)
                 .getTopicsController().findTopic(-target.dialogId, target.topicId);
@@ -224,6 +229,9 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
             NotificationCenter.getInstance(target.account).addObserver(this, event);
         }
         loadHistory();
+        if (target.dialogId < 0 && MessagesController.getInstance(target.account).getChatFull(-target.dialogId) == null) {
+            MessagesController.getInstance(target.account).loadFullChat(-target.dialogId, guid, true);
+        }
     }
 
     void loadHistory() {
@@ -295,7 +303,7 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
     }
 
     boolean protectedMessage(TLRPC.Message message) {
-        return message.noforwards || message.ttl_period != 0
+        return message.noforwards
                 || message.media != null && message.media.ttl_seconds != 0
                 || message.restriction_reason != null && !message.restriction_reason.isEmpty();
     }
@@ -377,7 +385,21 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
         }
     }
 
+    private void handOverDraft() {
+        if (draftUnsupported || target.currentOwner() != target.owner) return;
+        String text = draft == null ? "" : draft;
+        if (!text.equals(savedDraft) || replyId != savedReplyId) {
+            TLRPC.Message reply = replyId == 0 ? null : find(replyId);
+            if (replyId != 0 && reply == null) return;
+            MediaDataController.getInstance(target.account).saveDraft(target.dialogId, target.topicId, text, null, reply, null, null, 0, false, false);
+        }
+        String key = target.draftKey();
+        preferences.edit().remove(key).remove(key + ":reply").remove(key + ":unsupported").apply();
+    }
+
     void clearDraft() {
+        savedDraft = "";
+        savedReplyId = 0;
         draft = "";
         replyId = 0;
         draftUnsupported = false;
@@ -562,6 +584,13 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
     void close(boolean logout) {
         if (closed) {
             return;
+        }
+        if (!logout) {
+            try {
+                handOverDraft();
+            } catch (RuntimeException e) {
+                FileLog.e(e);
+            }
         }
         closed = true;
         state.close();

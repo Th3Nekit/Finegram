@@ -371,7 +371,6 @@ class TelegramSettingsHelper(
         }
     }
 
-
     fun injectMyProfile(items: MutableList<UItem>, user: TLRPC.User?) {
         val (colorTop, colorBottom) = Helper.getProfileButtonColor(user, false)
 

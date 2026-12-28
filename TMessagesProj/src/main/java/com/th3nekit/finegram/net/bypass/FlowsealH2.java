@@ -246,18 +246,18 @@ public final class FlowsealH2 {
         }
 
         byte[] nextPacket(byte[] ioBuf) throws IOException {
-            int start = committedOff;
             if (kind == 1) {
-                if (!ensureBytes(start, 1, ioBuf)) {
+                if (!ensureBytes(1, ioBuf)) {
                     return null;
                 }
-                int b0 = raw[start] & 0xFF;
+                int b0 = raw[committedOff] & 0x7F;
                 int hdrLen = 1;
                 int words;
                 if (b0 == 0x7F) {
-                    if (!ensureBytes(start, 4, ioBuf)) {
+                    if (!ensureBytes(4, ioBuf)) {
                         return null;
                     }
+                    final int start = committedOff;
                     words = (raw[start + 1] & 0xFF) | ((raw[start + 2] & 0xFF) << 8) | ((raw[start + 3] & 0xFF) << 16);
                     hdrLen = 4;
                 } else {
@@ -267,34 +267,35 @@ public final class FlowsealH2 {
                 if (bodyLen < 0 || bodyLen > MAX_PACKET_SIZE) {
                     throw new IOException("abridged packet too large: " + bodyLen);
                 }
-                if (!ensureBytes(start, hdrLen + bodyLen, ioBuf)) {
+                if (!ensureBytes(hdrLen + bodyLen, ioBuf)) {
                     return null;
                 }
+                final int start = committedOff;
                 off = start + hdrLen + bodyLen;
                 return Arrays.copyOfRange(raw, start + hdrLen, off);
             }
-            if (!ensureBytes(start, 4, ioBuf)) {
+            if (!ensureBytes(4, ioBuf)) {
                 return null;
             }
-            int totalLen = (raw[start] & 0xFF)
-                    | ((raw[start + 1] & 0xFF) << 8)
-                    | ((raw[start + 2] & 0xFF) << 16)
-                    | ((raw[start + 3] & 0x7F) << 24);
+            int totalLen = (raw[committedOff] & 0xFF)
+                    | ((raw[committedOff + 1] & 0xFF) << 8)
+                    | ((raw[committedOff + 2] & 0xFF) << 16)
+                    | ((raw[committedOff + 3] & 0x7F) << 24);
             if (totalLen < 0 || totalLen > MAX_PACKET_SIZE) {
                 throw new IOException("intermediate packet too large: " + totalLen);
             }
-            if (!ensureBytes(start, 4 + totalLen, ioBuf)) {
+            if (!ensureBytes(4 + totalLen, ioBuf)) {
                 return null;
             }
+            final int start = committedOff;
             int bodyLen = kind == 3 ? (totalLen & ~3) : totalLen;
             off = start + 4 + totalLen;
             return Arrays.copyOfRange(raw, start + 4, start + 4 + bodyLen);
         }
 
-        private boolean ensureBytes(int start, int need, byte[] ioBuf) throws IOException {
-            while (raw.length - start < need) {
+        private boolean ensureBytes(int need, byte[] ioBuf) throws IOException {
+            while (raw.length - committedOff < need) {
                 compact();
-                start = committedOff;
                 int n = client.read(ioBuf);
                 if (n <= 0) {
                     return false;
@@ -311,7 +312,6 @@ public final class FlowsealH2 {
                     raw = buf.toByteArray();
                     off = off - committedOff;
                     committedOff = 0;
-                    start = 0;
                 }
             }
             return true;

@@ -63,6 +63,8 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
     private final AtomicReference<Runnable> settingsReloader = new AtomicReference<>();
     private volatile ScheduledExecutorService watchdogPool;
     private volatile ScheduledFuture<?> watchdogTask;
+    private static final int BACKGROUND_TICK_DIVIDER = 4;
+    private int backgroundTicks;
 
     private FGBypassController() {
         AndroidUtilities.runOnUIThread(() -> org.telegram.messenger.NotificationCenter.getGlobalInstance()
@@ -377,6 +379,7 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
         final boolean suspendOnVpn = com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
                 .isSuspendOnVpnEnabled();
         if (!dataEnabled && !suspendOnVpn) {
+            FGVpnDetector.onAppResume();
             return;
         }
         if (!resumeCheckPending.compareAndSet(false, true)) {
@@ -629,6 +632,9 @@ public final class FGBypassController implements org.telegram.messenger.Notifica
     private void watchdogTick(long generation) {
         synchronized (lifecycleLock) {
             if (generation != watchdogGeneration || watchdogTask == null) return;
+            if (org.telegram.messenger.ApplicationLoader.mainInterfacePaused && running && activeStartToken == 0L
+                    && WsBypassCore.getInstance().isAcceptThreadAlive()
+                    && ++backgroundTicks % BACKGROUND_TICK_DIVIDER != 0) return;
             if (!com.th3nekit.finegram.net.bypass.voip.VoipBypassConfig
                     .isDataBypassEnabled()) return;
             

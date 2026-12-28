@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -12,6 +14,7 @@ import android.graphics.drawable.Drawable;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -87,7 +90,7 @@ public class MessagePrivateSeenView extends FrameLayout {
         fwd_date = messageObject.messageOwner == null || messageObject.messageOwner.fwd_from == null ? 0 : messageObject.messageOwner.fwd_from.date;
 
         ImageView iconView = new ImageView(context);
-        addView(iconView, LayoutHelper.createFrame(24, 24, Gravity.LEFT | Gravity.CENTER_VERTICAL, 11, 0, 0, 0));
+        addView(iconView, LayoutHelper.createFrame(24, 24, Gravity.LEFT | Gravity.CENTER_VERTICAL, type == TYPE_SEEN ? 11 : 18, 0, 0, 0));
         int icon;
         if (type == TYPE_EDIT) {
             icon = AppGlobalConfig.getInstance(currentAccount).messagePrimaryEditedDate.get() ?
@@ -115,11 +118,13 @@ public class MessagePrivateSeenView extends FrameLayout {
         valueLayout = new LinearLayout(context);
         valueLayout.setOrientation(LinearLayout.HORIZONTAL);
         valueLayout.setAlpha(0f);
-        addView(valueLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 38, 0, 8, 0));
+        addView(valueLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, type == TYPE_SEEN ? 38 : 61, 0, type == TYPE_SEEN ? 8 : 18, 0));
 
         valueTextView = new TextView(context);
         ThemeBind.textColor(valueTextView, Theme.key_dialogTextBlack, resourcesProvider);
-        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == TYPE_SEEN ? 14 : 16);
+        valueTextView.setSingleLine(true);
+        valueTextView.setEllipsize(TextUtils.TruncateAt.END);
         valueLayout.addView(valueTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 0, -1, 0, 0));
 
         premiumTextView = new TextView(context);
@@ -356,6 +361,30 @@ public class MessagePrivateSeenView extends FrameLayout {
         }
     }
 
+    private void fitValueText(int available) {
+        final float base = dp(16);
+        final float textWidth = minWidth - dp(61 + 18);
+        final float size = textWidth > available && textWidth > 0 ? Math.max(dp(12), base * available / textWidth - 0.5f) : base;
+        if (Math.abs(valueTextView.getTextSize() - size) > 0.25f) {
+            valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+        }
+    }
+
+    private void fitSeenText(int available) {
+        final CharSequence text = valueTextView.getText();
+        if (TextUtils.isEmpty(text)) return;
+        if (premiumTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(premiumTextView.getText())) {
+            available -= dp(4) + premiumTextView.getPaddingLeft() + premiumTextView.getPaddingRight()
+                    + (int) Math.ceil(premiumTextView.getPaint().measureText(premiumTextView.getText().toString()));
+        }
+        final float base = dp(14);
+        final float textWidth = valueTextView.getPaint().measureText(text.toString()) * base / valueTextView.getTextSize();
+        final float size = textWidth > available ? Math.max(dp(11), base * available / textWidth - 0.5f) : base;
+        if (Math.abs(valueTextView.getTextSize() - size) > 0.25f) {
+            valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+        }
+    }
+
     float minWidth = -1;
 
     @Override
@@ -380,7 +409,7 @@ public class MessagePrivateSeenView extends FrameLayout {
                     minWidth = Math.max(minWidth, dp(40 + 8) + valueTextView.getPaint().measureText(LocaleController.formatString(R.string.PmReadDateTimeAt, LocaleController.getInstance().getFormatterYear().format(new Date(date)), LocaleController.getInstance().getFormatterDay().format(new Date(date)))));
                 }
             } else {
-                minWidth = dp(40 + 8) + valueTextView.getPaint().measureText(valueTextView.getText().toString());
+                minWidth = dp(61 + 18) + valueTextView.getPaint().measureText(valueTextView.getText().toString());
             }
         }
 
@@ -388,9 +417,14 @@ public class MessagePrivateSeenView extends FrameLayout {
             width = parent.getWidth();
             widthMode = MeasureSpec.EXACTLY;
         }
-        if (width < minWidth || widthMode == MeasureSpec.AT_MOST) {
-            width = (int) minWidth;
+        if (widthMode != MeasureSpec.EXACTLY) {
+            width = widthMode == MeasureSpec.AT_MOST ? Math.min(width, (int) Math.ceil(minWidth)) : (int) Math.ceil(minWidth);
             widthMode = MeasureSpec.EXACTLY;
+        }
+        if (type == TYPE_SEEN) {
+            fitSeenText(width - dp(38 + 8));
+        } else {
+            fitValueText(width - dp(61 + 18));
         }
 
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, widthMode), heightMeasureSpec);

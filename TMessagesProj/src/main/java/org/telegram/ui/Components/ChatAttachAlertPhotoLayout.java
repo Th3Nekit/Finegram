@@ -3385,7 +3385,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public void showCamera() {
         if (parentAlert.destroyed || parentAlert.isDismissed() || parentAlert.paused
                 || !parentAlert.isShowing() || isHidden || !mediaEnabled
-                || !CameraView.isCameraAllowed()) {
+                || !deviceHasGoodCamera || !CameraView.isCameraAllowed()) {
             return;
         }
         if (cameraView == null) {
@@ -3611,6 +3611,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             effectSelector.resetSelectedEffect();
         }
         if (!cameraOpened) {
+            checkCameraViewPosition();
             cameraView.setTranslationX(cameraViewLocation[0]);
         }
     }

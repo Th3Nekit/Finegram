@@ -356,8 +356,10 @@ public class ChatsHelper extends BaseController {
         long emojiDocumentId = getEmojiIdFromReply(selectedObject, MessagesController.getInstance(UserConfig.selectedAccount).getUser(selectedObject.replyMessageObject.messageOwner.from_id.user_id));
 
         AnimatedEmojiDrawable.getDocumentFetcher(UserConfig.selectedAccount).fetchDocument(emojiDocumentId, document -> AndroidUtilities.runOnUIThread(() -> {
+            TLRPC.InputStickerSet stickerSet = document == null ? null : MessageObject.getInputStickerSet(document);
+            if (stickerSet == null || fragment.getParentActivity() == null) return;
             ArrayList<TLRPC.InputStickerSet> inputSets = new ArrayList<>(1);
-            inputSets.add(MessageObject.getInputStickerSet(document));
+            inputSets.add(stickerSet);
             EmojiPacksAlert alert = new EmojiPacksAlert(fragment, fragment.getParentActivity(), themeDelegate, inputSets);
             alert.setDimBehindAlpha(100);
             alert.show();
@@ -400,29 +402,20 @@ public class ChatsHelper extends BaseController {
         }
     }
 
-    public int getCustomReactionsCount(MessageObject selectedObject) {
-        if (selectedObject == null || selectedObject.messageOwner == null || selectedObject.messageOwner.reactions == null) return 0;
-
-        ArrayList<ReactionsLayoutInBubble.VisibleReaction> visibleCustomReactions = new ArrayList<>(selectedObject.getCustomReactions());
-        ArrayList<TLRPC.InputStickerSet> customEmojiStickerSets = new ArrayList<>();
-
-        if (selectedObject.messageOwner != null && selectedObject.messageOwner.reactions != null) {
-            for (int i = 0; i < visibleCustomReactions.size(); i++) {
-                customEmojiStickerSets.clear();
-                ArrayList<TLRPC.InputStickerSet> stickerSets = new ArrayList<>();
-                HashSet<Long> setIds = new HashSet<>();
-                for (int j = 0; j < visibleCustomReactions.size(); j++) {
-                    TLRPC.InputStickerSet stickerSet = MessageObject.getInputStickerSet(AnimatedEmojiDrawable.findDocument(currentAccount, visibleCustomReactions.get(j).documentId));
-                    if (stickerSet != null && !setIds.contains(stickerSet.id)) {
-                        stickerSets.add(stickerSet);
-                        setIds.add(stickerSet.id);
-                    }
-                }
-                customEmojiStickerSets.addAll(stickerSets);
-            }
+    public ArrayList<TLRPC.InputStickerSet> getCustomReactionSets(MessageObject selectedObject) {
+        ArrayList<TLRPC.InputStickerSet> stickerSets = new ArrayList<>();
+        if (selectedObject == null || selectedObject.messageOwner == null || selectedObject.messageOwner.reactions == null) return stickerSets;
+        HashSet<Long> setIds = new HashSet<>();
+        for (ReactionsLayoutInBubble.VisibleReaction reaction : new ArrayList<>(selectedObject.getCustomReactions())) {
+            TLRPC.Document document = AnimatedEmojiDrawable.findDocument(currentAccount, reaction.documentId);
+            TLRPC.InputStickerSet stickerSet = document == null ? null : MessageObject.getInputStickerSet(document);
+            if (stickerSet != null && setIds.add(stickerSet.id)) stickerSets.add(stickerSet);
         }
+        return stickerSets;
+    }
 
-        return customEmojiStickerSets.size();
+    public int getCustomReactionsCount(MessageObject selectedObject) {
+        return getCustomReactionSets(selectedObject).size();
     }
 
     public void showPlasticCardMenu(ChatActivity chatActivity, ItemOptions options, ScrimOptions dialog, String card) {
@@ -472,7 +465,10 @@ public class ChatsHelper extends BaseController {
     }
 
     public void makeReplyButtonClick(ChatActivity chatActivity, MessageObject selectedObject, boolean noForwards) {
-        if (noForwards || chatActivity.isInScheduleMode()) createReplyAction(chatActivity, selectedObject);
+        if (noForwards || chatActivity.isInScheduleMode()) {
+            createReplyAction(chatActivity, selectedObject);
+            return;
+        }
 
         switch (FinegramMessagesConfig.INSTANCE.getLeftBottomButton()) {
             case FinegramMessagesConfig.LEFT_BUTTON_REPLY:
@@ -528,14 +524,17 @@ public class ChatsHelper extends BaseController {
     }
 
     private void createReplyAction(ChatActivity chatActivity, MessageObject selectedObject) {
-        if (selectedObject != null && selectedObject.isNoForwards()) {
+        if (selectedObject == null) {
             return;
         }
         if (selectedObject != null && chatActivity.getCurrentChat() != null && (ChatObject.isNotInChat(chatActivity.getCurrentChat()) && !ChatObject.isMonoForum(chatActivity.getCurrentChat()) && !chatActivity.isThreadChat() || ChatObject.isChannel(chatActivity.getCurrentChat()) && !ChatObject.canPost(chatActivity.getCurrentChat()) && !chatActivity.getCurrentChat().megagroup || !ChatObject.canSendMessages(chatActivity.getCurrentChat()))) {
+            if (selectedObject.isNoForwards()) {
+                return;
+            }
             MessageObject messageObject = selectedObject;
             if (messageObject.getGroupId() != 0) {
                 MessageObject.GroupedMessages group = chatActivity.getGroup(messageObject.getGroupId());
-                if (group != null) {
+                if (group != null && group.captionMessage != null) {
                     messageObject = group.captionMessage;
                 }
             }
@@ -610,7 +609,7 @@ public class ChatsHelper extends BaseController {
         if (arrayList == null || arrayList.isEmpty()) {
             return;
         }
-        if ((scheduleDate != 0) == (chatActivity.getChatMode() == ChatActivity.MODE_SCHEDULED)) {
+        if ((did == 0 || did == chatActivity.getDialogId()) && (scheduleDate != 0) == (chatActivity.getChatMode() == ChatActivity.MODE_SCHEDULED)) {
             chatActivity.waitingForSendingMessageLoad = true;
         }
         AlertsCreator.showSendMediaAlert(getSendMessagesHelper().sendMessage(arrayList, did == 0 ? chatActivity.getDialogId(): did, fromMyName, false, notify, scheduleDate, 0), chatActivity, chatActivity.getResourceProvider());

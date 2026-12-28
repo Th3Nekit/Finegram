@@ -107,7 +107,8 @@ class ChatMessageAudio {
         cell.totalHeight = dp(82) + cell.namesOffset;
         boolean canDrawTime = cell.currentMessagesGroup == null || cell.currentPosition == null || cell.currentPosition.last;
         boolean noCaption = TextUtils.isEmpty(messageObject.caption);
-        if (canDrawTime && noCaption && dp(76) + durationWidth >= cell.backgroundWidth - cell.timeWidth - dp(12)) {
+        final int timeSpace = cell.timeWidth + cell.getExtraTimeX() + dp(messageObject.isOutOwner() ? 36 : 16);
+        if (canDrawTime && noCaption && dp(76) + durationWidth >= cell.backgroundWidth - timeSpace) {
             cell.totalHeight += dp(14);
         }
 

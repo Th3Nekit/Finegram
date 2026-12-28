@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -435,7 +437,10 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 req.tone = tones[tone];
             }
 
-            requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
+            final String requestedLanguage = to_lang;
+            requestId = com.th3nekit.finegram.chats.translator.FGTranslation.send(currentAccount, req, java.util.Collections.singletonList(fromText), (response, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (!TextUtils.equals(requestedLanguage, to_lang)) return;
+                final TLRPC.TL_messages_translateResult res = (TLRPC.TL_messages_translateResult) response;
                 requestId = -1;
 
                 button.setLoading(false);
@@ -451,11 +456,11 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                     button.setOnClickListener(v -> dismiss());
                     return;
                 }
-                translated = MessageObject.formatTextWithEntities(res.result.get(0));
+                translated = MessageObject.formatTextWithEntities(TranslateAlert2.preprocess(fromText, res.result.get(0)));
                 translatedLoading = false;
 
                 adapter.update(true);
-            });
+            }));
         }
 
         adapter.update(true);

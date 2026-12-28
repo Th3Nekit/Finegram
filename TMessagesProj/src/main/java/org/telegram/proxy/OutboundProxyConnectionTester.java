@@ -31,6 +31,7 @@ public final class OutboundProxyConnectionTester {
         final TestImplementation test;
         FGOutboundCore.Probe probe;
         Runnable timeout;
+        boolean otherCore, hasOtherCore;
 
         Request(String link, RequestTimeDelegate delegate, TestImplementation test) {
             this.link = link;
@@ -63,36 +64,54 @@ public final class OutboundProxyConnectionTester {
         Request request = queue.pollFirst();
         if (request == null) return;
         current = request;
-        request.timeout = () -> finish(request, -1);
-        AndroidUtilities.runOnUIThread(request.timeout, 30_000);
+        probe(request);
+    }
+
+    private void probe(Request request) {
+        final boolean otherCore = request.otherCore;
+        request.timeout = () -> finish(request, otherCore, -1);
+        AndroidUtilities.runOnUIThread(request.timeout, otherCore ? 15_000 : 30_000);
         worker.execute(() -> {
-            FGOutboundCore.Probe probe = FGOutboundCore.startProbe(request.link);
+            final boolean hasOtherCore = !otherCore && FGOutboundCore.hasOtherCore(request.link);
+            FGOutboundCore.Probe probe = FGOutboundCore.startProbe(request.link, otherCore);
             AndroidUtilities.runOnUIThread(() -> {
-                if (current != request) {
+                if (current != request || request.otherCore != otherCore) {
                     if (probe != null) worker.execute(probe::close);
                     return;
                 }
                 request.probe = probe;
+                request.hasOtherCore = hasOtherCore;
                 if (probe == null) {
-                    finish(request, -1);
+                    finish(request, otherCore, -1);
                     return;
+                }
+                if (hasOtherCore) {
+                    AndroidUtilities.cancelRunOnUIThread(request.timeout);
+                    AndroidUtilities.runOnUIThread(request.timeout, 15_000);
                 }
                 try {
                     request.test.doCheck(probe.port,
-                            time -> AndroidUtilities.runOnUIThread(() -> finish(request, time)));
+                            time -> AndroidUtilities.runOnUIThread(() -> finish(request, otherCore, time)));
                 } catch (Throwable ignored) {
-                    finish(request, -1);
+                    finish(request, otherCore, -1);
                 }
             });
         });
     }
 
-    private void finish(Request request, long time) {
-        if (current != request) return;
+    private void finish(Request request, boolean otherCore, long time) {
+        if (current != request || request.otherCore != otherCore) return;
         AndroidUtilities.cancelRunOnUIThread(request.timeout);
-        current = null;
         FGOutboundCore.Probe probe = request.probe;
         request.probe = null;
+        if (time < 0 && request.hasOtherCore && !otherCore) {
+            if (probe != null) worker.execute(probe::close);
+            request.otherCore = true;
+            probe(request);
+            return;
+        }
+        if (time >= 0 && otherCore) FGOutboundCore.switchCore(request.link);
+        current = null;
         worker.execute(() -> {
             if (probe != null) probe.close();
             AndroidUtilities.runOnUIThread(() -> {

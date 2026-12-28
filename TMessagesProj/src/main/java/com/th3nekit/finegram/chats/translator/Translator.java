@@ -95,7 +95,6 @@ public class Translator {
         void onSuccess(Exception e, BaseTranslator.Result result);
     }
 
-
     private static class UnsupportedTargetLanguageException extends IllegalArgumentException {
     }
 }

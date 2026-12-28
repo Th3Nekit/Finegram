@@ -39,7 +39,6 @@ import org.telegram.ui.SettingsActivity;
 
 import java.util.ArrayList;
 
-import kotlin.Pair;
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
 import com.th3nekit.finegram.core.configs.FinegramCoreConfig;
 import com.th3nekit.finegram.core.icons.pack.IconPack;
@@ -50,7 +49,6 @@ import com.th3nekit.finegram.core.helpers.DeeplinkHelper;
 import com.th3nekit.finegram.helpers.ui.PopupHelper;
 import com.th3nekit.finegram.preferences.helpers.AlertDialogSwitchers;
 import com.th3nekit.finegram.preferences.helpers.SettingsHelper;
-import com.th3nekit.finegram.preferences.helpers.TelegramSettingsHelper;
 
 public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
 
@@ -75,11 +73,12 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
     private final int expressiveStyleRow = 70;
     private final int foldersRow = 18;
     private final int bottomTabsRow = 19;
-    private final int messagesAndProfilesRow = 20;
     private final int sideDrawerRow = 21;
     private final int sideDrawerPhoneRow = 22;
     private final int sideDrawerItemsRow = 23;
     private final int sideDrawerRoundedRow = 24, bottomTabsWithDrawerRow = 1600;
+    private final int drawerColorfulRow = 90;
+    private final int iosSearchBarRow = 91;
 
     @Override
     protected CharSequence getTitle() {
@@ -96,9 +95,13 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(centerTitleRow, getString(R.string.AP_CenterTitle))
                 .setChecked(FinegramAppearanceConfig.INSTANCE.getCenterTitle())
         .slug("centerTitle"));
-        items.add(SettingsHelper.asSwitchCG(hideSearchBar, getString(R.string.AP_HideSearchBar))
+        items.add(SettingsHelper.asSwitchCG(hideSearchBar, getString(R.string.FG_SearchButton), getString(R.string.FG_SearchButton_Desc))
                 .setChecked(FinegramAppearanceConfig.INSTANCE.getHideSearchFiled())
         .slug("hideSearchBar"));
+        items.add(SettingsHelper.asSwitchCG(iosSearchBarRow, getString(R.string.FG_IosSearchBar), getString(R.string.FG_IosSearchBar_Desc))
+                .setChecked(FinegramAppearanceConfig.INSTANCE.getIosSearchBar())
+                .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+                .slug("iosSearchBar"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
@@ -174,6 +177,10 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         );
         if (FinegramAppearanceConfig.INSTANCE.getSideDrawer()) {
 
+            items.add(SettingsHelper.asSwitchCG(drawerColorfulRow, getString(R.string.FG_DrawerColorful), getString(R.string.FG_DrawerColorful_Desc))
+                    .setChecked(FinegramAppearanceConfig.INSTANCE.getDrawerColorful())
+                    .setEnabled(!FinegramAppearanceConfig.INSTANCE.getClassicAppearance())
+            .slug("drawerColorful"));
             items.add(SettingsHelper.asSwitchCG(sideDrawerPhoneRow, getString(R.string.FG_SideDrawer_Phone))
                     .setChecked(FinegramAppearanceConfig.INSTANCE.getSideDrawerPhone())
             );
@@ -206,18 +213,6 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
                         true
                 )
         .slug(DeeplinkHelper.DeepLinksRepo.FG_Tabs));
-        Pair<Integer, Integer> colors = TelegramSettingsHelper.Helper.INSTANCE.getProfileButtonColor(getUserConfig().getCurrentUser(), true);
-        items.add(
-                SettingsActivity.SettingCell.Factory.of(
-                        messagesAndProfilesRow,
-                        Theme.isCurrentThemeDay() ? colors.getSecond() : colors.getFirst(),
-                        Theme.isCurrentThemeDay() ? colors.getFirst() : colors.getSecond(),
-                        R.drawable.settings_customize_filled_solar,
-                        getString(R.string.CP_ProfileReplyBackground),
-                        getString(R.string.FGP_MessagesProfiles_Desc),
-                        true
-                )
-        .slug(DeeplinkHelper.DeepLinksRepo.FG_Messages_And_Profiles));
         items.add(UItem.asShadow(null));
     }
 
@@ -237,6 +232,12 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == centerTitleRow) {
             FinegramAppearanceConfig.INSTANCE.setCenterTitle(!FinegramAppearanceConfig.INSTANCE.getCenterTitle());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getCenterTitle());
+
+            getParentLayout().rebuildAllFragmentViews(true, true);
+        } else if (item.id == iosSearchBarRow) {
+            if (FinegramAppearanceConfig.INSTANCE.getClassicAppearance()) return;
+            FinegramAppearanceConfig.INSTANCE.setIosSearchBar(!FinegramAppearanceConfig.INSTANCE.getIosSearchBar());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getIosSearchBar());
 
             getParentLayout().rebuildAllFragmentViews(true, true);
         } else  if (item.id == hideSearchBar) {
@@ -329,6 +330,9 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == sideDrawerRoundedRow) {
             FinegramAppearanceConfig.INSTANCE.setSideDrawerRounded(!FinegramAppearanceConfig.INSTANCE.getSideDrawerRounded());
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getSideDrawerRounded());
+        } else if (item.id == drawerColorfulRow) {
+            FinegramAppearanceConfig.INSTANCE.setDrawerColorful(!FinegramAppearanceConfig.INSTANCE.getDrawerColorful());
+            SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getDrawerColorful());
         } else if (item.id == sideDrawerItemsRow) {
             presentFragment(new DrawerItemsPreferencesEntry());
         } else if (item.id == sideDrawerPhoneRow) {
@@ -337,8 +341,6 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
             SettingsHelper.updateCheckState(view, FinegramAppearanceConfig.INSTANCE.getSideDrawerPhone());
         } else if (item.id == bottomTabsRow) {
             FinegramPreferencesNavigator.INSTANCE.createTabs(this);
-        } else if (item.id == messagesAndProfilesRow) {
-            FinegramPreferencesNavigator.INSTANCE.createMessagesAndProfiles(this);
         }
     }
 
@@ -356,9 +358,6 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
             return true;
         } else if (item.id == bottomTabsRow) {
             AndroidUtilities.addToClipboard("tg://" + DeeplinkHelper.DeepLinksRepo.FG_Tabs);
-            return true;
-        } else if (item.id == messagesAndProfilesRow) {
-            AndroidUtilities.addToClipboard("tg://" + DeeplinkHelper.DeepLinksRepo.FG_Messages_And_Profiles);
             return true;
         }
         return false;
@@ -446,6 +445,7 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         return switch (FinegramAppearanceConfig.INSTANCE.getSwitchStyle()) {
             case FinegramAppearanceConfig.SWITCH_ONE_UI -> getString(R.string.FG_SwitchStyle_OneUI);
             case FinegramAppearanceConfig.SWITCH_TELEGRAM -> getString(R.string.FG_SwitchStyle_Telegram);
+            case FinegramAppearanceConfig.SWITCH_IOS -> getString(R.string.FG_ChatListStyle_IOS);
             default -> getString(R.string.FG_SwitchStyle_Material3);
         };
     }
@@ -455,6 +455,7 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         titles.add(getString(R.string.FG_SwitchStyle_Telegram));
         titles.add(getString(R.string.FG_SwitchStyle_OneUI));
         titles.add(getString(R.string.FG_SwitchStyle_Material3));
+        titles.add(getString(R.string.FG_ChatListStyle_IOS));
 
         PopupHelper.show(titles, getString(R.string.FG_SwitchStyle),
                 FinegramAppearanceConfig.INSTANCE.getSwitchStyle(), getContext(), i -> {

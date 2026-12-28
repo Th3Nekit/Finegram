@@ -2336,7 +2336,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return sendResult;
         }
         boolean canSendPreview = chat == null || ChatObject.canSendEmbed(chat);
-        Utilities.globalQueue.postRunnable(() -> {
+        ProtectedMediaLoader.load(currentAccount, allowed, articles -> Utilities.globalQueue.postRunnable(() -> {
             ArrayList<MessageObject> sources = new ArrayList<>();
             ArrayList<SendMessageParams> copies = new ArrayList<>();
             int notLoaded = 0;
@@ -2344,15 +2344,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 SendMessageParams params;
                 try {
                     params = ProtectedMessageCopyHelper.create(messageObject, peer, hideCaption, notify, scheduleDate,
-                            scheduleRepeatPeriod, replyToTopMsg, payStars, monoForumPeerId, suggestionParams, canSendPreview);
+                            scheduleRepeatPeriod, replyToTopMsg, payStars, monoForumPeerId, suggestionParams, canSendPreview, articles.get(messageObject));
                 } catch (RuntimeException e) {
                     FileLog.e(e);
-                    continue;
+                    params = null;
                 }
                 if (params == null) {
-                    if (ProtectedMessageCopyHelper.needsUpload(messageObject) && ProtectedMessageCopyHelper.localFile(messageObject) == null) {
-                        notLoaded++;
-                    }
+                    notLoaded++;
                     continue;
                 }
                 sources.add(messageObject);
@@ -2376,7 +2374,20 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 }
                 ProtectedMessageCopyHelper.assignGroups(sources, copies, () -> Utilities.random.nextLong());
-                for (SendMessageParams params : copies) {
+                for (int i = 0; i < copies.size(); i++) {
+                    SendMessageParams params = copies.get(i);
+                    if (params.richMessage != null) {
+                        params.richMessageInputUsers = org.telegram.ui.iv.RichMessageButtonUsers.collect(currentAccount, params.richMessage.blocks);
+                    }
+                    SendMessageParams longCaption = ProtectedMessageCopyHelper.takeLongCaption(params, getMessagesController().getCaptionMaxLengthLimit());
+                    if (longCaption != null) {
+                        int end = i + 1;
+                        while (params.params != null && end < copies.size() && copies.get(end).params != null
+                                && TextUtils.equals(params.params.get("groupId"), copies.get(end).params.get("groupId"))) {
+                            end++;
+                        }
+                        copies.add(end, longCaption);
+                    }
                     sendMessage(params);
                 }
                 if (missing > 0) {
@@ -2384,7 +2395,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             org.telegram.ui.Components.Bulletin.TYPE_ERROR, LocaleController.getString(R.string.FG_PseudoForward_NotLoaded));
                 }
             });
-        });
+        }));
         return sendResult;
     }
 
@@ -12276,7 +12287,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         case 2 -> 854.0f;
                         case 4 -> 1920.0f;
                         case 5 -> 2560.0f;
-                        case 6 -> 3840.0f;
+                        case 6, 7 -> 3840.0f;
                         default -> 1280.0f;
                     };
                 } else {

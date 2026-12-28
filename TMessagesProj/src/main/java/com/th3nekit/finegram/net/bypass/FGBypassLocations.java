@@ -9,7 +9,6 @@ package com.th3nekit.finegram.net.bypass;
 import android.content.SharedPreferences;
 import android.text.TextUtils;
 
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -178,8 +177,6 @@ public final class FGBypassLocations {
             }
         }
     }
-
-
 
     private FGBypassLocations() {
     }

@@ -29,6 +29,8 @@ object FinegramPrivacyConfig: CoroutineScope by CoroutineScope(
     var peekOnlineAutoRefresh by sharedPreferences.boolean("FG_PeekOnlineAutoRefresh", false)
     var botWidgets by sharedPreferences.boolean("FG_BotWidgets", false)
 
+    var ghostInMenu by sharedPreferences.boolean("FG_GhostInMenu", true)
+    var ownLastSeen by sharedPreferences.boolean("FG_OwnLastSeen", true)
     var ghostMode by sharedPreferences.boolean("FG_GhostMode", false)
 
     var ghostHideOnline by sharedPreferences.boolean("FG_GhostHideOnline", true)
@@ -48,6 +50,8 @@ object FinegramPrivacyConfig: CoroutineScope by CoroutineScope(
     var deletedDoubleTap by sharedPreferences.boolean("FG_DeletedDoubleTap", false)
 
     var deletedDoubleTapConfirm by sharedPreferences.boolean("FG_DeletedDoubleTapConfirm", true)
+
+    var keepCopyChecked by sharedPreferences.boolean("FG_KeepCopyChecked", true)
 
     var saveDeletedFromBots by sharedPreferences.boolean("FG_SaveDeletedFromBots", false)
 

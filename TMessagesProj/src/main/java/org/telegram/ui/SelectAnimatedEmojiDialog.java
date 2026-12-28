@@ -682,8 +682,8 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
 
                     }
                     int position = 0;
-                    int f = 1 + (isGiftsVisible() ? 1 : 0);
-                    if (isGiftsVisible() && index == 1) {
+                    int f = 1 + (hasGiftsTab() ? 1 : 0);
+                    if (hasGiftsTab() && index == 1) {
                         position = giftsSectionRow;
                     } else if (type == TYPE_AVATAR_CONSTRUCTOR && index == 0) {
                         position = 0;
@@ -1292,7 +1292,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
                     }
                     final int count = pack.expanded ? pack.documents.size() : Math.min(maxlen, pack.documents.size());
                     if (position > startPosition && position <= startPosition + 1 + count) {
-                        emojiTabs.select((emojiTabs.recentTab != null ? 1 : 0) + (emojiTabs.isGiftsVisible() ? 1 : 0) + index);
+                        emojiTabs.select((emojiTabs.recentTab != null ? 1 : 0) + (emojiTabs.hasGiftsTab() ? 1 : 0) + index);
                         return;
                     }
                 }

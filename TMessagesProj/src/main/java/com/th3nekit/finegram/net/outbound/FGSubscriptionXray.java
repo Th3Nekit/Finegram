@@ -41,6 +41,14 @@ final class FGSubscriptionXray {
                     outbounds = new JSONArray().put(config);
                 }
                 if (outbounds.length() > FGSubscriptionParser.MAX_SERVERS) fail(FGSubscriptionError.Code.TOO_MANY_SERVERS);
+                FGSubscriptionParser.Server whole = FGXrayConfig.needed(config) ? whole(config) : null;
+                if (whole != null) {
+                    if (++count > FGSubscriptionParser.MAX_SERVERS) fail(FGSubscriptionError.Code.TOO_MANY_SERVERS);
+                    servers.putIfAbsent(whole.id, whole);
+                    continue;
+                }
+                int skippedBefore = skipped;
+                boolean added = false;
                 for (int j = 0; j < outbounds.length(); j++) {
                     JSONObject outbound = outbounds.getJSONObject(j);
                     String protocol = string(outbound, "protocol", "").toLowerCase(Locale.ROOT);
@@ -49,16 +57,16 @@ final class FGSubscriptionXray {
                     FGSubscriptionError.Code rejection = FGSubscriptionParser.rejectionName(title);
                     if (rejection != null) fail(rejection);
                     if (!Arrays.asList("vless", "hysteria", "hysteria2", "hy2").contains(protocol)) {
-                        if (!Arrays.asList("vmess", "trojan", "shadowsocks", "socks", "http", "wireguard").contains(protocol)) fail(FGSubscriptionError.Code.UNSUPPORTED_FORMAT);
                         if (++count > FGSubscriptionParser.MAX_SERVERS) fail(FGSubscriptionError.Code.TOO_MANY_SERVERS);
                         skipped++;
                         continue;
                     }
                     List<String> links;
                     try {
+                        if (chained(outbound, outbounds)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                         links = links(outbound, title);
-                    } catch (FGSubscriptionError error) {
-                        if (error.code != FGSubscriptionError.Code.UNSUPPORTED_LINK) throw error;
+                    } catch (Exception error) {
+                        if (error instanceof FGSubscriptionError && FGSubscriptionParser.refused((FGSubscriptionError) error)) throw error;
                         if (++count > FGSubscriptionParser.MAX_SERVERS) fail(FGSubscriptionError.Code.TOO_MANY_SERVERS);
                         JSONObject stream = outbound.optJSONObject("streamSettings");
                         xhttp |= stream != null && FGSubscriptionParser.isXhttp(stream.optString("network", null)) && !FGXrayProcess.isAvailable();
@@ -72,14 +80,19 @@ final class FGSubscriptionXray {
                         try {
                             server = FGSubscriptionParser.server(link);
                         } catch (FGSubscriptionError error) {
-                            if (error.code != FGSubscriptionError.Code.UNSUPPORTED_LINK) throw error;
+                            if (FGSubscriptionParser.refused(error)) throw error;
                             xhttp |= FGSubscriptionParser.isXhttp(Uri.parse(link).getQueryParameter("type")) && !FGXrayProcess.isAvailable();
                             unsupportedTransport = true;
                             skipped++;
                             continue;
                         }
                         servers.putIfAbsent(server.id, server);
+                        added = true;
                     }
+                }
+                if (!added && skipped > skippedBefore && (whole = whole(config)) != null) {
+                    skipped = skippedBefore;
+                    servers.putIfAbsent(whole.id, whole);
                 }
             }
             if (servers.isEmpty()) fail(xhttp ? FGSubscriptionError.Code.UNSUPPORTED_XHTTP
@@ -93,8 +106,23 @@ final class FGSubscriptionXray {
         }
     }
 
+    private static FGSubscriptionParser.Server whole(JSONObject config) throws FGSubscriptionError {
+        if (!FGXrayProcess.isAvailable()) return null;
+        try {
+            JSONObject source = config.has("outbounds") ? config : new JSONObject().put("outbounds", new JSONArray().put(config));
+            JSONObject clean = FGXrayConfig.clean(source);
+            String title = config.optString("remarks", "");
+            if (title.isEmpty()) title = clean.getJSONArray("outbounds").getJSONObject(0).optString("tag", "");
+            return FGSubscriptionParser.server(FGOutboundLink.configLink(clean, title));
+        } catch (FGSubscriptionError error) {
+            if (FGSubscriptionParser.refused(error)) throw error;
+            return null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private static List<String> links(JSONObject outbound, String title) throws Exception {
-        keys(outbound, "protocol", "settings", "streamSettings", "tag", "remarks");
         String protocol = string(outbound, "protocol", "").toLowerCase(Locale.ROOT);
         JSONObject settings = outbound.getJSONObject("settings");
         JSONObject stream = object(outbound, "streamSettings");
@@ -118,19 +146,10 @@ final class FGSubscriptionXray {
                 break;
             default: fail(FGSubscriptionError.Code.UNSUPPORTED_LINK); return null;
         }
-        if ("tcp".equals(network) || "raw".equals(network)) {
-            keys(stream, "network", "method", "security", tlsKey, "rawSettings", "tcpSettings");
-        } else if (FGSubscriptionParser.isXhttp(network)) {
-            keys(stream, "network", "method", "security", tlsKey, "xhttpSettings", "splithttpSettings");
-        } else {
-            keys(stream, "network", "method", "security", tlsKey, transportKey);
-        }
         if (stream.has("method") && stream.has("network") && !stream.getString("method").equals(network)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
         if (!Arrays.asList("none", "tls", "reality").contains(security) || (!vless && !"tls".equals(security))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
         JSONObject tls = object(stream, tlsKey);
-        if ("none".equals(security) && tls.length() != 0) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
         if (vless) params.put("security", security);
-        keys(tls, "serverName", "allowInsecure", "alpn", "fingerprint", "publicKey", "password", "shortId", "spiderX", "enableSessionResumption", "pinnedPeerCertSha256", "verifyPeerCertByName");
         put(params, "sni", string(tls, "serverName", ""));
         if (tls.has("allowInsecure")) params.put("insecure", bool(tls, "allowInsecure") ? "1" : "0");
         if (tls.has("alpn")) put(params, "alpn", stringList(tls.get("alpn")));
@@ -141,8 +160,7 @@ final class FGSubscriptionXray {
         }
         if (tls.has("enableSessionResumption")) {
             boolean enabled = bool(tls, "enableSessionResumption");
-            if (enabled && (!vless || !FGSubscriptionParser.isXhttp(network) || !"tls".equals(security))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
-            if (enabled) params.put("enableSessionResumption", "1");
+            if (enabled && vless && FGSubscriptionParser.isXhttp(network) && "tls".equals(security)) params.put("enableSessionResumption", "1");
         }
         if (vless) {
             put(params, "fp", string(tls, "fingerprint", ""));
@@ -152,28 +170,24 @@ final class FGSubscriptionXray {
                 put(params, "pbk", key);
                 put(params, "sid", string(tls, "shortId", ""));
                 put(params, "spx", string(tls, "spiderX", ""));
-            } else if (tls.has("publicKey") || tls.has("password") || tls.has("shortId") || tls.has("spiderX")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+                put(params, "pqv", string(tls, "mldsa65Verify", ""));
+            }
             params.put("type", "splithttp".equals(network) ? "xhttp" : network);
             transport(network, object(stream, transportKey), params);
         } else {
-            if (tls.has("fingerprint") || tls.has("publicKey") || tls.has("password") || tls.has("shortId") || tls.has("spiderX")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
             if (!network.equals("hysteria") && !network.equals("hysteria2")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
         }
         List<String> result = new ArrayList<>();
         if (vless) {
-            keys(settings, "vnext", "address", "port", "id", "encryption", "flow");
-            if (settings.has("vnext") && settings.length() != 1) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
             JSONArray destinations = settings.has("vnext") ? settings.getJSONArray("vnext") : new JSONArray().put(settings);
             if (destinations.length() == 0 || destinations.length() > FGSubscriptionParser.MAX_SERVERS) fail(FGSubscriptionError.Code.INVALID_LINK);
             for (int i = 0; i < destinations.length(); i++) {
                 JSONObject destination = destinations.getJSONObject(i);
-                if (settings.has("vnext")) keys(destination, "address", "port", "users");
                 JSONArray users = destination.has("users") ? destination.getJSONArray("users") : new JSONArray().put(destination);
                 if (users.length() == 0 || users.length() > FGSubscriptionParser.MAX_SERVERS) fail(FGSubscriptionError.Code.INVALID_LINK);
                 for (int j = 0; j < users.length(); j++) {
                     if (result.size() >= FGSubscriptionParser.MAX_SERVERS) fail(FGSubscriptionError.Code.TOO_MANY_SERVERS);
                     JSONObject user = users.getJSONObject(j);
-                    if (destination.has("users")) keys(user, "id", "encryption", "flow", "email", "level");
                     LinkedHashMap<String, String> query = new LinkedHashMap<>(params);
                     query.put("encryption", string(user, "encryption", "none"));
                     put(query, "flow", string(user, "flow", ""));
@@ -181,9 +195,7 @@ final class FGSubscriptionXray {
                 }
             }
         } else {
-            keys(settings, "address", "port", "version", "sni", "allowInsecure");
             JSONObject hy = object(stream, "hysteriaSettings");
-            keys(hy, "version", "auth", "sni", "obfs", "obfsParam");
             if (hy.has("version") && integer(hy, "version") != 2 || settings.has("version") && integer(settings, "version") != 2
                     || protocol.equals("hysteria") && !hy.has("version") && !settings.has("version")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
             for (JSONObject candidate : Arrays.asList(settings, hy)) {
@@ -200,7 +212,6 @@ final class FGSubscriptionXray {
             }
             if (hy.has("obfs") || hy.has("obfsParam")) {
                 JSONObject obfs = object(hy, "obfs");
-                keys(obfs, "type", "password");
                 params.put("obfs", string(obfs, "type", "salamander"));
                 params.put("obfs-password", string(obfs, "password", string(hy, "obfsParam", "")));
                 if (obfs.has("password") && hy.has("obfsParam") && !hy.getString("obfsParam").equals(params.get("obfs-password"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
@@ -213,15 +224,11 @@ final class FGSubscriptionXray {
     private static void transport(String network, JSONObject object, LinkedHashMap<String, String> params) throws Exception {
         switch (network) {
             case "tcp": case "raw":
-                keys(object, "header");
                 JSONObject header = object(object, "header");
-                keys(header, "type");
                 if (!"none".equals(string(header, "type", "none"))) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 break;
             case "ws":
-                keys(object, "path", "host", "headers");
                 JSONObject headers = object(object, "headers");
-                keys(headers, "Host", "host");
                 String host = string(headers, "Host", string(headers, "host", string(object, "host", "")));
                 if (headers.has("Host") && headers.has("host") && !headers.getString("host").equals(host)
                         || object.has("host") && !object.getString("host").equals(host)) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
@@ -229,12 +236,10 @@ final class FGSubscriptionXray {
                 put(params, "path", string(object, "path", "/"));
                 break;
             case "httpupgrade":
-                keys(object, "path", "host");
                 put(params, "host", string(object, "host", ""));
                 put(params, "path", string(object, "path", "/"));
                 break;
             case "http": case "h2":
-                keys(object, "path", "host");
                 if (object.has("host")) put(params, "host", stringList(object.get("host")));
                 put(params, "path", string(object, "path", "/"));
                 break;
@@ -251,7 +256,6 @@ final class FGSubscriptionXray {
                 if (extra.length() > 0) params.put("extra", extra.toString());
                 break;
             case "grpc":
-                keys(object, "serviceName", "multiMode");
                 if (object.has("multiMode") && bool(object, "multiMode")) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
                 put(params, "serviceName", string(object, "serviceName", ""));
                 break;
@@ -269,11 +273,11 @@ final class FGSubscriptionXray {
     }
 
     private static JSONObject object(JSONObject parent, String key) throws Exception {
-        return parent.has(key) ? parent.getJSONObject(key) : new JSONObject();
+        return parent.isNull(key) ? new JSONObject() : parent.getJSONObject(key);
     }
 
     private static String string(JSONObject object, String key, String fallback) throws Exception {
-        if (!object.has(key)) return fallback;
+        if (object.isNull(key)) return fallback;
         Object value = object.get(key);
         if (!(value instanceof String)) fail(FGSubscriptionError.Code.INVALID_FORMAT);
         return (String) value;
@@ -307,10 +311,20 @@ final class FGSubscriptionXray {
         return result.toString();
     }
 
-    private static void keys(JSONObject object, String... allowed) throws FGSubscriptionError {
-        List<String> names = Arrays.asList(allowed);
-        Iterator<String> iterator = object.keys();
-        while (iterator.hasNext()) if (!names.contains(iterator.next())) fail(FGSubscriptionError.Code.UNSUPPORTED_LINK);
+    private static boolean chained(JSONObject outbound, JSONArray outbounds) {
+        JSONObject proxy = outbound.optJSONObject("proxySettings");
+        JSONObject stream = outbound.optJSONObject("streamSettings");
+        JSONObject socket = stream == null ? null : stream.optJSONObject("sockopt");
+        String via = proxy == null ? "" : proxy.optString("tag", "");
+        if (via.isEmpty() && socket != null) via = socket.optString("dialerProxy", "");
+        if (via.isEmpty()) return false;
+        for (int i = 0; i < outbounds.length(); i++) {
+            JSONObject target = outbounds.optJSONObject(i);
+            if (target != null && via.equals(target.optString("tag", ""))) {
+                return !"freedom".equalsIgnoreCase(target.optString("protocol", ""));
+            }
+        }
+        return true;
     }
 
     private static void put(LinkedHashMap<String, String> params, String key, String value) {

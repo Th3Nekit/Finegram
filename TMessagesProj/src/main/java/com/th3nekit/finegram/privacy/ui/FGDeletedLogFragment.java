@@ -26,7 +26,6 @@ import com.th3nekit.finegram.preferences.BaseCGPreferencesEntry;
 import com.th3nekit.finegram.privacy.FGDeletedExceptions;
 import com.th3nekit.finegram.privacy.FGDeletedStore;
 
-
 public class FGDeletedLogFragment extends BaseCGPreferencesEntry {
 
     private static final int CLEAR_ROW = 1;
@@ -35,6 +34,7 @@ public class FGDeletedLogFragment extends BaseCGPreferencesEntry {
 
     private final boolean previous;
     private ArrayList<long[]> dialogs = new ArrayList<>();
+    private final FGDialogNames names = new FGDialogNames();
 
     public FGDeletedLogFragment() {
         this(false);
@@ -75,6 +75,11 @@ public class FGDeletedLogFragment extends BaseCGPreferencesEntry {
             return;
         }
 
+        if (!previous) {
+            final ArrayList<Long> ids = new ArrayList<>();
+            for (long[] row : dialogs) ids.add(row[0]);
+            names.load(currentAccount, ids, () -> updateRows(false));
+        }
         items.add(UItem.asHeader(LocaleController.formatPluralString("FG_Saved_Count",
                 previous ? FGDeletedStore.previousCount() : FGDeletedStore.count(currentAccount))));
         for (int i = 0; i < dialogs.size(); i++) {
@@ -91,23 +96,10 @@ public class FGDeletedLogFragment extends BaseCGPreferencesEntry {
         items.add(UItem.asShadow(getString(R.string.FG_Saved_Clear_Desc)));
     }
 
-
     private CharSequence title(long dialogId) {
         if (previous) return String.valueOf(dialogId);
-        try {
-            final int account = currentAccount;
-            if (dialogId > 0) {
-                final TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
-                if (user != null) return org.telegram.messenger.UserObject.getUserName(user);
-            } else {
-                final TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
-                if (chat != null) return chat.title;
-            }
-        } catch (Throwable ignored) {
-        }
-        return String.valueOf(dialogId);
+        return names.title(currentAccount, dialogId);
     }
-
 
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {

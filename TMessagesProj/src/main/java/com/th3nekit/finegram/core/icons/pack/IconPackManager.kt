@@ -11,6 +11,7 @@ package com.th3nekit.finegram.core.icons.pack
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.content.res.Resources
 import android.net.Uri
@@ -164,7 +165,6 @@ object IconPackManager {
     private fun sanitizeId(raw: String): String =
         raw.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").take(120).trim('.', '_')
 
-
     @JvmStatic
     fun readPreview(file: File): IconPackPreviewSheet.IconPackPreview? =
         readPreview(file.readBytesOrNull(), file.nameWithoutExtension)
@@ -295,8 +295,31 @@ object IconPackManager {
     }
 
     @JvmStatic
+    fun drawableNamed(names: Array<String>, source: Resources, sizePx: Int): Drawable? {
+        val pack = active() ?: return null
+        val name = names.firstOrNull { pack.fileFor(it) != null } ?: return null
+        val file = pack.fileFor(name) ?: return null
+        val cacheKey = "${pack.id}:$name:$sizePx"
+        drawableCache.get(cacheKey)?.let { cached ->
+            return cached.constantState?.newDrawable(source)?.mutate() ?: cached
+        }
+        return try {
+            val decoded = decodeIcon(file.name, file.readBytes(), sizePx) ?: return null
+            val bitmap = Bitmap.createScaledBitmap(decoded, sizePx, sizePx, true)
+            if (bitmap !== decoded) decoded.recycle()
+            bitmap.density = source.displayMetrics.densityDpi
+            val drawable = BitmapDrawable(source, bitmap)
+            drawableCache.put(cacheKey, drawable)
+            drawable.constantState?.newDrawable(source)?.mutate() ?: drawable
+        } catch (e: Throwable) {
+            FinegramLogger.e("IconPackManager", { "иконка ${file.name} не читается" }, e)
+            null
+        }
+    }
+
+    @JvmStatic
     @JvmOverloads
-    fun drawableFor(resourceId: Int, source: Resources, theme: Resources.Theme? = null, density: Int = 0): Drawable? {
+    fun drawableFor(resourceId: Int, source: Resources, theme: Resources.Theme? = null, density: Int = 0, sizePx: Int = 0): Drawable? {
         val pack = active() ?: return null
 
         val cachedSlot = synchronized(slotLock) { resourceFileCache.get(resourceId) }
@@ -320,7 +343,7 @@ object IconPackManager {
         }
 
         val sourceDensity = source.displayMetrics.densityDpi.takeIf { it > 0 } ?: 160
-        val cacheKey = "${pack.id}:$resourceId:$sourceDensity:$density:${source.configuration.uiMode}:${theme?.hashCode()}"
+        val cacheKey = "${pack.id}:$resourceId:$sourceDensity:$density:$sizePx:${source.configuration.uiMode}:${theme?.hashCode()}"
         drawableCache.get(cacheKey)?.let { cached ->
             return (cached.constantState?.newDrawable(source)?.mutate() ?: cached).also {
                 it.colorFilter = cached.colorFilter
@@ -337,8 +360,8 @@ object IconPackManager {
             null
         }
         val fallbackSize = maxOf(1, kotlin.math.ceil(24f * sourceDensity / 160f).toInt())
-        val targetWidth = stock?.intrinsicWidth?.takeIf { it > 0 } ?: fallbackSize
-        val targetHeight = stock?.intrinsicHeight?.takeIf { it > 0 } ?: fallbackSize
+        val targetWidth = sizePx.takeIf { it > 0 } ?: stock?.intrinsicWidth?.takeIf { it > 0 } ?: fallbackSize
+        val targetHeight = sizePx.takeIf { it > 0 } ?: stock?.intrinsicHeight?.takeIf { it > 0 } ?: fallbackSize
 
         return try {
             val bitmap = decodeIcon(file.name, file.readBytes(), maxOf(targetWidth, targetHeight)) ?: return null
