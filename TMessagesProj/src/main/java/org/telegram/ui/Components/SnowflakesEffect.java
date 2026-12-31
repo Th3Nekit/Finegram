@@ -270,7 +270,7 @@ public class SnowflakesEffect {
             }
         }
 
-        long newTime = System.currentTimeMillis();
+        long newTime = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
         long dt = newTime - lastAnimationTime;
         if (dt < FRAME_MS / 2) {
             return;

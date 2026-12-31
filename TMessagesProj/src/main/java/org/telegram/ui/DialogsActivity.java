@@ -3106,34 +3106,61 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             private com.th3nekit.finegram.newyear.FGGarland newYearGarland;
             private com.th3nekit.finegram.newyear.FGFrost newYearFrost;
             private final RectF newYearRect = new RectF();
-            private final RectF newYearSignRoom = new RectF();
             private final RectF newYearTitle = new RectF();
 
-            private void updateNewYearSignRoom() {
+            {
+                if (folderId == 0 && initialDialogsType == DIALOGS_TYPE_DEFAULT) {
+                    addView(new com.th3nekit.finegram.newyear.FGCountdownSign(context, this::placeNewYearSign), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+                }
+            }
+
+            private boolean placeNewYearSign(com.th3nekit.finegram.newyear.FGCountdownSign sign) {
+                final float fade = 1f - animatorSearchVisible.getFloatValue();
+                if (getWidth() == 0 || fade <= 0f || !newYearHeader()) return false;
                 final View back = getBackButton();
-                final float start = back != null && back.getVisibility() == VISIBLE ? back.getRight() : dp(14);
-                float end = getWidth() - dp(14);
+                final float start = back != null && back.getVisibility() == VISIBLE ? back.getRight() : dp(8);
+                float end = getWidth() - dp(10);
                 if (menu != null && menu.getVisibility() == VISIBLE) {
-                    end = Math.min(end, getWidth() - menu.getVisibleItemsMeasuredWidthWithAlpha() - dp(4));
+                    end = Math.min(end, getWidth() - menu.getVisibleItemsMeasuredWidthWithAlpha());
                 }
-                newYearTitle.set(getWidth(), 0, 0, 0);
                 final SimpleTextView title = getTitleTextView();
+                final SimpleTextView outgoing = getTitleTextView2();
                 final View titles = getTitlesContainer();
-                if (title != null && title.getVisibility() == VISIBLE && title.getAlpha() > 0f && titles != null && titles.getVisibility() == VISIBLE && titles.getAlpha() > 0f) {
-                    final float textStart = titles.getTranslationX() + title.getTextStartX();
-                    newYearTitle.left = Math.max(titles.getTranslationX() + title.getX(), textStart);
-                    newYearTitle.right = Math.min(titles.getTranslationX() + title.getX() + title.getWidth(), textStart + title.getTextWidth() + title.getSideDrawablesSize());
+                final boolean titlesShown = titles == null || titles.getVisibility() == VISIBLE && titles.getAlpha() > 0f;
+                newYearTitle.set(getWidth(), 0, 0, 0);
+                if (titlesShown && title != null && title.getVisibility() == VISIBLE && (title.getAlpha() > 0f || outgoing != null)) {
+                    if (title.getWidth() == 0) return true;
+                    uniteNewYearTitle(titles, title, false);
                 }
-                if (dialogStoriesCell != null && dialogStoriesCell.getVisibility() == VISIBLE) {
+                final boolean stories = dialogStoriesCell != null && dialogStoriesCell.getVisibility() == VISIBLE;
+                if (stories) dialogStoriesCell.uniteHeaderContent(newYearTitle);
+                final float statusTop = getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0;
+                sign.place(start, end, statusTop + dp(1), newYearTitle.left, newYearTitle.right, outgoing != null, com.th3nekit.finegram.newyear.NewYear.garland(), fade);
+                if (stories) {
+                    newYearTitle.set(getWidth(), 0, 0, 0);
                     dialogStoriesCell.uniteHeaderContent(newYearTitle);
+                    sign.avoid(newYearTitle.left, newYearTitle.right, 1f);
                 }
-                if (newYearTitle.left >= newYearTitle.right) {
-                    newYearSignRoom.set(start, 0, end, 0);
-                } else if (newYearTitle.left - start >= end - newYearTitle.right) {
-                    newYearSignRoom.set(start, 0, newYearTitle.left - dp(10), 0);
-                } else {
-                    newYearSignRoom.set(newYearTitle.right + dp(10), 0, end, 0);
+                if (titlesShown) {
+                    avoidNewYearTitle(sign, titles, title);
+                    avoidNewYearTitle(sign, titles, outgoing);
                 }
+                return true;
+            }
+
+            private void uniteNewYearTitle(View titles, SimpleTextView title, boolean moving) {
+                final float origin = titles != null ? titles.getTranslationX() : 0f;
+                final float shift = origin + (moving ? title.getTranslationX() : 0f);
+                final float text = origin + title.getTextStartX() - (moving ? 0f : title.getTranslationX());
+                newYearTitle.left = Math.min(newYearTitle.left, Math.max(shift + title.getLeft(), text));
+                newYearTitle.right = Math.max(newYearTitle.right, Math.min(shift + title.getRight(), text + title.getTextWidth() + title.getSideDrawablesSize()));
+            }
+
+            private void avoidNewYearTitle(com.th3nekit.finegram.newyear.FGCountdownSign sign, View titles, SimpleTextView title) {
+                if (title == null || title.getVisibility() != VISIBLE || title.getWidth() == 0) return;
+                newYearTitle.set(getWidth(), 0, 0, 0);
+                uniteNewYearTitle(titles, title, true);
+                sign.avoid(newYearTitle.left, newYearTitle.right, title.getAlpha() * (titles != null ? titles.getAlpha() : 1f));
             }
 
             private boolean newYearHeader() {
@@ -3152,14 +3179,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     newYearRect.set(0, 0, getWidth(), statusTop + getCurrentActionBarHeight());
                     newYearFrost.draw(canvas, newYearRect, 0, 0.8f);
                 }
-                if (newYearHeader()) {
-                    final boolean garland = com.th3nekit.finegram.newyear.NewYear.garland();
-                    final boolean countdown = com.th3nekit.finegram.newyear.NewYear.countdown();
-                    if (garland || countdown) {
-                        if (newYearGarland == null) newYearGarland = new com.th3nekit.finegram.newyear.FGGarland(this);
-                        if (countdown) updateNewYearSignRoom();
-                        newYearGarland.draw(canvas, dp(6), getWidth() - dp(6), statusTop + dp(1), 1f - animatorSearchVisible.getFloatValue(), garland, countdown, newYearSignRoom.left, newYearSignRoom.right);
-                    }
+                if (newYearHeader() && com.th3nekit.finegram.newyear.NewYear.garland()) {
+                    if (newYearGarland == null) newYearGarland = new com.th3nekit.finegram.newyear.FGGarland(this);
+                    newYearGarland.draw(canvas, dp(6), getWidth() - dp(6), statusTop + dp(1), 1f - animatorSearchVisible.getFloatValue());
                 }
             }
 

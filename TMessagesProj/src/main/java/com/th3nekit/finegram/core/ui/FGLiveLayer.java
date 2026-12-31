@@ -10,8 +10,11 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewParent;
+import android.view.animation.AnimationUtils;
 
 import androidx.annotation.RequiresApi;
+
+import org.telegram.messenger.AndroidUtilities;
 
 public final class FGLiveLayer {
 
@@ -20,6 +23,7 @@ public final class FGLiveLayer {
     }
 
     private static final long HOST_REFRESH_MS = 1000;
+    private static double anchor;
 
     private final View host;
     private final Runnable refresh;
@@ -59,10 +63,23 @@ public final class FGLiveLayer {
         schedule();
     }
 
+    static double nextFrame(double frame, double period, int skip) {
+        final double step = period * skip;
+        final double passed = (frame - anchor) / step;
+        if (passed < 0 || passed > 64 || Math.abs(passed - Math.rint(passed)) * skip < 0.4) {
+            anchor = frame;
+            return frame + step;
+        }
+        return anchor + (Math.floor(passed) + 1) * step;
+    }
+
     private void schedule() {
         if (pending) return;
         pending = true;
-        host.postOnAnimationDelayed(tick, frameMs - SystemClock.uptimeMillis() % frameMs);
+        final double period = 1000.0 / Math.max(30f, AndroidUtilities.screenRefreshRate);
+        final double frame = AnimationUtils.currentAnimationTimeMillis();
+        final double next = nextFrame(frame, period, Math.max(1, (int) Math.round(frameMs / period)));
+        host.postOnAnimationDelayed(tick, Math.max(0, Math.round(next - period * 0.6 - SystemClock.uptimeMillis())));
     }
 
     private void tick() {
