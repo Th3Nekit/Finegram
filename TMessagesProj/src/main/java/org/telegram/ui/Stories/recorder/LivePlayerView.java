@@ -33,7 +33,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.voip.VideoCapturerDevice;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -51,23 +51,18 @@ import org.webrtc.VideoSink;
 import java.io.File;
 import java.io.FileOutputStream;
 
-
 public class LivePlayerView extends FrameLayout implements RendererCommon.RendererEvents, NotificationCenter.NotificationCenterDelegate {
 
-
     private static final long STREAM_BLUR_INTERVAL_MS = 100;
-
     private static final int STREAM_BLUR_SIZE = 48;
 
     private int currentAccount;
     private final boolean isSurfaceView;
     public final EmptyView emptyView;
 
-
     public SurfaceViewRenderer surfaceView;
     public TextureViewRenderer textureView;
     private TextureView blurRenderer;
-
 
     private LiveStreamTextureView streamView;
     private StreamBlurView streamBlurView;
@@ -93,7 +88,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
         addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
     }
 
-
     public void attachPlayer(LivePlayer player) {
         if (player instanceof RtmpLivePlayer) {
             setStreamMode(true);
@@ -103,7 +97,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
             ((RtcLivePlayer) player).setDisplaySink(getSink());
         }
     }
-
 
     public boolean isAttachedTo(LivePlayer player) {
         if (player instanceof RtmpLivePlayer) {
@@ -166,7 +159,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
     private void initRenderer() {
         if (surfaceView != null) {
             surfaceView.init(VideoCapturerDevice.getEglBase().getEglBaseContext(), this);
-
         }
         if (textureView != null) {
             textureView.init(VideoCapturerDevice.getEglBase().getEglBaseContext(), this);
@@ -194,10 +186,8 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
             }
         });
         addView(streamView, index + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
-
         streamView.setAlpha(0);
     }
-
 
     private void updateStreamBlur() {
         if (streamView == null || !streamView.isAvailable() || !LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS)) {
@@ -343,13 +333,13 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
             } else {
                 final String thumbPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), "live" + dialogId + ".jpg").getAbsolutePath();
                 if (dialogId > 0) {
-                    final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     final ImageLocation imageLocation = ImageLocation.getForUser(currentAccount, user, ImageLocation.TYPE_SMALL);
                     final int color = user != null ? AvatarDrawable.getColorForId(user.id) : ColorUtils.blendARGB(Color.BLACK, Color.WHITE, 0.2f);
                     final GradientDrawable gradientDrawable = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{ColorUtils.blendARGB(color, Color.BLACK, 0.2f), ColorUtils.blendARGB(color, Color.BLACK, 0.4f)});
                     thumb.getImageReceiver().setImage(ImageLocation.getForPath(thumbPath), "500_500_nocache", imageLocation, "50_50_b2", null, null, gradientDrawable, 0, null, user, 0);
                 } else {
-                    final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     final ImageLocation imageLocation = ImageLocation.getForChat(currentAccount, chat, ImageLocation.TYPE_SMALL);
                     final int color = chat != null ? AvatarDrawable.getColorForId(chat.id) : ColorUtils.blendARGB(Color.BLACK, Color.WHITE, 0.2f);
                     final GradientDrawable gradientDrawable = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{ColorUtils.blendARGB(color, Color.BLACK, 0.2f), ColorUtils.blendARGB(color, Color.BLACK, 0.4f)});
@@ -371,7 +361,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
         );
     }
 
-
     public VideoSink getSink() {
         setStreamMode(false);
         if (textureView != null) {
@@ -382,7 +371,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
         }
         return null;
     }
-
 
     public View getTextureView() {
         if (streamMode) {
@@ -396,7 +384,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
         }
         return null;
     }
-
 
     public TextureView getVideoTextureView() {
         return streamMode ? streamView : textureView;
@@ -480,7 +467,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
             textureView.setScreenRotation(display.getRotation());
         }
         if (surfaceView != null) {
-
         }
         ignoreLayout = false;
 
@@ -490,7 +476,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
         blurRenderer.getLayoutParams().height = view.getMeasuredHeight();
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         if (surfaceView != null) {
-
         }
         if (textureView != null) {
             textureView.updateRotation();
@@ -528,7 +513,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
 
         if (streamMode) {
             if (streamView == null) return;
-
             streamBlurView.setTranslationY(-keyboardOffset / 2f);
             center(streamView, W, H);
             return;
@@ -570,7 +554,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
         if (AndroidUtilities.makingGlobalBlurBitmap) {
-
             if (child instanceof TextureView && child.getVisibility() == View.VISIBLE) {
                 final TextureView view = (TextureView) child;
                 final Bitmap bitmap = view.getBitmap();
@@ -655,7 +638,6 @@ public class LivePlayerView extends FrameLayout implements RendererCommon.Render
             view.setAlpha(visible ? 1 : 0);
         }
     }
-
 
     private static class StreamBlurView extends View {
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);

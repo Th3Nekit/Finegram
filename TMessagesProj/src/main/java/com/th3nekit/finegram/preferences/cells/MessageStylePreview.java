@@ -16,6 +16,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
@@ -32,12 +33,12 @@ public final class MessageStylePreview extends ThemePreviewMessagesCell {
         refresh();
     }
 
-    public static int nameColor(TLRPC.User user) {
+    public static int nameColor(TLGen_User user) {
         if (!FinegramAppearanceConfig.INSTANCE.getReplyCustomColors()) return -1;
         return user != null && user.premium && UserObject.getColorId(user) != -1 ? UserObject.getColorId(user) : Constants.REPLY_BACKGROUND_COLOR_ID;
     }
 
-    private static long patternEmoji(TLRPC.User user) {
+    private static long patternEmoji(TLGen_User user) {
         if (!FinegramAppearanceConfig.INSTANCE.getReplyBackgroundEmoji()) return 0;
         return user != null && user.premium && UserObject.getEmojiId(user) != 0 ? UserObject.getEmojiId(user) : Constants.FG_EMOJI_ID;
     }
@@ -55,7 +56,7 @@ public final class MessageStylePreview extends ThemePreviewMessagesCell {
     }
 
     public void refresh() {
-        final TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
         for (ChatMessageCell cell : getCells()) {
             final MessageObject message = cell == null ? null : cell.getMessageObject();
             if (message == null) continue;

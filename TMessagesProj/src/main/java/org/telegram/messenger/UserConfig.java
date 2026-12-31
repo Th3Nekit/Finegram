@@ -21,7 +21,7 @@ import com.th3nekit.finegram.core.LocalPremiumPeerColors;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,7 +34,7 @@ public class UserConfig extends BaseController {
 
     private final Object sync = new Object();
     private volatile boolean configLoaded;
-    private TLRPC.User currentUser;
+    private TLGen_User currentUser;
     private LocalPremiumEmojiStatus localEmojiStatus;
     private LocalPremiumPeerColors localPeerColors;
     public boolean registeredForPush;
@@ -46,7 +46,7 @@ public class UserConfig extends BaseController {
     public int lastHintsSyncTime;
     public boolean draftsLoaded;
     public boolean unreadDialogsLoaded = true;
-    public TL_account.tmpPassword tmpPassword;
+    public TLGen_account_TmpPassword tmpPassword;
     public int ratingLoadTime;
     public int botRatingLoadTime;
     public int botGuestRatingLoadTime;
@@ -71,7 +71,7 @@ public class UserConfig extends BaseController {
     public boolean showCallsTab;
     public boolean hasSecureData;
     public int loginTime;
-    public TLRPC.TL_help_termsOfService unacceptedTermsOfService;
+    public TLGen_help_TermsOfService unacceptedTermsOfService;
     public long autoDownloadConfigLoadTime;
 
     public String premiumGiftsStickerPack;
@@ -228,14 +228,14 @@ public class UserConfig extends BaseController {
                                 if (localPeerColors != null) {
                                     localPeerColors.serializeUser(currentUser, data);
                                 } else {
-                                    currentUser.serializeToStream(data);
+                            currentUser.serializeToStream(data);
                                 }
-                                String string = Base64.encodeToString(data.toByteArray(), Base64.DEFAULT);
-                                editor.putString("user", string);
+                            String string = Base64.encodeToString(data.toByteArray(), Base64.DEFAULT);
+                            editor.putString("user", string);
                             } finally {
                                 currentUser.emoji_status = displayedStatus;
-                                data.cleanup();
-                            }
+                            data.cleanup();
+                        }
                         }
                     } else {
                         editor.remove("user");
@@ -271,7 +271,7 @@ public class UserConfig extends BaseController {
         }
     }
 
-    public TLRPC.User getCurrentUser() {
+    public TLGen_User getCurrentUser() {
         synchronized (sync) {
             applyLocalEmojiStatus(currentUser);
             applyLocalPeerColors(currentUser);
@@ -279,9 +279,9 @@ public class UserConfig extends BaseController {
         }
     }
 
-    public void setCurrentUser(TLRPC.User user) {
+    public void setCurrentUser(TLGen_User user) {
         synchronized (sync) {
-            TLRPC.User oldUser = currentUser;
+            TLGen_User oldUser = currentUser;
             currentUser = user;
             clientUserId = user.id;
             refreshLocalEmojiStatus();
@@ -311,7 +311,7 @@ public class UserConfig extends BaseController {
         }
     }
 
-    public void applyLocalPeerColors(TLRPC.User user) {
+    public void applyLocalPeerColors(TLGen_User user) {
         synchronized (sync) {
             if (user == null || user.id != clientUserId) return;
             getLocalPeerColors().apply(user, clientUserId,
@@ -319,7 +319,7 @@ public class UserConfig extends BaseController {
         }
     }
 
-    public byte[] serializeUserWithServerPeerColors(TLRPC.User user) {
+    public byte[] serializeUserWithServerPeerColors(TLGen_User user) {
         if (user == null || user.id != clientUserId) return null;
         synchronized (sync) {
             SerializedData data = new SerializedData();
@@ -366,7 +366,7 @@ public class UserConfig extends BaseController {
         }
     }
 
-    public void applyLocalEmojiStatus(TLRPC.User user) {
+    public void applyLocalEmojiStatus(TLGen_User user) {
         synchronized (sync) {
             if (user != null && user.id == clientUserId) {
                 boolean enabled = com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.getLocalPremium();
@@ -375,10 +375,10 @@ public class UserConfig extends BaseController {
         }
     }
 
-    public void applyServerEmojiStatus(TLRPC.User user, TLRPC.EmojiStatus status) {
+    public void applyServerEmojiStatus(TLGen_User user, TLRPC.EmojiStatus status) {
         synchronized (sync) {
             if (user != null && user.id == clientUserId) {
-                user.flags = TLRPC.User.setFlag(user.flags, TLRPC.User.FLAG_30, status != null);
+                user.flags = TLGen_User.setFlag(user.flags, TLGen_User.FLAG_30, status != null);
                 getLocalEmojiStatus().updateFromServer(user, status, clientUserId,
                         com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.getLocalPremium() && !isPremiumReal());
             } else if (user != null) {
@@ -397,7 +397,7 @@ public class UserConfig extends BaseController {
         }
     }
 
-    private void checkPremiumSelf(TLRPC.User oldUser, TLRPC.User newUser) {
+    private void checkPremiumSelf(TLGen_User oldUser, TLGen_User newUser) {
         if (oldUser != null && newUser != null && oldUser.premium != newUser.premium) {
             AndroidUtilities.runOnUIThread(() -> {
                 getMessagesController().updatePremium(newUser.premium);
@@ -449,6 +449,16 @@ public class UserConfig extends BaseController {
             notificationsSignUpSettingsLoaded = preferences.getBoolean("notificationsSignUpSettingsLoaded", false);
             autoDownloadConfigLoadTime = preferences.getLong("autoDownloadConfigLoadTime", 0);
             hasValidDialogLoadIds = preferences.contains("2dialogsLoadOffsetId") || preferences.getBoolean("hasValidDialogLoadIds", false);
+            if (!preferences.getBoolean("dialogsLoadOffsetFixed", false)) {
+                // offsets saved by older versions could skip dialogs, load the list again from the top
+                if (hasValidDialogLoadIds) {
+                    for (int folderId = 0; folderId <= 1; folderId++) {
+                        setDialogsLoadOffset(folderId, 0, 0, 0, 0, 0, 0);
+                        setTotalDialogsCount(folderId, 0);
+                    }
+                }
+                preferences.edit().putBoolean("dialogsLoadOffsetFixed", true).commit();
+            }
             sharingMyLocationUntil = preferences.getInt("sharingMyLocationUntil", 0);
             lastMyLocationShareTime = preferences.getInt("lastMyLocationShareTime", 0);
             filtersLoaded = preferences.getBoolean("filtersLoaded", false);
@@ -465,7 +475,7 @@ public class UserConfig extends BaseController {
                     byte[] arr = Base64.decode(terms, Base64.DEFAULT);
                     if (arr != null) {
                         SerializedData data = new SerializedData(arr);
-                        unacceptedTermsOfService = TLRPC.TL_help_termsOfService.TLdeserialize(data, data.readInt32(false), false);
+                        unacceptedTermsOfService = TLGen_help_TermsOfService.TLdeserialize(data, data.readInt32(false), false);
                         data.cleanup();
                     }
                 }
@@ -487,7 +497,7 @@ public class UserConfig extends BaseController {
                 byte[] bytes = Base64.decode(string, Base64.DEFAULT);
                 if (bytes != null) {
                     SerializedData data = new SerializedData(bytes);
-                    tmpPassword = TL_account.tmpPassword.TLdeserialize(data, data.readInt32(false), false);
+                    tmpPassword = TLGen_account_TmpPassword.TLdeserialize(data, data.readInt32(false), false);
                     data.cleanup();
                 }
             }
@@ -497,7 +507,7 @@ public class UserConfig extends BaseController {
                 byte[] bytes = Base64.decode(string, Base64.DEFAULT);
                 if (bytes != null) {
                     SerializedData data = new SerializedData(bytes);
-                    currentUser = TLRPC.User.TLdeserialize(data, data.readInt32(false), false);
+                    currentUser = TLGen_User.TLdeserialize(data, data.readInt32(false), false);
                     data.cleanup();
                 }
             }
@@ -719,7 +729,7 @@ public class UserConfig extends BaseController {
     }
 
     public boolean isPremiumReal() {
-        final TLRPC.User user = currentUser;
+        final TLGen_User user = currentUser;
         return user != null && user.premium;
     }
 
@@ -727,7 +737,7 @@ public class UserConfig extends BaseController {
         if (com.th3nekit.finegram.core.configs.FinegramPrivacyConfig.INSTANCE.getLocalPremium()) {
             return true;
         }
-        TLRPC.User user = currentUser;
+        TLGen_User user = currentUser;
         if (user == null) {
             return false;
         }
@@ -763,10 +773,10 @@ public class UserConfig extends BaseController {
             return;
         }
         ttlIsLoading = true;
-        TLRPC.TL_messages_getDefaultHistoryTTL getDefaultHistoryTTL = new TLRPC.TL_messages_getDefaultHistoryTTL();
+        TLMethod_messages_getDefaultHistoryTTL getDefaultHistoryTTL = new TLMethod_messages_getDefaultHistoryTTL();
         getConnectionsManager().sendRequest(getDefaultHistoryTTL, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response != null) {
-                globalTtl = ((TLRPC.TL_defaultHistoryTTL) response).period / 60;
+                globalTtl = ((TLGen_DefaultHistoryTTL) response).period / 60;
                 getNotificationCenter().postNotificationName(NotificationCenter.didUpdateGlobalAutoDeleteTimer);
                 ttlIsLoading = false;
                 lastLoadingTime = System.currentTimeMillis();

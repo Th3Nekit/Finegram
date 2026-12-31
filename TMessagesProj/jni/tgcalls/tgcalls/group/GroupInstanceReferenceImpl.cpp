@@ -58,6 +58,7 @@
 #include "group/GroupOpusDred.h"
 #include "group/GroupAudioCapturePostProcessor.h"
 #include "group/GroupExternalAudio.h"
+#include "group/GroupAudioFrameObserver.h"
 #include "group/GroupReferenceFieldTrials.h"
 #include "group/ScreencastSendParameters.h"
 #include "modules/rtp_rtcp/source/rtp_packet_received.h"
@@ -67,6 +68,7 @@
 #include "third-party/json11.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <map>
 #include <mutex>
@@ -175,15 +177,15 @@ private:
 
 class GRCreateSDPObserver : public webrtc::CreateSessionDescriptionObserver {
 public:
-    GRCreateSDPObserver(std::function<void(webrtc::SessionDescriptionInterface*)> onSuccess,
+    GRCreateSDPObserver(std::function<void(std::unique_ptr<webrtc::SessionDescriptionInterface>)> onSuccess,
                         std::function<void(webrtc::RTCError)> onFailure)
         : _onSuccess(std::move(onSuccess)), _onFailure(std::move(onFailure)) {}
 
-    void OnSuccess(webrtc::SessionDescriptionInterface* desc) override { _onSuccess(desc); }
+    void OnSuccess(webrtc::SessionDescriptionInterface* desc) override { _onSuccess(std::unique_ptr<webrtc::SessionDescriptionInterface>(desc)); }
     void OnFailure(webrtc::RTCError error) override { _onFailure(std::move(error)); }
 
 private:
-    std::function<void(webrtc::SessionDescriptionInterface*)> _onSuccess;
+    std::function<void(std::unique_ptr<webrtc::SessionDescriptionInterface>)> _onSuccess;
     std::function<void(webrtc::RTCError)> _onFailure;
 };
 
@@ -204,9 +206,7 @@ private:
 //
 // Computes a peak amplitude for one remote audio track by sinking decoded PCM
 // samples from PeerConnection. The polling timer reads `consumeLevel()` to
-// build `audioLevelsUpdated` reports — a sink that has not received any
-// samples since the last poll returns 0 and is skipped, so we never report a
-// level for a known-but-silent SSRC.
+// build `audioLevelsUpdated` reports.
 class GRAudioLevelSink : public webrtc::AudioTrackSinkInterface {
 public:
     GRAudioLevelSink() = default;
@@ -398,6 +398,11 @@ public:
         return _seen.insert(ssrc).second;
     }
 
+    void forget(uint32_t ssrc) {
+        webrtc::MutexLock lock(&_mutex);
+        _seen.erase(ssrc);
+    }
+
 private:
     static constexpr size_t kMaxSeen = 1024;
 
@@ -414,15 +419,16 @@ private:
 // across multiple receivers triggers Register{Sink,}TransformedFrameCallback
 // last-writer-wins overwrites (verified empirically in the abandoned Task 7).
 //
-// Today this is pure pass-through (forwards every frame unchanged via the
-// registered broadcast sink). The e2e PR will add a `decryptHook` that
-// runs in Transform() before OnTransformedFrame. Per-receiver state (e.g.,
-// per-user key derivation) lives on this instance; shared state lives in a
-// separate refcounted object passed in at construction.
+// It forwards every frame unchanged and marks the receiver's audio as arrived
+// for pollAudioLevels().
 class GRPerReceiverAudioTransformer : public webrtc::FrameTransformerInterface {
 public:
+    explicit GRPerReceiverAudioTransformer(std::shared_ptr<std::atomic<bool>> audioArrived)
+        : _audioArrived(std::move(audioArrived)) {}
+
     void Transform(std::unique_ptr<webrtc::TransformableFrameInterface> frame) override {
         if (!frame) return;
+        _audioArrived->store(true);
         const uint32_t ssrc = frame->GetSsrc();
         webrtc::scoped_refptr<webrtc::TransformedFrameCallback> sink;
         bool logFirst = false;
@@ -464,6 +470,7 @@ public:
     }
 
 private:
+    const std::shared_ptr<std::atomic<bool>> _audioArrived;
     webrtc::Mutex _mu;
     webrtc::scoped_refptr<webrtc::TransformedFrameCallback> _sink RTC_GUARDED_BY(_mu);
     bool _loggedFirstTransform RTC_GUARDED_BY(_mu) = false;
@@ -547,6 +554,7 @@ public:
     GroupInstanceReferenceInternal(GroupInstanceDescriptor &&descriptor, std::shared_ptr<Threads> threads)
         : _threads(std::move(threads))
         , _networkStateUpdated(std::move(descriptor.networkStateUpdated))
+        , _rtcConnectivityUpdated(std::move(descriptor.rtcConnectivityUpdated))
         , _audioLevelsUpdated(std::move(descriptor.audioLevelsUpdated))
         , _createAudioDeviceModule(std::move(descriptor.createAudioDeviceModule))
         , _createWrappedAudioDeviceModule(std::move(descriptor.createWrappedAudioDeviceModule))
@@ -558,21 +566,27 @@ public:
         , _dredReceiveEnabled(groupDredReceiveEnabled(descriptor.dredReceiveEnabled,
                                                       groupOpusDnnWeightsUsable(descriptor.opusDnnWeights)))
         , _opusDnnWeights(descriptor.opusDnnWeights)
+#ifdef WEBRTC_IOS
         , _disableAudioInput(descriptor.disableAudioInput)
         , _enableSystemMute(descriptor.ios_enableSystemMute)
+#endif
         , _videoContentType(descriptor.videoContentType)
         , _iosInAppScreencast(descriptor.iosInAppScreencast && descriptor.videoContentType != VideoContentType::None)
         , _allowAv1ScreencastSending(descriptor.allowAv1ScreencastSending)
         , _av1ScreencastLayers(descriptor.av1ScreencastLayers)
+#if defined(TGCALLS_ENABLE_AV1) && TGCALLS_ENABLE_AV1
         , _av1TestEncoderFails(descriptor.av1TestEncoderFails)
+#endif
         , _videoCodecPreferences(std::move(descriptor.videoCodecPreferences))
         , _getVideoSource(std::move(descriptor.getVideoSource))
         , _dataChannelMessageReceived(std::move(descriptor.dataChannelMessageReceived))
         , _minOutgoingVideoBitrateKbit(descriptor.minOutgoingVideoBitrateKbit)
+        , _userIds(std::make_shared<GRUserIdRegistry>())
         , _e2eEncryptDecrypt(std::move(descriptor.e2eEncryptDecrypt))
         , _onAudioFrame(std::move(descriptor.onAudioFrame))
+        , _onPlayoutFrame(std::move(descriptor.onPlayoutFrame))
+        , _onCaptureFrame(std::move(descriptor.onCaptureFrame))
         , _isConference(descriptor.isConference)
-        , _userIds(std::make_shared<GRUserIdRegistry>())
     {
         if (_e2eEncryptDecrypt) {
             _myAudioLevelAndSpeech = std::make_shared<AudioLevelAndSpeechHolder>();
@@ -604,8 +618,8 @@ public:
         }
 
         // Group calls never negotiate payload types per pair; mungeVideoCodecsInOffer
-        // pins VP8 100 / VP9 102 / H264 104 and buildRemoteAnswer speaks 104. VP9 is
-        // absent here exactly as it is in CustomImpl's table.
+        // pins VP8 100 / VP9 102 / H264 104 and buildRemoteAnswer speaks 104 (100 for
+        // an outgoing VP8). VP9 is absent here exactly as it is in CustomImpl's table.
         _payloadTypeMapping.insert(std::make_pair(kOpusPayloadType, FrameTransformerPayloadType::Opus));
         _payloadTypeMapping.insert(std::make_pair(100, FrameTransformerPayloadType::VP8));
         _payloadTypeMapping.insert(std::make_pair(104, FrameTransformerPayloadType::H264));
@@ -631,10 +645,17 @@ public:
     // a screencast, to a FakeAudioDeviceModule recording the app audio
     // (`_externalAudioRecorder`, as CustomImpl; the iOS wrapper leaves both hooks
     // unset for a screencast so this branch is reached) and, ultimately, to the
-    // platform-default ADM. CustomImpl's AudioDeviceDataObserver branch has no
-    // counterpart here.
+    // platform-default ADM. The descriptor's frame hooks observe a module of this
+    // engine's own (withAudioFrameObserver, as CustomImpl's), never a host's shared
+    // device: neither its child, where that host attaches its own player, nor a
+    // fallback after it.
     webrtc::scoped_refptr<WrappedAudioDeviceModule> createAudioDeviceModule(webrtc::TaskQueueFactory *taskQueueFactory) {
         auto onMutedSpeechActivityDetected = _onMutedSpeechActivityDetected;
+#ifdef WEBRTC_ANDROID
+        const auto onPlayoutFrame = _createAudioDeviceModule ? nullptr : _onPlayoutFrame;
+#else
+        const auto &onPlayoutFrame = _onPlayoutFrame;
+#endif
 #ifdef WEBRTC_IOS
         bool disableRecording = _disableAudioInput;
         bool enableSystemMute = _enableSystemMute;
@@ -658,8 +679,11 @@ public:
             if (!result) {
                 return nullptr;
             }
-            if (result->Init() == 0) {
-                return PlatformInterface::SharedInstance()->wrapAudioDeviceModule(result);
+            const auto module = _createWrappedAudioDeviceModule
+                ? result
+                : withAudioFrameObserver(result, onPlayoutFrame, _onCaptureFrame);
+            if (module->Init() == 0) {
+                return PlatformInterface::SharedInstance()->wrapAudioDeviceModule(module);
             } else {
                 return nullptr;
             }
@@ -778,17 +802,6 @@ public:
             return;
         }
 
-#ifdef WEBRTC_ANDROID
-        // Android hosts render the group broadcast over the call's playout (an ADM data observer), so playout must
-        // run before any RTP audio arrives, as CustomImpl starts it (setAudioOutputDevice at start). WebRTC itself
-        // starts playout only with a receive stream.
-        if (_audioDeviceModule && _videoContentType != VideoContentType::Screencast) {
-            _threads->getWorkerThread()->BlockingCall([adm = _audioDeviceModule]() {
-                SetAudioOutputDeviceById(adm.get(), "default");
-            });
-        }
-#endif
-
         // Allow loopback network interfaces (needed for localhost SFU).
         {
             webrtc::PeerConnectionFactoryInterface::Options factoryOptions;
@@ -799,13 +812,13 @@ public:
         // 3. Create PeerConnection.
         _peerConnectionObserver = std::make_unique<GRPeerConnectionObserver>();
 
-        _peerConnectionObserver->onConnectionChange = [weak, threads = _threads](
+        // Called on the signaling thread, which is the media thread: handled before the observer returns, so a
+        // change is seen in the order of the mode changes queued around it (rtcConnectivityUpdated).
+        _peerConnectionObserver->onConnectionChange = [weak](
             webrtc::PeerConnectionInterface::IceConnectionState state) {
-            threads->getMediaThread()->PostTask([weak, state]() {
-                if (auto strong = weak.lock()) {
-                    strong->onIceConnectionChange(state);
-                }
-            });
+            if (auto strong = weak.lock()) {
+                strong->onIceConnectionChange(state);
+            }
         };
 
         _peerConnectionObserver->onTrack = [weak, threads = _threads](
@@ -863,11 +876,10 @@ public:
             auto threads = _threads;
             auto userIds = _userIds;
             const bool hasE2e = (bool)_e2eEncryptDecrypt;
-            const uint8_t opusPayloadType = kOpusPayloadType;
-            _peerConnectionObserver->onUnDemuxableRtpPacket = [tap, weak, threads, userIds, hasE2e, opusPayloadType](const webrtc::RtpPacketReceived &packet) {
+            _peerConnectionObserver->onUnDemuxableRtpPacket = [tap, weak, threads, userIds, hasE2e](const webrtc::RtpPacketReceived &packet) {
                 // Payload types are pinned in group calls (mungeVideoCodecsInOffer),
                 // so the audio stream is identifiable without parsing further.
-                if (packet.PayloadType() != opusPayloadType) {
+                if (packet.PayloadType() != kOpusPayloadType) {
                     return;
                 }
                 const uint32_t ssrc = packet.Ssrc();
@@ -905,6 +917,18 @@ public:
             return;
         }
         _peerConnection = pcOrError.value();
+
+#if defined(WEBRTC_ANDROID) || defined(WEBRTC_WIN)
+        // Android and Windows hosts render the group broadcast over the call's playout (an ADM data observer), so playout must
+        // run before any RTP audio arrives, as CustomImpl starts it (setAudioOutputDevice at start). WebRTC itself
+        // starts playout only with a receive stream. Not before the PeerConnection: creating it initializes the voice
+        // engine, which registers its audio transport on the ADM, and the ADM refuses that while playing.
+        if (_audioDeviceModule && _videoContentType != VideoContentType::Screencast) {
+            _threads->getWorkerThread()->BlockingCall([adm = _audioDeviceModule]() {
+                SetAudioOutputDeviceById(adm.get(), "default");
+            });
+        }
+#endif
 
         if (_iosInAppScreencast) {
             // CustomImpl's bitrate preferences for the in-app screen capture (adjustBitratePreferences):
@@ -1045,15 +1069,16 @@ public:
     }
 
     void emitJoinPayload(std::function<void(GroupJoinPayload const &)> completion) {
+        if (!_peerConnection) return;
         _joinCompletion = std::move(completion);
 
         // Create offer to get local SDP with ICE/DTLS params.
         auto observer = webrtc::make_ref_counted<GRCreateSDPObserver>(
             [weak = std::weak_ptr<GroupInstanceReferenceInternal>(shared_from_this())](
-                webrtc::SessionDescriptionInterface* desc) {
+                std::unique_ptr<webrtc::SessionDescriptionInterface> desc) {
                 auto strong = weak.lock();
                 if (!strong) return;
-                strong->_threads->getMediaThread()->PostTask([weak, ownedDesc = std::unique_ptr<webrtc::SessionDescriptionInterface>(desc->Clone())]() mutable {
+                strong->_threads->getMediaThread()->PostTask([weak, ownedDesc = std::move(desc)]() mutable {
                     if (auto s = weak.lock()) {
                         s->onLocalOfferCreated(std::move(ownedDesc));
                     }
@@ -1263,12 +1288,14 @@ public:
         for (const auto& candidate : _remoteTransport.candidates) {
             int port = 0;
             try { port = std::stoi(candidate.port); } catch (...) { continue; }
+            int component = 0;
+            try { component = std::stoi(candidate.component); } catch (...) { continue; }
             int priority = 0;
             try { priority = std::stoi(candidate.priority); } catch (...) {}
 
             webrtc::Candidate c;
             c.set_foundation(candidate.foundation);
-            c.set_component(std::stoi(candidate.component));
+            c.set_component(component);
             c.set_protocol(candidate.protocol);
             c.set_priority(priority);
             c.set_address(webrtc::SocketAddress(candidate.ip, port));
@@ -1330,13 +1357,30 @@ public:
         return inputs;
     }
 
+    // As CustomImpl's configureVideoParams: the first preference our outgoing m-line offers (VP8 at 100), else H264.
+    bool outgoingVideoSendsVp8() const {
+        if (_videoCodecPreferences.empty()
+            || _videoCodecPreferences.front() != VideoCodecName::VP8
+            || !_outgoingVideoTransceiver) {
+            return false;
+        }
+        const auto mid = _outgoingVideoTransceiver->mid();
+        const auto localDesc = _peerConnection->local_description();
+        if (!mid || !localDesc || !localDesc->description()) {
+            return false;
+        }
+        const auto localMedia = localDesc->description()->GetContentDescriptionByName(*mid);
+        const auto vp8 = localMedia ? webrtc::FindCodecById(localMedia->codecs(), 100) : nullptr;
+        return vp8 && absl::EqualsIgnoreCase(vp8->name, webrtc::kVp8CodecName);
+    }
+
     // Whether the screen share sends AV1 (GroupAv1Decision), and the log lines that say so, as CustomImpl's. At the join
-    // response, before the first answer: its outgoing m-line carries the send codecs (H264, this engine's only base
-    // codec) and the descriptor.
+    // response, before the first answer: its outgoing m-line carries the send codecs (the base codec: VP8 when
+    // outgoingVideoSendsVp8, else H264) and the descriptor.
     void decideAv1Sending() {
         auto inputs = av1Inputs();
         inputs.serverListsAv1 = groupPayloadTypesListAv1(_serverVideoPayloadTypes);
-        inputs.baseCodecName = webrtc::kH264CodecName;
+        inputs.baseCodecName = outgoingVideoSendsVp8() ? webrtc::kVp8CodecName : webrtc::kH264CodecName;
         inputs.layerCount = (int)_outgoingVideoSsrcs.size();
         auto decision = decideGroupAv1TopLayer(inputs);
 #if defined(TGCALLS_ENABLE_AV1) && TGCALLS_ENABLE_AV1
@@ -1396,7 +1440,7 @@ public:
             if (payloadType.videoCodec.name == webrtc::kAv1CodecName) {
                 videoContent->AddCodec(payloadType.videoCodec);
                 if (payloadType.rtxCodec) {
-                    videoContent->AddCodec(payloadType.rtxCodec.value());
+                    videoContent->AddCodec(*payloadType.rtxCodec);
                 }
             }
         }
@@ -1457,7 +1501,7 @@ public:
             if (info.transceiver) {
                 auto mid = info.transceiver->mid();
                 if (mid.has_value()) {
-                    midToSsrc[mid.value()] = ssrc;
+                    midToSsrc[*mid] = ssrc;
                 }
             }
         }
@@ -1469,6 +1513,12 @@ public:
             const std::string& mid = localContent.mid();
             auto* localMedia = localContent.media_description();
             if (!localMedia) continue;
+
+            if (localContent.rejected) {
+                cricketDesc->AddContent(mid, localContent.type, true, localMedia->Clone());
+                cricketDesc->AddTransportInfo(webrtc::TransportInfo(mid, transportDesc));
+                continue;
+            }
 
             if (localMedia->type() == webrtc::MediaType::DATA) {
                 // --- Data channel: clone from local offer ---
@@ -1568,27 +1618,31 @@ public:
                 // Determine if this is our outgoing video or an incoming recvonly.
                 bool isOutgoing = (_outgoingVideoTransceiver &&
                                    _outgoingVideoTransceiver->mid().has_value() &&
-                                   _outgoingVideoTransceiver->mid().value() == mid);
+                                   *_outgoingVideoTransceiver->mid() == mid);
 
-                // H264 codec: PT 104 (primary). Our outgoing m-line answers with the profile it
+                // Primary codec: H264 PT 104, or VP8 PT 100 on our outgoing m-line when it sends VP8
+                // (outgoingVideoSendsVp8). Our outgoing m-line answers H264 with the profile it
                 // offered: an answer naming another H264 profile negotiates no H264 at all, and the
                 // in-app screen capture's encoder offers constrained high at level 5.2 only.
-                webrtc::Codec h264 = webrtc::CreateVideoCodec(104, "H264");
-                h264.SetParam("level-asymmetry-allowed", "1");
-                h264.SetParam("packetization-mode", "1");
-                h264.SetParam("profile-level-id", isOutgoing ? offeredH264ProfileLevelId(localMedia, "42e01f") : "42e01f");
-                if (isOutgoing && _iosInAppScreencast) {
-                    RTC_LOG(LS_INFO) << "GroupRef: Screencast video codec: H264, profile-level-id: " << offeredH264ProfileLevelId(localMedia, "none");
+                const bool sendsVp8 = isOutgoing && outgoingVideoSendsVp8();
+                const int primaryPayloadType = sendsVp8 ? 100 : 104;
+                webrtc::Codec primary = webrtc::CreateVideoCodec(primaryPayloadType, sendsVp8 ? webrtc::kVp8CodecName : webrtc::kH264CodecName);
+                if (!sendsVp8) {
+                    primary.SetParam("level-asymmetry-allowed", "1");
+                    primary.SetParam("packetization-mode", "1");
+                    primary.SetParam("profile-level-id", isOutgoing ? offeredH264ProfileLevelId(localMedia, "42e01f") : "42e01f");
+                    if (isOutgoing && _iosInAppScreencast) {
+                        RTC_LOG(LS_INFO) << "GroupRef: Screencast video codec: H264, profile-level-id: " << offeredH264ProfileLevelId(localMedia, "none");
+                    }
                 }
-                h264.AddFeedbackParam(webrtc::FeedbackParam("nack"));
-                h264.AddFeedbackParam(webrtc::FeedbackParam("nack", "pli"));
-                h264.AddFeedbackParam(webrtc::FeedbackParam("ccm", "fir"));
-                h264.AddFeedbackParam(webrtc::FeedbackParam("goog-remb"));
-                h264.AddFeedbackParam(webrtc::FeedbackParam("transport-cc"));
+                primary.AddFeedbackParam(webrtc::FeedbackParam("nack"));
+                primary.AddFeedbackParam(webrtc::FeedbackParam("nack", "pli"));
+                primary.AddFeedbackParam(webrtc::FeedbackParam("ccm", "fir"));
+                primary.AddFeedbackParam(webrtc::FeedbackParam("goog-remb"));
+                primary.AddFeedbackParam(webrtc::FeedbackParam("transport-cc"));
 
-                // RTX codec: PT 105 (apt=104).
-                webrtc::Codec rtx = webrtc::CreateVideoCodec(105, "rtx");
-                rtx.SetParam("apt", "104");
+                // RTX codec: PT 105 (apt=104), or 101 (apt=100) for VP8.
+                webrtc::Codec rtx = webrtc::CreateVideoRtxCodec(primaryPayloadType + 1, primaryPayloadType);
 
 #if defined(TGCALLS_ENABLE_AV1) && TGCALLS_ENABLE_AV1
                 // Our AV1 screen share (decideAv1Sending): the answer's first codec is the send codec. Single and Every
@@ -1601,7 +1655,7 @@ public:
                     addGroupAv1Codecs(videoContent.get());
                 }
 #endif
-                videoContent->AddCodec(h264);
+                videoContent->AddCodec(primary);
                 videoContent->AddCodec(rtx);
 #if defined(TGCALLS_ENABLE_AV1) && TGCALLS_ENABLE_AV1
                 if (outgoingAv1 && !av1First) {
@@ -1656,7 +1710,7 @@ public:
                     // the SSRC groups signaled here.
                     for (const auto& [epId, ep] : _remoteVideoEndpoints) {
                         if (ep.transceiver && ep.transceiver->mid().has_value() &&
-                            ep.transceiver->mid().value() == mid) {
+                            *ep.transceiver->mid() == mid) {
 
                             webrtc::StreamParams stream;
                             stream.cname = "sfu-video";
@@ -1706,13 +1760,16 @@ public:
         // Add ICE candidates.
         if (!bundleMids.empty()) {
             for (const auto& candidate : _remoteTransport.candidates) {
-                int port = std::stoi(candidate.port);
+                int port = 0;
+                try { port = std::stoi(candidate.port); } catch (...) { continue; }
+                int component = 0;
+                try { component = std::stoi(candidate.component); } catch (...) { continue; }
                 int priority = 0;
                 try { priority = std::stoi(candidate.priority); } catch (...) {}
 
                 webrtc::Candidate c;
                 c.set_foundation(candidate.foundation);
-                c.set_component(std::stoi(candidate.component));
+                c.set_component(component);
                 c.set_protocol(candidate.protocol);
                 c.set_priority(priority);
                 c.set_address(webrtc::SocketAddress(candidate.ip, port));
@@ -1730,7 +1787,27 @@ public:
     }
 
     void setConnectionMode(GroupConnectionMode mode) {
-        // No-op: PeerConnection manages its own connection state.
+        // PeerConnection manages its own connection state; the mode scopes rtcConnectivityUpdated.
+        _connectionMode = mode;
+        updateRtcConnectivity();
+    }
+
+    // Only for a non-screencast main connection whose onPlayoutFrame observes this engine's own module
+    // (createAudioDeviceModule): start the selected output if it is not playing (WebRTC starts it only with a receive
+    // stream and AudioState stops it with the last one), keeping a running one as it is.
+    void ensurePlayoutRunning() {
+        if (!_onPlayoutFrame
+            || _createWrappedAudioDeviceModule
+            || _videoContentType == VideoContentType::Screencast
+            || !_audioDeviceModule
+            || !_peerConnection) {
+            return;
+        }
+        _threads->getWorkerThread()->BlockingCall([adm = _audioDeviceModule]() {
+            if (!adm->Playing() && adm->InitPlayout() == 0) {
+                adm->StartPlayout();
+            }
+        });
     }
 
     void setIsMuted(bool isMuted) {
@@ -1811,8 +1888,9 @@ public:
         _isPollingAudioLevels = false;
         _isLoggingStats = false;
         _isScreencastEncodingCheckStopped = true;
-        if (_videoCapture) {
+        if (_videoCapture && _ownPreviewOutputSet) {
             _videoCapture->setOutput(nullptr);
+            _ownPreviewOutputSet = false;
         }
         detachAllVideoSinkProxies();
         if (_peerConnection) {
@@ -1823,7 +1901,25 @@ public:
         }
     }
 
-    void removeSsrcs(std::vector<uint32_t>) {}
+    void removeSsrcs(std::vector<uint32_t> ssrcs) {
+        bool stopped = false;
+        for (uint32_t ssrc : ssrcs) {
+            auto it = _remoteSsrcs.find(ssrc);
+            if (it == _remoteSsrcs.end()) {
+                continue;
+            }
+            if (it->second.transceiver) {
+                it->second.transceiver->StopStandard();
+                stopped = true;
+            }
+            _remoteSsrcs.erase(it);
+            _audioSsrcTap->forget(ssrc);
+            RTC_LOG(LS_INFO) << "GroupRef: removed audio SSRC " << ssrc;
+        }
+        if (stopped) {
+            renegotiate();
+        }
+    }
     void removeIncomingVideoSource(uint32_t) {}
     void setIsNoiseSuppressionEnabled(bool isNoiseSuppressionEnabled) {
         if (_noiseSuppressionConfiguration) {
@@ -1831,8 +1927,9 @@ public:
         }
     }
     void setVideoCapture(std::shared_ptr<VideoCaptureInterface> videoCapture) {
-        if (_videoCapture && _videoCapture != videoCapture) {
+        if (_videoCapture && _videoCapture != videoCapture && _ownPreviewOutputSet) {
             _videoCapture->setOutput(nullptr);
+            _ownPreviewOutputSet = false;
         }
         _videoCapture = std::move(videoCapture);
         setVideoSource(_videoCapture ? videoCaptureToGetVideoSource(_videoCapture) : nullptr);
@@ -1990,8 +2087,26 @@ public:
         }, webrtc::TimeDelta::Millis(1000));
     }
 
-    void setAudioOutputDevice(std::string) {}
-    void setAudioInputDevice(std::string) {}
+    void setAudioOutputDevice(const std::string &id) {
+#ifndef WEBRTC_IOS
+        _threads->getWorkerThread()->BlockingCall([&] {
+            if (_audioDeviceModule) {
+                SetAudioOutputDeviceById(_audioDeviceModule.get(), id);
+            }
+        });
+#endif // WEBRTC_IOS
+    }
+
+    void setAudioInputDevice(const std::string &id) {
+#ifndef WEBRTC_IOS
+        _threads->getWorkerThread()->BlockingCall([&] {
+            if (_audioDeviceModule) {
+                SetAudioInputDeviceById(_audioDeviceModule.get(), id);
+            }
+        });
+#endif // WEBRTC_IOS
+    }
+
     void addExternalAudioSamples(std::vector<uint8_t> &&samples) {
         if (_externalAudioRecorder) {
             appendGroupExternalAudioSamples(_externalAudioSamples, _externalAudioSamplesMutex, samples);
@@ -2026,6 +2141,7 @@ public:
         auto it = _videoSinkProxies.find(_ownVideoEndpointId);
         if (it == _videoSinkProxies.end() || !it->second.proxy) return;
         _videoCapture->setOutput(it->second.proxy);
+        _ownPreviewOutputSet = true;
     }
 
     // The requested set minus our own endpoint: what may actually be asked of
@@ -2143,6 +2259,7 @@ public:
             if (requestedEndpoints.find(it->first) == requestedEndpoints.end()) {
                 RTC_LOG(LS_INFO) << "GroupRef: Removing video endpoint " << it->first;
                 detachVideoSinkProxy(it->first);
+                it->second.transceiver->StopStandard();
                 it = _remoteVideoEndpoints.erase(it);
                 changed = true;
             } else {
@@ -2288,9 +2405,12 @@ private:
                         auto userIds = _userIds;
                         auto threads = _threads;
                         const auto weakSelf = std::weak_ptr<GroupInstanceReferenceInternal>(shared_from_this());
+                        auto audioArrived = info.audioArrived;
                         info.perReceiverTransformer = webrtc::make_ref_counted<FrameTransformer>(
                             false, _e2eEncryptDecrypt,
-                            [userIds, threads, weakSelf](uint32_t frameSsrc) -> int64_t {
+                            [userIds, threads, weakSelf, audioArrived](uint32_t frameSsrc) -> int64_t {
+                                // FrameTransformer calls this once per received frame.
+                                audioArrived->store(true);
                                 if (!userIds->isKnown(frameSsrc)) {
                                     // Once this m-line exists the SSRC's packets demux here and
                                     // nowhere else (OnUnDemuxableRtpPacket no longer fires for
@@ -2311,7 +2431,7 @@ private:
                             _payloadTypeMapping, nullptr, nullptr);
                     } else {
                         info.perReceiverTransformer =
-                            webrtc::make_ref_counted<GRPerReceiverAudioTransformer>();
+                            webrtc::make_ref_counted<GRPerReceiverAudioTransformer>(info.audioArrived);
                     }
                     info.transceiver->receiver()
                         ->SetDepacketizerToDecoderFrameTransformer(info.perReceiverTransformer);
@@ -2325,10 +2445,10 @@ private:
         // Create a new offer.
         auto observer = webrtc::make_ref_counted<GRCreateSDPObserver>(
             [weak = std::weak_ptr<GroupInstanceReferenceInternal>(shared_from_this())](
-                webrtc::SessionDescriptionInterface* desc) {
+                std::unique_ptr<webrtc::SessionDescriptionInterface> desc) {
                 auto strong = weak.lock();
                 if (!strong) return;
-                strong->_threads->getMediaThread()->PostTask([weak, ownedDesc = std::unique_ptr<webrtc::SessionDescriptionInterface>(desc->Clone())]() mutable {
+                strong->_threads->getMediaThread()->PostTask([weak, ownedDesc = std::move(desc)]() mutable {
                     if (auto s = weak.lock()) {
                         s->onRenegotiationOfferCreated(std::move(ownedDesc));
                     }
@@ -2616,25 +2736,7 @@ private:
         _isRenegotiating = false;
         if (_pendingRenegotiation) {
             _pendingRenegotiation = false;
-            // Only renegotiate if there are unnegotiated transceivers (no mid yet).
-            bool hasUnnegotiated = false;
-            for (auto& [ssrc, info] : _remoteSsrcs) {
-                if (info.transceiver && !info.transceiver->mid().has_value()) {
-                    hasUnnegotiated = true;
-                    break;
-                }
-            }
-            if (!hasUnnegotiated) {
-                for (auto& [epId, ep] : _remoteVideoEndpoints) {
-                    if (ep.transceiver && !ep.transceiver->mid().has_value()) {
-                        hasUnnegotiated = true;
-                        break;
-                    }
-                }
-            }
-            if (hasUnnegotiated) {
-                renegotiate();
-            }
+            renegotiate();
         }
     }
 
@@ -2756,6 +2858,20 @@ private:
                 netState.connectionMode = GroupConnectionMode::GroupConnectionModeRtc;
                 _networkStateUpdated(netState);
             }
+            updateRtcConnectivity();
+        }
+    }
+
+    // CustomImpl's transport runs only in rtc; this PeerConnection outlives the modes, so its state counts only there.
+    void updateRtcConnectivity() {
+        const auto connected = _isConnected && (_connectionMode == GroupConnectionMode::GroupConnectionModeRtc);
+        if (_isRtcConnected == connected) {
+            return;
+        }
+        _isRtcConnected = connected;
+        RTC_LOG(LS_INFO) << "GroupRef: rtc connectivity " << connected;
+        if (_rtcConnectivityUpdated) {
+            _rtcConnectivityUpdated(connected);
         }
     }
 
@@ -2769,7 +2885,7 @@ private:
         // Find which endpoint this transceiver belongs to and attach its proxy.
         for (const auto& [endpointId, ep] : _remoteVideoEndpoints) {
             if (ep.transceiver && ep.transceiver->mid().has_value() &&
-                ep.transceiver->mid().value() == mid) {
+                *ep.transceiver->mid() == mid) {
                 auto proxyIt = _videoSinkProxies.find(endpointId);
                 if (proxyIt != _videoSinkProxies.end()) {
                     attachVideoSinkProxy(endpointId, proxyIt->second);
@@ -2783,7 +2899,7 @@ private:
         for (const auto& stats : *report) {
             if (stats.type() != std::string("inbound-rtp")) continue;
             const auto& inbound = stats.cast_to<webrtc::RTCInboundRtpStreamStats>();
-            if (!inbound.kind.has_value() || inbound.kind.value() != "audio") continue;
+            if (!inbound.kind.has_value() || *inbound.kind != "audio") continue;
             RTC_LOG(LS_WARNING)
                 << "GroupRef stats:"
                 << " ssrc=" << inbound.ssrc.value_or(0)
@@ -2873,15 +2989,14 @@ private:
             _myAudioLevelAndSpeech->set(compressedAudioLevel, isSpeaking);
         }
 
-        // Read computed peak amplitudes from each per-receiver sink. Sinks
-        // that have not produced samples since the last poll return 0 — we
-        // skip emitting an entry for them so the application is not told
-        // about phantom levels for SSRCs that exist but aren't producing
-        // audio.
+        // Each per-receiver sink is fed every mixed frame, silence included, so
+        // report an SSRC only when its audio arrived since the previous poll, as
+        // CustomImpl does; each sink is drained every poll.
         constexpr float kVoiceThreshold = 0.02f;
         for (auto& [ssrc, info] : _remoteSsrcs) {
             if (!info.levelSink) continue;
             float level = info.levelSink->consumeLevel();
+            if (!info.audioArrived->exchange(false)) continue;
             GroupLevelUpdate entry;
             entry.ssrc = ssrc;
             entry.value.level = level;
@@ -2982,6 +3097,7 @@ private:
         webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver;
         std::unique_ptr<GRAudioLevelSink> levelSink;
         webrtc::scoped_refptr<webrtc::FrameTransformerInterface> perReceiverTransformer;
+        std::shared_ptr<std::atomic<bool>> audioArrived = std::make_shared<std::atomic<bool>>(false);
     };
 
     // Remote video endpoints.
@@ -3000,6 +3116,7 @@ private:
 
     // Callbacks from descriptor.
     std::function<void(GroupNetworkState)> _networkStateUpdated;
+    std::function<void(bool)> _rtcConnectivityUpdated;
     std::function<void(GroupLevelsUpdate const &)> _audioLevelsUpdated;
     std::function<webrtc::scoped_refptr<webrtc::AudioDeviceModule>(webrtc::TaskQueueFactory*)> _createAudioDeviceModule;
     std::function<webrtc::scoped_refptr<WrappedAudioDeviceModule>(webrtc::TaskQueueFactory*)> _createWrappedAudioDeviceModule;
@@ -3010,8 +3127,10 @@ private:
     int _dredFixedPacketLossPercent = 0;
     bool _dredReceiveEnabled = false;
     GroupOpusDnnWeights _opusDnnWeights;
+#ifdef WEBRTC_IOS
     bool _disableAudioInput = false;
     bool _enableSystemMute = false;
+#endif
 
     // Video configuration from descriptor.
     VideoContentType _videoContentType = VideoContentType::None;
@@ -3021,16 +3140,18 @@ private:
     // See GroupInstanceDescriptor::allowAv1ScreencastSending, av1ScreencastLayers, av1TestEncoderFails.
     bool _allowAv1ScreencastSending = false;
     GroupAv1ScreencastLayers _av1ScreencastLayers = GroupAv1ScreencastLayers::Every;
-    bool _av1TestEncoderFails = false;
+#if defined(TGCALLS_ENABLE_AV1) && TGCALLS_ENABLE_AV1
+    [[maybe_unused]] bool _av1TestEncoderFails = false;
+#endif
     // From the join response: the SFU's video payload types (whether it lists AV1) and, for an AV1 share, the
     // Dependency Descriptor's header extension ID (groupDependencyDescriptorExtensionId; 0: none, also without AV1).
     std::vector<GroupJoinPayloadVideoPayloadType> _serverVideoPayloadTypes;
     uint32_t _dependencyDescriptorId = 0;
+#if defined(TGCALLS_ENABLE_AV1) && TGCALLS_ENABLE_AV1
     // Whether the screen share sends AV1 (decideAv1Sending; false again after the AV1 encoder failed).
     bool _av1InUse = false;
     // The outgoing sender's encodings name their codecs (Top, setGroupAv1TopLayerCodecs).
     bool _av1TopLayerCodecsSet = false;
-#if defined(TGCALLS_ENABLE_AV1) && TGCALLS_ENABLE_AV1
     // The AV1 screen-share encoder factory's switch: set only for an in-app share with the Debug switch on.
     std::shared_ptr<Av1TopLayerSwitch> _av1TopLayer;
 #endif
@@ -3059,6 +3180,8 @@ private:
     // platform wrappers' path); _getVideoSource is derived from it. Also the
     // preview source for the app's own-endpoint sinks.
     std::shared_ptr<VideoCaptureInterface> _videoCapture;
+    // Its output is ours to clear only after updateOwnPreviewOutput() set it.
+    bool _ownPreviewOutputSet = false;
     // Our own video endpoint, from the join response. Empty until then.
     std::string _ownVideoEndpointId;
 
@@ -3096,6 +3219,8 @@ private:
     bool _isMuted = true;
     GroupEncryptDecryptFunction _e2eEncryptDecrypt;
     std::function<void(uint32_t, const AudioFrame &)> _onAudioFrame;
+    std::function<void(int16_t *, size_t, size_t, uint32_t)> _onPlayoutFrame;
+    std::function<void(const int16_t *, size_t, size_t, uint32_t)> _onCaptureFrame;
     // A conference sends its camera as one layer, as CustomImpl does.
     bool _isConference = false;
     std::map<int32_t, FrameTransformerPayloadType> _payloadTypeMapping;
@@ -3140,6 +3265,10 @@ private:
 
     // State.
     bool _isConnected = false;
+    // The app's mode (setConnectionMode) and whether rtc is ready in it (rtcConnectivityUpdated); like _isConnected,
+    // only on the media thread.
+    GroupConnectionMode _connectionMode = GroupConnectionMode::GroupConnectionModeNone;
+    bool _isRtcConnected = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -3192,6 +3321,12 @@ void GroupInstanceReferenceImpl::setConnectionMode(GroupConnectionMode mode) {
     });
 }
 
+void GroupInstanceReferenceImpl::ensurePlayoutRunning() {
+    _internal->perform([](GroupInstanceReferenceInternal *unwrapped) {
+        unwrapped->ensurePlayoutRunning();
+    });
+}
+
 void GroupInstanceReferenceImpl::emitJoinPayload(std::function<void(GroupJoinPayload const &)> completion) {
     _internal->perform([completion = std::move(completion)](GroupInstanceReferenceInternal *unwrapped) mutable {
         unwrapped->emitJoinPayload(std::move(completion));
@@ -3234,8 +3369,16 @@ void GroupInstanceReferenceImpl::setVideoSource(std::function<webrtc::scoped_ref
         unwrapped->setVideoSource(std::move(getVideoSource));
     });
 }
-void GroupInstanceReferenceImpl::setAudioOutputDevice(std::string) {}
-void GroupInstanceReferenceImpl::setAudioInputDevice(std::string) {}
+void GroupInstanceReferenceImpl::setAudioOutputDevice(std::string id) {
+    _internal->perform([id = std::move(id)](GroupInstanceReferenceInternal *unwrapped) {
+        unwrapped->setAudioOutputDevice(id);
+    });
+}
+void GroupInstanceReferenceImpl::setAudioInputDevice(std::string id) {
+    _internal->perform([id = std::move(id)](GroupInstanceReferenceInternal *unwrapped) {
+        unwrapped->setAudioInputDevice(id);
+    });
+}
 void GroupInstanceReferenceImpl::addExternalAudioSamples(std::vector<uint8_t> &&samples) {
     // A screencast's app audio (the in-app share's screen audio), recorded by its FakeAudioDeviceModule.
     _internal->perform([samples = std::move(samples)](GroupInstanceReferenceInternal *unwrapped) mutable {

@@ -75,6 +75,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.GradientProtectionDrawable;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -1067,7 +1068,6 @@ public class ActionBarMenuItem extends FrameLayout {
                 }
             }
             measurePopup = false;
-
         processedPopupClick = false;
         popupWindow.setFocusable(true);
         updateOrShowPopup(true, container.getMeasuredWidth() == 0);
@@ -1184,7 +1184,6 @@ public class ActionBarMenuItem extends FrameLayout {
                         }
                     }
                 }
-
             }
             if (listener != null) {
                 listener.onSearchCollapse();
@@ -1919,6 +1918,7 @@ public class ActionBarMenuItem extends FrameLayout {
             animator.cancel();
         }
     }
+
     private void checkClearButton() {
         if (clearButton != null) {
             if (!hasRemovableFilters() && TextUtils.isEmpty(searchField.getText()) &&
@@ -1953,9 +1953,9 @@ public class ActionBarMenuItem extends FrameLayout {
                                 clearButtonAnimator = null;
                             }
                         });
+
                         clearButtonAnimator = animator;
                         animator.start();
-
                     } else {
                         clearButton.setAlpha(0.0f);
                         clearButton.setRotation(45);
@@ -1997,9 +1997,9 @@ public class ActionBarMenuItem extends FrameLayout {
                                 clearButtonAnimator = null;
                             }
                         });
+
                         clearButtonAnimator = animator;
                         animator.start();
-
                     } else {
                         clearButton.setAlpha(1.0f);
                         clearButton.setRotation(0);
@@ -2468,9 +2468,7 @@ public class ActionBarMenuItem extends FrameLayout {
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             if (isCommunity) {
-
                 super.onMeasure(MeasureSpec.makeMeasureSpec(dp(135), MeasureSpec.AT_MOST), heightMeasureSpec);
-
             } else {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
@@ -2485,7 +2483,6 @@ public class ActionBarMenuItem extends FrameLayout {
         protected void dispatchDraw(@NonNull Canvas canvas) {
             canvas.drawRoundRect(0, 0, getWidth(), getHeight(), mBackgroundRadius, mBackgroundRadius, Theme.fillingPaint(mBackgroundColor));
             super.dispatchDraw(canvas);
-
         }
 
         @Override
@@ -2557,8 +2554,8 @@ public class ActionBarMenuItem extends FrameLayout {
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_addButton), false);
             Theme.setCombinedDrawableColor(thumbDrawable, getThemedColor(Theme.key_featuredStickers_buttonText), true);
             if (data.filterType == FiltersView.FILTER_TYPE_CHAT) {
-                if (data.chat instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) data.chat;
+                if (data.chat instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) data.chat;
                     if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == user.id) {
                         CombinedDrawable combinedDrawable = Theme.createCircleDrawableWithIcon(AndroidUtilities.dp(32), R.drawable.chats_saved);
                         combinedDrawable.setIconSize(AndroidUtilities.dp(16), AndroidUtilities.dp(16));
@@ -2569,8 +2566,8 @@ public class ActionBarMenuItem extends FrameLayout {
                         avatarImageView.getImageReceiver().setRoundRadius(FGAvatars.corners(32));
                         avatarImageView.getImageReceiver().setForUserOrChat(user, thumbDrawable);
                     }
-                } else if (data.chat instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) data.chat;
+                } else if (data.chat instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) data.chat;
                     isCommunity = ChatObject.isCommunity(chat);
                     avatarImageView.getImageReceiver().setRoundRadius(FGAvatars.corners(32));
                     avatarImageView.getImageReceiver().setForUserOrChat(chat, thumbDrawable);
@@ -2950,5 +2947,4 @@ public class ActionBarMenuItem extends FrameLayout {
     public void setVisibility(int visibility) {
         super.setVisibility(forceHidden ? GONE : visibility);
     }
-
 }

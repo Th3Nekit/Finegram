@@ -26,6 +26,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Cells.ChatMessageCell
 import org.telegram.ui.ChatActivity
@@ -47,7 +48,7 @@ import com.th3nekit.finegram.misc.Constants
 object ChatsHelper2 {
 
     fun injectChatActivityAvatarOnClickNew(
-        chatActivity: ChatActivity, chatMessageCellDelegate: ChatActivity.ChatMessageCellDelegate, cell: ChatMessageCell, user: TLRPC.User,
+        chatActivity: ChatActivity, chatMessageCellDelegate: ChatActivity.ChatMessageCellDelegate, cell: ChatMessageCell, user: TLGen_User,
         enableMention: Boolean, enableSearchMessages: Boolean
     ) {
         if (chatActivity.context == null) return
@@ -158,7 +159,7 @@ object ChatsHelper2 {
     }
 
     fun getActiveUsername(userId: Long): String {
-        val user: TLRPC.User = MessagesController.getInstance(UserConfig.selectedAccount).getUser(userId) ?: return ""
+        val user: TLGen_User = MessagesController.getInstance(UserConfig.selectedAccount).getUser(userId) ?: return ""
 
         var username: String? = null
 
@@ -178,40 +179,40 @@ object ChatsHelper2 {
         return username ?: ""
     }
 
-    fun getSearchFilterType(): TLRPC.MessagesFilter {
-        val filter: TLRPC.MessagesFilter = when (FinegramChatsConfig.messagesSearchFilter) {
+    fun getSearchFilterType(): TLGen_MessagesFilter {
+        val filter: TLGen_MessagesFilter = when (FinegramChatsConfig.messagesSearchFilter) {
             FinegramChatsConfig.FILTER_PHOTOS -> {
-                TLRPC.TL_inputMessagesFilterPhotos()
+                TLGen_MessagesFilter_inputMessagesFilterPhotos()
             }
             FinegramChatsConfig.FILTER_VIDEOS -> {
-                TLRPC.TL_inputMessagesFilterVideo()
+                TLGen_MessagesFilter_inputMessagesFilterVideo()
             }
             FinegramChatsConfig.FILTER_VOICE_MESSAGES -> {
-                TLRPC.TL_inputMessagesFilterVoice()
+                TLGen_MessagesFilter_inputMessagesFilterVoice()
             }
             FinegramChatsConfig.FILTER_VIDEO_MESSAGES -> {
-                TLRPC.TL_inputMessagesFilterRoundVideo()
+                TLGen_MessagesFilter_inputMessagesFilterRoundVideo()
             }
             FinegramChatsConfig.FILTER_FILES -> {
-                TLRPC.TL_inputMessagesFilterDocument()
+                TLGen_MessagesFilter_inputMessagesFilterDocument()
             }
             FinegramChatsConfig.FILTER_MUSIC -> {
-                TLRPC.TL_inputMessagesFilterMusic()
+                TLGen_MessagesFilter_inputMessagesFilterMusic()
             }
             FinegramChatsConfig.FILTER_GIFS -> {
-                TLRPC.TL_inputMessagesFilterGif()
+                TLGen_MessagesFilter_inputMessagesFilterGif()
             }
             FinegramChatsConfig.FILTER_GEO -> {
-                TLRPC.TL_inputMessagesFilterGeo()
+                TLGen_MessagesFilter_inputMessagesFilterGeo()
             }
             FinegramChatsConfig.FILTER_CONTACTS -> {
-                TLRPC.TL_inputMessagesFilterContacts()
+                TLGen_MessagesFilter_inputMessagesFilterContacts()
             }
             FinegramChatsConfig.FILTER_MENTIONS -> {
-                TLRPC.TL_inputMessagesFilterMyMentions()
+                TLGen_MessagesFilter_inputMessagesFilterMyMentions()
             }
             else -> {
-                TLRPC.TL_inputMessagesFilterEmpty()
+                TLGen_MessagesFilter_inputMessagesFilterEmpty()
             }
         }
         return filter
@@ -408,8 +409,8 @@ object ChatsHelper2 {
     }
 
     fun updateStickerSetCache(fragment: BaseFragment, stickerSet: TLRPC.TL_messages_stickerSet, emoji: Boolean) {
-        val req = TLRPC.TL_messages_getStickerSet()
-        val input = TLRPC.TL_inputStickerSetShortName().apply {
+        val req = TLMethod_messages_getStickerSet()
+        val input = TLGen_InputStickerSet_inputStickerSetShortName().apply {
             short_name = stickerSet.set.short_name
         }
         req.stickerset = input

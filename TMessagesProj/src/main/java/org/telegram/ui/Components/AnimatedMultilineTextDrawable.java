@@ -31,7 +31,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-
 public class AnimatedMultilineTextDrawable extends Drawable {
 
     private final TextPaint ownPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -59,7 +58,7 @@ public class AnimatedMultilineTextDrawable extends Drawable {
 
     private int alpha = 255;
 
-    private static final int MAX_LCS_CELLS = 10000;
+    private static final int MAX_LCS_CELLS = 250000;
 
     private static class CharPart {
         final RectF rect;
@@ -129,7 +128,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
                 if (replacementSpanClass != other.replacementSpanClass) {
                     return false;
                 }
-
                 return key.equals(other.key);
             }
             return key.equals(other.key);
@@ -356,7 +354,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
         final float textSize = layout.getPaint().getTextSize();
         final float moveDelta = textSize * moveAmplitude * (moveDown ? -1f : 1f);
 
-
         int totalAddedUnits = 0;
         for (int j = 0; j < newN; j++) {
             if (newToOld[j] < 0) {
@@ -388,7 +385,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
         }
         final long newTailDelay = hasRevisedOldWords ? (long) (exitDuration * 0.7f) : 0L;
 
-
         long lastKeptWaveStart = now;
         for (int j = 0; j < newN; j++) {
             final int oi = newToOld[j];
@@ -418,7 +414,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
                 final boolean moved = Math.abs(np.targetX - op.targetX) > 0.5f || Math.abs(np.targetY - op.targetY) > 0.5f;
                 if (!moved) {
                     if (op.isAnimating(now)) {
-
                         np.fromX = op.fromX;
                         np.fromY = op.fromY;
                         np.fromAlpha = op.fromAlpha;
@@ -428,9 +423,7 @@ public class AnimatedMultilineTextDrawable extends Drawable {
                         np.endTime = op.endTime;
                         np.charParts = op.charParts;
                     }
-
                 } else if (sameLine && np.replacementSpanClass == null) {
-
                     final float p = interpolate(op.rawProgress(now));
                     np.fromX = lerp(op.fromX, op.targetX, p);
                     np.fromY = lerp(op.fromY, op.targetY, p);
@@ -440,8 +433,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
                     np.duration = animateDuration;
                     np.endTime = np.startTime + np.duration;
                 } else {
-
-
                     if (oldLayout != null) {
                         final float p = interpolate(op.rawProgress(now));
                         final float visAlpha = lerp(op.fromAlpha, 1f, p);
@@ -460,7 +451,7 @@ public class AnimatedMultilineTextDrawable extends Drawable {
                     np.fromY = np.targetY;
                     np.fromAlpha = 0f;
                     np.fromScale = 1f;
-                    np.startTime = now + animateDelay + exitDuration / 2;
+                    np.startTime = now + animateDelay;
                     np.duration = animateDuration;
                     np.endTime = np.startTime + np.duration;
                 }
@@ -491,7 +482,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
                 addedCharCursor++;
             }
         }
-
 
         if (oldLayout != null) {
             for (int i = 0; i < oldN; i++) {
@@ -546,6 +536,36 @@ public class AnimatedMultilineTextDrawable extends Drawable {
             oldToNew[prefix] = prefix;
             newToOld[prefix] = prefix;
             prefix++;
+        }
+        int suffix = 0;
+        while (suffix < minN - prefix && oldParts.get(oldN - 1 - suffix).matches(newParts.get(newN - 1 - suffix))) {
+            oldToNew[oldN - 1 - suffix] = newN - 1 - suffix;
+            newToOld[newN - 1 - suffix] = oldN - 1 - suffix;
+            suffix++;
+        }
+
+        final int n = oldN - prefix - suffix, m = newN - prefix - suffix;
+        if (n <= 0 || m <= 0 || (long) n * m > MAX_LCS_CELLS) {
+            return;
+        }
+        final int[][] lcs = new int[n + 1][m + 1];
+        for (int i = n - 1; i >= 0; i--) {
+            final Part op = oldParts.get(prefix + i);
+            for (int j = m - 1; j >= 0; j--) {
+                lcs[i][j] = op.matches(newParts.get(prefix + j)) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+            }
+        }
+        for (int i = 0, j = 0; i < n && j < m; ) {
+            if (oldParts.get(prefix + i).matches(newParts.get(prefix + j))) {
+                oldToNew[prefix + i] = prefix + j;
+                newToOld[prefix + j] = prefix + i;
+                i++;
+                j++;
+            } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+                i++;
+            } else {
+                j++;
+            }
         }
     }
 
@@ -764,7 +784,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
         }
         final long now = SystemClock.uptimeMillis();
 
-
         boolean anyCurrentAnimating = false;
         int firstAnimatingLine = currentLayout.getLineCount();
         for (int i = 0; i < currentParts.size(); i++) {
@@ -782,7 +801,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
             return;
         }
 
-
         for (int i = exitingParts.size() - 1; i >= 0; i--) {
             final ExitingPart ep = exitingParts.get(i);
             if (now >= ep.startTime + ep.duration) {
@@ -798,7 +816,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
             drawPartRegion(canvas, ep.layout, ep.layoutXOffset, ep.rect, ep.line, ep.fromX, y, sc, a, ep.hasSpan);
         }
 
-
         if (firstAnimatingLine > 0) {
             final int lastSettledLine = Math.min(firstAnimatingLine, currentLayout.getLineCount()) - 1;
             canvas.save();
@@ -810,7 +827,6 @@ public class AnimatedMultilineTextDrawable extends Drawable {
             drawLayoutWithAlpha(canvas, currentLayout, alpha);
             canvas.restore();
         }
-
 
         for (int i = 0; i < currentParts.size(); i++) {
             final Part part = currentParts.get(i);

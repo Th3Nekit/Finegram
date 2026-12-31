@@ -53,6 +53,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.theme.ThemeKey;
@@ -93,7 +94,6 @@ public class PreviewView extends FrameLayout {
     private VideoPlayer audioPlayer;
 
     private CollageLayoutView2 collage;
-
     private TimelineView timelineView;
 
     private final Paint snapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -176,7 +176,6 @@ public class PreviewView extends FrameLayout {
     public boolean isCollage() {
         return collage != null && entry != null && entry.isCollage();
     }
-
 
     public void preset(StoryEntry entry) {
         this.entry = entry;
@@ -276,7 +275,7 @@ public class PreviewView extends FrameLayout {
             } else {
                 final TLRPC.Document audioDocument = messageObject.getDocument();
                 if (audioDocument != null && audioDocument.id != 0) {
-                    entry.audioDocument = new TLRPC.TL_inputDocument();
+                    entry.audioDocument = new TLGen_InputDocument_inputDocument();
                     entry.audioDocument.id = audioDocument.id;
                     entry.audioDocument.file_reference = audioDocument.file_reference;
                     entry.audioDocument.access_hash = audioDocument.access_hash;
@@ -370,7 +369,6 @@ public class PreviewView extends FrameLayout {
             finalSeekPosition = position;
         }
     }
-
 
     public boolean isSeekable() {
         return videoPlayer == null || videoPlayer.isSeekable();
@@ -636,16 +634,12 @@ public class PreviewView extends FrameLayout {
     }
 
     public void onRoundRemove() {
-
     }
 
     public void onRoundSelectChange(boolean selected) {
-
     }
 
     private void setupImage(StoryEntry entry) {
-
-
         Utilities.searchQueue.postRunnable(() -> {
             final Bitmap[] resultedBitmap = new Bitmap[1];
             final boolean[] setupMatrix = new boolean[] { true };
@@ -1469,13 +1463,11 @@ public class PreviewView extends FrameLayout {
     public void drawContent(Canvas canvas) {
         if (textureView != null) {
             canvas.save();
-
             canvas.scale((float) getContentWidth() / getWidth(), (float) getContentHeight() / getHeight());
             canvas.concat(transformBackMatrix);
             textureView.draw(canvas);
             canvas.restore();
         } else if (bitmap != null && entry != null) {
-
             matrix.reset();
             matrix.preScale((float) entry.width / bitmap.getWidth(), (float) entry.height / bitmap.getHeight());
             bitmapPaint.setAlpha(0xFF);
@@ -1488,7 +1480,6 @@ public class PreviewView extends FrameLayout {
             matrix.reset();
             return;
         }
-
     }
 
     public VideoEditTextureView getTextureView() {
@@ -1545,8 +1536,6 @@ public class PreviewView extends FrameLayout {
             textureView.invalidate();
         }
         invalidate();
-
-
     }
 
     public void setTextureViewTransform(boolean applyRotation, TextureView view) {
@@ -1567,8 +1556,6 @@ public class PreviewView extends FrameLayout {
                 w = entry.height;
                 h = entry.width;
             }
-
-
             transformMatrix.preScale(entry.crop.cropScale, entry.crop.cropScale);
             transformMatrix.preTranslate(entry.crop.cropPx * w, entry.crop.cropPy * h);
             transformMatrix.preRotate(entry.crop.cropRotate + entry.crop.transformRotation);
@@ -1799,7 +1786,6 @@ public class PreviewView extends FrameLayout {
         updateRoundPlayer(true);
     }
 
-
     public boolean isPlaying() {
         return !pauseLinks.contains(-9982);
     }
@@ -1811,14 +1797,14 @@ public class PreviewView extends FrameLayout {
         if (dialogId == Long.MIN_VALUE) {
             return null;
         }
-        TLRPC.WallPaper wallpaper = null;
+        TLGen_WallPaper wallpaper = null;
         if (dialogId >= 0) {
-            TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull != null) {
                 wallpaper = userFull.wallpaper;
             }
         } else {
-            TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
+            TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(-dialogId);
             if (chatFull != null) {
                 wallpaper = chatFull.wallpaper;
             }
@@ -1826,7 +1812,7 @@ public class PreviewView extends FrameLayout {
         return getBackgroundDrawable(prevDrawable, currentAccount, wallpaper, isDark);
     }
 
-    public static Drawable getBackgroundDrawable(Drawable prevDrawable, int currentAccount, TLRPC.WallPaper wallpaper, boolean isDark) {
+    public static Drawable getBackgroundDrawable(Drawable prevDrawable, int currentAccount, TLGen_WallPaper wallpaper, boolean isDark) {
         if (wallpaper != null && TextUtils.isEmpty(ChatThemeController.getWallpaperEmoticon(wallpaper))) {
             return ChatBackgroundDrawable.getOrCreate(prevDrawable, wallpaper, isDark);
         }

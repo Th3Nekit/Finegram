@@ -22,11 +22,10 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.LaunchActivity;
 
 import java.util.ArrayList;
-
 
 public class LocationSharingService extends Service implements NotificationCenter.NotificationCenterDelegate {
 
@@ -114,11 +113,11 @@ public class LocationSharingService extends Service implements NotificationCente
             long dialogId = info.messageObject.getDialogId();
             int currentAccount = info.messageObject.currentAccount;
             if (DialogObject.isUserDialog(dialogId)) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 param = UserObject.getFirstName(user);
                 str = LocaleController.getString(R.string.AttachLiveLocationIsSharing);
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 if (chat != null) {
                     param = chat.title;
                 } else {
@@ -238,11 +237,11 @@ public class LocationSharingService extends Service implements NotificationCente
                 String p;
                 String s;
                 if (DialogObject.isUserDialog(dialogId)) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     p = UserObject.getFirstName(user);
                     s = LocaleController.getString(R.string.AttachLiveLocationIsSharing);
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     p = chat != null ? chat.title : "";
                     s = LocaleController.getString(R.string.AttachLiveLocationIsSharingChat);
                 }
@@ -272,14 +271,12 @@ public class LocationSharingService extends Service implements NotificationCente
             startForeground(6, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             return true;
         } catch (Throwable e) {
-
             FileLog.e(e);
             return false;
         }
     }
 
     private static final String PAUSED_NOTIFICATION_TAG = "live_location_paused";
-
 
     public static void showPausedNotification() {
         boolean hasSharings = false;
@@ -320,7 +317,6 @@ public class LocationSharingService extends Service implements NotificationCente
             builder.setAutoCancel(true);
             builder.addAction(0, LocaleController.getString(R.string.StopLiveLocation), PendingIntent.getBroadcast(context, 2, stopIntent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             if (!forever) {
-
                 builder.setTimeoutAfter(timeLeft);
             }
             NotificationManagerCompat.from(context).notify(PAUSED_NOTIFICATION_TAG, 6, builder.build());

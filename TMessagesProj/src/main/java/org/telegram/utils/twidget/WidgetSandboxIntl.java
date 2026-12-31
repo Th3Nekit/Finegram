@@ -12,17 +12,17 @@ import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.telegram.utils.json.SafeJson;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
 
-
 final class WidgetSandboxIntl {
     static String format(String json) {
         if (Build.VERSION.SDK_INT < 24) return "";
         try {
-            JSONObject request = new JSONObject(json);
+            JSONObject request = SafeJson.parseObject(json);
             JSONObject options = request.optJSONObject("opts");
             if (options == null) options = new JSONObject();
             Object language = request.opt("locale");
@@ -132,7 +132,6 @@ final class WidgetSandboxIntl {
         }
     }
 
-
     private static String namedRelative(RelativeDateTimeFormatter formatter, double value, String unit) {
         if (value == 0 && unit.equals("second"))
             return formatter.format(
@@ -161,7 +160,6 @@ final class WidgetSandboxIntl {
         else return null;
         return formatter.format(direction, absolute);
     }
-
 
     private static DateFormat dateFormat(JSONObject options, String method, Locale locale) {
         DateFormat format = null;
@@ -206,7 +204,6 @@ final class WidgetSandboxIntl {
         if (!zone.isEmpty()) format.setTimeZone(TimeZone.getTimeZone(zone));
         return format;
     }
-
 
     private static String hourField(JSONObject options, boolean twoDigit) {
         String field = "j";

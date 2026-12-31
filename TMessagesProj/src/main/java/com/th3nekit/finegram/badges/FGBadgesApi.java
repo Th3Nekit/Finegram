@@ -16,7 +16,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -297,12 +297,12 @@ public final class FGBadgesApi {
                 done.run(false);
                 return;
             }
-            final TLRPC.TL_messages_requestMainWebView request = new TLRPC.TL_messages_requestMainWebView();
+            final TLMethod_messages_requestMainWebView request = new TLMethod_messages_requestMainWebView();
             request.peer = controller.getInputPeer(id);
             request.bot = controller.getInputUser(id);
             request.platform = "android";
             ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> {
-                final String data = response instanceof TLRPC.TL_webViewResultUrl ? initData(((TLRPC.TL_webViewResultUrl) response).url) : null;
+                final String data = response instanceof TLGen_WebViewResult ? initData(((TLGen_WebViewResult) response).url) : null;
                 if (data == null) {
                     AndroidUtilities.runOnUIThread(() -> done.run(false));
                     return;

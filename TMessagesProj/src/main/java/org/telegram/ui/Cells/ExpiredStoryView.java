@@ -15,6 +15,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Stories.StoriesUtilities;
@@ -45,7 +46,7 @@ public class ExpiredStoryView {
             width = 0;
             return;
         }
-        TLRPC.User user = MessagesController.getInstance(parent.currentAccount).getUser(mediaStory.user_id);
+        TLGen_User user = MessagesController.getInstance(parent.currentAccount).getUser(mediaStory.user_id);
         String fromName = user == null ? "DELETED" : user.first_name;
         int forwardedNameWidth;
         if (AndroidUtilities.isTablet()) {

@@ -24,6 +24,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenu
 import org.telegram.ui.ActionBar.ActionBarMenuItem
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem
@@ -85,7 +86,7 @@ object FGChatMenuInjector {
         }
     }
 
-    fun injectCallShortcuts(headerItem: ActionBarMenuItem, userFull: TLRPC.UserFull?) {
+    fun injectCallShortcuts(headerItem: ActionBarMenuItem, userFull: TLGen_UserFull?) {
         if (userFull != null && userFull.phone_calls_available) {
             headerItem.lazilyAddSubItem(
                 ChatActivity.call,
@@ -103,8 +104,8 @@ object FGChatMenuInjector {
     fun injectFinegramShortcuts(
         chatActivity: ChatActivity,
         headerItem: ActionBarMenuItem,
-        currentChat: TLRPC.Chat?,
-        currentUser: TLRPC.User?,
+        currentChat: TLGen_Chat?,
+        currentUser: TLGen_User?,
         secretChat: Boolean
     ) {
         val requireBiometrics = FinegramPrivacyConfig.askBiometricsToOpenChat && !secretChat
@@ -200,8 +201,8 @@ object FGChatMenuInjector {
 
     fun injectPluginItems(
         headerItem: ActionBarMenuItem,
-        currentChat: TLRPC.Chat?,
-        currentUser: TLRPC.User?,
+        currentChat: TLGen_Chat?,
+        currentUser: TLGen_User?,
         dialogId: Long,
         account: Int
     ) {
@@ -210,7 +211,7 @@ object FGChatMenuInjector {
         headerItem.lazilyAddSubItem(FGPluginsMenu.CHAT_ITEM_BASE, R.drawable.msg_settings, getString(R.string.FG_Plugins))
     }
 
-    fun injectAdminShortcuts(headerItem: ActionBarMenuItem, currentChat: TLRPC.Chat) {
+    fun injectAdminShortcuts(headerItem: ActionBarMenuItem, currentChat: TLGen_Chat) {
         val isAnyButtonEnabled = FinegramChatsConfig.admins_Reactions || FinegramChatsConfig.admins_Permissions || FinegramChatsConfig.admins_Administrators
                 || FinegramChatsConfig.admins_Members || FinegramChatsConfig.admins_Statistics || FinegramChatsConfig.admins_RecentActions
 
@@ -260,7 +261,7 @@ object FGChatMenuInjector {
 
     }
 
-    private fun isDeleteAllHidden(chat: TLRPC.Chat): Boolean {
+    private fun isDeleteAllHidden(chat: TLGen_Chat): Boolean {
         return Constants.FG_Support == chat.id
     }
 

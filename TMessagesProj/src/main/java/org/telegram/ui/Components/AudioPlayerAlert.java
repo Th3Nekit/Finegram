@@ -109,6 +109,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -162,6 +163,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             updatePlayingVisuals(false);
         }
     });
+
     private View actionBarBackground;
     private ActionBar actionBar;
     private View actionBarShadow;
@@ -317,10 +319,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (alert != null && !alert.isDismissed()) alert.dismiss();
             alert = new AudioPlayerAlert(host.getParentActivity(), host.getResourceProvider());
             if (host.showDialog(alert) == null) { alert.dismiss(); return false; }
-        }
+            }
         alert.setLyricsVisible(true);
         return true;
-    }
+            }
 
     public AudioPlayerAlert(final Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, true, resourcesProvider);
@@ -525,7 +527,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
                     if (isProfilePlaylist) {
                         actionBar.setVisibility(View.VISIBLE);
-
                         final float actionBarY = Math.max(0, top - AndroidUtilities.statusBarHeight - backgroundPaddingTop + dp(20) + dp(6) * (1.0f - actionBarSlide) - actionBar.getTop());
                         actionBar.setTranslationY(actionBarY);
                         actionBarShadow.setTranslationY(actionBarY);
@@ -702,18 +703,18 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                             swiping = musicLayout != null && Math.abs(dx) > Math.abs(dy);
                             tracking = swiping;
                             if (swiping && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                        }
+                    }
                         if (swiping) setCoverSwipe(playlist.size() > 1 ? dx : dx * .25f);
                         return true;
                     case MotionEvent.ACTION_UP:
                         removeCallbacks(peek);
                         if (peeking) {
-                            showAlbumCover(false, true);
+                        showAlbumCover(false, true);
                         } else if (swiping) {
                             finishCoverSwipe(event.getRawX() - startX);
                         } else if (tracking && getImageReceiver().hasBitmapImage()) {
                             showAlbumCover(true, true);
-                        }
+                    }
                         tracking = swiping = peeking = false;
                         return true;
                     case MotionEvent.ACTION_CANCEL:
@@ -1041,8 +1042,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 SharedConfig.setRepeatMode((SharedConfig.repeatMode + 1) % 3);
                 updateRepeatButton();
             } else {
-                updateSubMenu();
-                repeatButton.toggleSubMenu();
+            updateSubMenu();
+            repeatButton.toggleSubMenu();
             }
         });
         repeatSongItem = repeatButton.addSubItem(3, R.drawable.player_new_repeatone, LocaleController.getString(R.string.RepeatSong));
@@ -1425,7 +1426,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (DialogObject.isEncryptedDialog(did)) {
                 TLRPC.EncryptedChat encryptedChat = MessagesController.getInstance(currentAccount).getEncryptedChat(DialogObject.getEncryptedChatId(did));
                 if (encryptedChat != null) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
                     if (user != null) {
                         actionBar.setTitle(ContactsController.formatName(user.first_name, user.last_name));
                     }
@@ -1437,12 +1438,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     actionBar.setTitle(LocaleController.getString(R.string.SavedMessages));
                 }
             } else if (DialogObject.isUserDialog(did)) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                 if (user != null) {
                     actionBar.setTitle(ContactsController.formatName(user.first_name, user.last_name));
                 }
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                 if (chat != null) {
                     actionBar.setTitle(chat.title);
                 }
@@ -1553,6 +1554,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         blurredView.addView(bigAlbumConver, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 30, 30, 30, 30));
 
         listAdapter.notifyDataSetChanged();
+
         updateTitle(false);
         updateRepeatButton();
         updateEmptyView();
@@ -1569,9 +1571,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         } else {
             int offset = dp(13);
             int top = scrollOffsetY - backgroundPaddingTop - offset;
-
                 top += listView.getTranslationY();
-
             if (top + backgroundPaddingTop < ActionBar.getCurrentActionBarHeight()) {
                 float toMove = offset + dp(11 - 7);
                 float moveProgress = Math.min(1.0f, (ActionBar.getCurrentActionBarHeight() - top - backgroundPaddingTop) / toMove);
@@ -1606,7 +1606,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     lastSeekTime = SystemClock.elapsedRealtime();
                     lastCommitTime = lastSeekTime;
                     AndroidUtilities.runOnUIThread(seek, 16);
-                }
+        }
                 if (holdCount < 3) AndroidUtilities.runOnUIThread(this, 2000);
             }
         };
@@ -2846,7 +2846,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             } else if (DialogObject.isUserDialog(did)) {
                 args.putLong("user_id", did);
             } else {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                 if (chat != null && chat.migrated_to != null) {
                     args.putLong("migrated_to", did);
                     did = -chat.migrated_to.channel_id;
@@ -2880,8 +2880,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 final TLRPC.Document document = audio.getDocument();
                 if (document == null) return;
                 if (document.id != 0) {
-                    final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
-                    req.id = new TLRPC.TL_inputDocument();
+                    final TLMethod_account_saveMusic req = new TLMethod_account_saveMusic();
+                    req.id = new TLGen_InputDocument_inputDocument();
                     req.id.id = document.id;
                     req.id.access_hash = document.access_hash;
                     req.id.file_reference = document.file_reference;
@@ -2903,7 +2903,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         progressDialog.dismiss();
                         return;
                     }
-                    final TLRPC.TL_messages_uploadMedia req = new TLRPC.TL_messages_uploadMedia();
+                    final TLMethod_messages_uploadMedia req = new TLMethod_messages_uploadMedia();
                     req.peer = MessagesController.getInstance(currentAccount).getInputPeer(UserConfig.getInstance(currentAccount).getClientUserId());
                     req.media = new TLRPC.TL_inputMediaUploadedDocument();
                     req.media.file = file;
@@ -2914,8 +2914,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         if (res instanceof TLRPC.TL_messageMediaDocument) {
                             final TLRPC.TL_messageMediaDocument r = (TLRPC.TL_messageMediaDocument) res;
 
-                            final TLRPC.TL_account_saveMusic req2 = new TLRPC.TL_account_saveMusic();
-                            req2.id = new TLRPC.TL_inputDocument();
+                            final TLMethod_account_saveMusic req2 = new TLMethod_account_saveMusic();
+                            req2.id = new TLGen_InputDocument_inputDocument();
                             req2.id.id = r.document.id;
                             req2.id.access_hash = r.document.access_hash;
                             req2.id.file_reference = r.document.file_reference;
@@ -2996,7 +2996,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         }
                     }
                 }
-
             } else {
                 MessageObject messageObject = (MessageObject) args[0];
                 if (messageObject.eventId != 0) {
@@ -3188,9 +3187,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         int offset = dp(13);
         top = scrollOffsetY - backgroundPaddingTop - offset;
-
             top += listView.getTranslationY();
-
         float rad = 1.0f;
 
         if (top + backgroundPaddingTop < ActionBar.getCurrentActionBarHeight()) {
@@ -3218,9 +3215,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (FinegramAppearanceConfig.INSTANCE.getCenterTitle()) {
                 titleTextView.setTranslationX(0);
             } else {
-                titleTextView.setTranslationX(dp(-52) * (1.0f - value));
-            }
 
+            titleTextView.setTranslationX(dp(-52) * (1.0f - value));
+            }
             backButton.setTranslationX(dp(-52) * (1.0f - value));
             if (searchItem != null && searchItem.getSearchContainer() != null) {
                 searchItem.getSearchContainer().setClipChildren(false);
@@ -3613,7 +3610,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         final AudioInfo audioInfo = MediaController.getInstance().getAudioInfo();
         if (audioInfo != null && audioInfo.getCover() != null) {
             imageView.setImageBitmap(audioInfo.getCover());
-
         } else {
             String artworkUrl = messageObject.getArtworkUrl(false);
             final ImageLocation thumbImageLocation = getArtworkThumbImageLocation(messageObject);
@@ -3844,7 +3840,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         ((ViewGroup.MarginLayoutParams) cell.getLayoutParams()).setMargins(0, 0, 0, 0);
                     }
                 }
-                ThemeBind.backgroundColor(cell, Theme.key_dialogBackground, resourcesProvider);
+            ThemeBind.backgroundColor(cell, Theme.key_dialogBackground, resourcesProvider);
             }
             cell.setMessageObject(messageObject, isMyList(), isMyList() || noforwards || messageObject.getId() <= 0 ? null : btn -> showOptions(cell, messageObject), needDivider && !materialCell, onReorderTouch);
         }
@@ -3963,7 +3959,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SUBTITLECOLOR, null, null, null, null, Theme.key_player_actionBarTitle));
         themeDescriptions.add(new ThemeDescription(actionBar, ThemeDescription.FLAG_AB_SEARCHPLACEHOLDER, null, null, null, null, Theme.key_player_time));
 
-
         themeDescriptions.add(new ThemeDescription(containerView, 0, null, null, new Drawable[]{shadowDrawable}, null, Theme.key_dialogBackground));
 
         themeDescriptions.add(new ThemeDescription(progressView, 0, null, null, null, null, Theme.key_player_progress));
@@ -3991,10 +3986,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         themeDescriptions.add(new ThemeDescription(nextButton, 0, null, new RLottieDrawable[]{nextButton.getAnimatedDrawable()}, "Rectangle 4", Theme.key_player_button));
         themeDescriptions.add(new ThemeDescription(nextButton, ThemeDescription.FLAG_IMAGECOLOR | ThemeDescription.FLAG_USEBACKGROUNDDRAWABLE, null, null, null, null, Theme.key_listSelector));
 
-
         themeDescriptions.add(new ThemeDescription(emptyTitleTextView, ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_dialogEmptyText));
         themeDescriptions.add(new ThemeDescription(emptySubtitleTextView, ThemeDescription.FLAG_IMAGECOLOR, null, null, null, null, Theme.key_dialogEmptyText));
-
 
         themeDescriptions.add(new ThemeDescription(progressView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
         themeDescriptions.add(new ThemeDescription(progressView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
@@ -4015,9 +4008,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             return;
         }
         final long documentId = document.id;
-        final TLRPC.TL_account_saveMusic req = new TLRPC.TL_account_saveMusic();
+        final TLMethod_account_saveMusic req = new TLMethod_account_saveMusic();
         req.unsave = !save;
-        req.id = new TLRPC.TL_inputDocument();
+        req.id = new TLGen_InputDocument_inputDocument();
         req.id.id = documentId;
         req.id.access_hash = document.access_hash;
         req.id.file_reference = document.file_reference;
@@ -4035,11 +4028,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 }
                 if (messageObject.getDialogId() >= 0) {
                     final int msg_id = messageObject.getId();
-                    final TLRPC.TL_messages_getMessages fileRefReq = new TLRPC.TL_messages_getMessages();
-                    fileRefReq.id.add(msg_id);
+                    final TLMethod_messages_getMessages fileRefReq = new TLMethod_messages_getMessages();
+                    fileRefReq.id.add(MessagesController.getInputMessage(msg_id));
                     ConnectionsManager.getInstance(currentAccount).sendRequest(fileRefReq, (res1, err1) -> {
-                        if (res1 instanceof TLRPC.messages_Messages) {
-                            final TLRPC.messages_Messages r = (TLRPC.messages_Messages) res1;
+                        if (res1 instanceof TLGen_messages_Messages) {
+                            final TLGen_messages_Messages r = (TLGen_messages_Messages) res1;
                             TLRPC.Message message = null;
                             for (int i = 0; i < r.messages.size(); ++i) {
                                 if (r.messages.get(i).id == msg_id) {
@@ -4065,12 +4058,12 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     });
                 } else {
                     final int msg_id = messageObject.getId();
-                    final TLRPC.TL_channels_getMessages fileRefReq = new TLRPC.TL_channels_getMessages();
+                    final TLMethod_channels_getMessages fileRefReq = new TLMethod_channels_getMessages();
                     fileRefReq.channel = MessagesController.getInstance(currentAccount).getInputChannel(-messageObject.getDialogId());
-                    fileRefReq.id.add(msg_id);
+                    fileRefReq.id.add(MessagesController.getInputMessage(msg_id));
                     ConnectionsManager.getInstance(currentAccount).sendRequest(fileRefReq, (res1, err1) -> {
-                        if (res1 instanceof TLRPC.messages_Messages) {
-                            final TLRPC.messages_Messages r = (TLRPC.messages_Messages) res1;
+                        if (res1 instanceof TLGen_messages_Messages) {
+                            final TLGen_messages_Messages r = (TLGen_messages_Messages) res1;
                             TLRPC.Message message = null;
                             for (int i = 0; i < r.messages.size(); ++i) {
                                 if (r.messages.get(i).id == msg_id) {
@@ -4108,7 +4101,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     .getSavedMusicIds()
                     .update(documentId, save);
                 final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
-                final TLRPC.UserFull userInfo = MessagesController.getInstance(currentAccount).getUserFull(selfId);
+                final TLGen_UserFull userInfo = MessagesController.getInstance(currentAccount).getUserFull(selfId);
                 if (userInfo != null) {
                     if (save) {
                         userInfo.flags2 |= TLObject.FLAG_21;
@@ -4260,7 +4253,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 } else if (DialogObject.isUserDialog(did)) {
                     args.putLong("user_id", did);
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                     if (chat != null && chat.migrated_to != null) {
                         args.putLong("migrated_to", did);
                         did = -chat.migrated_to.channel_id;
@@ -4493,14 +4486,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     ForumUtilities.applyTopic(chatActivity, topicKey);
                 }
                 chatActivity.getChatsPasswordHelper().unlockDialog(parentActivity, did, () -> {
-                    if (parentActivity.presentFragment(chatActivity, true, false)) {
-                        chatActivity.showFieldPanelForForward(true, fmessages);
-                        if (topicKey.topicId != 0) {
-                            fragment1.removeSelfFromStack();
-                        }
-                    } else {
-                        fragment1.finishFragment();
+                if (parentActivity.presentFragment(chatActivity, true, false)) {
+                    chatActivity.showFieldPanelForForward(true, fmessages);
+                    if (topicKey.topicId != 0) {
+                        fragment1.removeSelfFromStack();
                     }
+                } else {
+                    fragment1.finishFragment();
+                }
                 });
             }
             return true;
@@ -4542,6 +4535,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 animatorSet = null;
             }
             activeIndex = activeIndex == 0 ? 1 : 0;
+
             final BackupImageView prevImageView = imageViews[activeIndex == 0 ? 1 : 0];
             final BackupImageView currImageView = imageViews[activeIndex];
             currImageView.setAlpha(0f);
@@ -4574,16 +4568,17 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 prevImageView.setAlpha(1f - progress);
             });
             crossfade.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
                     if (generation != animationGeneration) return;
-                    prevImageView.setVisibility(GONE);
-                    prevImageView.setImageDrawable(null);
-                    prevImageView.setAlpha(1f);
+                        prevImageView.setVisibility(GONE);
+                        prevImageView.setImageDrawable(null);
+                        prevImageView.setAlpha(1f);
                     animatorSet = null;
-                }
-            });
+                    }
+                });
             animatorSet.play(crossfade);
+
             animatorSet.start();
             onImageUpdated(currImageView.getImageReceiver());
         }

@@ -20,6 +20,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -47,11 +48,10 @@ final class DictationModels {
         PREFS_BUILD = "speech_models_build", PREFS_DOC = "speech_doc_";
 
     public interface Progress {
-
         void on(long read, long total);
     }
 
-    private static ArrayList<TLRPC.TL_transcriptionModel> list;
+    private static ArrayList<TLGen_TranscriptionModel> list;
     private static long lastFetch;
     private static CountDownLatch fetching;
 
@@ -61,21 +61,19 @@ final class DictationModels {
         return MessagesController.getGlobalMainSettings();
     }
 
-
     private static int account() {
         return UserConfig.getProductionAccount();
     }
 
-
-    private static synchronized ArrayList<TLRPC.TL_transcriptionModel> cached() {
+    private static synchronized ArrayList<TLGen_TranscriptionModel> cached() {
         if (list == null) {
             final String s = prefs().getString(PREFS_LIST, null);
             if (s == null) return null;
             try {
                 final SerializedData data = new SerializedData(Base64.decode(s, Base64.DEFAULT));
                 final int n = data.readInt32(true);
-                final ArrayList<TLRPC.TL_transcriptionModel> l = new ArrayList<>(n);
-                for (int i = 0; i < n; i++) l.add(TLRPC.TL_transcriptionModel.TLdeserialize(data, data.readInt32(true), true));
+                final ArrayList<TLGen_TranscriptionModel> l = new ArrayList<>(n);
+                for (int i = 0; i < n; i++) l.add(TLGen_TranscriptionModel.TLdeserialize(data, data.readInt32(true), true));
                 data.cleanup();
                 list = l;
             } catch (Throwable e) {
@@ -86,10 +84,10 @@ final class DictationModels {
         return list;
     }
 
-    private static void store(ArrayList<TLRPC.TL_transcriptionModel> l) {
+    private static void store(ArrayList<TLGen_TranscriptionModel> l) {
         final SerializedData data = new SerializedData();
         data.writeInt32(l.size());
-        for (TLRPC.TL_transcriptionModel m : l) m.serializeToStream(data);
+        for (TLGen_TranscriptionModel m : l) m.serializeToStream(data);
         prefs().edit()
             .putString(PREFS_LIST, Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP))
             .putLong(PREFS_CHECKED, System.currentTimeMillis())
@@ -100,34 +98,30 @@ final class DictationModels {
 
     private static long lastDueCheck;
 
-
     static boolean hasModels() {
         final long now = SystemClock.elapsedRealtime();
         if (lastDueCheck == 0 || now - lastDueCheck > MIN_FETCH_PERIOD) {
             lastDueCheck = now;
             if (due()) fetch();
         }
-        final ArrayList<TLRPC.TL_transcriptionModel> l = cached();
+        final ArrayList<TLGen_TranscriptionModel> l = cached();
         if (l == null) return false;
-        for (TLRPC.TL_transcriptionModel m : l) {
+        for (TLGen_TranscriptionModel m : l) {
             if (isModel(m)) return true;
         }
         return false;
     }
 
-
-    static boolean isModel(TLRPC.TL_transcriptionModel m) {
+    static boolean isModel(TLGen_TranscriptionModel m) {
         return !m.languages.isEmpty() && !m.languages.contains(LID) && !m.languages.contains(VAD) && !m.languages.contains(PAR);
     }
 
-
-    static ArrayList<TLRPC.TL_transcriptionModel> cachedList() {
+    static ArrayList<TLGen_TranscriptionModel> cachedList() {
         return cached();
     }
 
-
     private static boolean due() {
-        final ArrayList<TLRPC.TL_transcriptionModel> l = cached();
+        final ArrayList<TLGen_TranscriptionModel> l = cached();
         final long age = System.currentTimeMillis() - prefs().getLong(PREFS_CHECKED, 0);
         return l == null
             || age > (l.isEmpty() ? EMPTY_CHECK_PERIOD : CHECK_PERIOD)
@@ -135,14 +129,12 @@ final class DictationModels {
             || !(BuildVars.BUILD_VERSION_STRING + "/" + DictationAsr.version()).equals(prefs().getString(PREFS_BUILD, null));
     }
 
-
     static void refresh() {
         final CountDownLatch l = fetch();
         if (l != null) new Thread(() -> await(l), "DictationModels").start();
     }
 
-
-    static ArrayList<TLRPC.TL_transcriptionModel> list() {
+    static ArrayList<TLGen_TranscriptionModel> list() {
         if (due()) {
             final CountDownLatch l = fetch();
             if (l != null) await(l);
@@ -150,8 +142,7 @@ final class DictationModels {
         return cached();
     }
 
-
-    static ArrayList<TLRPC.TL_transcriptionModel> fresh() {
+    static ArrayList<TLGen_TranscriptionModel> fresh() {
         final CountDownLatch l = fetch();
         if (l != null) await(l);
         return cached();
@@ -163,7 +154,6 @@ final class DictationModels {
         } catch (InterruptedException ignore) {}
     }
 
-
     private static synchronized CountDownLatch fetch() {
         if (fetching != null) return fetching;
         final long now = SystemClock.elapsedRealtime();
@@ -172,14 +162,14 @@ final class DictationModels {
         if (!UserConfig.isValidAccount(account)) return null;
         lastFetch = now;
         final CountDownLatch latch = fetching = new CountDownLatch(1);
-        final TLRPC.TL_messages_getTranscriptionModels req = new TLRPC.TL_messages_getTranscriptionModels();
+        final TLMethod_messages_getTranscriptionModels req = new TLMethod_messages_getTranscriptionModels();
         req.version = DictationAsr.version();
         ConnectionsManager.getInstance(account).sendRequest(req, (res, err) -> {
             if (res instanceof Vector) {
-                final ArrayList<TLRPC.TL_transcriptionModel> l = new ArrayList<>();
+                final ArrayList<TLGen_TranscriptionModel> l = new ArrayList<>();
                 for (Object o : ((Vector<?>) res).objects) {
-                    if (o instanceof TLRPC.TL_transcriptionModel && ((TLRPC.TL_transcriptionModel) o).document instanceof TLRPC.TL_document) {
-                        l.add((TLRPC.TL_transcriptionModel) o);
+                    if (o instanceof TLGen_TranscriptionModel && ((TLGen_TranscriptionModel) o).document instanceof TLRPC.TL_document) {
+                        l.add((TLGen_TranscriptionModel) o);
                     }
                 }
                 synchronized (DictationModels.class) {
@@ -200,12 +190,11 @@ final class DictationModels {
         return latch;
     }
 
-
-    static TLRPC.TL_transcriptionModel find(ArrayList<TLRPC.TL_transcriptionModel> l, String... langs) {
+    static TLGen_TranscriptionModel find(ArrayList<TLGen_TranscriptionModel> l, String... langs) {
         if (l == null) return null;
         final String[] want = langs.clone();
         Arrays.sort(want);
-        for (TLRPC.TL_transcriptionModel m : l) {
+        for (TLGen_TranscriptionModel m : l) {
             final String[] have = m.languages.toArray(new String[0]);
             Arrays.sort(have);
             if (Arrays.equals(want, have)) return m;
@@ -213,17 +202,14 @@ final class DictationModels {
         return null;
     }
 
-
     static long size(String... langs) {
-        final TLRPC.TL_transcriptionModel m = find(cached(), langs);
+        final TLGen_TranscriptionModel m = find(cached(), langs);
         return m != null ? m.document.size : 0;
     }
-
 
     static void forget(File f) {
         prefs().edit().remove(PREFS_DOC + f.getName()).apply();
     }
-
 
     static void forgetAll() {
         final SharedPreferences.Editor e = prefs().edit();
@@ -233,7 +219,6 @@ final class DictationModels {
         e.apply();
     }
 
-
     public static boolean canAutoDownload() {
         final DownloadController dc = DownloadController.getInstance(account());
         final int type = ApplicationLoader.getAutodownloadNetworkType();
@@ -242,22 +227,19 @@ final class DictationModels {
         return p != null && p.enabled;
     }
 
-
     private static boolean canUpdate() {
         return ApplicationLoader.isConnectedToWiFi() && DownloadController.getInstance(account()).getCurrentWiFiPreset().enabled;
     }
 
-
-    static boolean hasUpdate(TLRPC.TL_transcriptionModel m, File f) {
+    static boolean hasUpdate(TLGen_TranscriptionModel m, File f) {
         return m != null && f.exists() && prefs().getLong(PREFS_DOC + f.getName(), 0) != m.document.id;
     }
 
-    static int download(TLRPC.TL_transcriptionModel m, File f, Progress progress) {
+    static int download(TLGen_TranscriptionModel m, File f, Progress progress) {
         return download(m, f, false, progress);
     }
 
-
-    static int download(TLRPC.TL_transcriptionModel m, File f, boolean update, Progress progress) {
+    static int download(TLGen_TranscriptionModel m, File f, boolean update, Progress progress) {
         if (m == null) return f.exists() ? 0 : -1;
         final TLRPC.Document doc = m.document;
         final String key = PREFS_DOC + f.getName();
@@ -300,7 +282,6 @@ final class DictationModels {
         }
     }
 
-
     private static File load(TLRPC.Document doc, Progress progress) {
         final int account = account();
         final FileLoader loader = FileLoader.getInstance(account);
@@ -323,7 +304,6 @@ final class DictationModels {
                     result[0] = args.length > 1 && args[1] instanceof File ? (File) args[1] : path;
                 } else if (id == NotificationCenter.fileLoadFailed) {
                     FileLog.d("Dictation: speech models: " + name + " download failed (" + (args.length > 1 ? args[1] : "") + ")");
-
                     prefs().edit().remove(PREFS_CHECKED).apply();
                 } else {
                     return;
@@ -338,7 +318,6 @@ final class DictationModels {
             loader.loadFile(doc, "speech_model", FileLoader.PRIORITY_HIGH, 1);
         });
         try {
-
             while (!done.await(10, TimeUnit.SECONDS)) {
                 if (SystemClock.elapsedRealtime() - lastEvent[0] > STALL_MS) {
                     FileLog.d("Dictation: speech models: " + name + " download stalled");

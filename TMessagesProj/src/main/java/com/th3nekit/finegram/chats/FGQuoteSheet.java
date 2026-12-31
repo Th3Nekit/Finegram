@@ -71,6 +71,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -252,7 +253,7 @@ public class FGQuoteSheet extends BottomSheet {
 
         stage = new StageView(context);
         quoteCanvas = new QuoteCanvas(context);
-        TLRPC.Chat chat = fragment.getCurrentChat();
+        TLGen_Chat chat = fragment.getCurrentChat();
         TLObject source = chat != null ? chat : fragment.getCurrentUser();
         maker = new FGQuoteMaker(quoteCanvas, fragment.getCurrentAccount(), messages, wallpaper, source);
         NotificationCenter.listenEmojiLoading(quoteCanvas);
@@ -479,7 +480,7 @@ public class FGQuoteSheet extends BottomSheet {
     }
 
     private boolean canSendFormat() {
-        TLRPC.Chat chat = fragment.getCurrentChat();
+        TLGen_Chat chat = fragment.getCurrentChat();
         if (chat == null) {
             return true;
         }
@@ -667,7 +668,7 @@ public class FGQuoteSheet extends BottomSheet {
     }
 
     private boolean sendsAsFile(FGQuoteMaker.Scene scene) {
-        TLRPC.Chat chat = fragment.getCurrentChat();
+        TLGen_Chat chat = fragment.getCurrentChat();
         return scene.getHeight() > scene.getWidth() * 3 && (chat == null || ChatObject.canSendDocument(chat));
     }
 

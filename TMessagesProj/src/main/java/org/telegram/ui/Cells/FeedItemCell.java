@@ -60,12 +60,14 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.TranslateAlert2;
 import org.telegram.ui.NewsTranslator;
+import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.ColoredImageSpan;
@@ -88,46 +90,32 @@ import org.telegram.ui.Components.spoilers.SpoilersTextView;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-
 public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
-
     private static final int PREVIEW_LINE = 19;
     public static final int HEIGHT = 42 + PREVIEW_LINE * 3;
-
     public static final int SWIPE_THRESHOLD = 88;
-
     private static final int MAX_LINES = 10;
 
-
     public interface Host {
-
         float getExpandProgress(MessageObject message);
-
         float getShowMoreProgress(MessageObject message);
-
         boolean onLink(MessageObject message, ClickableSpan span);
-
         void openLink(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
-
         void onLinkLongPress(LinkSpanDrawable.LinksTextView body, MessageObject message, ArrayList<MessageObject> album, ClickableSpan span);
-
         void copyMono(MessageObject message, URLSpanMono span);
-
         default int getTranslateState(MessageObject message) { return NewsTranslator.STATE_NONE; }
-
         default String getTranslateFrom(MessageObject message) { return null; }
-
         default void toggleTranslation(MessageObject message) {}
     }
 
     private final int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
     private final BackupImageView avatar;
+    private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable botVerification;
     private final GalleryImage[] thumbnails = new GalleryImage[3];
     private final TextView[] durations = new TextView[3];
     private final boolean[] landedTimes = new boolean[3];
     private final TextView date, views, more;
-
     private final TranslateLabel translateTag, translateLine;
     private int translateState;
     private String translateFrom;
@@ -139,13 +127,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private final FrameLayout strip;
     private final ArrayList<BackupImageView> galleryImages = new ArrayList<>();
     private final ArrayList<TextView> galleryDurations = new ArrayList<>();
-
     private final ArrayList<MessageObject> media = new ArrayList<>();
     private Host host;
     private MessageObject message;
-
     private ArrayList<MessageObject> album;
-
     private ArrayList<MessageObject> rawAlbum;
     private boolean hasThumbnail, hasBody, galleryLoaded, radiiUniform;
     private int mediaCount;
@@ -153,20 +138,14 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private int nameColor;
     private float progress, moreProgress, previewAlpha = 1f;
 
-
     private int compactHeight, expandedHeight, compactPreviewTop, expandedBodyTop, expandedLineTop;
-
-
     private float swapT = 1f;
     private ValueAnimator swapAnimator;
     private float fromPreviewH, fromBodyH, fromLineH, fromTagW;
     private float previewHNow, bodyHNow, lineHNow, tagWNow;
-
     private float lineFullH;
     private boolean lineAppearing;
-
     private float tagAccent, fromTagAccent;
-
     private boolean tagAppearing;
     private final Rect tagClip = new Rect();
     private final Ghost[] ghosts = new Ghost[4];
@@ -199,7 +178,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.CENTER_VERTICAL);
         NotificationCenter.listenEmojiLoading(title);
+        title.setCompoundDrawablePadding(dp(3));
         addView(title);
+        botVerification = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(title, dp(16));
+        botVerification.setBounds(0, 0, dp(16), dp(16));
         date = text(context, 13, Theme.key_chats_date);
         date.setSingleLine(true);
         addView(date);
@@ -231,7 +213,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         preview.setEllipsize(TextUtils.TruncateAt.END);
         preview.setGravity(Gravity.TOP | Gravity.START);
         addView(preview);
-
         bodyClip = new FrameLayout(context) {
             @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec));
@@ -281,8 +262,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 }
             }
         };
-
-
         gallery = new HorizontalScrollView(context) {
             private boolean scrollable() {
                 return canScrollHorizontally(1) || canScrollHorizontally(-1);
@@ -298,7 +277,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         gallery.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         gallery.addView(strip, new HorizontalScrollView.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
         gallery.setVisibility(INVISIBLE);
-
         gallery.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
             if (progress > 0f && progress < 1f || hasLoadingStandIn()) requestLayout();
         });
@@ -319,12 +297,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         applyFontSize();
     }
 
-
     @Override
     protected LayoutParams generateDefaultLayoutParams() {
         return new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
     }
-
 
     private static class LineSpacingSpan implements LineHeightSpan {
         private final int ascent, top;
@@ -333,7 +309,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             ascent = font.ascent - extra;
             top = font.top - extra;
         }
-
 
         @Override
         public void chooseHeight(CharSequence text, int start, int end, int spanstartv, int lineTop, Paint.FontMetricsInt fm) {
@@ -358,7 +333,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return duration;
     }
 
-
     private static int mediaLabelColorKey(MessageObject message, ArrayList<MessageObject> album) {
         TLRPC.MessageMedia media = message.messageOwner.media;
         if (media instanceof TLRPC.TL_messageMediaPoll || media instanceof TLRPC.TL_messageMediaToDo || media instanceof TLRPC.TL_messageMediaGame
@@ -370,7 +344,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
         return Theme.key_chats_actionMessage;
     }
-
 
     private static CharSequence mediaLabel(MessageObject message, ArrayList<MessageObject> album) {
         if (album != null && album.size() > 1) {
@@ -390,7 +363,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return false;
     }
 
-
     private static String captionEmoji(MessageObject message) {
         if (message.isVideo()) return "\uD83D\uDCF9 ";
         if (message.isVoice()) return "\uD83C\uDFA4 ";
@@ -398,7 +370,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         if (message.isPhoto()) return "\uD83D\uDDBC ";
         return "\uD83D\uDCCE ";
     }
-
 
     private static TLRPC.Photo postPhoto(MessageObject message) {
         if (message.messageOwner != null && message.messageOwner.rich_message != null) return MessageObject.getPhoto(message.messageOwner);
@@ -416,7 +387,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return document != null && (!document.thumbs.isEmpty() || message.isSticker());
     }
 
-
     public static class Preview {
         public final ImageLocation location;
         public final TLRPC.PhotoSize size;
@@ -426,7 +396,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             this.size = size;
         }
     }
-
 
     public static Preview preview(MessageObject message, boolean expanded) {
         final int side = expanded ? AndroidUtilities.getPhotoSize() : dp(72);
@@ -444,7 +413,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return null;
     }
 
-
     private static String galleryFilter() {
         final int w = (int) (Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) / AndroidUtilities.density);
         return w + "_" + (int) (w * 1.34f);
@@ -458,7 +426,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return setPicture(view, message, side, byMinSide, filter, false);
     }
 
-
     private static boolean setPicture(BackupImageView view, MessageObject message, int side, boolean byMinSide, String filter, boolean overThumbnail) {
         ImageLocation location = null, smallLocation = null;
         boolean sharpSmall = false;
@@ -469,7 +436,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, side, byMinSide, null, true);
             if (size != null) location = ImageLocation.getForPhoto(size, photo);
             if (placeholder == null) placeholder = ImageLoader.createStripedBitmap(photo.sizes);
-
             TLRPC.PhotoSize small = overThumbnail || side > dp(72) ? FileLoader.getClosestPhotoSizeWithSize(photo.sizes, dp(72), true, null, true) : FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 40);
             if (small != null && small != size) smallLocation = ImageLocation.getForPhoto(small, photo);
             sharpSmall = side > dp(72) && small != null && small.w >= 90;
@@ -491,7 +457,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         view.setImage(location, filter, smallLocation, overThumbnail ? "72_72" : sharpSmall ? filter : filter + "_b", placeholder, null, 0, 1, message);
         return true;
     }
-
 
     private static float aspectRatio(MessageObject message) {
         int w = 0, h = 0;
@@ -527,9 +492,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return null;
     }
 
-
     private static final int PAIR_WIDTH = 48;
-
 
     private int mediaWidth() {
         return mediaCount == 2 ? dp(PAIR_WIDTH + 4 + PAIR_WIDTH) : dp(72);
@@ -664,7 +627,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         this.host = host;
     }
 
-
     public void syncProgress() {
         if (host != null && message != null) setProgress(host.getExpandProgress(message), host.getShowMoreProgress(message));
     }
@@ -684,26 +646,21 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return progress;
     }
 
-
     public int getMorphHeight() {
         return Math.round(lerp(compactHeight, expandedHeight, progress));
     }
-
 
     public float getHeightAt(float progress) {
         return lerp(compactHeight, expandedHeight, Math.max(0f, Math.min(1f, progress)));
     }
 
-
     public boolean isCut() {
         return progress > .5f && canShowMore() && moreProgress < 1f;
     }
 
-
     public float getShowMoreBottom() {
         return more.getY() + more.getMeasuredHeight() * more.getScaleY();
     }
-
 
     public boolean canShowMore() {
         return hasBody && bodyFullHeight > bodyCutHeight;
@@ -720,7 +677,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         setMessage(message, null);
     }
 
-
     public void setMessage(MessageObject message, ArrayList<MessageObject> album) {
         applyFontSize();
         this.message = message;
@@ -733,15 +689,15 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         int colorId = 0;
         boolean verified = false;
         long emojiStatusDocId = 0;
-        if (peer instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) peer;
+        if (peer instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) peer;
             drawable.setInfo(chat);
             name = chat.title;
             colorId = ChatObject.getColorId(chat);
             verified = chat.verified;
             emojiStatusDocId = DialogObject.getEmojiStatusDocumentId(chat.emoji_status);
-        } else if (peer instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) peer;
+        } else if (peer instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) peer;
             drawable.setInfo(user);
             name = UserObject.getUserName(user);
             colorId = UserObject.getColorId(user);
@@ -750,6 +706,15 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
         nameColor = nameColor(colorId);
         avatar.setForUserOrChat(peer, drawable);
+        final long botVerificationIcon = DialogObject.getBotVerificationIcon(peer);
+        if (botVerificationIcon != 0) {
+            botVerification.set(botVerificationIcon, false);
+            botVerification.setColor(Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
+            title.setCompoundDrawables(botVerification, null, null, null);
+        } else {
+            botVerification.set((Drawable) null, false);
+            title.setCompoundDrawables(null, null, null, null);
+        }
         ArrayList<String> highlighted = message.highlightedWords;
         CharSequence titleText = name;
         if (highlighted != null && !highlighted.isEmpty()) {
@@ -788,7 +753,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         this.album = album;
         media.clear();
         for (MessageObject item : album) if (hasPicture(item)) media.add(item);
-
         cancelSwap();
         readTranslation();
         bindText();
@@ -803,7 +767,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             thumbnail.setImageDrawable(null);
             if (setThumbnail(thumbnail, album.get(i))) {
                 durations[mediaCount].setText(videoDuration(album.get(i)));
-
                 thumbnail.setVideo(album.get(i).isVideo() && !canAutoplay(album.get(i)));
                 mediaCount++;
             }
@@ -825,11 +788,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             progress = Math.max(0f, Math.min(1f, host.getExpandProgress(message)));
             moreProgress = Math.max(0f, Math.min(1f, host.getShowMoreProgress(message)));
         }
-
         if (progress > 0f) loadGallery();
         requestLayout();
     }
-
 
     private void bindText() {
         final MessageObject message = this.message;
@@ -840,28 +801,27 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         final String postString = showTranslated ? owner.translatedText.text : owner.message;
         final ArrayList<TLRPC.MessageEntity> postEntities = showTranslated ? owner.translatedText.entities : owner.entities;
         boolean serviceLabel = TextUtils.isEmpty(postString) && owner.rich_message == null;
-
         int labelColorKey = serviceLabel && owner.media != null && !message.isMediaEmpty() ? mediaLabelColorKey(message, rawAlbum) : -1;
         ArrayList<TLRPC.MessageEntity> entities = postEntities != null ? postEntities : message.getEntities();
         if (entities == null) entities = owner.entities;
         SpannableStringBuilder previewText;
         if (!TextUtils.isEmpty(postString)) {
             previewText = formatEntitiesText(postString.replace('\n', ' '), entities, preview.getPaint(), resourcesProvider);
-            for (Object span : previewText.getSpans(0, previewText.length(), Object.class)) {
+        for (Object span : previewText.getSpans(0, previewText.length(), Object.class)) {
                 if (span instanceof URLSpanMono || span instanceof TypefaceSpan || span instanceof CodeHighlighting.Span || span instanceof CodeHighlighting.ColorSpan || span instanceof QuoteSpan || span instanceof QuoteSpan.QuoteStyleSpan || span instanceof ParagraphStyle) {
-                    previewText.removeSpan(span);
-                } else if (span instanceof org.telegram.ui.Components.TypefaceSpan || span instanceof StyleSpan && ((StyleSpan) span).getStyle() == Typeface.BOLD) {
-                    previewText.removeSpan(span);
-                } else if (span instanceof TextStyleSpan && ((TextStyleSpan) span).isBold()) {
-                    final int start = previewText.getSpanStart(span), end = previewText.getSpanEnd(span), flags = previewText.getSpanFlags(span);
-                    final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun(((TextStyleSpan) span).getTextStyleRun());
-                    run.flags &= ~TextStyleSpan.FLAG_STYLE_BOLD;
-                    previewText.removeSpan(span);
-                    if (run.flags != 0) {
-                        previewText.setSpan(new TextStyleSpan(run), start, end, flags);
-                    }
+                previewText.removeSpan(span);
+            } else if (span instanceof org.telegram.ui.Components.TypefaceSpan || span instanceof StyleSpan && ((StyleSpan) span).getStyle() == Typeface.BOLD) {
+                previewText.removeSpan(span);
+            } else if (span instanceof TextStyleSpan && ((TextStyleSpan) span).isBold()) {
+                final int start = previewText.getSpanStart(span), end = previewText.getSpanEnd(span), flags = previewText.getSpanFlags(span);
+                final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun(((TextStyleSpan) span).getTextStyleRun());
+                run.flags &= ~TextStyleSpan.FLAG_STYLE_BOLD;
+                previewText.removeSpan(span);
+                if (run.flags != 0) {
+                    previewText.setSpan(new TextStyleSpan(run), start, end, flags);
                 }
             }
+        }
             if (!serviceLabel && message.caption != null && !hasAnyPicture(message, rawAlbum)) {
                 previewText.insert(0, Emoji.replaceEmoji(captionEmoji(message), preview.getPaint().getFontMetricsInt(), false));
             }
@@ -870,7 +830,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
         CharSequence previewHighlighted = previewText;
         if (highlighted != null && !highlighted.isEmpty()) {
-
             int index = previewText.toString().toLowerCase().indexOf(highlighted.get(0));
             if (index > 40) {
                 int start = index - 20;
@@ -903,8 +862,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 }
                 if (owner.rich_message != null) {
                     styleLinks(bodyBuilder, resourcesProvider);
-                }
             }
+        }
         }
         bodyBuilder = appendWebPageAndButtons(bodyBuilder, owner, body.getPaint(), resourcesProvider);
         CharSequence bodyText = bodyBuilder;
@@ -917,7 +876,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         body.setAlpha(1f);
     }
 
-
     private void readTranslation() {
         final TLRPC.Message owner = message.messageOwner;
         translateState = host != null ? host.getTranslateState(message) : NewsTranslator.STATE_NONE;
@@ -927,19 +885,17 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         if (!showingTranslation && translateState == NewsTranslator.STATE_TRANSLATED) translateState = NewsTranslator.STATE_NONE;
     }
 
-
     private static CharSequence translatedFromText(String code, String name) {
         if (name == null) return LocaleController.getString(R.string.NewsTranslated);
         final boolean[] genitive = new boolean[1];
-        final String inGenitive = TranslateAlert2.appLanguageName(code, null, genitive);
+        final String inGenitive = TranslateAlert2.languageName(code, null, genitive);
         if (genitive[0] && inGenitive != null) return LocaleController.formatString(R.string.NewsTranslatedFrom, inGenitive);
         return LocaleController.formatString(R.string.NewsTranslatedFromOther, name);
     }
 
-
     private static String languageName(String code) {
         if (code == null || NewsTranslator.UNKNOWN.equals(code)) return null;
-        String name = TranslateAlert2.appLanguageName(code);
+        String name = TranslateAlert2.languageName(code);
         return name == null ? null : TranslateAlert2.capitalFirst(name);
     }
 
@@ -954,21 +910,16 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return sb;
     }
 
-
     private void bindTranslateLabels() {
         final int state = translateState;
         final String name = languageName(translateFrom);
-
         CharSequence tag = null;
         if (state == NewsTranslator.STATE_TRANSLATING) tag = LocaleController.getString(R.string.NewsTranslatingShort);
         else if (state == NewsTranslator.STATE_TRANSLATED) tag = name != null ? name : "";
         translateTag.setLoading(state == NewsTranslator.STATE_TRANSLATING);
-
         translateTag.setText(tag == null ? null : withTranslateIcon(tag, translateTag.getPaint(), dp(1), 0));
-
         tagAccent = state == NewsTranslator.STATE_TRANSLATED ? 1f : 0f;
         translateTag.setVisibility(tag == null ? GONE : VISIBLE);
-
         CharSequence line = null;
         int lineIconColor = 0;
         if (state == NewsTranslator.STATE_TRANSLATING) {
@@ -983,7 +934,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             int from = sb.length();
             sb.append(action);
             if (state == NewsTranslator.STATE_ORIGINAL) {
-
                 lineIconColor = Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, resourcesProvider);
             }
             sb.setSpan(new ClickableSpan() {
@@ -1000,18 +950,15 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         translateLine.setLoading(state == NewsTranslator.STATE_TRANSLATING);
         CharSequence lineText = line == null ? null : withTranslateIcon(line, translateLine.getPaint(), 0, lineIconColor);
         if (lineIconColor != 0 && lineText instanceof Spannable) {
-
             Spannable sp = (Spannable) lineText;
             for (ClickableSpan span : sp.getSpans(0, sp.length(), ClickableSpan.class)) {
                 sp.setSpan(span, 0, sp.getSpanEnd(span), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
-
         if (!android.text.TextUtils.equals(translateLine.getText(), lineText == null ? "" : lineText)) translateLine.clear();
         translateLine.setText(lineText);
         translateLine.setVisibility(line == null ? GONE : VISIBLE);
     }
-
 
     public void updateTranslation(boolean animated) {
         if (message == null) return;
@@ -1068,7 +1015,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 invalidate();
             }
         });
-
         final boolean appearing = lineAppearing || tagAppearing;
         swapAnimator.setDuration(appearing ? 380 : 320);
         swapAnimator.setInterpolator(appearing ? CubicBezierInterpolator.DEFAULT : CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -1095,21 +1041,17 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
     }
 
-
     private float swapping(float from, float to) {
         return swapT >= 1f ? to : lerp(from, to, swapT);
     }
-
 
     private float fadeIn(int ghost) {
         return swapT >= 1f || ghosts[ghost] == null ? 1f : swapT;
     }
 
-
     private static class Ghost {
         final View view;
         final android.graphics.Bitmap bitmap;
-
         boolean clip;
         final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         float alpha;
@@ -1122,7 +1064,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         static Ghost of(View view) {
             if (view.getVisibility() != VISIBLE || view.getAlpha() <= 0f) return null;
             final int w = view.getWidth(), h = view.getHeight();
-
             if (w <= 0 || h <= 0 || (long) w * h > 4_000_000L) return null;
             try {
                 android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
@@ -1153,7 +1094,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
     }
 
-
     private static class TranslateLabel extends LinkSpanDrawable.LinksTextView {
         private final Theme.ResourcesProvider resourcesProvider;
         private final int colorKey;
@@ -1175,7 +1115,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
         private float accent;
 
-
         void setAccent(float accent) {
             if (this.accent == accent) return;
             this.accent = accent;
@@ -1190,11 +1129,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
-
             if (getVisibility() != VISIBLE || getAlpha() < .5f) {
                 if (event.getAction() == MotionEvent.ACTION_DOWN) return false;
             }
-
             if (event.getAction() == MotionEvent.ACTION_DOWN && hit((int) event.getX(), (int) event.getY()) != null && getParent() != null) {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
@@ -1208,23 +1145,19 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
 
         @Override protected void onDraw(Canvas canvas) {
-
             if (accent > 0f) applyColor();
             if (loading) {
                 final int color = Theme.getColor(colorKey, resourcesProvider);
                 if (shimmer == null || shimmerColor != color) {
                     shimmerColor = color;
-
                     final int light = ColorUtils.blendARGB(color, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), .75f);
                     shimmer = new android.graphics.LinearGradient(0, 0, 1, 0, new int[] {color, light, color}, null, android.graphics.Shader.TileMode.CLAMP);
                 }
                 final float w = Math.max(1, getWidth()), band = dp(48);
-
                 final float ph = Math.min(1f, (android.os.SystemClock.uptimeMillis() % 1700L) / 1100f);
                 shimmerMatrix.setScale(band, 1f);
                 shimmerMatrix.postTranslate(-band + (w + band) * ph, 0);
                 shimmer.setLocalMatrix(shimmerMatrix);
-
                 if (shimmerPaint == null) {
                     shimmerPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                     shimmerPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN));
@@ -1244,7 +1177,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             super.onDraw(canvas);
         }
     }
-
 
     private static String formatPostDate(int date) {
         long age = System.currentTimeMillis() / 1000 - date;
@@ -1324,8 +1256,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             styleLinks(out, resourcesProvider);
             return out;
         } else if (owner.media instanceof TLRPC.TL_messageMediaWebPage) {
-            TLRPC.WebPage webPage = ((TLRPC.TL_messageMediaWebPage) owner.media).webpage;
-            if (webPage instanceof TLRPC.TL_webPage && !TextUtils.isEmpty(webPage.title)) {
+            TLGen_WebPage webPage = ((TLRPC.TL_messageMediaWebPage) owner.media).webpage;
+            if (webPage instanceof TLGen_WebPage_webPage && !TextUtils.isEmpty(webPage.title)) {
                 CharSequence replaced = Emoji.replaceEmoji(webPage.title, preview.getPaint().getFontMetricsInt(), false);
                 SpannableStringBuilder wp = replaced instanceof SpannableStringBuilder ? (SpannableStringBuilder) replaced : new SpannableStringBuilder(replaced);
                 if (!TextUtils.isEmpty(webPage.url)) {
@@ -1360,7 +1292,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 out.append("\u2022 ").append(formatEntitiesText(answer.text.text, answer.text.entities, paint, resourcesProvider));
                 if (mediaPoll.results != null && mediaPoll.results.results != null && totalVoters > 0) {
                     for (int j = 0; j < mediaPoll.results.results.size(); j++) {
-                        TLRPC.PollAnswerVoters voter = mediaPoll.results.results.get(j);
+                        TLGen_PollAnswerVoters voter = mediaPoll.results.results.get(j);
                         if (voter != null && Arrays.equals(voter.option, answer.option)) {
                             int pct = Math.round(voter.voters * 100f / totalVoters);
                             out.append(" \u2014 ").append(String.valueOf(pct)).append('%');
@@ -1383,7 +1315,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
         if (mediaToDo.todo.list != null) {
             for (int i = 0; i < mediaToDo.todo.list.size(); i++) {
-                TLRPC.TodoItem item = mediaToDo.todo.list.get(i);
+                TLGen_TodoItem item = mediaToDo.todo.list.get(i);
                 if (item == null || item.title == null || TextUtils.isEmpty(item.title.text)) continue;
                 if (out.length() > 0) out.append('\n');
                 out.append("\u2610 ").append(formatEntitiesText(item.title.text, item.title.entities, paint, resourcesProvider));
@@ -1409,8 +1341,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private static SpannableStringBuilder appendWebPageAndButtons(SpannableStringBuilder out, TLRPC.Message owner, TextPaint paint, Theme.ResourcesProvider resourcesProvider) {
         boolean appendedLinks = false;
         if (owner.media instanceof TLRPC.TL_messageMediaWebPage) {
-            TLRPC.WebPage webPage = ((TLRPC.TL_messageMediaWebPage) owner.media).webpage;
-            if (webPage instanceof TLRPC.TL_webPage && (!TextUtils.isEmpty(webPage.title) || !TextUtils.isEmpty(webPage.description))) {
+            TLGen_WebPage webPage = ((TLRPC.TL_messageMediaWebPage) owner.media).webpage;
+            if (webPage instanceof TLGen_WebPage_webPage && (!TextUtils.isEmpty(webPage.title) || !TextUtils.isEmpty(webPage.description))) {
                 if (out == null) out = new SpannableStringBuilder();
                 if (out.length() > 0) out.append("\n\n");
                 int quoteStart = out.length();
@@ -1481,7 +1413,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return color != null ? color.getColor(0, resourcesProvider) : Theme.getColor(Theme.keys_avatar_nameInMessage[0], resourcesProvider);
     }
 
-
     private void applyThumbnailRadii(boolean uniform) {
         int r = dp(8);
         if (!uniform) {
@@ -1500,7 +1431,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         while (galleryImages.size() < media.size()) {
             BackupImageView image = new GalleryImage(getContext());
             image.setRoundRadius(dp(10));
-
             image.getImageReceiver().setCrossfadeAlpha((byte) 2);
             image.getImageReceiver().setDelegate((receiver, set, thumb, memCache) -> {
                 if (set && !thumb && progress >= 1f) post(this::requestLayout);
@@ -1523,16 +1453,17 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             ((DurationLabel) duration).reset();
             duration.setText(text);
             duration.setVisibility(TextUtils.isEmpty(text) ? GONE : VISIBLE);
-
-            ((GalleryImage) image).setVideo(visible && media.get(i).isVideo() && !canAutoplay(media.get(i)));
+            final boolean auto = visible && canAutoplay(media.get(i));
+            ((GalleryImage) image).setVideo(visible && media.get(i).isVideo() && !auto);
+            ((GalleryImage) image).setAutoplayMessage(currentAccount, auto ? media.get(i) : null);
         }
         AndroidUtilities.cancelRunOnUIThread(videoTicker);
     }
 
-
     private static class GalleryImage extends BackupImageView {
         private boolean video;
-
+        private int account;
+        private MessageObject autoplayMessage;
         private float playProgress = 1f;
         private final Paint circlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final org.telegram.ui.Components.MediaActionDrawable playIcon = new org.telegram.ui.Components.MediaActionDrawable();
@@ -1551,6 +1482,16 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
         }
 
+        void setAutoplayMessage(int account, MessageObject message) {
+            this.account = account;
+            if (this.autoplayMessage != message) {
+                this.autoplayMessage = message;
+                if (message == null) {
+                    org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+                }
+            }
+        }
+
         void setPlayProgress(float progress) {
             if (playProgress != progress) {
                 playProgress = progress;
@@ -1558,8 +1499,23 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             }
         }
 
+        @Override protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+        }
+
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            if (!video && autoplayMessage != null && !org.telegram.ui.PhotoViewer.isPlayingMessage(autoplayMessage)) {
+                final org.telegram.ui.Components.AnimatedFileDrawable animation = getImageReceiver().getAnimation();
+                if (animation != null) {
+                    org.telegram.ui.Components.ChatAutoplayCaptions.draw(this, canvas, account, autoplayMessage, animation, getImageReceiver(), 34);
+                } else {
+                    org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+                }
+            } else {
+                org.telegram.ui.Components.ChatAutoplayCaptions.unbind(this);
+            }
             if (!video || playProgress <= 0f) return;
             final int cx = getWidth() / 2, cy = getHeight() / 2, r = dp(22);
             final float scale = lerp(.5f, 1f, playProgress);
@@ -1574,10 +1530,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         }
     }
 
-
     private static class DurationLabel extends TextView {
         private static final long CROSSFADE = 220;
-
         private String remaining;
         private boolean live, suppressLayout;
         private float liveProgress;
@@ -1592,12 +1546,10 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             backgroundPaint.setColor(0x80000000);
         }
 
-
         void reset() {
             setLive(false, false);
             remaining = null;
         }
-
 
         void setRemaining(String text) {
             if (!TextUtils.equals(remaining, text)) {
@@ -1630,7 +1582,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             liveAnimator.start();
         }
 
-
         void copyFrom(DurationLabel other) {
             if (liveAnimator != null) liveAnimator.cancel();
             liveAnimator = null;
@@ -1660,7 +1611,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             int width = (int) Math.ceil(Math.max(plainWidth(), liveWidth(remaining)));
             setMeasuredDimension(width, MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightMeasureSpec) : dp(16));
         }
-
 
         @Override protected void onDraw(Canvas canvas) {
             final android.text.TextPaint paint = textPaint();
@@ -1698,12 +1648,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     }
     private final Runnable videoTicker = this::tickVideos;
 
-
     private void tickVideos() {
         AndroidUtilities.cancelRunOnUIThread(videoTicker);
         if (!isAttachedToWindow() || !galleryLoaded) return;
-
-
         if (!videosPlaying) return;
         boolean any = false;
         for (int i = 0; i < media.size() && i < galleryImages.size(); i++) {
@@ -1720,25 +1667,23 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-
         updateTranslation(false);
         if (galleryLoaded) tickVideos();
+        botVerification.attach();
     }
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         cancelSwap();
         AndroidUtilities.cancelRunOnUIThread(videoTicker);
+        botVerification.detach();
     }
-
 
     private void loadGallery() {
         if (galleryLoaded || media.isEmpty()) return;
         galleryLoaded = true;
         if (galleryFilters.length != media.size()) galleryFilters = new String[media.size()];
         for (int i = 0; i < media.size(); i++) {
-
-
             galleryFilters[i] = galleryFilter();
             MessageObject item = media.get(i);
             if (canAutoplay(item)) {
@@ -1755,7 +1700,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         tickVideos();
     }
 
-
     private boolean videosPlaying;
 
     private void updateVideoPlayback() {
@@ -1767,11 +1711,13 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             ImageReceiver receiver = galleryImages.get(i).getImageReceiver();
             receiver.setAllowStartAnimation(play);
             if (play) receiver.startAnimation();
-            else receiver.stopAnimation();
+            else {
+                receiver.stopAnimation();
+                org.telegram.ui.Components.ChatAutoplayCaptions.unbind(galleryImages.get(i));
+            }
         }
         tickVideos();
     }
-
 
     private boolean canAutoplay(MessageObject message) {
         return (message.isVideo() && !message.isRoundVideo() && SharedConfig.isAutoplayVideo()
@@ -1795,7 +1741,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             message.strippedThumb, document.size, null, message, 0);
         if (play) receiver.startAnimation();
     }
-
 
     public int getGalleryIndexAt(float x, float y) {
         if (progress < 1f || gallery.getVisibility() != VISIBLE || y < gallery.getTop() || y > gallery.getBottom()) return -1;
@@ -1825,7 +1770,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     private int galleryEnd() {
         return LocaleController.isRTL ? expandedColumn() : dp(14);
     }
-
 
     private void measureGallery(int columnWidth) {
         int count = media.size();
@@ -1860,14 +1804,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float p = progress;
         int unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
 
-
         int available = width - (hasThumbnail ? dp(40) + mediaWidth() : dp(25));
         int column = width - expandedColumn() - dp(14);
         int dateWidth = (int) Math.ceil(date.getPaint().measureText(date.getText().toString()));
         views.measure(unspecified, unspecified);
         date.measure(unspecified, unspecified);
         int viewsWidth = views.getVisibility() == GONE ? 0 : views.getMeasuredWidth() + dp(10);
-
         translateTag.measure(MeasureSpec.makeMeasureSpec(dp(140), MeasureSpec.AT_MOST), unspecified);
         tagWNow = swapping(fromTagW, translateTag.getVisibility() == GONE ? 0 : translateTag.getMeasuredWidth() + dp(6));
         float scale = titleScale();
@@ -1880,7 +1822,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         compactPreviewTop = dp(10) + compactHeaderH + dp(5);
         int expandedHeaderH = Math.max(dp(20), Math.max(title.getMeasuredHeight(), Math.max(date.getMeasuredHeight(), views.getMeasuredHeight())));
         expandedBodyTop = dp(12) + expandedHeaderH + dp(4);
-
         translateLine.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.AT_MOST), unspecified);
         lineFullH = translateLine.getVisibility() == GONE ? 0 : translateLine.getMeasuredHeight() + dp(6);
         lineHNow = swapping(fromLineH, lineFullH);
@@ -1890,9 +1831,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         preview.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), unspecified);
         previewHNow = swapping(fromPreviewH, preview.getMeasuredHeight());
         int half = (dp(72) - dp(2)) / 2;
-
         compactHeight = Math.max(compactPreviewTop + Math.round(previewHNow) + dp(11), hasThumbnail ? dp(94) : 0);
-
 
         body.measure(MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY), unspecified);
         bodyFullHeight = hasBody ? body.getMeasuredHeight() : 0;
@@ -1910,7 +1849,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         int contentBottom = expandedBodyTop + (hasBody ? bodyVisible + moreHeight : 0);
         if (galleryHeight > 0) contentBottom = galleryTop(bodyVisible + moreHeight) + galleryHeight;
         expandedHeight = Math.max(dp(12 + expandedAvatarDp() + 12), contentBottom + dp(12));
-
 
         int avatarSize = dp(expandedAvatarDp());
         avatar.measure(MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarSize, MeasureSpec.EXACTLY));
@@ -1936,14 +1874,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         return lerp(13f / 15f, 1f, progress);
     }
 
-
     private void place(View view, float x, float y, float scale) {
         int w = view.getMeasuredWidth(), h = view.getMeasuredHeight();
         view.setPivotX(LocaleController.isRTL ? w : 0);
         view.setPivotY(0);
         view.setScaleX(scale);
         view.setScaleY(scale);
-
         float fx = LocaleController.isRTL ? getMeasuredWidth() - x - w : x;
         int left = (int) Math.floor(fx), top = (int) Math.floor(y);
         view.layout(left, top, left + w, top + h);
@@ -1977,17 +1913,14 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         title.setTextColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), nameColor, p));
         float titleX = lerp(compactTitleX, expColumn, p);
         place(title, titleX, headerCY - title.getMeasuredHeight() * scale / 2f, scale);
-
         float tagScale = 1f, tagIn = fadeIn(2);
         if (tagAppearing && swapT < 1f) {
-
             tagScale = lerp(.6f, 1f, swapT);
             tagIn = range(swapT, 0f, .6f);
         }
         final int tagH = translateTag.getMeasuredHeight(), tagW = translateTag.getMeasuredWidth();
         place(translateTag, titleX + titleWidth + dp(6), headerCY - tagH * tagScale / 2f, tagScale);
         if (swapT < 1f) {
-
             int room = (int) Math.ceil(Math.max(0f, tagWNow - dp(6)) / tagScale);
             if (LocaleController.isRTL) tagClip.set(tagW - room, 0, tagW, tagH);
             else tagClip.set(0, 0, room, tagH);
@@ -2002,7 +1935,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         float dateX = lerp(compactTitleX + titleWidth + dp(6) + tagWNow, width - dp(14) - date.getMeasuredWidth(), p);
         float dateY = headerCY - date.getMeasuredHeight() / 2f;
         place(date, dateX, dateY, 1f);
-
         float viewsScale = lerp(.7f, 1f, p);
         place(views, dateX - dp(10) - views.getMeasuredWidth(), dateY + (date.getMeasuredHeight() - views.getMeasuredHeight()) / 2f, 1f);
         views.setPivotX(LocaleController.isRTL ? 0 : views.getMeasuredWidth());
@@ -2011,7 +1943,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         views.setScaleY(viewsScale);
         views.setAlpha(p);
 
-
         float textX = lerp(dp(14), expColumn, p), textY = lerp(compactPreviewTop, expandedBodyTop, p);
         float previewLeaving = range(p, 0f, .6f), bodyAlpha = range(p, .3f, 1f);
         place(preview, textX, textY, lerp(1f, (float) bodyTextSize() / previewTextSize(), p));
@@ -2019,10 +1950,8 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         preview.setAlpha(previewAlpha * (1f - previewLeaving) * fadeIn(0));
         if (ghosts[0] != null) ghosts[0].alpha = previewAlpha * (1f - previewLeaving) * (1f - swapT);
         float bodyScale = lerp((float) previewTextSize() / bodyTextSize(), 1f, p);
-
         float lineY = lerp(compactPreviewTop, expandedLineTop, p), lineAlpha = fadeIn(3);
         if (lineAppearing && swapT < 1f) {
-
             lineY -= (lineFullH - lineHNow) * bodyScale;
             lineAlpha = range(swapT, .2f, 1f);
         }
@@ -2045,15 +1974,12 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         gallery.layout(0, galleryTop, width, galleryTop + gallery.getMeasuredHeight());
         boolean galleryVisible = p > 0 && !media.isEmpty();
         gallery.setVisibility(galleryVisible ? VISIBLE : INVISIBLE);
-
         if (galleryVisible) loadGallery();
         for (int i = 0; i < galleryImages.size(); i++) {
             DurationLabel landedTime = (DurationLabel) galleryDurations.get(i);
             boolean landed = i < mediaCount && isLanded(i);
             if (i < mediaCount && i < durations.length && landed != landedTimes[i]) {
                 landedTimes[i] = landed;
-
-
                 if (!landed) {
                     ((DurationLabel) durations[i]).copyFrom(landedTime);
                     ((DurationLabel) durations[i]).setLive(false, true);
@@ -2064,12 +1990,9 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
                 }
             }
             if (!videosPlaying && i >= mediaCount) landedTime.setLive(false, true);
-
             galleryImages.get(i).setAlpha(i < mediaCount ? (isLanded(i) ? 1f : 0f) : p);
-
             galleryDurations.get(i).setAlpha(i < mediaCount ? (isLanded(i) ? 1f : 0f) : p);
         }
-
 
         boolean uniform = p > 0 || mediaCount < 3;
         if (uniform != radiiUniform) applyThumbnailRadii(radiiUniform = uniform);
@@ -2095,8 +2018,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
             thumbnail.setAlpha(isLanded(i) ? 0f : 1f);
             thumbnail.setPlayProgress(range(p, .2f, 1f));
         }
-
-
         float inset = lerp(dp(4), dp(6), p);
         for (int i = 0; i < durations.length; i++) {
             TextView duration = durations[i];
@@ -2169,7 +2090,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
 
     private boolean drawingScrim, scrimHidden;
 
-
     @Override
     public void setScrimHidden(boolean hidden) {
         if (scrimHidden == hidden) return;
@@ -2180,7 +2100,6 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
     public boolean isScrimHidden() {
         return scrimHidden;
     }
-
 
     @Override
     public void drawScrim(Canvas canvas, float progress) {

@@ -17,7 +17,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -88,15 +88,15 @@ public class FGBadgeEditActivity extends BaseCGPreferencesEntry {
 
     private String name() {
         final TLObject object = object();
-        if (object instanceof TLRPC.User) return UserObject.getUserName((TLRPC.User) object);
-        if (object instanceof TLRPC.Chat) return ((TLRPC.Chat) object).title;
+        if (object instanceof TLGen_User) return UserObject.getUserName((TLGen_User) object);
+        if (object instanceof TLGen_Chat) return ((TLGen_Chat) object).title;
         return !TextUtils.isEmpty(savedName) ? savedName : !TextUtils.isEmpty(savedUsername) ? "@" + savedUsername : String.valueOf(peer);
     }
 
     private String username() {
         final TLObject object = object();
-        final String known = object instanceof TLRPC.User ? UserObject.getPublicUsername((TLRPC.User) object)
-                : object instanceof TLRPC.Chat ? ChatObject.getPublicUsername((TLRPC.Chat) object) : null;
+        final String known = object instanceof TLGen_User ? UserObject.getPublicUsername((TLGen_User) object)
+                : object instanceof TLGen_Chat ? ChatObject.getPublicUsername((TLGen_Chat) object) : null;
         return known != null ? known : savedUsername;
     }
 

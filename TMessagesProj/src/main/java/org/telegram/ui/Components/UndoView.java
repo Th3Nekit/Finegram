@@ -61,6 +61,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -355,7 +356,6 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
         setLayerColorKey("Oval", Theme.key_undo_infoColor, false);
     }
 
-
     private final ArrayList<String> layerColorNames = new ArrayList<>();
     private final ArrayList<Integer> layerColorKeys = new ArrayList<>();
     private final ArrayList<Boolean> layerColorOpaque = new ArrayList<>();
@@ -412,7 +412,6 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
     public void setColors(int background, int text) {
         customColors = true;
         Theme.setDrawableColor(backgroundDrawable, background);
-
         ThemeBind.clear(infoTextView);
         ThemeBind.linkTextColor(infoTextView, Theme.key_undo_cancelColor, resourcesProvider);
         ThemeBind.clear(subinfoTextView);
@@ -626,8 +625,8 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 icon = R.raw.ic_admin;
                 timeLeft = 4000;
             } else if (action == ACTION_VOIP_INVITED) {
-                TLRPC.User user = (TLRPC.User) infoObject;
-                TLRPC.Chat chat = (TLRPC.Chat) infoObject2;
+                TLGen_User user = (TLGen_User) infoObject;
+                TLGen_Chat chat = (TLGen_Chat) infoObject2;
                 if (ChatObject.isChannelOrGiga(chat)) {
                     infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipChannelInvitedUser", R.string.VoipChannelInvitedUser, UserObject.getFirstName(user)));
                 } else {
@@ -642,16 +641,16 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 avatarImageView.setVisibility(VISIBLE);
                 timeLeft = 3000;
             } else if (action == ACTION_VOIP_USER_JOINED) {
-                TLRPC.Chat currentChat = (TLRPC.Chat) infoObject2;
-                if (infoObject instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) infoObject;
+                TLGen_Chat currentChat = (TLGen_Chat) infoObject2;
+                if (infoObject instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) infoObject;
                     if (ChatObject.isChannelOrGiga(currentChat)) {
                         infoText = AndroidUtilities.replaceTags(LocaleController.formatString(R.string.VoipChannelUserJoined, UserObject.getFirstName(user)));
                     } else {
                         infoText = AndroidUtilities.replaceTags(LocaleController.formatString(R.string.VoipChatUserJoined, UserObject.getFirstName(user)));
                     }
-                } else if (infoObject instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                } else if (infoObject instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     if (ChatObject.isChannelOrGiga(currentChat)) {
                         infoText = AndroidUtilities.replaceTags(LocaleController.formatString(R.string.VoipChannelChatJoined, chat.title));
                     } else {
@@ -672,18 +671,18 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 AvatarDrawable avatarDrawable = new AvatarDrawable();
                 avatarDrawable.setTextSize(AndroidUtilities.dp(12));
                 String name;
-                if (infoObject instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) infoObject;
+                if (infoObject instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) infoObject;
                     avatarDrawable.setInfo(currentAccount, user);
                     avatarImageView.setForUserOrChat(user, avatarDrawable);
                     name = ContactsController.formatName(user.first_name, user.last_name);
                 } else {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     avatarDrawable.setInfo(currentAccount, chat);
                     avatarImageView.setForUserOrChat(chat, avatarDrawable);
                     name = chat.title;
                 }
-                TLRPC.Chat currentChat = (TLRPC.Chat) infoObject2;
+                TLGen_Chat currentChat = (TLGen_Chat) infoObject2;
                 if (ChatObject.isChannelOrGiga(currentChat)) {
                     infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipChannelUserChanged", R.string.VoipChannelUserChanged, name));
                 } else {
@@ -709,23 +708,23 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                     infoTextView.setMovementMethod(null);
                     setOnClickListener(v -> {
                         hide(true, 1);
-                        TLRPC.TL_payments_getPaymentReceipt req = new TLRPC.TL_payments_getPaymentReceipt();
+                        TLMethod_payments_getPaymentReceipt req = new TLMethod_payments_getPaymentReceipt();
                         req.msg_id = message.id;
                         req.peer = parentFragment.getMessagesController().getInputPeer(message.peer_id);
                         parentFragment.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (response instanceof TLRPC.PaymentReceipt) {
-                                parentFragment.presentFragment(new PaymentFormActivity((TLRPC.PaymentReceipt) response));
+                            if (response instanceof TLGen_payments_PaymentReceipt) {
+                                parentFragment.presentFragment(new PaymentFormActivity((TLGen_payments_PaymentReceipt) response));
                             }
                         }), ConnectionsManager.RequestFlagFailOnServerErrors);
                     });
                 }
             } else if (action == ACTION_VOIP_MUTED) {
                 String name;
-                if (infoObject instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) infoObject;
+                if (infoObject instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) infoObject;
                     name = UserObject.getFirstName(user);
                 } else {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     name = chat != null ? chat.title : " ";
                 }
                 infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipGroupUserCantNowSpeak", R.string.VoipGroupUserCantNowSpeak, name));
@@ -734,11 +733,11 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 timeLeft = 3000;
             } else if (action == ACTION_VOIP_MUTED_FOR_YOU) {
                 String name;
-                if (infoObject instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) infoObject;
+                if (infoObject instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) infoObject;
                     name = UserObject.getFirstName(user);
-                } else if (infoObject instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                } else if (infoObject instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     name = chat.title;
                 } else {
                     name = "";
@@ -749,11 +748,11 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 timeLeft = 3000;
             } else if (action == ACTION_VOIP_UNMUTED) {
                 String name;
-                if (infoObject instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) infoObject;
+                if (infoObject instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) infoObject;
                     name = UserObject.getFirstName(user);
                 } else {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     name = chat.title;
                 }
                 infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipGroupUserCanNowSpeak", R.string.VoipGroupUserCanNowSpeak, name));
@@ -761,8 +760,8 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 icon = R.raw.voip_unmuted;
                 timeLeft = 3000;
             } else if (action == ACTION_VOIP_CAN_NOW_SPEAK) {
-                if (infoObject instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                if (infoObject instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipGroupYouCanNowSpeakIn", R.string.VoipGroupYouCanNowSpeakIn, chat.title));
                 } else {
                     infoText = AndroidUtilities.replaceTags(LocaleController.getString(R.string.VoipGroupYouCanNowSpeak));
@@ -771,7 +770,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 icon = R.raw.voip_allow_talk;
                 timeLeft = 3000;
             } else if (action == ACTION_VOIP_SOUND_MUTED) {
-                TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                TLGen_Chat chat = (TLGen_Chat) infoObject;
                 if (ChatObject.isChannelOrGiga(chat)) {
                     infoText = AndroidUtilities.replaceTags(LocaleController.getString(R.string.VoipChannelSoundMuted));
                 } else {
@@ -781,7 +780,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 icon = R.raw.ic_mute;
                 timeLeft = 3000;
             } else if (action == ACTION_VOIP_SOUND_UNMUTED) {
-                TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                TLGen_Chat chat = (TLGen_Chat) infoObject;
                 if (ChatObject.isChannelOrGiga(chat)) {
                     infoText = AndroidUtilities.replaceTags(LocaleController.getString(R.string.VoipChannelSoundUnmuted));
                 } else {
@@ -816,11 +815,11 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 infoText = builder;
             } else if (action == ACTION_VOIP_UNMUTED_FOR_YOU) {
                 String name;
-                if (infoObject instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) infoObject;
+                if (infoObject instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) infoObject;
                     name = UserObject.getFirstName(user);
                 } else {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     name = chat.title;
                 }
                 infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipGroupUserCanNowSpeakForYou", R.string.VoipGroupUserCanNowSpeakForYou, name));
@@ -829,11 +828,11 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 timeLeft = 3000;
             } else if (action == ACTION_VOIP_REMOVED || action == ACTION_VOIP_KICKED) {
                 String name;
-                if (infoObject instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) infoObject;
+                if (infoObject instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) infoObject;
                     name = UserObject.getFirstName(user);
                 } else {
-                    TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                    TLGen_Chat chat = (TLGen_Chat) infoObject;
                     name = chat.title;
                 }
                 if (action == ACTION_VOIP_KICKED) {
@@ -845,7 +844,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 icon = R.raw.ic_ban;
                 timeLeft = 3000;
             } else if (action == ACTION_OWNER_TRANSFERED_CHANNEL || action == ACTION_OWNER_TRANSFERED_GROUP) {
-                TLRPC.User user = (TLRPC.User) infoObject;
+                TLGen_User user = (TLGen_User) infoObject;
                 if (action == ACTION_OWNER_TRANSFERED_CHANNEL) {
                     infoText = AndroidUtilities.replaceTags(LocaleController.formatString("EditAdminTransferChannelToast", R.string.EditAdminTransferChannelToast, UserObject.getFirstName(user)));
                 } else {
@@ -854,7 +853,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 subInfoText = null;
                 icon = R.raw.contact_check;
             } else if (action == ACTION_CONTACT_ADDED) {
-                TLRPC.User user = (TLRPC.User) infoObject;
+                TLGen_User user = (TLGen_User) infoObject;
                 infoText = LocaleController.formatString("NowInContacts", R.string.NowInContacts, UserObject.getFirstName(user));
                 subInfoText = null;
                 icon = R.raw.contact_check;
@@ -870,7 +869,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                         infoText = LocaleController.getString(R.string.MainProfileVideoSetHint);
                     }
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(-did);
                     if (ChatObject.isChannel(chat) && !chat.megagroup) {
                         if (infoObject == null) {
                             infoText = LocaleController.getString(R.string.MainChannelProfilePhotoSetHint);
@@ -927,7 +926,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                         dialogId = encryptedChat.user_id;
                     }
                     if (DialogObject.isUserDialog(dialogId)) {
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                         String name = UserObject.getFirstName(user);
                         if (UserObject.isUserSelf(user)) {
                             name = LocaleController.getString(R.string.SavedMessages);
@@ -940,7 +939,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                             infoText = AndroidUtilities.replaceTags(formatSpannable(R.string.FilterUserRemovedFrom, name, filterName));
                         }
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                         if (action == ACTION_ADDED_TO_FOLDER) {
                             infoText = AndroidUtilities.replaceTags(formatSpannable(R.string.FilterChatAddedToExisting, chat.title, filterName));
                         } else {
@@ -1054,7 +1053,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 layoutParams.topMargin = AndroidUtilities.dp(9);
                 infoTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             } else if (action == ACTION_AUTO_DELETE_ON) {
-                TLRPC.User user = (TLRPC.User) infoObject;
+                TLGen_User user = (TLGen_User) infoObject;
                 int ttl = (Integer) infoObject2;
                 subinfoTextView.setSingleLine(false);
                 String time = LocaleController.formatTTLString(ttl);
@@ -1129,10 +1128,10 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                         infoTextView.setText(AndroidUtilities.replaceTags(LocaleController.getString(R.string.InvLinkToSavedMessages)));
                     } else {
                         if (DialogObject.isChatDialog(did)) {
-                            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                             infoTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("InvLinkToGroup", R.string.InvLinkToGroup, chat.title)));
                         } else {
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                             infoTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("InvLinkToUser", R.string.InvLinkToUser, UserObject.getFirstName(user))));
                         }
                     }
@@ -1154,7 +1153,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                         leftImageView.setAnimation(R.raw.saved_messages, 30, 30);
                     } else {
                         if (DialogObject.isChatDialog(did)) {
-                            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                             TLRPC.TL_forumTopic topic = (TLRPC.TL_forumTopic) infoObject2;
                             String mfTitle = null;
                             if (ChatObject.isMonoForum(chat)) {
@@ -1167,7 +1166,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                                 infoTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("FwdMessagesToGroup", R.string.FwdMessagesToGroup, mfTitle != null ? mfTitle : (topic != null ? topic.title : chat.title))));
                             }
                         } else {
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                             if (count == 1) {
                                 infoTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("FwdMessageToUser", R.string.FwdMessageToUser, UserObject.getFirstName(user))));
                             } else {
@@ -1196,10 +1195,10 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                         leftImageView.setAnimation(R.raw.saved_messages, 30, 30);
                     } else {
                         if (DialogObject.isChatDialog(did)) {
-                            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                             infoTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("BackgroundToGroup", R.string.BackgroundToGroup, chat.title)));
                         } else {
-                            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                             infoTextView.setText(AndroidUtilities.replaceTags(LocaleController.formatString("BackgroundToUser", R.string.BackgroundToUser, UserObject.getFirstName(user))));
                         }
                         leftImageView.setAnimation(R.raw.forward, 30, 30);
@@ -1229,7 +1228,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
             }
         } else if (currentAction == ACTION_PROXIMITY_SET || currentAction == ACTION_PROXIMITY_REMOVED) {
             int radius = (Integer) infoObject;
-            TLRPC.User user = (TLRPC.User) infoObject2;
+            TLGen_User user = (TLGen_User) infoObject2;
 
             undoImageView.setVisibility(GONE);
             leftImageView.setVisibility(VISIBLE);
@@ -1281,7 +1280,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
             leftImageView.setProgress(0);
             leftImageView.playAnimation();
         } else if (currentAction == ACTION_QR_SESSION_ACCEPTED) {
-            TLRPC.TL_authorization authorization = (TLRPC.TL_authorization) infoObject;
+            TLGen_Authorization authorization = (TLGen_Authorization) infoObject;
 
             infoTextView.setText(LocaleController.getString(R.string.AuthAnotherClientOk));
             leftImageView.setAnimation(R.raw.contact_check, 36, 36);
@@ -1594,7 +1593,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 infoTextView.setText(LocaleController.getString(R.string.ChatsDeletedUndo));
             } else if (currentAction == ACTION_LEAVE) {
                 if (DialogObject.isChatDialog(did)) {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                     if (ChatObject.isMonoForum(chat)) {
                         infoTextView.setText(LocaleController.getString(R.string.MonoforumDeletedUndo));
                     } else if (ChatObject.isChannel(chat) && !chat.megagroup) {
@@ -1607,7 +1606,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
                 }
             } else {
                 if (DialogObject.isChatDialog(did)) {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                     if (ChatObject.isMonoForum(chat)) {
                         infoTextView.setText(LocaleController.getString(R.string.MonoforumDeletedUndo));
                     } else if (ChatObject.isChannel(chat) && !chat.megagroup) {
@@ -1801,7 +1800,6 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
     }
 
     float enterOffset;
-
 
     @Keep
     public float getEnterOffset() {

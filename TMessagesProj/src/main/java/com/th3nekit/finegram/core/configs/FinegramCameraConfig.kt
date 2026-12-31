@@ -71,6 +71,7 @@ object FinegramCameraConfig {
     var cameraControlButtonsRight by sharedPreferences.boolean("FG_CameraControlsRight", false)
     var cameraExposureIndex by sharedPreferences.int("FG_CameraExposureIndex", 0)
     var roundZoomScale by sharedPreferences.boolean("FG_RoundZoomScale", true)
+    var roundTelegramCamera by sharedPreferences.boolean("FG_RoundTelegramCamera", false)
     var smoothCameraModuleTransitions by sharedPreferences.boolean("FG_SmoothCameraTransitions", false)
     var roundCamLogicalDisabled by sharedPreferences.boolean("FG_RoundLogicalDisabled", false)
     var newCameraAudio by sharedPreferences.boolean("FG_NewCameraAudio", false)

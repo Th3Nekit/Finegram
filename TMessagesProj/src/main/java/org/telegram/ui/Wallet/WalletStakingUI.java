@@ -46,11 +46,9 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
 
-
 public class WalletStakingUI {
 
     private static DecimalFormat aprFormat;
-
 
     public static String formatApr(double apr) {
         if (aprFormat == null) {
@@ -60,12 +58,10 @@ public class WalletStakingUI {
         return aprFormat.format(Math.max(0, apr) * 100) + "%";
     }
 
-
     public static long yearly(long amount, double apr) {
         if (amount <= 0 || !(apr > 0) || Double.isInfinite(apr)) return 0;
         return BigDecimal.valueOf(amount).multiply(BigDecimal.valueOf(apr)).setScale(0, RoundingMode.HALF_UP).longValue();
     }
-
 
     public static CharSequence formatEstimate(long nanos) {
         if (nanos >= 1_000_000_000L) {
@@ -75,19 +71,16 @@ public class WalletStakingUI {
         return GramWallet.formatGramsWithUnit(nanos);
     }
 
-
     public static String formatIn(int seconds) {
         if (seconds <= 0) return getString(R.string.WalletStakingSoon);
         return LocaleController.formatString(R.string.WalletStakingInTime, LocaleController.formatTTLString(Math.max(60, seconds)));
     }
-
 
     public static long maxStake(long balance) {
         return Math.max(0, balance - GramWalletStaking.STAKE_GAS_RESERVE - GramWalletStaking.STAKE_ALL_RESERVE);
     }
 
     private static DecimalFormat groupedFormat;
-
 
     public static String formatGrouped(long nanos) {
         if (groupedFormat == null) {
@@ -96,7 +89,6 @@ public class WalletStakingUI {
         }
         return groupedFormat.format(BigDecimal.valueOf(nanos, 9));
     }
-
 
     public static CharSequence gramAmount(CharSequence amount, boolean recolor) {
         final SpannableStringBuilder sb = new SpannableStringBuilder("G ");
@@ -112,12 +104,13 @@ public class WalletStakingUI {
         final BottomSheet sheet = new BottomSheet(context, false, resourcesProvider);
         sheet.fixNavigationBar();
         final TL_wallet.walletStakingInfo info = GramWalletStaking.getInstance(currentAccount).getInfo();
-        final String apr = formatApr(info != null ? info.apr : 0);
 
         final LinearLayout layout = sheetLayout(context, R.string.WalletStakingTitle, resourcesProvider);
-        layout.addView(featureRow(context, R.drawable.outline_gram_24, getString(R.string.WalletStakingIntroEarn),
-                LocaleController.formatString(R.string.WalletStakingIntroEarnInfo, apr), resourcesProvider),
-                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 18));
+        if (info != null) {
+            layout.addView(featureRow(context, R.drawable.outline_gram_24, getString(R.string.WalletStakingIntroEarn),
+                    LocaleController.formatString(R.string.WalletStakingIntroEarnInfo, formatApr(info.apr)), resourcesProvider),
+                    LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 18));
+        }
         layout.addView(featureRow(context, R.drawable.menu_feature_withdrawals, getString(R.string.WalletStakingIntroWithdraw),
                 getString(R.string.WalletStakingIntroWithdrawInfo), resourcesProvider),
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 8));
@@ -134,7 +127,6 @@ public class WalletStakingUI {
         sheet.show();
     }
 
-
     public static void showPosition(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, Runnable onUnstake, Runnable onStakeMore) {
         final TL_wallet.walletStakingInfo info = GramWalletStaking.getInstance(currentAccount).getInfo();
         if (info == null) return;
@@ -146,15 +138,21 @@ public class WalletStakingUI {
         root.addView(layout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         final TableView table = new TableView(context, resourcesProvider);
-        final SpannableStringBuilder staked = new SpannableStringBuilder(gramAmount(formatGrouped(info.staked), false));
-        final CharSequence usd = GramWallet.getInstance(currentAccount).formatCurrency(info.staked);
-        if (!TextUtils.isEmpty(usd)) {
-            final int from = staked.length();
-            staked.append(" ≈").append(usd);
-            staked.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider), from, staked.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        table.addRow(getString(R.string.WalletStakingRowStaked), withCurrency(currentAccount, gramAmount(formatGrouped(info.staked), false), info.staked, resourcesProvider));
+        if (info.hasEarnedTotal()) {
+            final SpannableStringBuilder earned = new SpannableStringBuilder(gramAmount(formatProfit(info.earned_total, true), false));
+            if (info.earned_total > 0) {
+                earned.setSpan(new ForegroundColorSpanThemable(Theme.key_color_green, resourcesProvider), 1, earned.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            table.addRow(getString(R.string.WalletStakingRowEarned), withCurrency(currentAccount, earned, info.earned_total, resourcesProvider));
         }
-        table.addRow(getString(R.string.WalletStakingRowStaked), staked);
         table.addRow(getString(R.string.WalletStakingRowRate), LocaleController.formatString(R.string.WalletStakingRatePerYear, formatApr(info.apr)));
+        if (info.hasDailyProfit() && info.daily_profit > 0) {
+            table.addRow(getString(R.string.WalletStakingRowPerDay), forecast(currentAccount, info.daily_profit, resourcesProvider));
+        }
+        if (info.hasMonthlyProfit() && info.monthly_profit > 0) {
+            table.addRow(getString(R.string.WalletStakingRowPerMonth), forecast(currentAccount, info.monthly_profit, resourcesProvider));
+        }
         layout.addView(table, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 8, 0, 8, 0));
 
         final String note = info.halted ? getString(R.string.WalletStakingHalted) : info.deposits_closed ? getString(R.string.WalletStakingDepositsClosed) : null;
@@ -207,6 +205,31 @@ public class WalletStakingUI {
         sheet.show();
     }
 
+    private static CharSequence withCurrency(int currentAccount, CharSequence amount, long nanos, Theme.ResourcesProvider resourcesProvider) {
+        return withCurrency(currentAccount, amount, nanos, false, resourcesProvider);
+    }
+
+    private static CharSequence withCurrency(int currentAccount, CharSequence amount, long nanos, boolean manyZeros, Theme.ResourcesProvider resourcesProvider) {
+        final SpannableStringBuilder sb = new SpannableStringBuilder(amount);
+        final CharSequence usd = GramWallet.getInstance(currentAccount).formatCurrency(Math.abs(nanos), manyZeros);
+        if (!TextUtils.isEmpty(usd)) {
+            final int from = sb.length();
+            sb.append(" ≈").append(usd);
+            sb.setSpan(new ForegroundColorSpanThemable(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider), from, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return sb;
+    }
+
+    private static CharSequence forecast(int currentAccount, long nanos, Theme.ResourcesProvider resourcesProvider) {
+        return withCurrency(currentAccount, gramAmount(formatProfit(nanos, false), false), nanos, true, resourcesProvider);
+    }
+
+    public static String formatProfit(long nanos, boolean signed) {
+        final long abs = Math.abs(nanos);
+        final String value = abs >= 10_000_000L ? formatGrouped(abs) : GramWallet.formatGrams(abs);
+        if (nanos < 0) return "−" + value;
+        return signed && nanos > 0 ? "+" + value : value;
+    }
 
     private static LinearLayout sheetLayout(Context context, int titleRes, Theme.ResourcesProvider resourcesProvider) {
         final LinearLayout layout = new LinearLayout(context);
@@ -226,13 +249,11 @@ public class WalletStakingUI {
         return layout;
     }
 
-
     private static CharSequence withSign(boolean plus, CharSequence text, int buttonColor) {
         final SpannableStringBuilder sb = new SpannableStringBuilder("S");
         final ColoredImageSpan icon = new ColoredImageSpan(new SignDrawable(plus, buttonColor), ColoredImageSpan.ALIGN_CENTER);
         icon.recolorDrawable = false;
         icon.setSize(dp(SignDrawable.SIZE));
-
         icon.setWidth(dp(SignDrawable.SIZE + 5.67f));
         sb.setSpan(icon, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append(text);
@@ -257,7 +278,6 @@ public class WalletStakingUI {
             paint.setColor(0xFFFFFFFF);
             canvas.drawCircle(cx, cy, r, paint);
             paint.setColor(signColor);
-
             final float half = r * (10.67f / SIZE), thick = r * (2.67f / SIZE);
             canvas.drawRoundRect(cx - half, cy - thick, cx + half, cy + thick, thick, thick, paint);
             if (plus) {
@@ -316,7 +336,6 @@ public class WalletStakingUI {
         return row;
     }
 
-
     public static ImageView growthIcon(Context context, int sizeDp) {
         final ImageView icon = new ImageView(context);
         icon.setScaleType(ImageView.ScaleType.CENTER);
@@ -325,7 +344,6 @@ public class WalletStakingUI {
         icon.setBackground(Theme.createCircleDrawable(dp(sizeDp), IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom));
         return icon;
     }
-
 
     public static class Card extends LinearLayout {
         private final Theme.ResourcesProvider resourcesProvider;
@@ -340,7 +358,6 @@ public class WalletStakingUI {
             this.onStakeMore = onStakeMore;
             setOrientation(VERTICAL);
             setPadding(dp(16), 0, dp(16), dp(12));
-
             setClickable(true);
 
             final FrameLayout card = new FrameLayout(context);

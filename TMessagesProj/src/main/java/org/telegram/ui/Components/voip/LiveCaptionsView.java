@@ -32,7 +32,7 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -41,7 +41,6 @@ import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.Dictation.DictationTextAnimator;
 
 import java.util.ArrayList;
-
 
 public class LiveCaptionsView extends LinearLayout {
 
@@ -87,7 +86,6 @@ public class LiveCaptionsView extends LinearLayout {
         this.renderNodeScale = scale;
     }
 
-
     public void setOnContentHeightChanged(Runnable r) {
         onContentHeightChanged = r;
     }
@@ -95,7 +93,6 @@ public class LiveCaptionsView extends LinearLayout {
     public int getContentHeight() {
         return contentHeight;
     }
-
 
     public void setCaption(int currentAccount, long peerId, long id, String text, boolean ended) {
         CaptionCell cell = null;
@@ -209,10 +206,10 @@ public class LiveCaptionsView extends LinearLayout {
         void setPeer(int currentAccount, long peerId) {
             final TLObject userOrChat = MessagesController.getInstance(currentAccount).getUserOrChat(peerId);
             String name;
-            if (userOrChat instanceof TLRPC.User) {
-                name = UserObject.getFirstName((TLRPC.User) userOrChat);
-            } else if (userOrChat instanceof TLRPC.Chat) {
-                name = ((TLRPC.Chat) userOrChat).title;
+            if (userOrChat instanceof TLGen_User) {
+                name = UserObject.getFirstName((TLGen_User) userOrChat);
+            } else if (userOrChat instanceof TLGen_Chat) {
+                name = ((TLGen_Chat) userOrChat).title;
             } else {
                 name = "";
             }

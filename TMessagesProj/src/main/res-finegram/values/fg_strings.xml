@@ -986,10 +986,6 @@ Add it to the proxy list?</string>
     <string name="FG_Plugins_Library_Progress">Fetching %1$s — %2$d%%</string>
     <string name="FG_Store_BypassClash">%1$s is installed. Turn off the built-in bypass to start the plugin.</string>
     <string name="FG_Contacts_Export">Export to file</string>
-    <string name="FG_RecordMultiMic">Record from all microphones</string>
-    <string name="FG_RecordMultiMic_Desc">Use built-in microphones for stereo capture when supported by the device.</string>
-    <string name="FG_RecordInStereo">Keep both tracks</string>
-    <string name="FG_RecordInStereo_Desc">Save voice messages in stereo instead of mixing the recording to mono.</string>
     <string name="FG_SelectBetween">Select between</string>
     <string name="FG_SelectBetween_Nothing">Nothing between the selected messages</string>
     <string name="FG_LastSeenExactTime">Exact last seen time</string>
@@ -1024,7 +1020,7 @@ Add it to the proxy list?</string>
     <string name="FG_CameraAudioMode">Audio recording</string>
     <string name="FG_CameraModeOld">Old</string>
     <string name="FG_CameraModeNew">New</string>
-    <string name="FG_CameraAudioMode_Desc">Old mode uses the default microphone in mono. New mode uses the selected audio source and supports stereo. Another source is tried if recording fails.</string>
+    <string name="FG_CameraAudioMode_Desc">Old mode uses the default microphone in mono. New mode uses the selected audio source. Another source is tried if recording fails.</string>
     <string name="FG_RoundZoomScale">Round video zoom scale</string>
     <string name="FG_CameraTransitions">Smooth lens transitions</string>
     <string name="FG_CameraDualUnavailable">Dual camera unavailable. Recording will continue with one camera.</string>

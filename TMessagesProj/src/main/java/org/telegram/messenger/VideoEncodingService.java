@@ -19,7 +19,7 @@ import androidx.annotation.RequiresApi;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 
 public class VideoEncodingService extends Service implements NotificationCenter.NotificationCenterDelegate {
@@ -186,12 +186,12 @@ public class VideoEncodingService extends Service implements NotificationCenter.
             long dialogId = videoConvertMessage.messageObject.getDialogId();
 
             if (DialogObject.isUserDialog(dialogId)) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (user != null) {
                     name = UserObject.getUserName(user);
                 }
             } else if (DialogObject.isChatDialog(dialogId)) {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 if (chat != null) {
                     name = chat.title;
                 }

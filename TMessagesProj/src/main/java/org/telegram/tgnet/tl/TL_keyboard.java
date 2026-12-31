@@ -6,6 +6,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLParseException;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -171,8 +172,6 @@ public class TL_keyboard {
         }
     }
 
-
-
     public static abstract class InlineButtonType extends ButtonTypeProto {
 
         public static InlineButtonType TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
@@ -319,14 +318,14 @@ public class TL_keyboard {
         public int flags;
         public boolean same_peer;
         public String query;
-        public ArrayList<TLRPC.InlineQueryPeerType> peer_types;
+        public ArrayList<TLGen_InlineQueryPeerType> peer_types;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             same_peer = hasFlag(flags, FLAG_0);
             query = stream.readString(exception);
             if (hasFlag(flags, FLAG_1)) {
-                peer_types = Vector.deserialize(stream, TLRPC.InlineQueryPeerType::TLdeserialize, exception);
+                peer_types = Vector.deserializeEnum(stream, TLGen_InlineQueryPeerType::TLdeserialize, exception);
             }
         }
 
@@ -337,7 +336,7 @@ public class TL_keyboard {
             stream.writeInt32(flags);
             stream.writeString(query);
             if (hasFlag(flags, FLAG_1)) {
-                Vector.serialize(stream, peer_types);
+                Vector.serializeEnum(stream, peer_types);
             }
         }
     }
@@ -390,7 +389,7 @@ public class TL_keyboard {
         public boolean request_write_access;
         public String fwd_text;
         public String url;
-        public TLRPC.InputUser bot;
+        public TLGen_InputUser bot;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
@@ -400,7 +399,7 @@ public class TL_keyboard {
             }
             url = stream.readString(exception);
             if (hasFlag(flags, FLAG_2)) {
-                bot = TLRPC.InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
+                bot = TLGen_InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
         }
 
@@ -423,10 +422,10 @@ public class TL_keyboard {
     private static class TL_inputInlineButtonTypeUserProfile extends InlineButtonType {
         public static final int constructor = 0x53F3CE5A;
 
-        public TLRPC.InputUser user_id;
+        public TLGen_InputUser user_id;
 
         public void readParams(InputSerializedData stream, boolean exception) {
-            user_id = TLRPC.InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
+            user_id = TLGen_InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -435,15 +434,13 @@ public class TL_keyboard {
         }
     }
 
-
-
     public static class PageButton extends TLObject implements KeyboardButtonProto {
         public static final int constructor = 0x692A5488;
 
         public int flags;
         public TL_iv.RichText text;
         public InlineButtonType type;
-        public RichButtonStyle style;
+        public TLGen_RichButtonStyle style;
 
         public static PageButton TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
             final PageButton result = constructor != PageButton.constructor ? null : new PageButton();
@@ -455,7 +452,7 @@ public class TL_keyboard {
             text = TL_iv.RichText.TLdeserialize(stream, stream.readInt32(exception), exception);
             type = InlineButtonType.TLdeserialize(stream, stream.readInt32(exception), exception);
             if (hasFlag(flags, FLAG_0)) {
-                style = RichButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_RichButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
         }
 
@@ -483,78 +480,6 @@ public class TL_keyboard {
             return null;
         }
     }
-
-    public static class RichButtonStyle extends TLObject {
-        public static final int constructor = 0x03C610BD;
-
-        public int flags;
-        public boolean bg_primary;
-        public boolean bg_danger;
-        public boolean bg_success;
-        public boolean link;
-
-        public static RichButtonStyle TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final RichButtonStyle result = constructor != RichButtonStyle.constructor ? null : new RichButtonStyle();
-            return TLdeserialize(RichButtonStyle.class, result, stream, constructor, exception);
-        }
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            bg_primary = hasFlag(flags, FLAG_0);
-            bg_danger = hasFlag(flags, FLAG_1);
-            bg_success = hasFlag(flags, FLAG_2);
-            link = hasFlag(flags, FLAG_3);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, bg_primary);
-            flags = setFlag(flags, FLAG_1, bg_danger);
-            flags = setFlag(flags, FLAG_2, bg_success);
-            flags = setFlag(flags, FLAG_3, link);
-            stream.writeInt32(flags);
-        }
-    }
-
-    public static class KeyboardButtonStyle extends TLObject {
-        public static final int constructor = 0x4FDD3430;
-
-        public int flags;
-        public boolean bg_primary;
-        public boolean bg_danger;
-        public boolean bg_success;
-        public long icon;
-
-        @Override
-        public void readParams(InputSerializedData stream, boolean exception) {
-            flags = stream.readInt32(exception);
-            bg_primary = hasFlag(flags, FLAG_0);
-            bg_danger = hasFlag(flags, FLAG_1);
-            bg_success = hasFlag(flags, FLAG_2);
-            if (hasFlag(flags, FLAG_3)) {
-                icon = stream.readInt64(exception);
-            }
-        }
-
-        @Override
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            flags = setFlag(flags, FLAG_0, bg_primary);
-            flags = setFlag(flags, FLAG_1, bg_danger);
-            flags = setFlag(flags, FLAG_2, bg_success);
-            stream.writeInt32(flags);
-            if (hasFlag(flags, FLAG_3)) {
-                stream.writeInt64(icon);
-            }
-        }
-
-        public static KeyboardButtonStyle TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final KeyboardButtonStyle result = constructor != KeyboardButtonStyle.constructor ? null : new KeyboardButtonStyle();
-            return TLdeserialize(KeyboardButtonStyle.class, result, stream, constructor, exception);
-        }
-    }
-
-
 
     private static TLObject TLdeserializeLegacy(InputSerializedData stream, int constructor, boolean exception) {
         final KeyboardButton keyboardButton = KeyboardButton.fromConstructor(constructor);
@@ -678,7 +603,7 @@ public class TL_keyboard {
     public static abstract class KeyboardInlineButton extends TLObject implements KeyboardButtonProto {
         public int flags;
         public String text;
-        public KeyboardButtonStyle style;
+        public TLGen_KeyboardButtonStyle style;
         public InlineButtonType type;
 
         public static KeyboardInlineButton fromConstructor(int constructor) {
@@ -759,30 +684,10 @@ public class TL_keyboard {
         }
     }
 
-    public static class KeyboardButtonRow extends TLObject {
-        public static final int constructor = 0x77608b83;
-
-        public ArrayList<KeyboardButton> buttons = new ArrayList<>();
-
-        public static KeyboardButtonRow TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final KeyboardButtonRow result = KeyboardButtonRow.constructor != constructor ? null : new KeyboardButtonRow();
-            return TLdeserialize(KeyboardButtonRow.class, result, stream, constructor, exception);
-        }
-
-        public void readParams(InputSerializedData stream, boolean exception) {
-            buttons = Vector.deserialize(stream, KeyboardButton::TLdeserialize, exception);
-        }
-
-        public void serializeToStream(OutputSerializedData stream) {
-            stream.writeInt32(constructor);
-            Vector.serialize(stream, buttons);
-        }
-    }
-
     public static abstract class KeyboardButton extends TLObject implements KeyboardButtonProto {
         protected int flags;
         public String text;
-        public KeyboardButtonStyle style;
+        public TLGen_KeyboardButtonStyle style;
         public ButtonType type;
 
         public static KeyboardButton fromConstructor(int constructor) {
@@ -838,14 +743,13 @@ public class TL_keyboard {
         }
     }
 
-
     public static class TL_keyboardButton extends KeyboardButton {
         public static final int constructor = 0x2F67A72F;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             type = ButtonType.TLdeserialize(stream, stream.readInt32(exception), exception);
@@ -879,7 +783,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             type = InlineButtonType.TLdeserialize(stream, stream.readInt32(exception), exception);
@@ -913,7 +817,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             type = InlineButtonType.TLdeserialize(stream, stream.readInt32(exception), exception);
@@ -931,16 +835,13 @@ public class TL_keyboard {
         }
     }
 
-
-
-
     private static class TL_keyboardButton_layer228 extends TL_keyboardButton {
         public static final int constructor = 0x7D170CFF;
 
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             type = new TL_buttonTypeDefault();
@@ -978,7 +879,7 @@ public class TL_keyboard {
             type = new TL_buttonTypeRequestPhone();
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
         }
@@ -1015,7 +916,7 @@ public class TL_keyboard {
             type = new TL_inlineButtonTypeGame();
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
         }
@@ -1057,7 +958,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.url = stream.readString(exception);
@@ -1097,7 +998,7 @@ public class TL_keyboard {
             type = new TL_buttonTypeRequestGeoLocation();
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
         }
@@ -1139,7 +1040,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             if (hasFlag(flags, FLAG_0)) {
@@ -1205,7 +1106,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             mType.request_write_access = hasFlag(flags, FLAG_0);
             text = stream.readString(exception);
@@ -1213,7 +1114,7 @@ public class TL_keyboard {
                 mType.fwd_text = stream.readString(exception);
             }
             mType.url = stream.readString(exception);
-            mType.bot = TLRPC.InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
+            mType.bot = TLGen_InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
             mType.flags = setFlag(mType.flags, FLAG_0, mType.request_write_access);
             mType.flags = setFlag(mType.flags, FLAG_1, mType.fwd_text != null);
             mType.flags = setFlag(mType.flags, FLAG_2, mType.bot != null);
@@ -1247,7 +1148,7 @@ public class TL_keyboard {
                 mType.fwd_text = stream.readString(exception);
             }
             mType.url = stream.readString(exception);
-            mType.bot = TLRPC.InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
+            mType.bot = TLGen_InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
             mType.flags = setFlag(mType.flags, FLAG_0, mType.request_write_access);
             mType.flags = setFlag(mType.flags, FLAG_1, mType.fwd_text != null);
             mType.flags = setFlag(mType.flags, FLAG_2, mType.bot != null);
@@ -1278,7 +1179,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             mType.flags = flags & FLAG_0;
             if (hasFlag(flags, FLAG_0)) {
@@ -1330,7 +1231,7 @@ public class TL_keyboard {
             type = new TL_inlineButtonTypeBuy();
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
         }
@@ -1372,7 +1273,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.copy_text = stream.readString(exception);
@@ -1417,10 +1318,10 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
-            mType.user_id = TLRPC.InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
+            mType.user_id = TLGen_InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1440,7 +1341,7 @@ public class TL_keyboard {
 
         public void readParams(InputSerializedData stream, boolean exception) {
             text = stream.readString(exception);
-            mType.user_id = TLRPC.InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
+            mType.user_id = TLGen_InputUser.TLdeserialize(stream, stream.readInt32(exception), exception);
         }
 
         public void serializeToStream(OutputSerializedData stream) {
@@ -1462,7 +1363,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.user_id = stream.readInt64(exception);
@@ -1507,7 +1408,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.url = stream.readString(exception);
@@ -1552,7 +1453,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.url = stream.readString(exception);
@@ -1597,7 +1498,7 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.button_id = stream.readInt32(exception);
@@ -1668,7 +1569,7 @@ public class TL_keyboard {
             flags = stream.readInt32(exception);
             mType.requires_password = hasFlag(flags, FLAG_0);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.data = stream.readByteArray(exception);
@@ -1735,13 +1636,13 @@ public class TL_keyboard {
         public void readParams(InputSerializedData stream, boolean exception) {
             flags = stream.readInt32(exception);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             mType.same_peer = hasFlag(flags, FLAG_0);
             text = stream.readString(exception);
             mType.query = stream.readString(exception);
             if (hasFlag(flags, FLAG_1)) {
-                mType.peer_types = Vector.deserialize(stream, TLRPC.InlineQueryPeerType::TLdeserialize, exception);
+                mType.peer_types = Vector.deserializeEnum(stream, TLGen_InlineQueryPeerType::TLdeserialize, exception);
             }
             mType.flags = setFlag(mType.flags, FLAG_0, mType.same_peer);
             mType.flags = setFlag(mType.flags, FLAG_1, mType.peer_types != null);
@@ -1758,7 +1659,7 @@ public class TL_keyboard {
             stream.writeString(text);
             stream.writeString(mType.query);
             if (mType.peer_types != null) {
-                Vector.serialize(stream, mType.peer_types);
+                Vector.serializeEnum(stream, mType.peer_types);
             }
         }
     }
@@ -1772,7 +1673,7 @@ public class TL_keyboard {
             text = stream.readString(exception);
             mType.query = stream.readString(exception);
             if (hasFlag(flags, FLAG_1)) {
-                mType.peer_types = Vector.deserialize(stream, TLRPC.InlineQueryPeerType::TLdeserialize, exception);
+                mType.peer_types = Vector.deserializeEnum(stream, TLGen_InlineQueryPeerType::TLdeserialize, exception);
             }
             mType.flags = setFlag(mType.flags, FLAG_0, mType.same_peer);
             mType.flags = setFlag(mType.flags, FLAG_1, mType.peer_types != null);
@@ -1785,7 +1686,7 @@ public class TL_keyboard {
             stream.writeString(text);
             stream.writeString(mType.query);
             if (mType.peer_types != null) {
-                Vector.serialize(stream, mType.peer_types);
+                Vector.serializeEnum(stream, mType.peer_types);
             }
         }
     }
@@ -1825,7 +1726,7 @@ public class TL_keyboard {
             mType.username_requested = hasFlag(flags, FLAG_1);
             mType.photo_requested = hasFlag(flags, FLAG_2);
             if (hasFlag(flags, FLAG_10)) {
-                style = KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
+                style = TLGen_KeyboardButtonStyle.TLdeserialize(stream, stream.readInt32(exception), exception);
             }
             text = stream.readString(exception);
             mType.button_id = stream.readInt32(exception);

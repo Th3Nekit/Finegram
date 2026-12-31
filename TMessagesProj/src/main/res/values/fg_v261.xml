@@ -154,4 +154,6 @@
     <string name="FG_OwnMessages_Waiting">Messages found: %1$d. Telegram asks to wait %2$d s, then the search goes on.</string>
     <string name="FG_RoundFxFaceOnly">Only when a face is visible</string>
     <string name="FG_RoundFxFaceOnly_Desc">Blur and light turn on when there is a face in the frame, so they don’t catch on clothes or furniture. Turn this off to film a person from behind.</string>
+    <string name="FG_RoundTelegramCamera">Telegram round video camera</string>
+    <string name="FG_RoundTelegramCamera_Desc">Shapes, two cameras at once and the new zoom from Telegram 13.5. When off, the Finegram camera with focus, effects and blur is used. Applies to chats opened afterwards.</string>
 </resources>

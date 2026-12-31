@@ -79,7 +79,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.broadcast.RtmpStreamPlayer;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -107,7 +107,6 @@ import org.telegram.ui.Components.voip.RtmpStreamPipContent;
 import org.telegram.ui.Stories.DarkThemeResourceProvider;
 import org.telegram.utils.glass.source.GlassSourceColor;
 
-
 public class RtmpStreamActivity extends Dialog implements NotificationCenter.NotificationCenterDelegate, VoIPService.StateListener {
 
     public static RtmpStreamActivity instance;
@@ -119,9 +118,7 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private static final int ITEM_RECORD = 11;
     private static final int ITEM_END = 12;
 
-
     private static final long HIDE_CONTROLS_DELAY_MS = 3000;
-
     private static final long NO_STREAM_DELAY_MS = 15000;
     private static final long GLOW_INTERVAL_MS = 2000;
     private static final long GLOW_CHANGE_MS = 600;
@@ -130,28 +127,21 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private static final int BUTTONS_HEIGHT_DP = 92;
     private static final int BUTTON_RIM_ROOM_DP = 3;
     private static final int SHEET_COLOR = 0xff1c2229;
-
     private static final int HEAVY_OPERATIONS_LAYER = 4;
-
     private static final int BUTTON_COLOR = 0x52000000;
-
     private static final int SHEET_BUTTON_COLOR = 0xb31c2229;
     private static final int LEAVE_BUTTON_ALPHA = 0xbf;
     private static final int LIVE_COLOR = 0xffee3e4c;
     private static final int LIVE_CONNECTING_COLOR = 0xff3d4657;
-
     private static final int CARD_MARGIN_DP = 7;
     private static final int CARD_RADIUS_DP = 12;
     private static final float DEFAULT_ASPECT = 16f / 9f;
-
     private static final float CARD_MAX_HEIGHT = 0.45f;
     private static final float MAX_ZOOM = 4f;
     private static final float MIN_ZOOM = 0.5f;
-
     private static final float SHEET_SETTLE_STIFFNESS = 180f;
     private static final float SHEET_EDGE_STIFFNESS = 380f;
     private static final float SHEET_OVERSCROLL_PART = 0.5f;
-
     private static final int SHEET_TOP_EDGE_VELOCITY_DP = 2400;
     private static final int SHEET_BOTTOM_EDGE_VELOCITY_DP = 1200;
     private static final int TITLE_MAX_LENGTH = 40;
@@ -159,7 +149,7 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private final LaunchActivity parentActivity;
     private final AccountInstance accountInstance;
     private final ChatObject.Call call;
-    private TLRPC.Chat chat;
+    private TLGen_Chat chat;
     private final Theme.ResourcesProvider resourcesProvider = new DarkThemeResourceProvider();
 
     private final StreamLayout contentView;
@@ -167,7 +157,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private final TextureView videoView;
     private final GlassEngine glassEngine = new GlassEngine();
     private final BlurredBackgroundDrawableViewFactory buttonGlass;
-
     private Object screenGlassSource;
     private final RadialProgressView progressView;
     private final TextView noStreamView;
@@ -178,7 +167,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private final StreamButton shareButton;
     private final StreamButton rotateButton;
     private final UndoView undoView;
-
     private final SimpleActionBarMenuOverlay menuOverlay;
     private final LiveLabelDrawable liveLabel = new LiveLabelDrawable();
     private SimpleActionBarMenuItem menuItem;
@@ -187,35 +175,24 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private ActionBarMenuSubItem recordItem;
     private ActionBarMenuSubItem endItem;
 
-
     private Insets stableInsets = Insets.NONE;
     private boolean landscape;
-
     private boolean fullscreen;
-
     private float fullscreenProgress;
     private ValueAnimator fullscreenAnimator;
-
     private boolean fillWindow;
     private float fillProgress;
     private ValueAnimator fillAnimator;
-
     private final Runnable singleTapRunnable = this::onSingleTap;
     private boolean singleTapPending;
-
     private float fitVideoHeight;
     private float fillVideoHeight;
-
     private int sheetTop;
     private int collapsedSheetTop;
-
     private int headerTopOffset;
     private int sheetRadius;
-
     private int headerBottomInset = dp(5);
-
     private float sheetPosition;
-
     private float sheetOverscroll;
     private ValueAnimator sheetAnimator;
     private SpringAnimation sheetSpring;
@@ -226,7 +203,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private ValueAnimator controlsAnimator;
     private final Runnable hideControlsRunnable = this::onHideControlsTimer;
 
-
     private Surface videoSurface;
     private boolean videoOutputAttached;
     private float videoAspect;
@@ -235,12 +211,10 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private boolean recording;
     private float liveColorProgress;
     private ValueAnimator liveColorAnimator;
-
     private int glowTopColor;
     private int glowBottomColor;
     private int glowFromTop, glowFromBottom, glowToTop, glowToBottom;
     private long glowChangeStartMs = -1;
-
     private boolean underlyingHidden;
     private boolean closing;
     private boolean paused;
@@ -276,17 +250,16 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
     };
 
-
     public static void create(LaunchActivity activity, AccountInstance account, ChatObject.Call call) {
         if (instance != null || activity == null || call == null) {
             return;
         }
-        final TLRPC.Chat chat = account.getMessagesController().getChat(call.chatId);
+        final TLGen_Chat chat = account.getMessagesController().getChat(call.chatId);
         instance = new RtmpStreamActivity(activity, account, call, chat);
         instance.show();
     }
 
-    private RtmpStreamActivity(LaunchActivity activity, AccountInstance account, ChatObject.Call call, TLRPC.Chat chat) {
+    private RtmpStreamActivity(LaunchActivity activity, AccountInstance account, ChatObject.Call call, TLGen_Chat chat) {
         super(activity, R.style.TransparentDialog);
         this.parentActivity = activity;
         this.accountInstance = account;
@@ -308,8 +281,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             }
         });
         videoCard.setClipToOutline(true);
-
-
         videoCard.setOnClickListener(v -> {
             if (isExpanded()) {
                 if (singleTapPending) {
@@ -339,7 +310,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
 
             @Override
             public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
-
                 final Surface surface = videoSurface;
                 videoSurface = null;
                 detachVideoOutput(() -> AndroidUtilities.runOnUIThread(() -> {
@@ -387,11 +357,8 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         actionBar.setItemsColor(Color.WHITE, false);
         actionBar.setItemsBackgroundColor(ColorUtils.setAlphaComponent(Color.WHITE, 0x2a), false);
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-
         final GlassSourceColor glassSource = new GlassSourceColor();
         glassSource.setColor(SHEET_COLOR);
-
-
         final GlassSource buttonsSource;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             final ScreenGlassSource screenSource = new ScreenGlassSource(contentView::drawGlassBackdrop);
@@ -406,16 +373,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                 return super.create(view, provider, multiwindow).setRim(GlassRim.qrBig());
             }
         };
-
-
         glassEngine.setRoot(contentView);
         buttonGlass.setGlassEngine(glassEngine);
-
         buttonGlass.setLiquidGlassEffectAllowed(true);
         actionBar.setupGlass(buttonGlass, glassButtonColors());
-
         menuOverlay = new SimpleActionBarMenuOverlay(context);
-
         menuOverlay.setOnShownChanged(shown -> NotificationCenter.getGlobalInstance().postNotificationName(
             shown ? NotificationCenter.stopAllHeavyOperations : NotificationCenter.startAllHeavyOperations, HEAVY_OPERATIONS_LAYER));
         actionBar.setMenuOverlayProvider(() -> menuOverlay);
@@ -438,7 +400,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             }
         });
         contentView.addView(actionBar);
-
 
         buttonsLayout = new LinearLayout(context);
         buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -468,7 +429,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         contentView.addView(menuOverlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, insets) -> {
-
             stableInsets = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             contentView.requestLayout();
             return WindowInsetsCompat.CONSUMED;
@@ -496,7 +456,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             | WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR
             | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-
             | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (!BuildVars.DEBUG_PRIVATE_VERSION) {
@@ -505,7 +464,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
         AndroidUtilities.applyEdgeToEdgeLayoutParams(params);
         if (Build.VERSION.SDK_INT >= 30) {
-
             params.setFitInsetsTypes(0);
         }
         window.setAttributes(params);
@@ -517,7 +475,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             window.setStatusBarContrastEnforced(false);
         }
         WindowCompat.setDecorFitsSystemWindows(window, false);
-
         lightStatusBarUnderSheet = (parentActivity.getWindow().getDecorView().getSystemUiVisibility() & View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) != 0;
         final WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         controller.setAppearanceLightNavigationBars(false);
@@ -537,7 +494,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             service.registerStateListener(this);
         }
         parentActivity.addOnUserLeaveHintListener(onUserLeaveHintListener);
-
 
         RtmpStreamPipContent.onSheetShown();
         GroupCallActivity.groupCallUiVisible = true;
@@ -571,9 +527,7 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         AndroidUtilities.cancelRunOnUIThread(recordTimeRunnable);
     }
 
-
     public void dismissInternal() {
-
         closeMenu(false);
         glassEngine.setRoot(null);
         dismissed = true;
@@ -605,13 +559,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         if (isMenuOpen()) {
             closeMenu(true);
         } else if (fullscreen) {
-
             exitFullscreen();
         } else {
             dismiss();
         }
     }
-
 
     public FrameLayout getContainer() {
         return contentView;
@@ -623,7 +575,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     }
 
     public void onPause() {
-
         paused = true;
         updateVideoOutput();
     }
@@ -633,13 +584,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         GroupCallPip.updateVisibility(parentActivity);
     }
 
-
     private void onUserLeaveHint() {
         if (AndroidUtilities.checkInlinePermissions(parentActivity) && !RtmpStreamPipContent.isFloating()) {
             RtmpStreamPipContent.openFloating(parentActivity);
         }
     }
-
 
     private void updateVideoOutput() {
         updateUnderlyingContent();
@@ -684,7 +633,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         scheduleHideControls();
     }
 
-
     private void showNoStream() {
         if (firstFrameRendered || dismissed) {
             return;
@@ -699,7 +647,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         noStreamView.setVisibility(View.VISIBLE);
         noStreamView.animate().alpha(1f).setDuration(150).start();
     }
-
 
     private void updateGlow() {
         if (dismissed) {
@@ -720,14 +667,12 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         if (fromTop == toTop && fromBottom == toBottom) {
             return;
         }
-
         glowFromTop = fromTop == 0 ? toTop & 0x00ffffff : fromTop;
         glowFromBottom = fromBottom == 0 ? toBottom & 0x00ffffff : fromBottom;
         glowToTop = toTop;
         glowToBottom = toBottom;
         glowChangeStartMs = SystemClock.uptimeMillis();
     }
-
 
     private boolean stepGlow() {
         if (glowChangeStartMs < 0) {
@@ -743,7 +688,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         return true;
     }
 
-
     private static int averageColor(Bitmap bitmap, int fromRow) {
         int r = 0, g = 0, b = 0;
         for (int y = fromRow; y < fromRow + 2; y++) {
@@ -757,16 +701,13 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         return Color.rgb(r / 8, g / 8, b / 8);
     }
 
-
     private boolean isVideoLandscape() {
         return getVideoAspect() >= 1f;
     }
 
-
     private boolean orientationMatchesVideo() {
         return AndroidUtilities.isTablet() || landscape == isVideoLandscape();
     }
-
 
     private boolean isExpanded() {
         return fullscreen && orientationMatchesVideo();
@@ -781,7 +722,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         } else if (AndroidUtilities.isTablet()) {
             setFullscreen(true, true);
         } else {
-
             if (landscape == isVideoLandscape()) {
                 setFullscreen(true, true);
             }
@@ -839,7 +779,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         fullscreen = value;
         cancelSingleTap();
         if (!value) {
-
             setFillWindow(false, animated);
         }
         contentView.resetGestures();
@@ -864,7 +803,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         } else {
             setFullscreenProgress(to);
         }
-
         setControlsVisible(true, false);
         updateRotateButton();
         updateSystemBars();
@@ -887,7 +825,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         rotateButton.setButtonEnabled(connected);
     }
 
-
     private class StreamLayout extends FrameLayout {
         private static final int GESTURE_NONE = 0;
         private static final int GESTURE_SHEET = 1;
@@ -902,7 +839,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         private final android.graphics.Point displaySize = new android.graphics.Point();
         private final int touchSlop;
         private VelocityTracker velocityTracker;
-
         private final OverScroller scroller;
         private final Runnable flingRunnable = this::onFlingFrame;
         private final int minFlingVelocity;
@@ -933,7 +869,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         @Override
         protected void onVisibilityChanged(@NonNull View changedView, int visibility) {
             super.onVisibilityChanged(changedView, visibility);
-
             if (videoView != null) {
                 updateVideoOutput();
             }
@@ -944,7 +879,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             final int width = MeasureSpec.getSize(widthMeasureSpec);
             final int height = MeasureSpec.getSize(heightMeasureSpec);
             setMeasuredDimension(width, height);
-
             parentActivity.getWindowManager().getDefaultDisplay().getRealSize(displaySize);
             final boolean nowLandscape = displaySize.x > displaySize.y;
             if (landscape != nowLandscape || !orientationKnown) {
@@ -977,18 +911,14 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                 }
             } else if (sheetRadius == 0) {
                 sheetRadius = dp(29);
-
                 post(this::requestLayout);
             }
-
 
             final int sheetCardWidth = contentWidth - dp(CARD_MARGIN_DP) * 2;
             final int sheetCardHeight = Math.min(Math.round(sheetCardWidth / getVideoAspect()), (int) (height * CARD_MAX_HEIGHT));
             final int sheetHeight = headerTopOffset + actionBar.getMeasuredHeight() + dp(CARD_MARGIN_DP) - headerBottomInset + sheetCardHeight + dp(16) + dp(BUTTONS_HEIGHT_DP) + dp(8) + insets.bottom;
             collapsedSheetTop = Math.max(insets.top, height - sheetHeight);
-
             sheetTop = Math.max(getSheetEdge() + headerTopOffset, insets.top);
-
 
             headerY = Math.round(AndroidUtilities.lerp(sheetTop, insets.top, progress));
             final int sheetCardLeft = insets.left + dp(CARD_MARGIN_DP);
@@ -999,7 +929,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                 Math.round(AndroidUtilities.lerp(sheetCardLeft + sheetCardWidth, width, progress)),
                 Math.round(AndroidUtilities.lerp(sheetCardTop + sheetCardHeight, height, progress))
             );
-
 
             final float aspect = getVideoAspect();
             final float fitScale = Math.min(cardRect.width() / aspect, cardRect.height());
@@ -1013,7 +942,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             if (lp.width != videoWidth || lp.height != videoHeight) {
                 lp.width = videoWidth;
                 lp.height = videoHeight;
-
                 videoCard.forceLayout();
             }
             videoCard.measure(MeasureSpec.makeMeasureSpec(cardRect.width(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(cardRect.height(), MeasureSpec.EXACTLY));
@@ -1050,7 +978,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         public void onDescendantInvalidated(@NonNull View child, @NonNull View target) {
             super.onDescendantInvalidated(child, target);
             if (target == videoView) {
-
                 if (stepGlow()) {
                     invalidate();
                 }
@@ -1060,11 +987,9 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
 
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
-
             updateScreenGlass();
             super.dispatchDraw(canvas);
         }
-
 
         void drawGlassBackdrop(Canvas canvas) {
             drawSheet(canvas);
@@ -1095,15 +1020,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         private void drawSheet(Canvas canvas) {
             final float progress = fullscreenProgress;
             if (progress < 1f) {
-
-
                 final int edge = getSheetEdge();
                 final float radius = sheetRadius * Math.min(1f, edge / (float) Math.max(1, stableInsets.top));
                 sheetRect.set(0, edge, getWidth(), getHeight() + sheetRadius);
                 canvas.drawRoundRect(sheetRect, radius, radius, sheetPaint);
                 if ((glowTopColor != 0 || glowBottomColor != 0) && Build.VERSION.SDK_INT >= 28) {
-
-
                     final float offset = sheetOverscroll * SHEET_OVERSCROLL_PART;
                     sheetRect.set(cardRect.left, cardRect.top + offset, cardRect.right, cardRect.bottom + offset);
                     if (glowBlur == null) {
@@ -1127,7 +1048,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             setTranslationY(0);
             setAlpha(1f);
             closeMenu(false);
-
             if (turned && !AndroidUtilities.isTablet() && landscape == isVideoLandscape() && !fullscreen) {
                 setFullscreen(true, false);
             }
@@ -1154,7 +1074,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             videoView.setTranslationY(0);
             resetZoomOnLayout = false;
             if (fillAnimator == null && fillProgress != (fillWindow ? 1f : 0f)) {
-
                 fillProgress = fillWindow ? 1f : 0f;
                 requestLayout();
             }
@@ -1163,7 +1082,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         private float getExpandTravel() {
             return Math.max(1, collapsedSheetTop);
         }
-
 
         int getSheetEdge() {
             return Math.max(0, Math.round(collapsedSheetTop + Math.min(0, sheetPosition)));
@@ -1189,7 +1107,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             }
         }
 
-
         private float getSheetValue() {
             return sheetPosition + sheetOverscroll;
         }
@@ -1212,7 +1129,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                 invalidate();
             }
         }
-
 
         private void springSheetTo(float position, float velocity, float stiffness) {
             cancelSheetAnimation();
@@ -1286,7 +1202,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
 
         void animateClose(Runnable onEnd) {
-
             closing = true;
             updateUnderlyingContent();
             if (fullscreen || getHeight() == 0) {
@@ -1308,7 +1223,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             gesture = type;
             if (type == GESTURE_SHEET) {
                 cancelSheetAnimation();
-
                 downY = ev.getRawY() - getSheetValue();
                 if (velocityTracker == null) {
                     velocityTracker = VelocityTracker.obtain();
@@ -1317,7 +1231,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             } else if (type == GESTURE_LEAVE_FULLSCREEN) {
                 downY = ev.getRawY();
             } else if (type == GESTURE_ZOOM) {
-
                 zoomStartDistance = Math.max(1f, distance(ev));
                 zoomStartX = (ev.getX(0) + ev.getX(1)) / 2f;
                 zoomStartY = (ev.getY(0) + ev.getY(1)) / 2f;
@@ -1328,7 +1241,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                 AndroidUtilities.cancelRunOnUIThread(hideControlsRunnable);
             }
         }
-
 
         private int detectGesture(MotionEvent ev) {
             if (fullscreen && ev.getPointerCount() >= 2) {
@@ -1353,7 +1265,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                     gesture = GESTURE_NONE;
                     downOutside = isOutsideSheet(ev.getY());
                     if (!scroller.isFinished()) {
-
                         cancelSheetAnimation();
                         startGesture(GESTURE_SHEET, ev);
                         return true;
@@ -1397,7 +1308,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                         }
                     }
                     if (gesture == GESTURE_SHEET) {
-
                         final MotionEvent raw = MotionEvent.obtain(ev);
                         raw.setLocation(ev.getRawX(), ev.getRawY());
                         velocityTracker.addMovement(raw);
@@ -1406,8 +1316,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                     } else if (gesture == GESTURE_LEAVE_FULLSCREEN) {
                         videoCard.setTranslationY(ev.getRawY() - downY);
                     } else if (gesture == GESTURE_ZOOM && ev.getPointerCount() >= 2) {
-
-
                         final float base = isExpanded() && videoView.getHeight() > 0 ? fitVideoHeight / videoView.getHeight() : 1f;
                         final float minScale = base * MIN_ZOOM;
                         final float maxScale = base * MAX_ZOOM;
@@ -1429,7 +1337,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                     if (gesture == GESTURE_SHEET) {
                         finishSheetDrag(up);
                     } else if (gesture == GESTURE_LEAVE_FULLSCREEN) {
-
                         if (up && Math.abs(videoCard.getTranslationY()) > dp(120)) {
                             exitFullscreen();
                         } else {
@@ -1438,7 +1345,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                     } else if (gesture == GESTURE_ZOOM) {
                         finishZoom();
                     } else if (up && downOutside && isOutsideSheet(ev.getY())) {
-
                         RtmpStreamActivity.this.dismiss();
                     } else if (up && fullscreen) {
                         setControlsVisible(!controlsVisible, true);
@@ -1459,7 +1365,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                 final float top = -getExpandTravel();
                 setSheetValue(y);
                 if ((y <= top || y >= 0) && !scroller.isFinished()) {
-
                     final float velocity = y >= 0
                         ? Math.min(scroller.getCurrVelocity(), dp(SHEET_BOTTOM_EDGE_VELOCITY_DP))
                         : -Math.min(scroller.getCurrVelocity(), dp(SHEET_TOP_EDGE_VELOCITY_DP));
@@ -1469,11 +1374,9 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                 }
                 postOnAnimation(flingRunnable);
             } else if (isAboveHeaderPlace(sheetPosition) && sheetPosition > -getExpandTravel()) {
-
                 springSheetTo(-getExpandTravel(), 0, SHEET_SETTLE_STIFFNESS);
             }
         }
-
 
         private void finishZoom() {
             gesture = GESTURE_NONE;
@@ -1487,7 +1390,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             final float shown = height * scale;
             final boolean fill = Math.abs(shown - fillVideoHeight) < Math.abs(shown - fitVideoHeight);
             final float targetScale = (fill ? fillVideoHeight : fitVideoHeight) / height;
-
             final float centerX = videoView.getWidth() / 2f;
             final float centerY = height / 2f;
             videoView.setTranslationX(videoView.getTranslationX() + (videoView.getPivotX() - centerX) * (1f - scale));
@@ -1500,7 +1402,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             }
             fillWindow = fill;
             videoView.animate().scaleX(targetScale).scaleY(targetScale).translationX(0).translationY(0).setDuration(220).setInterpolator(CubicBezierInterpolator.DEFAULT).withEndAction(() -> {
-
                 fillProgress = fill ? 1f : 0f;
                 resetZoomOnLayout = true;
                 requestLayout();
@@ -1513,20 +1414,15 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             final float velocity = velocityTracker.getYVelocity();
             final int sheetHeight = getHeight() - collapsedSheetTop;
             if (sheetPosition < 0) {
-
-
                 final float travel = getExpandTravel();
                 final float flingVelocity = !up || Math.abs(velocity) < minFlingVelocity ? 0 : Math.max(-maxFlingVelocity, Math.min(maxFlingVelocity, velocity));
                 if (sheetOverscroll < 0) {
-
                     springSheetTo(-travel, 0, SHEET_EDGE_STIFFNESS);
                     return;
                 }
                 cancelSheetAnimation();
                 scroller.fling(0, Math.round(sheetPosition), 0, Math.round(flingVelocity), 0, 0, Math.round(-travel), 0);
                 if (scroller.getFinalY() > -travel && isAboveHeaderPlace(scroller.getFinalY())) {
-
-
                     scroller.abortAnimation();
                     springSheetTo(-travel, flingVelocity, SHEET_SETTLE_STIFFNESS);
                 } else {
@@ -1539,7 +1435,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             }
         }
     }
-
 
     private void updateSystemBars() {
         final Window window = getWindow();
@@ -1599,7 +1494,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         actionBar.setVisibility(visibility);
         buttonsLayout.setAlpha(progress);
         buttonsLayout.setVisibility(visibility);
-
         final float scrim = progress * fullscreenProgress;
         topScrim.setAlpha(scrim);
         bottomScrim.setAlpha(scrim);
@@ -1617,13 +1511,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
 
     private void onHideControlsTimer() {
         if (isMenuOpen()) {
-
             scheduleHideControls();
         } else {
             setControlsVisible(false, true);
         }
     }
-
 
     private void scheduleHideControls() {
         AndroidUtilities.cancelRunOnUIThread(hideControlsRunnable);
@@ -1632,9 +1524,8 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
     }
 
-
     private void updateState() {
-        final TLRPC.Chat newChat = accountInstance.getMessagesController().getChat(call.chatId);
+        final TLGen_Chat newChat = accountInstance.getMessagesController().getChat(call.chatId);
         if (newChat != null) {
             chat = newChat;
         }
@@ -1642,7 +1533,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         if (!TextUtils.equals(actionBar.getTitle(), title)) {
             actionBar.setTitle(title);
         }
-
         if (actionBar.getTitleTextView() != null && (actionBar.getTitleTextView().getRightDrawable() == null || recording != call.recording)) {
             recording = call.recording;
             actionBar.getTitleTextView().setRightDrawable(null);
@@ -1650,7 +1540,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
         final int viewers = call.call.participants_count;
         actionBar.setSubtitle(LocaleController.formatPluralString("ViewersWatching", viewers));
-
 
         final boolean canManage = ChatObject.canManageCalls(chat);
         final boolean canShareLink = ChatObject.isPublic(chat) || ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_INVITE);
@@ -1666,7 +1555,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         updateConnected();
     }
 
-
     private void updateRecordTime() {
         if (dismissed) {
             return;
@@ -1678,7 +1566,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             recordItem.setSubtext(null);
         }
     }
-
 
     private void updateConnected() {
         final VoIPService service = VoIPService.getSharedInstance();
@@ -1706,14 +1593,14 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         if (id == NotificationCenter.groupCallUpdated) {
             final Long callId = (Long) args[1];
             if (call.call.id == callId) {
-                if (call.call instanceof TLRPC.TL_groupCallDiscarded) {
+                if (call.call instanceof TLGen_GroupCall_groupCallDiscarded) {
                     dismiss();
                 } else {
                     updateState();
                 }
             }
         } else if (id == NotificationCenter.chatInfoDidLoad) {
-            final TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            final TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == call.chatId) {
                 updateState();
             }
@@ -1727,7 +1614,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             }
         }
     }
-
 
     private void showJoinError(String text) {
         final boolean channel = ChatObject.isChannelOrGiga(chat);
@@ -1759,13 +1645,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
     }
 
-
     private void onActionBarItemClick(int id) {
         scheduleHideControls();
         if (id == -1) {
             onBackPressed();
         } else if (id == ITEM_PIP) {
-
             RtmpStreamPipContent.openFloating(parentActivity);
         } else if (id == ITEM_INVITE_LINK) {
             getLink();
@@ -1820,7 +1704,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             editText.requestFocus();
             AndroidUtilities.showKeyboard(editText);
         });
-
         editText.setOnEditorActionListener((v, actionId, event) -> {
             AndroidUtilities.hideKeyboard(v);
             final View button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -1899,7 +1782,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
     }
 
-
     private void getLink() {
         if (chat == null) {
             return;
@@ -1908,11 +1790,11 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         final String username = ChatObject.getPublicUsername(chat);
         if (ChatObject.isPublic(chat)) {
             final String chatLink = TextUtils.isEmpty(username) ? null : controller.linkPrefix + "/" + username;
-            final TL_phone.exportGroupCallInvite req = new TL_phone.exportGroupCallInvite();
+            final TLMethod_phone_exportGroupCallInvite req = new TLMethod_phone_exportGroupCallInvite();
             req.call = call.getInputGroupCall();
             accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TL_phone.exportedGroupCallInvite && !TextUtils.isEmpty(((TL_phone.exportedGroupCallInvite) response).link)) {
-                    openShareAlert(((TL_phone.exportedGroupCallInvite) response).link, false);
+                if (response instanceof TLGen_phone_ExportedGroupCallInvite && !TextUtils.isEmpty(((TLGen_phone_ExportedGroupCallInvite) response).link)) {
+                    openShareAlert(((TLGen_phone_ExportedGroupCallInvite) response).link, false);
                 } else {
                     openShareAlert(chatLink, true);
                 }
@@ -1923,16 +1805,16 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             openShareAlert(controller.linkPrefix + "/" + username, true);
             return;
         }
-        final TLRPC.ChatFull chatFull = controller.getChatFull(chat.id);
+        final TLGen_ChatFull chatFull = controller.getChatFull(chat.id);
         if (chatFull != null && chatFull.exported_invite != null && !TextUtils.isEmpty(chatFull.exported_invite.link)) {
             openShareAlert(chatFull.exported_invite.link, true);
             return;
         }
-        final TLRPC.TL_messages_exportChatInvite req = new TLRPC.TL_messages_exportChatInvite();
+        final TLMethod_messages_exportChatInvite req = new TLMethod_messages_exportChatInvite();
         req.peer = MessagesController.getInputPeer(chat);
         accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_chatInviteExported) {
-                final TLRPC.TL_chatInviteExported invite = (TLRPC.TL_chatInviteExported) response;
+            if (response instanceof TLGen_ExportedChatInvite) {
+                final TLGen_ExportedChatInvite invite = (TLGen_ExportedChatInvite) response;
                 if (chatFull != null) {
                     chatFull.exported_invite = invite;
                 }
@@ -1948,7 +1830,7 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         final String message = withMessage ? LocaleController.formatString(ChatObject.isChannelOrGiga(chat) ? R.string.VoipChannelInviteText : R.string.VoipGroupInviteText, url) : url;
         shareAlert = new ShareAlert(getContext(), null, null, message, null, false, url, null, false, true) {
             @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 if (!showToast) {
                     return;
                 }
@@ -1972,7 +1854,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         shareAlert.show();
     }
 
-
     private void updateUnderlyingContent() {
         final boolean cover = !dismissed && !closing && contentView.isShown() && contentView.getAlpha() >= 1f && contentView.getTranslationY() == 0
             && (fullscreenProgress >= 1f || contentView.getSheetEdge() <= 0);
@@ -1993,7 +1874,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
     }
 
-
     @RequiresApi(api = Build.VERSION_CODES.S)
     private static final class ScreenGlassSource implements GlassSource, BlurredBackgroundDrawableViewFactory.DrawableOwner {
         private static final int DOWNSAMPLE = 5;
@@ -2009,7 +1889,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
 
         ScreenGlassSource(Backdrop backdrop) {
             this.backdrop = backdrop;
-
             final float sigma = (0.57735f * AndroidUtilities.dpf2(BLUR_DP) + 0.5f) / DOWNSAMPLE;
             final float radius = Math.max(0f, (sigma - 0.5f) / 0.57735f);
             node.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
@@ -2020,7 +1899,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
         }
 
         void update(int width, int height) {
-
             if (recording || width <= 0 || height <= 0 || !GlassEngine.getCurrentGlassSettings().isBlurEnabled) {
                 return;
             }
@@ -2037,7 +1915,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             }
         }
 
-
         @Override
         public BlurredBackgroundDrawable createDrawable() {
             final BlurredBackgroundDrawable drawable = new BlurredBackgroundDrawable(this) {
@@ -2053,7 +1930,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
                     sheenRect.set(b);
                     canvas.save();
                     canvas.clipPath(getPath());
-
                     QrGlass.drawSheenRound(canvas, sheenRect, 0, false, getAlpha() / 255f);
                     canvas.restore();
                 }
@@ -2066,22 +1942,17 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             canvas.save();
             canvas.clipRect(left, top, right, bottom);
             if (!GlassEngine.getCurrentGlassSettings().isBlurEnabled || !canvas.isHardwareAccelerated()) {
-
-
                 canvas.drawColor(SHEET_COLOR);
             } else {
-
                 canvas.drawRenderNode(node);
             }
             canvas.restore();
         }
     }
 
-
     private static int leaveButtonColor() {
         return ColorUtils.setAlphaComponent(ColorUtils.compositeColors(Theme.getColor(Theme.key_voipgroup_leaveButton), SHEET_COLOR), LEAVE_BUTTON_ALPHA);
     }
-
 
     private BlurredBackgroundColorProvider glassButtonColors() {
         return buttonColors(() -> ColorUtils.blendARGB(SHEET_BUTTON_COLOR, BUTTON_COLOR, fullscreenProgress));
@@ -2090,7 +1961,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
     private BlurredBackgroundColorProvider buttonColors(int color) {
         return buttonColors(() -> color);
     }
-
 
     private BlurredBackgroundColorProvider buttonColors(java.util.function.IntSupplier color) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
@@ -2111,8 +1981,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER_HORIZONTAL);
             imageView = new ImageView(context);
-
-
             imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
             imageView.setPadding(dp(BUTTON_RIM_ROOM_DP + 14), dp(BUTTON_RIM_ROOM_DP + 14), dp(BUTTON_RIM_ROOM_DP + 14), dp(BUTTON_RIM_ROOM_DP + 14));
             this.glass = glass.create(imageView, colors).setRadius(dp(26)).setPadding(dp(BUTTON_RIM_ROOM_DP));
@@ -2150,7 +2018,6 @@ public class RtmpStreamActivity extends Dialog implements NotificationCenter.Not
             imageView.setOnClickListener(listener);
         }
     }
-
 
     private class LiveLabelDrawable extends Drawable {
         private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);

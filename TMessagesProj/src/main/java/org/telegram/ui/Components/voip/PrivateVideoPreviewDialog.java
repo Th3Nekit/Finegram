@@ -288,7 +288,8 @@ public abstract class PrivateVideoPreviewDialog extends FrameLayout implements V
             RLottieDrawable micIcon = new RLottieDrawable(R.raw.voice_mini, AndroidUtilities.dp(24), AndroidUtilities.dp(24), true, null);
             micIconView.setAnimation(micIcon);
             micIconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            micEnabled = true;
+            // the preview starts from the call's mic state: sharing the screen or the camera never unmutes by itself
+            micEnabled = service == null || !service.isMicMute();
             micIcon.setCurrentFrame(micEnabled ? 69 : 36);
             micIconView.setOnClickListener(v -> {
                 micEnabled = !micEnabled;
@@ -408,13 +409,14 @@ public abstract class PrivateVideoPreviewDialog extends FrameLayout implements V
                     Utilities.blurBitmap(lastBitmap, 7);
                     File file = new File(ApplicationLoader.getFilesDirFixed(), "cthumb" + visibleCameraPage + ".jpg");
                     try (FileOutputStream stream = new FileOutputStream(file)) {
-                        lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
-                        View view = viewPager.findViewWithTag(visibleCameraPage - (needScreencast ? 0 : 1));
-                        if (view instanceof ImageView) {
-                            ((ImageView) view).setImageBitmap(lastBitmap);
-                        }
+                    lastBitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
+                    View view = viewPager.findViewWithTag(visibleCameraPage - (needScreencast ? 0 : 1));
+                    if (view instanceof ImageView) {
+                        ((ImageView) view).setImageBitmap(lastBitmap);
                     }
                 }
+
+            }
 
             }
         } catch (Throwable ignore) {

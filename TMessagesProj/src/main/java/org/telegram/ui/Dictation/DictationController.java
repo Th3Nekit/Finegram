@@ -47,46 +47,31 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         EditText getEditText();
         View getCancelAnchor();
         View getRightAnchor();
-
         boolean getSendRestInWindow(float[] out);
-
         View getChatList();
-
         void setNativeButtonsHidden(float t);
-
         void setEmojiShown(float t);
-
         void setEmojiTint(int color, float k);
-
         void openAiEditor(CharSequence text, org.telegram.messenger.Utilities.Callback<CharSequence> onUse);
         View getEmojiButton();
         void setListeningHint(CharSequence hint);
-
         default void setListeningHint(CharSequence hint, CharSequence counter) {
             setListeningHint(TextUtils.concat(hint, counter));
         }
-
         void onActiveChanged();
-
         void setTopFade(boolean on);
         void send();
         ViewGroup getRoot();
         ChatInputViewsContainer getInputContainer();
         BlurredBackgroundDrawableViewFactory getGlassFactory();
-
         void drawBackdrop(Canvas canvas);
         int getCurrentAccount();
         long getDialogId();
         Theme.ResourcesProvider getResourcesProvider();
-
-
         void setLineAnimation(long startUptime, long endUptime, android.view.animation.Interpolator curve);
-
         void presentFragment(org.telegram.ui.ActionBar.BaseFragment fragment);
-
         default void onEmbeddedLevel(float level) {}
     }
-
 
     private static int measureLines(EditText et, CharSequence text) {
         final int w = et.getWidth() - et.getTotalPaddingLeft() - et.getTotalPaddingRight();
@@ -143,12 +128,9 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     private boolean typedSource;
     private String translateLang;
     private boolean selfEdit;
-
-
     private String lastFull = "";
     private int fullConsumed;
     private boolean needSpace;
-
 
     private String regionPart(String full) {
         if (full == null) full = "";
@@ -193,7 +175,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         return state == LISTENING || state == FINISHING;
     }
 
-
     private void setState(int newState) {
         state = newState;
         final EditText et = host.getEditText();
@@ -201,7 +182,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             ((org.telegram.ui.Components.EditTextBoldCursor) et).smoothCursorEnabled = isListening();
         }
     }
-
 
     private void ensureViews() {
         final ViewGroup root = host.getRoot();
@@ -235,7 +215,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (c != container) {
             if (container != null) container.dictationDrawer = null;
             container = c;
-
             glowT = c != null ? new AnimatedFloat(c, 0, 380, new CubicBezierInterpolator(.22, .61, .36, 1)) : null;
             glowMulT = c != null ? new AnimatedFloat(c, 1, 300, CubicBezierInterpolator.EASE_OUT) : null;
         }
@@ -285,18 +264,14 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             controls.setSendIconColor(Theme.getColor(Theme.key_chat_messagePanelVoicePressed, rp));
         }
         if (textAnimator != null) {
-
-
             textAnimator.setColors(readableTone(Theme.getColor(Theme.key_chat_messagePanelSend, rp), white, dark), Theme.getColor(Theme.key_chat_messagePanelText, rp), dark);
         }
         if (overlay != null) overlay.updateColors();
     }
 
-
     private int wallpaperAvg = 0xFF9DB88A;
     private final DictationGlowConfig.Listener glowConfigListener = this::resolveDayPalette;
     private boolean glowConfigListening;
-
 
     public static int measureWallpaperAverage(View any) {
         View v = any;
@@ -325,7 +300,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         }
     }
 
-
     private void measureWallpaper() {
         try {
             final ViewGroup root = host.getRoot();
@@ -353,8 +327,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final int[] pal = glow.getDayPalette();
         GlassLight.setLightColors(pal[0], pal[1]);
         if (controls != null) {
-
-
             final int stock = Theme.getColor(Theme.key_chat_messagePanelSend, rp) | 0xFF000000;
             controls.setDayColors(stock, androidx.core.graphics.ColorUtils.blendARGB(stock, pal[6], .10f), pal[4]);
             controls.setDayIconBase(Theme.getColor(Theme.key_glass_defaultIcon, rp));
@@ -374,24 +346,19 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         public void afterTextChanged(Editable s) {
             if (selfEdit) return;
             if (state == LISTENING) {
-
-
                 fullConsumed = lastFull.length();
                 regionStart = s.length();
                 needSpace = s.length() > 0 && !Character.isWhitespace(s.charAt(s.length() - 1));
                 return;
             }
             if ((state == READY) && TextUtils.isEmpty(s)) {
-
                 finishAll();
             }
         }
     };
 
-
     private float[] morphDot, morphCircle;
     private int morphCircleColor;
-
 
     public void setMorphCircle(float[] circle, int color) {
         morphCircle = circle;
@@ -403,7 +370,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     };
 
     private String lastCounter;
-
 
     private void updateListeningHint(boolean force) {
         final long[] p = new long[2];
@@ -423,17 +389,14 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     };
     private int morphColor;
 
-
     public void setMorphFrom(float[] dot, int color) {
         morphDot = dot;
         morphColor = color;
     }
 
-
     public void start() {
         start(false);
     }
-
 
     private boolean embedded;
 
@@ -445,23 +408,19 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         return embedded && state != IDLE;
     }
 
-
     public boolean isFinishing() {
         return state == FINISHING;
     }
-
 
     public void stopEmbedded() {
         if (!embedded || state != LISTENING) return;
         onStop();
     }
 
-
     public void cancelEmbedded() {
         if (!embedded || !isListening()) return;
         onCancel();
     }
-
 
     public void sendEmbedded() {
         if (!embedded || !isListening()) return;
@@ -505,8 +464,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         setState(LISTENING);
         host.onActiveChanged();
         lastLoudTime = SystemClock.uptimeMillis();
-
-
         AndroidUtilities.cancelRunOnUIThread(listeningHint);
         DictationAsr.removeListener(downloadsChanged);
         DictationAsr.addListener(downloadsChanged);
@@ -517,7 +474,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         controls.setCircleMorph(morphCircle, morphCircleColor);
         FileLog.d("Dictation: commit morph from circle " + (morphCircle == null ? "null" : (int) morphCircle[0] + "," + (int) morphCircle[1] + " r" + (int) morphCircle[2]));
         morphCircle = null;
-
         morphDot = null;
         if (!embedded) {
             controls.setShown(true);
@@ -526,7 +482,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         glow.resetParticles();
         setGlow(true);
         setFadingEdge(true);
-
         if (!embedded) controls.setStopIsland(true);
         final String single = DictationAsr.singleLanguage();
         overlay.setLanguage(single != null ? shownName(single) : null);
@@ -541,12 +496,10 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         FileLog.d("Dictation: start simulated=" + simulated);
         final DictationRecognizer r = recognizer;
         r.prepareCapture();
-
         AndroidUtilities.runOnUIThread(() -> {
             if (recognizer == r && state == LISTENING) r.start();
         }, simulated || embedded ? 120 : 420);
     }
-
 
     public static int readableTone(int accent, int bg, boolean dark) {
         accent |= 0xFF000000;
@@ -568,7 +521,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     public void onLevel(float l) {
         level = l;
         final long now = SystemClock.uptimeMillis();
-
         if (l > .38f) {
             if (loudSince == 0) loudSince = now;
             if (now - loudSince >= 150) lastLoudTime = now;
@@ -581,7 +533,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     private long loudSince, lastTextTime, modeSince;
 
-
     private final Runnable quietChecker = new Runnable() {
         @Override
         public void run() {
@@ -589,8 +540,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             if (state != LISTENING || controls == null) return;
             final Editable e = host.getEditText().getText();
             final boolean hasText = e != null && e.toString().trim().length() > 0;
-
-
             final long now = SystemClock.uptimeMillis();
             final boolean plane = controls.getRightMode() == DictationControlsView.RIGHT_SEND;
             if (now - modeSince >= 300) {
@@ -619,7 +568,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         lastTextTime = SystemClock.uptimeMillis();
         if (full == null) full = "";
         final String part = regionPart(full);
-
         final int regionStable = stable < 0 ? -1 : Math.max(0, Math.min(part.length(), stable - (full.length() - part.length())));
         selfEdit = true;
         textAnimator.setRegionText(regionStart, part, regionStable);
@@ -638,7 +586,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             }
         }
         textAnimator.settleDraft();
-
         final EditText etR = host.getEditText();
         final android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null && etR != null) imm.restartInput(etR);
@@ -649,9 +596,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (regionLength() > 0 || fullConsumed > 0 && host.getEditText().getText().toString().trim().length() > 0) {
             setState(READY);
             host.onActiveChanged();
-
             regionStart = 0;
-
             controls.setCancelShown(false);
             if (!embedded) emojiIn();
             controls.setHandOff(true);
@@ -660,17 +605,14 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             setGlow(false);
             level = 0;
             AndroidUtilities.runOnUIThread(handOff, 460);
-
             overlay.setStopMode(false);
             overlay.setLabel(DictationAi.ENHANCE.title(), false);
-
             final EditText et = host.getEditText();
             et.setSelection(et.length());
             if (!embedded) {
                 et.requestFocus();
                 AndroidUtilities.runOnUIThread(() -> AndroidUtilities.showKeyboard(et), 120);
             }
-
             AndroidUtilities.runOnUIThread(() -> {
                 if ((state == READY || state == BUSY) && aiAllowed()) overlay.setIsland(true);
             }, 90);
@@ -687,7 +629,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     }
 
     private final Runnable handOff = () -> {
-
         animateHidden(0f);
         AndroidUtilities.runOnUIThread(() -> {
             if (!isListening() && controls != null) controls.hideInstantly();
@@ -701,13 +642,10 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         AndroidUtilities.cancelRunOnUIThread(listeningHint);
         AndroidUtilities.cancelRunOnUIThread(exitStep2);
         AndroidUtilities.cancelRunOnUIThread(exitStep3);
-
-
         controls.beginExit();
         if (!embedded) emojiIn();
         setGlow(false);
         level = 0;
-
         AndroidUtilities.runOnUIThread(exitStep2, 30);
         AndroidUtilities.runOnUIThread(exitStep3, 30 + 280);
     }
@@ -769,18 +707,14 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     @Override
     public void onRightButton() {
         if (state == LISTENING) {
-
-
             final Editable e = host.getEditText().getText();
             if (controls.getRightMode() == DictationControlsView.RIGHT_SEND || e != null && (regionLength() > 0 || fullConsumed > 0) && e.toString().trim().length() > 0) {
                 sendNow();
             }
         } else if (state == READY) {
-
             host.send();
         }
     }
-
 
     private void sendNow() {
         FileLog.d("Dictation: send from listening (" + regionLength() + " chars)");
@@ -798,7 +732,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         setListReserve(false);
         setFadingEdge(false);
         setState(IDLE);
-
         hiddenT = 0f;
         if (hideAnimator != null) hideAnimator.cancel();
         host.setNativeButtonsHidden(0f);
@@ -806,7 +739,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         host.onActiveChanged();
         host.send();
     }
-
 
     private void showAiError(TLRPC.TL_error error) {
         final BulletinFactory f = BulletinFactory.global();
@@ -819,7 +751,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             FileLog.d("Dictation: style request failed (no error from the server)");
         }
     }
-
 
     private void setGlow(boolean on) {
         if (on) applyFadeStart = 0;
@@ -836,8 +767,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         float t;
         final long nowF = SystemClock.uptimeMillis();
         if (applyFadeStart > 0 && nowF >= applyFadeStart && !glowOn && !busy) {
-
-
             final float k = Math.min(1f, (nowF - applyFadeStart) / (float) APPLY_FADE_MS);
             if (k >= 1f) {
                 applyFadeStart = 0;
@@ -856,27 +785,23 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             host.setEmojiTint(0, 0f);
             return;
         }
-
         final long nowL = SystemClock.uptimeMillis();
         final float dtL = lastLevelMs == 0 ? .016f : Math.min(.05f, (nowL - lastLevelMs) / 1000f);
         lastLevelMs = nowL;
         final float targetL = busy ? .55f : level;
         final float tau = targetL > levelSmooth ? .12f : .40f;
         levelSmooth += (targetL - levelSmooth) * (1f - (float) Math.exp(-dtL / tau));
-
         if (glowOn && !busy && level > .3f && level > levelSmooth * 1.5f + .08f && nowL - pulseStart > PULSE_COOLDOWN) {
             pulseStart = nowL;
             pulseAng = (float) (Math.random() * Math.PI * 2 - Math.PI);
         }
         final float pp = (nowL - pulseStart) / (float) PULSE_MS;
         glow.setPulse(pp >= 0f && pp < 1f && !busy ? CubicBezierInterpolator.EASE_OUT.getInterpolation(pp) : -1f, pulseAng);
-
         final float boost = pp >= 0f && pp < 1f ? (float) Math.sin(pp * Math.PI) : 0f;
         setReflectionPending = boost;
         bubble.set(island);
         float sweep = -1f;
         if (busy) {
-
             textAnimator.setOrganic((SystemClock.uptimeMillis() - busyStart) / 1000f);
         } else if (rebuilding) {
             sweep = rebuild.sweep();
@@ -884,12 +809,10 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         } else if (glowTail) {
             sweep = 1f;
         }
-
         final float mul = glowMulT.set(glowOn ? 1f : busy || rebuilding || glowTail ? .85f : .7f);
         glow.draw(canvas, bubble, Math.min(dp(ChatInputViewsContainer.INPUT_BUBBLE_RADIUS), bubble.height() / 2f),
             t * mul, sweep, levelSmooth);
         setReflection(t * mul, setReflectionPending);
-
         final View em = host.getEmojiButton();
         if (em != null && em.getVisibility() == View.VISIBLE && em.getAlpha() > 0.01f && getBubbleRectInWindow(borderRectTmp)) {
             em.getLocationInWindow(bubbleLoc);
@@ -903,7 +826,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         updateListeningHint();
         container.postInvalidateOnAnimation();
     }
-
 
     private android.graphics.LinearGradient hintGrad;
     private boolean hintGradDark;
@@ -925,11 +847,8 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (hintGrad == null || hintGradDark != dark || hintGradHue != DictationGlow.nightHueKey()) {
             hintGradDark = dark;
             hintGradHue = DictationGlow.nightHueKey();
-
             final int base = (dark ? DictationGlow.nightHued(Theme.getColor(Theme.key_chat_messagePanelHint, rp)) : Theme.getColor(Theme.key_chat_messagePanelHint, rp)) | 0xFF000000;
-
             final int[] pal = glow.getDayPalette();
-
             final int a = dark ? DictationGlow.nightTint(0xFF8FB4FF) : androidx.core.graphics.ColorUtils.blendARGB(pal[0], pal[4], .55f),
                 b = dark ? DictationGlow.nightTint(0xFF8EE6F2) : androidx.core.graphics.ColorUtils.blendARGB(pal[1], pal[4], .55f),
                 c = dark ? DictationGlow.nightTint(0xFFB49CFF) : androidx.core.graphics.ColorUtils.blendARGB(pal[2], pal[4], .55f);
@@ -939,8 +858,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                     new int[]{androidx.core.graphics.ColorUtils.blendARGB(base, a, k), androidx.core.graphics.ColorUtils.blendARGB(base, b, k), androidx.core.graphics.ColorUtils.blendARGB(base, c, k), androidx.core.graphics.ColorUtils.blendARGB(base, a, k)},
                     null, android.graphics.Shader.TileMode.MIRROR);
             } else {
-
-
                 final int hint = Theme.getColor(Theme.key_chat_messagePanelHint, rp);
                 final int ha = android.graphics.Color.alpha(hint);
                 final float lk = .12f;
@@ -960,7 +877,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     }
 
     private android.animation.ValueAnimator emojiAnimator;
-
 
     private void emojiIn() {
         if (emojiAnimator != null) emojiAnimator.cancel();
@@ -993,7 +909,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         hideAnimator.start();
     }
 
-
     @Override
     public void onIslandSettings() {
         if (state == LISTENING) onStop();
@@ -1003,7 +918,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     @Override
     public void onIslandLanguage(View anchor) {
         overlay.closeMenu();
-
         final GiftMarketMorphMenu menu = new GiftMarketMorphMenu(context, anchor, rp, c -> {
             final int[] a = new int[2], b = new int[2];
             host.getRoot().getLocationInWindow(a);
@@ -1016,7 +930,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         menu.setGrowUp(true).setMaxHeight(MENU_MAX_HEIGHT).setMinWidth(200).setKeepAnchorBackground(true).setAnchorFill(0);
         final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp);
         final boolean auto = DictationAsr.isAutoDetect();
-        menu.addRow(new CheckRow(context, LocaleController.getString(R.string.SpeechToTextAutoDetect), textColor, auto), 44, () -> DictationAsr.setAutoDetect(true));
+        menu.addRow(new CheckRow(context, LocaleController.getString(R.string.SpeechToTextAutoDetect), textColor, auto), 44, this::selectAutoDetect);
         for (String lang : DictationAsr.languages()) {
             final boolean on = !auto && DictationAsr.isLanguageEnabled(lang);
             final DictationAsr.Model m = DictationAsr.modelOf(lang);
@@ -1025,8 +939,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                 menu.addRow(new CheckRow(context, languageName(lang), textColor, on), 44, () -> selectLanguage(lang));
                 continue;
             }
-
-
             final CheckRow row = new CheckRow(context, languageName(lang), variantName(DictationAsr.variant(m, lang)), textColor, on);
             menu.addRow(row, SUBTITLE_ROW_DP, null);
             row.setOnClickListener(v -> {
@@ -1058,6 +970,13 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         menu.open();
     }
 
+    private void selectAutoDetect() {
+        DictationAsr.setAutoDetect(true);
+        if (state == LISTENING && recognizer != null) {
+            overlay.setLanguage(null);
+            recognizer.setAutoDetect();
+        }
+    }
 
     private void selectLanguage(String lang) {
         DictationAsr.selectLanguage(lang);
@@ -1068,14 +987,12 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
 
     public static String languageName(String tag) {
         final String lang = java.util.Locale.forLanguageTag(tag.replace('_', '-')).getLanguage();
-
         final java.util.Locale ui = LocaleController.getInstance().getCurrentLocale();
         final String own = ui != null ? new java.util.Locale(lang).getDisplayLanguage(ui) : null;
         if (own != null && !own.isEmpty() && !own.equalsIgnoreCase(lang)) return own.substring(0, 1).toUpperCase(ui) + own.substring(1);
         final String name = org.telegram.ui.Components.TranslateAlert2.languageNameCapital(lang);
         return name != null ? name : lang;
     }
-
 
     public static String variantName(String tag) {
         final String[] p = tag.split("-");
@@ -1096,7 +1013,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                     name = new java.util.Locale.Builder().setRegion(p[i]).build().getDisplayCountry(ui);
                 }
             } catch (Exception ignore) {
-
             }
             if (android.text.TextUtils.isEmpty(name) || name.equalsIgnoreCase(p[i])) known = false;
             if (i > 1) {
@@ -1109,16 +1025,13 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         return known ? system.toString() : raw.toString();
     }
 
-
     private static String scriptName(String language, String script, java.util.Locale ui) {
         final java.util.Locale locale = new java.util.Locale.Builder().setLanguage(language).setScript(script).build();
-
         String full = null;
         if (android.os.Build.VERSION.SDK_INT >= 24) {
             try {
                 full = android.icu.util.ULocale.forLocale(locale).getDisplayName(android.icu.util.ULocale.forLocale(ui));
             } catch (Exception ignore) {
-
             }
         }
         if (full != null) {
@@ -1132,7 +1045,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         return locale.getDisplayScript(ui);
     }
 
-
     public static String shownName(String lang) {
         final String base = java.util.Locale.forLanguageTag(lang.replace('_', '-')).getLanguage();
         final DictationAsr.Model m = DictationAsr.modelOf(base);
@@ -1140,16 +1052,46 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         return variantFullName(DictationAsr.variant(m, base));
     }
 
-
     public static String variantFullName(String tag) {
         final String v = variantName(tag);
         return v == null ? languageName(tag) : languageName(tag) + " (" + v + ")";
     }
 
+    private static final java.util.HashMap<String, String> LANGUAGE_COUNTRY = new java.util.HashMap<>();
+    static {
+        final String[] pairs = {
+            "en", "US", "ru", "RU", "uk", "UA", "be", "BY", "uz", "UZ", "kk", "KZ", "ky", "KG", "tg", "TJ", "tk", "TM",
+            "az", "AZ", "hy", "AM", "ka", "GE", "ar", "SA", "fa", "IR", "he", "IL", "iw", "IL", "tr", "TR", "de", "DE",
+            "fr", "FR", "es", "ES", "pt", "PT", "it", "IT", "nl", "NL", "pl", "PL", "cs", "CZ", "sk", "SK", "sl", "SI",
+            "hr", "HR", "sr", "RS", "bs", "BA", "mk", "MK", "bg", "BG", "ro", "RO", "hu", "HU", "el", "GR", "sq", "AL",
+            "da", "DK", "sv", "SE", "no", "NO", "nb", "NO", "nn", "NO", "fi", "FI", "et", "EE", "lv", "LV", "lt", "LT",
+            "is", "IS", "ga", "IE", "cy", "GB", "ca", "ES", "eu", "ES", "gl", "ES", "mt", "MT", "lb", "LU",
+            "zh", "CN", "yue", "HK", "wuu", "CN", "nan", "TW", "ja", "JP", "ko", "KR", "vi", "VN", "th", "TH", "id", "ID", "ms", "MY", "tl", "PH", "fil", "PH",
+            "km", "KH", "lo", "LA", "my", "MM", "mn", "MN", "hi", "IN", "bn", "BD", "ur", "PK", "pa", "IN", "gu", "IN",
+            "mr", "IN", "ta", "IN", "te", "IN", "kn", "IN", "ml", "IN", "or", "IN", "as", "IN", "ne", "NP", "si", "LK",
+            "ps", "AF", "ku", "IQ", "sw", "KE", "am", "ET", "so", "SO", "ha", "NG", "yo", "NG", "ig", "NG", "zu", "ZA",
+            "xh", "ZA", "af", "ZA", "mg", "MG", "rw", "RW", "tt", "RU", "ba", "RU", "ce", "RU", "cv", "RU",
+        };
+        for (int i = 0; i + 1 < pairs.length; i += 2) LANGUAGE_COUNTRY.put(pairs[i], pairs[i + 1]);
+    }
+
+    public static String languageFlag(String tag) {
+        if (tag == null) return null;
+        final String[] p = tag.replace('_', '-').split("-");
+        String country = null;
+        for (int i = 1; i < p.length && country == null; i++) {
+            final String s = p[i];
+            if (s.length() == 2 && Character.isLetter(s.charAt(0)) && Character.isLetter(s.charAt(1))) country = s.toUpperCase(java.util.Locale.ROOT);
+            else if ("gulf".equalsIgnoreCase(s)) country = "AE";
+            else if ("levantine".equalsIgnoreCase(s)) country = "LB";
+        }
+        if (country == null) country = LANGUAGE_COUNTRY.get(p[0].toLowerCase(java.util.Locale.ROOT));
+        return country != null ? LocaleController.getLanguageFlag(country) : null;
+    }
+
     private static String capital(String s) {
         return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + s.substring(1).toLowerCase(java.util.Locale.ROOT);
     }
-
 
     @Override
     public void onDetected(String[] langs, float[] probs, int speechMs) {
@@ -1202,8 +1144,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         });
         menu.setGrowUp(true).setMaxHeight(MENU_MAX_HEIGHT).setMinWidth(220).setKeepAnchorBackground(true).setAnchorFill(0);
         final int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp);
-
-
         menu.addRow(new AllStylesRow(context, textColor, Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, rp)), 44,
             () -> host.openAiEditor(regionText(), this::applyExternal));
         addTranslateRow(menu, textColor);
@@ -1213,7 +1153,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             menu.addRow(new StyleRow(context, st, textColor, host.getCurrentAccount(), st == lastStyle && original != null), 44, () -> apply(st));
         }
         overlay.addMenu(menu);
-
         menu.setFocusableInTouchMode(true);
         menu.setOnKeyListener((v, keyCode, event) -> {
             if (keyCode != android.view.KeyEvent.KEYCODE_BACK) return false;
@@ -1227,7 +1166,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         });
         menu.open();
     }
-
 
     private void addTranslateRow(GiftMarketMorphMenu menu, int textColor) {
         String current = translateLang;
@@ -1268,7 +1206,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         });
     }
 
-
     public ArrayList<DictationAi.Style> styleList() {
         ensureViews();
         final ArrayList<DictationAi.Style> list = new ArrayList<>();
@@ -1276,7 +1213,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         list.addAll(ai.styles());
         return list;
     }
-
 
     public void showStylesMenu(ViewGroup container, View anchor, org.telegram.ui.Gifts.GiftMarketMorphMenu.Backdrop backdrop,
                                org.telegram.messenger.Utilities.Callback<DictationAi.Style> onPick, Runnable onClosed) {
@@ -1303,7 +1239,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         menu.open();
     }
 
-
     public void runStyle(DictationAi.Style style, String src, org.telegram.messenger.Utilities.Callback<String> done) {
         ensureViews();
         final long started = SystemClock.uptimeMillis();
@@ -1314,11 +1249,9 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         });
     }
 
-
     private boolean aiAllowed() {
         return !org.telegram.messenger.DialogObject.isEncryptedDialog(host.getDialogId());
     }
-
 
     public void adopt(DictationAi.Style style) {
         if (state == LISTENING || state == FINISHING || !aiAllowed()) return;
@@ -1335,13 +1268,11 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (style != null) apply(style);
     }
 
-
     public void adoptTyped() {
         if (state == LISTENING || state == FINISHING) return;
         adopt(null);
         typedSource = true;
     }
-
 
     private void applyExternal(CharSequence styled) {
         if (styled == null || state != READY) return;
@@ -1394,7 +1325,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         ai.apply(typedSource && style.enhance ? DictationAi.ENHANCE_TEXT : style, src, (text, error) -> {
             if (state != BUSY) return;
             if (text == null) {
-
                 setState(READY);
                 lastStyle = previousStyle;
                 textAnimator.setShimmer(false);
@@ -1406,7 +1336,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                 showAiError(error);
                 return;
             }
-
             final long wait = Math.max(0, busyStart + MIN_THINK - SystemClock.uptimeMillis());
             AndroidUtilities.runOnUIThread(() -> {
                 if (state != BUSY) return;
@@ -1418,9 +1347,7 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         });
     }
 
-
     private final int[] locA = new int[2], locB = new int[2];
-
 
     private boolean layoutOffset(float[] out) {
         final EditText et = host.getEditText();
@@ -1433,7 +1360,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     }
 
     private final float[] off = new float[2];
-
 
     private void onWordBorn(int start, int end) {
         if (glowT == null || glowT.get() < .2f || !layoutOffset(off)) return;
@@ -1448,12 +1374,9 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     private boolean fadingEdgeWas;
     private boolean fadingEdgeSet;
 
-
     private void setFadingEdge(boolean on) {
         final EditText et = host.getEditText();
         if (et == null || fadingEdgeSet == on) return;
-
-
         on = false;
         host.setTopFade(on);
         fadingEdgeSet = on;
@@ -1465,13 +1388,11 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
     private final androidx.recyclerview.widget.RecyclerView.ItemDecoration reserveDecoration = new androidx.recyclerview.widget.RecyclerView.ItemDecoration() {
         @Override
         public void getItemOffsets(@androidx.annotation.NonNull Rect outRect, @androidx.annotation.NonNull View view, @androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView parent, @androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView.State state) {
-
             if (reserve > 0 && parent.getChildAdapterPosition(view) == 0) {
                 outRect.bottom += (int) reserve;
             }
         }
     };
-
 
     private void setListReserve(boolean on) {
         setListReserve(on, 44);
@@ -1514,7 +1435,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         return state == BUSY;
     }
 
-
     private void rebuildTo(String text) {
         final boolean dark = DictationGlow.isDark(Theme.getColor(Theme.key_windowBackgroundWhite, rp));
         boolean ok = false;
@@ -1527,7 +1447,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                 ok = rebuild.begin(b0, b1, dark, DictationGlow.nightTint(dark ? 0xFF8FB6FF : 0xFF1593A8));
             }
         }
-
         textAnimator.setShimmer(false);
         if (!ok) {
             endBusyButton(0, 240);
@@ -1537,8 +1456,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         final EditText et = host.getEditText();
         final Editable e = et.getText();
         if (e == null) return;
-
-
         final android.text.Layout ol = et.getLayout();
         final int oldLines = ol != null ? ol.getLineCount() : 1;
         final int newLines = measureLines(et, text);
@@ -1583,7 +1500,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         textAnimator.clear();
         e.replace(st, e.length(), text);
         textAnimator.formRange(st, st + text.length(), stagger);
-
         formingGlowUntil = SystemClock.uptimeMillis() + stagger * text.split("\\s+").length + DictationTextAnimator.WORD_DURATION / 2;
         if (container != null) container.invalidate();
         et.setSelection(e.length());
@@ -1600,7 +1516,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         out.offset(bubbleLoc[0], bubbleLoc[1]);
         return true;
     }
-
 
     public void finishAll() {
         if (recognizer != null) recognizer.cancel();
@@ -1635,7 +1550,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         AndroidUtilities.removeFromParent(overlay);
     }
 
-
     private static class AllStylesRow extends FrameLayout {
         private final android.graphics.Paint stroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -1659,13 +1573,11 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         @Override
         protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
-
             final float cx = dp(28), cy = getHeight() / 2f;
             canvas.drawCircle(cx, cy, dpf2(9.2f), stroke);
             for (int i = -1; i <= 1; i++) canvas.drawCircle(cx + i * dpf2(4f), cy, dpf2(1.35f), fill);
         }
     }
-
 
     public static final class ChevronSpan extends android.text.style.ReplacementSpan {
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -1675,7 +1587,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         public ChevronSpan() {
             this(4.5f, 1.6f);
         }
-
 
         public ChevronSpan(float half, float stroke) {
             this.half = half;
@@ -1695,7 +1606,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             draw(canvas, x + dp(3), y - paint.getTextSize() * .36f, paint.getColor());
         }
 
-
         public void draw(Canvas canvas, float x, float cy, int color) {
             p.setColor(color);
             path.rewind();
@@ -1706,7 +1616,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         }
     }
 
-
     public static final int SUBTITLE_ROW_DP = 54;
 
     private static class CheckRow extends FrameLayout {
@@ -1716,7 +1625,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         CheckRow(Context context, CharSequence text, int textColor, boolean checked) {
             this(context, text, null, textColor, checked);
         }
-
 
         CheckRow(Context context, CharSequence text, CharSequence subtitle, int textColor, boolean checked) {
             super(context);
@@ -1771,16 +1679,13 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         }
     }
 
-
     public static View makeCheckRow(Context context, CharSequence text, int textColor, boolean checked) {
         return new CheckRow(context, text, textColor, checked);
     }
 
-
     public static View makeCheckRow(Context context, CharSequence text, CharSequence subtitle, int textColor, boolean checked) {
         return new CheckRow(context, text, subtitle, textColor, checked);
     }
-
 
     public static View makeStyleRow(Context context, DictationAi.Style st, int textColor, int account) {
         return new StyleRow(context, st, textColor, account, false);
@@ -1816,7 +1721,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                 aiIcon = context.getResources().getDrawable(st.iconRes).mutate();
                 aiIcon.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon), android.graphics.PorterDuff.Mode.SRC_IN));
             } else if (st.enhance) {
-
                 aiIcon = new org.telegram.ui.Components.AiButtonDrawable(context);
                 aiIcon.setColorFilter(new android.graphics.PorterDuffColorFilter(textColor, android.graphics.PorterDuff.Mode.SRC_IN));
             }
@@ -1833,7 +1737,6 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
             checkPaint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
             checkPaint.setColor(textColor);
         }
-
 
         void setTitle(CharSequence main, CharSequence value) {
             final android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(main);
@@ -1866,15 +1769,10 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
                 final int s = dp(24);
                 final int x = dp(16);
                 final org.telegram.messenger.ImageReceiver ir = emoji.getImageReceiver();
-
-
                 final boolean ready = ir != null && ir.hasImageLoaded();
                 if (ready && readyAt == 0) readyAt = android.os.SystemClock.uptimeMillis();
-
                 final float in = readyAt == 0 ? 0f : Math.min(1f, (android.os.SystemClock.uptimeMillis() - readyAt) / 260f);
                 if (in < 1f) {
-
-
                     placeholderPaint.setColor(Theme.multAlpha(title.getCurrentTextColor(), .08f * (1f - in)));
                     canvas.drawRoundRect(x + dp(1), cy - dp(11), x + s - dp(1), cy + dp(11), dp(7), dp(7), placeholderPaint);
                     invalidate();

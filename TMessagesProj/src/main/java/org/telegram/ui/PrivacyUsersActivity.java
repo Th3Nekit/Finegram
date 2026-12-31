@@ -27,7 +27,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -356,7 +356,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                 deleteAllRow = -1;
             }
 
-
         }
         if (listViewAdapter != null) {
             listViewAdapter.notifyDataSetChanged();
@@ -464,7 +463,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                     }
                     userCell.setTag(uid);
                     if (uid > 0) {
-                        TLRPC.User user = getMessagesController().getUser(uid);
+                        TLGen_User user = getMessagesController().getUser(uid);
                         if (user != null) {
                             String number;
                             if (user.bot) {
@@ -477,7 +476,7 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
                             userCell.setData(user, null, number, position != usersEndRow - 1);
                         }
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-uid);
+                        TLGen_Chat chat = getMessagesController().getChat(-uid);
                         if (chat != null) {
                             String subtitle;
                             if (chat.participants_count != 0) {
@@ -552,17 +551,13 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
         ThemeDescription.ThemeDescriptionDelegate cellDelegate = this::cellDelegateThemeColors;
 
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{ManageChatUserCell.class, ManageChatTextCell.class, HeaderCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
-
 
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
 
-
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{ManageChatUserCell.class}, new String[]{"statusColor"}, null, null, cellDelegate, Theme.key_windowBackgroundWhiteGrayText));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{ManageChatUserCell.class}, new String[]{"statusOnlineColor"}, null, null, cellDelegate, Theme.key_windowBackgroundWhiteBlueText));
-
 
         return themeDescriptions;
     }
@@ -598,7 +593,6 @@ public class PrivacyUsersActivity extends BaseFragment implements NotificationCe
 
     private void cellDelegateThemeColors() {
     }
-
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

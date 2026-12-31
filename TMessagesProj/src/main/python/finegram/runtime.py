@@ -1187,6 +1187,9 @@ _bridge = None
 def set_bridge(bridge):
     global _bridge
     _bridge = bridge
+    from finegram import tl_names
+    tl_names.set_bridge(bridge)
+    tl_names.install()
 
 def _report(action):
     log(action + ":" + chr(10) + traceback.format_exc())

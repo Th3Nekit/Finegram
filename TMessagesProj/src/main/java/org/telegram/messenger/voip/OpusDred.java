@@ -15,6 +15,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -23,38 +24,30 @@ import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 
-
 public final class OpusDred {
-
 
     private static final long WEIGHTS_SIZE = 1_998_208;
     private static final String WEIGHTS_SHA256 = "f4aed08a74ad36089194989e17514f0d9cd17ecde4d5c866470ea764387a84c8";
-
     private static final int VOIP_MODELS_VERSION = 1;
-
 
     private static final long GROUP_CALL_WAIT_MS = 2000;
     private static final long RETRY_AFTER_MS = 60_000;
-
     private static final long DOWNLOAD_TIMEOUT_MS = 120_000;
 
     private static final String PREFS_SIZE = "opus_dred_weights_size";
     private static final String PREFS_MODIFIED = "opus_dred_weights_modified";
-
 
     private static volatile String verifiedPath;
     private static boolean checkedOnDisk;
     private static boolean downloading;
     private static long lastFailureTime;
     private static boolean waitedInVain;
-
     private static final ArrayList<Runnable> waiters = new ArrayList<>();
     private static int downloadGeneration;
     private static Runnable downloadCleanup;
 
     private OpusDred() {
     }
-
 
     public static final class GroupSettings {
         public final String weightsPath;
@@ -67,10 +60,8 @@ public final class OpusDred {
             this.receiveEnabled = receiveEnabled;
         }
 
-
         public static final GroupSettings NONE = new GroupSettings(null, 0, false);
     }
-
 
     private static boolean isKilled(int account) {
         return MessagesController.getInstance(account).config.callDredKillswitch.get();
@@ -84,11 +75,9 @@ public final class OpusDred {
         return MessagesController.getInstance(account).config.groupCallDredLoss.get();
     }
 
-
     private static boolean isLowEndDevice() {
         return SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_LOW;
     }
-
 
     public static String weightsForPrivateCall(int account) {
         if (isKilled(account)) {
@@ -97,7 +86,6 @@ public final class OpusDred {
         prefetch(account);
         return verifiedPath;
     }
-
 
     public static GroupSettings forGroupCall(int account) {
         if (isKilled(account)) {
@@ -111,14 +99,12 @@ public final class OpusDred {
         return new GroupSettings(path, groupLossPercent(account), !isGroupReceiveKilled(account) && !isLowEndDevice());
     }
 
-
     public static void whenReadyForGroupCall(int account, Runnable start) {
         if (isKilled(account) || verifiedPath != null || waitedInVain) {
             start.run();
             return;
         }
         prefetch(account);
-
         AndroidUtilities.runOnUIThread(() -> {
             if (verifiedPath != null || !downloading) {
                 start.run();
@@ -149,7 +135,6 @@ public final class OpusDred {
         });
     }
 
-
     private static void downloadEnded() {
         downloading = false;
         downloadGeneration++;
@@ -163,7 +148,6 @@ public final class OpusDred {
             waiter.run();
         }
     }
-
 
     public static void prefetch(int account) {
         if (verifiedPath != null || isKilled(account)) {
@@ -202,7 +186,6 @@ public final class OpusDred {
         return new File(ApplicationLoader.getFilesDirFixed(), "opus_dred");
     }
 
-
     private static File weightsFile() {
         return new File(weightsDir(), "weights-" + WEIGHTS_SHA256.substring(0, 16) + ".bin");
     }
@@ -210,7 +193,6 @@ public final class OpusDred {
     private static SharedPreferences prefs() {
         return MessagesController.getGlobalMainSettings();
     }
-
 
     private static boolean isSavedBlob(File file) {
         return file.exists() && file.length() == WEIGHTS_SIZE
@@ -247,20 +229,19 @@ public final class OpusDred {
         downloadEnded();
     }
 
-
     private static void download(int account) {
         if (!UserConfig.getInstance(account).isClientActivated()) {
             failed("account " + account + " is not logged in");
             return;
         }
-        final TLRPC.TL_messages_getVoipModels request = new TLRPC.TL_messages_getVoipModels();
+        final TLMethod_messages_getVoipModels request = new TLMethod_messages_getVoipModels();
         request.version = VOIP_MODELS_VERSION;
         ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             TLRPC.Document document = null;
             if (response instanceof Vector) {
                 final Vector<?> models = (Vector<?>) response;
-                if (!models.objects.isEmpty() && models.objects.get(0) instanceof TLRPC.TL_voipModel) {
-                    document = ((TLRPC.TL_voipModel) models.objects.get(0)).document;
+                if (!models.objects.isEmpty() && models.objects.get(0) instanceof TLGen_VoipModel) {
+                    document = ((TLGen_VoipModel) models.objects.get(0)).document;
                 }
             }
             if (document == null || document.size != WEIGHTS_SIZE) {
@@ -305,10 +286,8 @@ public final class OpusDred {
             center.removeObserver(observer[0], NotificationCenter.fileLoaded);
             center.removeObserver(observer[0], NotificationCenter.fileLoadFailed);
         };
-
         FileLoader.getInstance(account).loadFile(document, null, FileLoader.PRIORITY_HIGH, 1);
     }
-
 
     private static boolean save(File loaded) {
         if (!isTheBlob(loaded)) {

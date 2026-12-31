@@ -34,7 +34,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
@@ -76,7 +76,7 @@ public class ProximitySheet extends FrameLayout {
     private TextView buttonTextView;
     private TextView infoTextView;
     private boolean radiusSet;
-    private TLRPC.User currentUser;
+    private TLGen_User currentUser;
     private int totalWidth;
     private boolean useImperialSystem;
 
@@ -88,7 +88,7 @@ public class ProximitySheet extends FrameLayout {
         boolean run(boolean move, int param);
     }
 
-    public ProximitySheet(Context context, TLRPC.User user, onRadiusPickerChange onRadius, onRadiusPickerChange onFinish, Runnable onDismiss) {
+    public ProximitySheet(Context context, TLGen_User user, onRadiusPickerChange onRadius, onRadiusPickerChange onFinish, Runnable onDismiss) {
         super(context);
         setWillNotDraw(false);
         onDismissCallback = onDismiss;
@@ -206,7 +206,7 @@ public class ProximitySheet extends FrameLayout {
         final NumberPicker.OnValueChangeListener onValueChangeListener = (picker, oldVal, newVal) -> {
             try {
                 if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 }
             } catch (Exception ignore) {
 

@@ -14,7 +14,7 @@ import com.exteragram.messenger.badges.source.ApiBadgeSource;
 
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -73,11 +73,11 @@ public final class BadgesController {
     }
 
     private static long idOf(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            return ((TLRPC.User) object).id;
+        if (object instanceof TLGen_User) {
+            return ((TLGen_User) object).id;
         }
-        if (object instanceof TLRPC.Chat) {
-            return -((TLRPC.Chat) object).id;
+        if (object instanceof TLGen_Chat) {
+            return -((TLGen_Chat) object).id;
         }
         return 0;
     }
@@ -103,15 +103,15 @@ public final class BadgesController {
         return null;
     }
 
-    public BadgeDTO getDefaultBadge(TLRPC.User user) {
+    public BadgeDTO getDefaultBadge(TLGen_User user) {
         return null;
     }
 
-    public BadgeDTO getSecondaryBadge(TLRPC.User user) {
+    public BadgeDTO getSecondaryBadge(TLGen_User user) {
         return null;
     }
 
-    public boolean shouldUseSecondaryBadgeSlot(TLRPC.User user, BadgeDTO badge) {
+    public boolean shouldUseSecondaryBadgeSlot(TLGen_User user, BadgeDTO badge) {
         return false;
     }
 
@@ -133,7 +133,7 @@ public final class BadgesController {
         return canChangeBadge(null);
     }
 
-    public boolean canChangeBadge(TLRPC.User user) {
+    public boolean canChangeBadge(TLGen_User user) {
         return false;
     }
 
@@ -141,7 +141,7 @@ public final class BadgesController {
         return false;
     }
 
-    public boolean isDeveloper(TLRPC.User user) {
+    public boolean isDeveloper(TLGen_User user) {
         return false;
     }
 
@@ -149,7 +149,7 @@ public final class BadgesController {
         return false;
     }
 
-    public boolean isExtera(TLRPC.Chat chat) {
+    public boolean isExtera(TLGen_Chat chat) {
         return false;
     }
 
@@ -157,29 +157,29 @@ public final class BadgesController {
         return false;
     }
 
-    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLGen_User user,
                                   Theme.ResourcesProvider resourcesProvider, int color) {
         showBadgeBulletin(fragment, badge, user, resourcesProvider, color, null, null);
     }
 
-    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLGen_User user,
                                   Theme.ResourcesProvider resourcesProvider, int color,
                                   FrameLayout container, Boolean top) {
         showText(fragment, badge);
     }
 
-    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLGen_Chat chat,
                                   Theme.ResourcesProvider resourcesProvider, int color) {
         showText(fragment, badge);
     }
 
-    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLGen_Chat chat,
                                   Theme.ResourcesProvider resourcesProvider, int color,
                                   FrameLayout container, Boolean top) {
         showText(fragment, badge);
     }
 
-    public void showBadgeBulletin(BaseFragment fragment, TLRPC.User user,
+    public void showBadgeBulletin(BaseFragment fragment, TLGen_User user,
                                   Theme.ResourcesProvider resourcesProvider, int color,
                                   FrameLayout container, Boolean top) {
         showText(fragment, getBadge(user));

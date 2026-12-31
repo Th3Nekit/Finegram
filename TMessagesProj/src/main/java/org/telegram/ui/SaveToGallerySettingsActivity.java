@@ -35,7 +35,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SaveToGallerySettingsHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
@@ -120,7 +120,6 @@ public class SaveToGallerySettingsActivity extends BaseFragment {
     private final int VIEW_TYPE_CHOOSER = 8;
     private static final int VIEW_TYPE_USER_INFO = 9;
     private final int VIEW_TYPE_DIVIDER_LAST = 10;
-
 
     int savePhotosRow;
     int saveVideosRow;
@@ -451,7 +450,6 @@ public class SaveToGallerySettingsActivity extends BaseFragment {
                     topTextView.setText(AndroidUtilities.formatFileSize(SaveToGallerySettingsHelper.MAX_VIDEO_LIMIT, true, false));
                     textContainer.addView(topTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.BOTTOM));
 
-
                     linearLayout.addView(textContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 20, 0, 21, 10, 21, 0));
                     linearLayout.addView(slideChooseView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38, 0, 5, 0, 5, 4));
                     SaveToGallerySettingsHelper.Settings settings = getSettings();
@@ -577,15 +575,15 @@ public class SaveToGallerySettingsActivity extends BaseFragment {
                 SaveToGallerySettingsHelper.DialogException exception = items.get(position).exception;
                 TLObject object = getMessagesController().getUserOrChat(exception.dialogId);
                 String title = null;
-                if (object instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) object;
+                if (object instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) object;
                     if (user.self) {
                         title = LocaleController.getString(R.string.SavedMessages);
                     } else {
                         title = ContactsController.formatName(user.first_name, user.last_name);
                     }
-                } else if (object instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) object;
+                } else if (object instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) object;
                     title = chat.title;
                 }
                 cell.setSelfAsSavedMessages(true);
@@ -613,7 +611,6 @@ public class SaveToGallerySettingsActivity extends BaseFragment {
     private class Item extends AdapterWithDiffUtils.Item {
         final SaveToGallerySettingsHelper.DialogException exception;
         String title;
-
 
         private Item(int viewType) {
             super(viewType, false);

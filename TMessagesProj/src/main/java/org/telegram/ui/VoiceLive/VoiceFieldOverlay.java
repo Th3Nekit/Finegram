@@ -49,45 +49,32 @@ public class VoiceFieldOverlay extends View {
     private static final float NIGHT_STROKE = .70f, NIGHT_GLOW = .60f, NIGHT_SATURATION = .85f;
 
     public interface Delegate {
-
         boolean getFieldFrame(RectF out, boolean paused);
-
         default float getEditContentHeight() { return -1; }
-
         default void onTextArea(float left, float top, float right, float bottom) {}
-
         default float getScrimDim() { return 0f; }
         default void onTextDim(float dim) {}
-
-
+        default void onTextAlpha(float a) {}
         default void onMicLine(float centerY, float k) {}
-
         default void onMicFade(float a) {}
-
         default void onStylesMenu() {}
-
         default void onRevert() {}
-
         default void onSendLongPress() {}
-
         default android.graphics.drawable.Drawable getEffectEmoji() { return null; }
-
         default boolean hasLanguagePill() { return false; }
-
         default boolean hasEnhance() { return true; }
         default void onLanguageClick() {}
         default void onSpeechSettingsClick() {}
-
         default int getIconColor() { return 0; }
         default boolean isIconPlus() { return false; }
-
         BlurredBackgroundDrawable createGlass(View owner);
-
         default boolean isCovered() { return false; }
         float getTextSize();
         void onSendText();
+        default boolean isSaveText() { return true; }
+        default boolean canSaveText() { return true; }
+        default void onSaveTextToggle() {}
         void onEnhance();
-
         void onFieldTap();
         void onHidden();
     }
@@ -109,13 +96,11 @@ public class VoiceFieldOverlay extends View {
     private final Matrix fadeMatrix = new Matrix();
     private LinearGradient fadeShader;
     private final AiButtonDrawable aiIcon;
-    private final Drawable sendIcon;
     private BlurredBackgroundDrawable fieldGlass, pillGlass;
     private float fieldGlassRad = -1, pillGlassRad = -1;
 
     private boolean dark;
     private int textColor, accent, highlight, hintBaseA = 255;
-
 
     private boolean shown, listening, paused, trimming;
     private float level, levelSmooth;
@@ -123,42 +108,34 @@ public class VoiceFieldOverlay extends View {
     private int pressed = -1;
     private long lastFrame, shownAt;
 
-
     private final RectF frame = new RectF(), field = new RectF(), pill = new RectF(), send = new RectF(), tmp = new RectF();
     private boolean haveFrame;
     private float curL, curR, curB, curH, scroll;
     private float maxTextH = -1;
-
     public float getMaxTextHeight() { return maxTextH; }
     private float curPadR, wFromL, wFromR, wFromPad, wToL, wToR, wToPad;
     private long wStart;
     private float recTextW = -1;
     private long pausedChangedAt;
-
     private float hFrom, hTo = -1;
     private long hStart;
     private static final long GROW_MS = 320;
-
     private float manualScroll = Float.NaN, dragStartY, dragStartScroll, maxScroll;
     private boolean dragging;
     private final int touchSlop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
-
     private LinearGradient hintGrad;
     private final Matrix hintMatrix = new Matrix();
 
-
     private String shownText = "";
     private StaticLayout layout, oldLayout, hintLayout, emptyLayout;
-    private float sendT;
+    private float sendT, checkT;
+    private int checkOffColor;
+    private final Paint checkRing = new Paint(Paint.ANTI_ALIAS_FLAG), checkMark = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Path checkPath = new android.graphics.Path(), checkDrawn = new android.graphics.Path();
+    private final android.graphics.PathMeasure checkMeasure = new android.graphics.PathMeasure();
     private static final float SEND_R = AndroidUtilities.dp(19), SEND_IN = AndroidUtilities.dp(3);
-    private LinearGradient rimShader;
-    private float rimShaderR;
-    private final Matrix rimMatrix = new Matrix();
-    private final Paint sendRim = new Paint(Paint.ANTI_ALIAS_FLAG);
-    {
-        sendRim.setStyle(Paint.Style.STROKE);
-        sendRim.setStrokeWidth(AndroidUtilities.dpf2(1f));
-    }
+    private static final float SAVE_OFF_TEXT_A = .35f;
+    private static final float CHECK_OFF_RING_A = .5f;
     private float oldLayoutAlpha;
     private long crossStart;
     private int layoutWidth;
@@ -168,7 +145,6 @@ public class VoiceFieldOverlay extends View {
     private final java.util.ArrayList<Fade> fades = new java.util.ArrayList<>();
     private boolean oldOnTop;
     private int[] cutRanges = new int[0];
-
     private final java.util.ArrayList<RectF> cutRects = new java.util.ArrayList<>();
     private static int cutText;
     private static final float CUT_DIM = 1f, CUT_PAD_X = AndroidUtilities.dp(3), CUT_PAD_Y = AndroidUtilities.dpf2(.5f), CUT_R = AndroidUtilities.dp(6);
@@ -191,7 +167,6 @@ public class VoiceFieldOverlay extends View {
         this.delegate = delegate;
         aiIcon = new AiButtonDrawable(context);
         aiIcon.setCallback(this);
-        sendIcon = context.getResources().getDrawable(R.drawable.send_plane_24).mutate();
         labelPaint.setTextSize(dp(15));
         labelPaint.setTypeface(AndroidUtilities.bold());
         rimPaint.setStyle(Paint.Style.STROKE);
@@ -208,13 +183,11 @@ public class VoiceFieldOverlay extends View {
     private float langPillAlpha = 1f;
     private float pillAlpha = 1f;
 
-
     public void setPillAlpha(float a) {
         if (pillAlpha == a) return;
         pillAlpha = a;
         invalidate();
     }
-
 
     public void setLanguagePillAlpha(float alpha) {
         if (langPillAlpha == alpha) return;
@@ -224,13 +197,11 @@ public class VoiceFieldOverlay extends View {
 
     private boolean langMenuUp;
 
-
     public void setLanguageMenuUp(boolean up) {
         if (langMenuUp == up) return;
         langMenuUp = up;
         invalidate();
     }
-
 
     public void drawLanguagePillContent(Canvas canvas, float a) {
         if (langRect.isEmpty() || a <= 0f) return;
@@ -246,7 +217,6 @@ public class VoiceFieldOverlay extends View {
         updateColors();
     }
 
-
     private void checkThemeColors() {
         final int send = Theme.getColor(Theme.key_chat_messagePanelSend, rp);
         if (send != themeSendSig) {
@@ -261,28 +231,22 @@ public class VoiceFieldOverlay extends View {
         glow.setDark(dark);
         final int sendColor = Theme.getColor(Theme.key_chat_messagePanelSend, rp) | 0xFF000000;
         DictationGlow.setNightAccent(sendColor);
-
-
         final int wpAvg = org.telegram.ui.Dictation.DictationController.measureWallpaperAverage(this);
         glow.setDayPalette(wpAvg != 0 ? wpAvg : 0xFF9DB88A, sendColor);
         wallpaperSig = wpAvg;
         textColor = Theme.getColor(Theme.key_chat_messagePanelText, rp) | 0xFF000000;
-
-
         accent = dark ? ColorUtils.blendARGB(sendColor, 0xFFFFFFFF, .12f)
             : DictationController.readableTone(sendColor, white, dark);
         tintGlowR = dark ? dp(7) : 0;
-
-
         highlight = Theme.multAlpha(accent, dark ? .18f : .14f);
         cutText = accent;
         textPaint.setColor(textColor);
         hintPaint.setColor(Theme.getColor(Theme.key_chat_messagePanelHint, rp));
         hintBaseA = android.graphics.Color.alpha(hintPaint.getColor());
+        checkOffColor = Theme.getColor(Theme.key_chat_messagePanelHint, rp) | 0xFF000000;
         labelPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp));
         aiIcon.setColorFilter(new PorterDuffColorFilter(labelPaint.getColor(), PorterDuff.Mode.SRC_IN));
         sendPaint.setColor(sendColor);
-        sendIcon.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
         caretPaint.setColor(accent);
         fillPaint.setColor(dark ? 0xD9262A31 : 0xEBFFFFFF);
         rimPaint.setColor(dark ? 0x26FFFFFF : 0x14000000);
@@ -298,7 +262,6 @@ public class VoiceFieldOverlay extends View {
         invalidate();
     }
 
-
     public void show() {
         if (fieldGlass == null) {
             fieldGlass = delegate.createGlass(this);
@@ -312,7 +275,6 @@ public class VoiceFieldOverlay extends View {
             rbCancel();
             tmActive = false;
             rbDust.clear();
-
             revertShown = false;
             revertT = 0f;
             languageName = languageShort = languageShown = null;
@@ -325,7 +287,6 @@ public class VoiceFieldOverlay extends View {
             busyT = 0f;
             sendBusyV = 0f;
             rbPending = false;
-
             previewTextHidden = false;
             previewSendHidden = false;
         }
@@ -333,12 +294,12 @@ public class VoiceFieldOverlay extends View {
         invalidate();
     }
 
-
     public void showNow() {
         show();
         visT = 1f;
         pausedT = paused ? 1f : 0f;
-        sendT = paused ? 1f : 0f;
+        sendT = paused && delegate.canSaveText() ? 1f : 0f;
+        checkT = delegate.isSaveText() ? 1f : 0f;
         listenT = 0f;
         hTo = -1;
         invalidate();
@@ -369,7 +330,6 @@ public class VoiceFieldOverlay extends View {
     public void setLevel(float l) {
         level = Math.max(0, Math.min(1, l));
     }
-
 
     public void setWords(List<String> words, boolean[] cut, boolean trimming) {
         wasTrimming = this.trimming;
@@ -404,7 +364,6 @@ public class VoiceFieldOverlay extends View {
 
     private void setContent(String full, int[] cuts) {
         final boolean sameCuts = java.util.Arrays.equals(cuts, cutRanges);
-
         if (marked(cuts) > marked(cutRanges) && full.length() <= shownText.length()) cutBgOn = true;
         else if (full.length() > shownText.length()) cutBgOn = false;
         if (full.equals(shownText) && sameCuts) {
@@ -420,7 +379,6 @@ public class VoiceFieldOverlay extends View {
         final boolean unmarking = full.equals(old) && marked(cuts) < marked(cutRanges) && layout != null && !tmActive;
         cutRanges = cuts;
         if (rbPending && !old.isEmpty() && !full.equals(old) && layout != null) {
-
             rbPending = false;
             fades.clear();
             oldLayout = null;
@@ -432,14 +390,12 @@ public class VoiceFieldOverlay extends View {
             invalidate();
             return;
         } else if (full.equals(old)) {
-
             if (unmarking) {
                 oldLayout = layout;
                 oldOnTop = true;
                 crossStart = now;
             }
         } else if (full.startsWith(old) || old.isEmpty()) {
-
             final float revisedFrom = 1f;
             int prefix = 0;
             final int max = Math.min(old.length(), full.length());
@@ -450,7 +406,6 @@ public class VoiceFieldOverlay extends View {
                 else if (f.end > prefix) f.end = prefix;
             }
             int i = prefix, k = 0;
-
             while (i > 0 && !Character.isWhitespace(full.charAt(Math.min(i, full.length()) - 1))) i--;
             while (i < full.length()) {
                 int j = i;
@@ -466,8 +421,6 @@ public class VoiceFieldOverlay extends View {
                 k++;
             }
         } else if (!listening && paused && layout != null && !full.isEmpty() && tmBegin(old, full)) {
-
-
             fades.clear();
             oldLayout = null;
             cutRanges = cuts;
@@ -477,13 +430,10 @@ public class VoiceFieldOverlay extends View {
             invalidate();
             return;
         } else if (commonWordPrefix(old, full) > 0 || commonWordPrefix(old.toLowerCase(), full.toLowerCase()) > 0) {
-
-
             final float revisedFrom = .8f;
             int prefix = 0;
             final int max = Math.min(old.length(), full.length());
             while (prefix < max && Character.toLowerCase(old.charAt(prefix)) == Character.toLowerCase(full.charAt(prefix))) prefix++;
-
             int exact = 0;
             while (exact < prefix && old.charAt(exact) == full.charAt(exact)) exact++;
             prefix = exact;
@@ -493,7 +443,6 @@ public class VoiceFieldOverlay extends View {
                 else if (f.end > prefix) f.end = prefix;
             }
             int i = prefix, k = 0;
-
             while (i > 0 && !Character.isWhitespace(full.charAt(Math.min(i, full.length()) - 1))) i--;
             while (i < full.length()) {
                 int j = i;
@@ -509,7 +458,6 @@ public class VoiceFieldOverlay extends View {
                 k++;
             }
         } else {
-
             fades.clear();
             oldLayout = layout;
             oldOnTop = false;
@@ -520,7 +468,6 @@ public class VoiceFieldOverlay extends View {
         invalidate();
     }
 
-
     private static int commonWordPrefix(String old, String full) {
         int p = 0;
         final int max = Math.min(old.length(), full.length());
@@ -530,7 +477,6 @@ public class VoiceFieldOverlay extends View {
     }
 
     private static boolean isRevisionOfTail(String old, String full) {
-
         int prefix = 0;
         final int max = Math.min(old.length(), full.length());
         while (prefix < max && old.charAt(prefix) == full.charAt(prefix)) prefix++;
@@ -540,7 +486,6 @@ public class VoiceFieldOverlay extends View {
     public String getShownText() {
         return shownText;
     }
-
 
     private static final class Fade {
         int start, end;
@@ -582,7 +527,6 @@ public class VoiceFieldOverlay extends View {
         for (Fade f : fades) {
             if (f.end > f.start && f.end <= s.length()) s.setSpan(new FadeSpan(f), f.start, f.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-
         for (int i = 0; i + 1 < cutRanges.length; i += 2) {
             final int a = Math.max(0, cutRanges[i]), b = Math.min(s.length(), cutRanges[i + 1]);
             if (b > a) s.setSpan(new DimSpan(), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -611,7 +555,6 @@ public class VoiceFieldOverlay extends View {
             .build();
     }
 
-
     private void updateHintShader() {
         if (hintGrad == null) {
             final int[] pal = glow.getDayPalette();
@@ -621,10 +564,7 @@ public class VoiceFieldOverlay extends View {
                 c = dark ? DictationGlow.nightTint(0xFFB49CFF) : ColorUtils.blendARGB(pal[2], pal[4], .55f);
             final int[] cs;
             if (dark) {
-
                 final int blue = DictationGlow.nightTint(0xFF8FB4FF), light = DictationGlow.nightTint(0xFFA9C8FF);
-
-
                 cs = new int[]{ColorUtils.blendARGB(base, blue, .58f), ColorUtils.blendARGB(base, light, .45f), ColorUtils.blendARGB(base, blue, .58f), ColorUtils.blendARGB(base, light, .45f)};
             } else {
                 final int hint = Theme.getColor(Theme.key_chat_messagePanelHint, rp);
@@ -635,8 +575,6 @@ public class VoiceFieldOverlay extends View {
             hintGrad = new LinearGradient(0, 0, 1, 0, cs, null, Shader.TileMode.MIRROR);
             hintPaint.setShader(hintGrad);
             hintPaint.setColor(0xFFFFFFFF);
-
-
             hintBaseA = Math.round(255 * .58f);
         }
         final float w = dark ? dp(260) : dp(160);
@@ -650,7 +588,6 @@ public class VoiceFieldOverlay extends View {
         for (Fade f : fades) if (now - f.startTime < TINT_MS + 20) return true;
         return false;
     }
-
 
     private static float approach(float cur, float target, float dt, float tau) {
         return cur + (target - cur) * (1f - (float) Math.exp(-dt / tau));
@@ -690,7 +627,6 @@ public class VoiceFieldOverlay extends View {
             delegate.onMicLine(Float.NaN, 0);
             lastFrame = 0;
             haveFrame = false;
-
             post(() -> {
                 if (!shown && visT <= 0f) delegate.onHidden();
             });
@@ -705,9 +641,8 @@ public class VoiceFieldOverlay extends View {
         pressRevert = approach(pressRevert, pressed == 5 ? 1f : 0f, dt, .05f);
         pressField = approach(pressField, pressed == 2 ? 1f : 0f, dt, .05f);
 
-
         final boolean editingNow0 = delegate.getEditContentHeight() >= 0;
-        final float padTarget = dp(16) + (paused && (editingNow0 || !shownText.isEmpty()) ? SEND_IN + 2 * SEND_R + dp(8) - dp(16) : 0);
+        final float padTarget = dp(16) + (paused && (editingNow0 || !shownText.isEmpty()) && delegate.canSaveText() ? SEND_IN + 2 * SEND_R + dp(8) - dp(16) : 0);
         if (delegate.getFieldFrame(frame, paused)) {
             if (!haveFrame) {
                 curL = wToL = frame.left;
@@ -716,8 +651,6 @@ public class VoiceFieldOverlay extends View {
                 curPadR = wToPad = padTarget;
                 wStart = 0;
             }
-
-
             if (Math.abs(frame.left - wToL) > 1 || Math.abs(frame.right - wToR) > 1 || Math.abs(padTarget - wToPad) > 1) {
                 wFromL = curL;
                 wFromR = curR;
@@ -737,8 +670,6 @@ public class VoiceFieldOverlay extends View {
                 curR = wToR;
                 curPadR = wToPad;
             }
-
-
             frameMovedB = Math.abs(frame.bottom - curB) > .5f;
             curB = frame.bottom;
         } else if (!haveFrame) {
@@ -752,18 +683,11 @@ public class VoiceFieldOverlay extends View {
             hintLayout = null;
             layoutWidth = 0;
         }
-
         final boolean editingNow = delegate.getEditContentHeight() >= 0;
         final boolean hasText = editingNow || !shownText.isEmpty();
-
-
         final float pe = pausedT * pausedT * (3 - 2 * pausedT);
         final float padL = dp(16), padR = curPadR;
-
-
         final float tgtW = wToR - wToL - padL - wToPad;
-
-
         final boolean settled = wStart == 0 || now - wStart >= GROW_MS;
         if (!paused && settled && now - pausedChangedAt > 250) recTextW = tgtW;
         final int wantW = (int) Math.max(dp(40), recTextW > 0 ? Math.min(recTextW, tgtW + (paused ? 0 : dp(400))) : tgtW);
@@ -773,9 +697,7 @@ public class VoiceFieldOverlay extends View {
             rebuild();
         }
         if (hintLayout == null) {
-
             hintLayout = build(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextListening), hintPaint);
-
             final int hint = Theme.getColor(Theme.key_chat_messagePanelHint, rp);
             emptyPaint.setTextSize(hintPaint.getTextSize());
             emptyPaint.setColor(dark ? ColorUtils.blendARGB(DictationGlow.nightHued(hint) | 0xFF000000, DictationGlow.nightTint(0xFF8FB4FF), .30f) : hint);
@@ -793,8 +715,6 @@ public class VoiceFieldOverlay extends View {
             curH = hFrom = hTo = targetH;
             pendH = -1;
         } else if (Math.abs(targetH - hTo) > .5f) {
-
-
             if (Math.abs(targetH - pendH) > .5f) {
                 pendH = targetH;
                 pendAt = now;
@@ -831,12 +751,8 @@ public class VoiceFieldOverlay extends View {
         field.set(curL, curB - curH, curR, curB);
         final float rad = Math.min(dp(ChatInputViewsContainer.INPUT_BUBBLE_RADIUS), curH / 2f);
 
-
         final float ev = visT * visT * (3 - 2 * visT);
-
-
         coverT = approach(coverT, shown && delegate.isCovered() ? 1f : 0f, dt, .04f);
-
         final float alpha = shown ? ev : ev * ev;
         canvas.save();
         final float sc = (.94f + .06f * ev) * (1f - .015f * pressField);
@@ -844,10 +760,8 @@ public class VoiceFieldOverlay extends View {
             canvas.translate(0, dp(10) * (1f - ev));
             canvas.scale(sc, sc, field.left + dp(24), field.bottom);
         } else {
-
             canvas.scale(.92f + .08f * ev, .35f + .65f * ev, field.centerX(), field.bottom);
         }
-
 
         if (fieldGlass != null) {
             if (Math.abs(fieldGlassRad - rad) > .5f) {
@@ -864,10 +778,8 @@ public class VoiceFieldOverlay extends View {
             canvas.drawRoundRect(field, rad, rad, rimPaint);
         }
 
-
         busyT = approach(busyT, busy ? 1f : 0f, dt, .12f);
         if (rbActive || rbTail) {
-
             final long fadeFrom = rbStart + (long) (rbMs * .87f);
             final float k = Math.max(0f, Math.min(1f, (now - fadeFrom) / 580f));
             rbGlowT = now < fadeFrom ? Math.max(rbGlowT, Math.min(1f, rbGlowT + dt / .12f)) : Math.min(rbGlowT, 1f - APPLY_FADE.getInterpolation(k));
@@ -878,13 +790,8 @@ public class VoiceFieldOverlay extends View {
         } else {
             rbGlowT = approach(rbGlowT, 0f, dt, .18f);
         }
-
-
         final float glowK = Math.max(listenT, .85f * Math.max(busyT, rbGlowT)) * alpha;
-
-
         float sweep = -1f;
-
         final boolean dayStill = !dark && listenT < .5f;
         if (dayStill) {
             rbTail = false;
@@ -895,25 +802,28 @@ public class VoiceFieldOverlay extends View {
             sweep = 1f;
         }
         if (glowK > .002f) {
-
             glow.setNightTune(NIGHT_STROKE, NIGHT_GLOW, NIGHT_SATURATION);
-
-
             glow.dayRimK = 1f - Math.max(busyT, rbGlowT) * (1f - listenT);
             glow.draw(canvas, field, rad, glowK, sweep, levelSmooth);
         }
 
-
         delegate.onTextArea(field.left + padL, field.top + padV, Math.min(field.right - padR, field.left + padL + layoutWidth), field.bottom - padV);
+        final boolean canSave = delegate.canSaveText();
+        final boolean saveOn = delegate.isSaveText();
+        sendT = approach(sendT, paused && hasText && canSave ? 1f : 0f, dt, .06f);
+        checkT = approach(checkT, saveOn ? 1f : 0f, dt, .05f);
+        final float textA = 1f - (1f - SAVE_OFF_TEXT_A) * Math.min(1f, sendT) * (1f - checkT * checkT * (3 - 2 * checkT));
+        delegate.onTextAlpha(textA);
         if (!editingNow && !previewTextHidden) {
+        final int saveOffLayer = textA < .995f
+                ? canvas.saveLayerAlpha(field.left, field.top, field.right, field.bottom, (int) (255 * textA), Canvas.ALL_SAVE_FLAG)
+                : -1;
         canvas.save();
         canvas.clipRect(field.left, field.top + dp(2), field.right, field.bottom - dp(2));
         final float below = maxScroll - scroll;
         final boolean fadeTop = scroll > 1 || below > 1;
         int sc2 = -1;
         if (fadeTop) sc2 = canvas.saveLayer(field.left, field.top, field.right, field.bottom, null);
-
-
         final float tx = field.left + padL, ty = field.top + padV - scroll;
         rbLastTx = tx;
         rbLastTy = ty;
@@ -936,7 +846,6 @@ public class VoiceFieldOverlay extends View {
             }
         }
         if (layout != null && tmActive) {
-
             tmDraw(canvas, now, tx, hTo >= 0 ? curB - hTo + padV - targetScroll : ty, alpha);
         } else if (layout != null && rbActive) {
             rbDraw(canvas, now, tx, ty, alpha, field.top + padV, visibleH);
@@ -966,9 +875,7 @@ public class VoiceFieldOverlay extends View {
                 canvas.restoreToCount(inSave);
             }
         } else if (layout == null) {
-
             updateHintShader();
-
             if (pausedT < 1f) {
                 if (fitHint == null) {
                     fitHint = new org.telegram.ui.Dictation.FitHintText(this, hintPaint.getTextSize());
@@ -987,7 +894,6 @@ public class VoiceFieldOverlay extends View {
             }
         }
         textPaint.setAlpha(255);
-
         if (listenT > .01f && layout != null) {
             final float blink = .5f + .5f * (float) Math.cos((now - shownAt) / 530f * Math.PI);
             final float ca = Math.min(1f, blink * 1.6f) * listenT * alpha;
@@ -1029,11 +935,11 @@ public class VoiceFieldOverlay extends View {
             canvas.restoreToCount(sc2);
         }
         canvas.restore();
+        if (saveOffLayer >= 0) canvas.restoreToCount(saveOffLayer);
         }
         if (rbDust.isAlive()) {
             rbDust.draw(canvas, alpha);
         }
-
 
         if (rbActive && rbFromBusy) {
             final float tt = (now - rbStart) / 1000f;
@@ -1042,64 +948,60 @@ public class VoiceFieldOverlay extends View {
             if (busy && sendBusyV < .01f) spinStart = now;
             sendBusyV = approach(sendBusyV, busy ? 1f : 0f, dt, .09f);
         }
-
-        sendT = approach(sendT, paused && hasText ? 1f : 0f, dt, .06f);
-        if (pausedT > 0f && sendT > .01f && !previewSendHidden) {
+        if (pausedT > 0f && sendT > .01f) {
             final float pt0 = Math.min(pausedT, sendT);
             final float pt = pt0 * pt0 * (3 - 2 * pt0);
-
-
-            final float r = SEND_R;
-            final float cx = field.right - SEND_IN - r, cy = field.top + SEND_IN + r;
+            final float r = SEND_R, cr = r;
+            final float cx = field.right - SEND_IN - r, cy = field.bottom - SEND_IN - r;
             send.set(cx - r, cy - r, cx + r, cy + r);
             final float s = (.6f + .4f * pt) * (1f - .08f * pressSend);
             canvas.save();
             canvas.scale(s, s, cx, cy);
-            sendPaint.setAlpha((int) (255 * pt * alpha));
-            canvas.drawCircle(cx, cy, r, sendPaint);
-
-
             final float bv = sendBusyV;
-            if (bv > .01f) drawGem(canvas, cx, cy, r, bv * pt * alpha, now);
-            if (rimShader == null || rimShaderR != r) {
-                rimShaderR = r;
-                rimShader = new LinearGradient(0, -r, 0, r, new int[]{0x55FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x55FFFFFF}, new float[]{0, .3f, .7f, 1}, Shader.TileMode.CLAMP);
-                sendRim.setShader(rimShader);
+            final float ce = checkT * checkT * (3 - 2 * checkT);
+            final float ca = pt * alpha * (1f - bv);
+            if (ce < 1f) {
+                checkRing.setStyle(Paint.Style.STROKE);
+                checkRing.setStrokeWidth(dpf2(1.2f));
+                checkRing.setColor(checkOffColor);
+                checkRing.setAlpha((int) (255 * CHECK_OFF_RING_A * ca * (1f - ce)));
+                canvas.drawCircle(cx, cy, cr - dpf2(.6f), checkRing);
             }
-            rimMatrix.setTranslate(cx, cy);
-            rimShader.setLocalMatrix(rimMatrix);
-
-            final int is = dp(24);
-            final float ix = cx - is / 2f, iy = cy - is / 2f;
-            sendIcon.setBounds(Math.round(ix), Math.round(iy), Math.round(ix) + is, Math.round(iy) + is);
-            if (bv < .99f) {
-                final float ps = .6f + .4f * (1f - bv);
+            if (ce > 0f) {
+                sendPaint.setAlpha((int) (255 * ca * ce));
+                canvas.drawCircle(cx, cy, cr * (.5f + .5f * ce), sendPaint);
+                if (checkPath.isEmpty()) {
+                    checkPath.moveTo(-dpf2(4.6f), dpf2(.4f));
+                    checkPath.lineTo(-dpf2(1.5f), dpf2(3.4f));
+                    checkPath.lineTo(dpf2(4.8f), -dpf2(3.1f));
+                    checkMeasure.setPath(checkPath, false);
+                    checkMark.setStyle(Paint.Style.STROKE);
+                    checkMark.setStrokeWidth(dpf2(1.9f));
+                    checkMark.setStrokeCap(Paint.Cap.ROUND);
+                    checkMark.setStrokeJoin(Paint.Join.ROUND);
+                    checkMark.setColor(0xFFFFFFFF);
+                }
+                checkDrawn.rewind();
+                checkMeasure.getSegment(0, checkMeasure.getLength() * Math.max(0f, Math.min(1f, (checkT - .3f) / .7f)), checkDrawn, true);
+                checkMark.setAlpha((int) (255 * ca));
                 canvas.save();
-                canvas.scale(ps, ps, cx, cy);
-                sendIcon.setAlpha((int) (255 * pt * alpha * (1f - bv)));
-                sendIcon.draw(canvas);
+                canvas.translate(cx, cy);
+                canvas.scale(1.45f, 1.45f);
+                canvas.drawPath(checkDrawn, checkMark);
                 canvas.restore();
             }
-            if (bv > .01f) drawSpinner(canvas, cx, cy, bv * pt * alpha, bv, now);
-
-            final Drawable fx = delegate.getEffectEmoji();
-            if (fx != null) {
-                final int er = dp(8), ex = (int) (cx + dp(12)), ey = (int) (cy + dp(10));
-                fx.setBounds(ex - er, ey - er, ex + er, ey + er);
-                fx.setAlpha((int) (255 * pt * alpha * (1f - bv)));
-                fx.draw(canvas);
+            if (bv > .01f) {
+                drawGem(canvas, cx, cy, r, bv * pt * alpha, now);
+                drawSpinner(canvas, cx, cy, bv * pt * alpha, bv, now);
             }
             canvas.restore();
-        } else if (!previewSendHidden) {
+        } else {
             send.setEmpty();
         }
         canvas.restore();
 
-
         if (pausedT > 0f) delegate.onMicLine(field.top - dp(8) - dp(18), pe);
         else delegate.onMicLine(Float.NaN, 0);
-
-
         delegate.onMicFade(shown ? 1f : ev * ev);
         pillMorph = false;
         if (pausedT > 0f && hasText && !pillHidden && delegate.hasEnhance()) {
@@ -1108,7 +1010,6 @@ public class VoiceFieldOverlay extends View {
         } else {
             pill.setEmpty();
         }
-
         langT = approach(langT, shown && delegate.hasLanguagePill() ? 1f : 0f, dt, .10f);
         pressLang = approach(pressLang, pressed == 6 ? 1f : 0f, dt, .05f);
         pressGear = approach(pressGear, pressed == 7 ? 1f : 0f, dt, .05f);
@@ -1124,10 +1025,10 @@ public class VoiceFieldOverlay extends View {
         }
 
         final boolean animating = visT < 1f || !shown || listenT > .01f || pausedT > 0f && pausedT < 1f || fadesRunning() || oldLayout != null
-            || Math.abs(sendT - (paused && hasText ? 1f : 0f)) > .01f || editingNow || busyT > .01f || rbActive || rbTail || tmActive || rbGlowT > .01f || sendBusyV > .01f || rbDust.isAlive()
+            || Math.abs(sendT - (paused && hasText && canSave ? 1f : 0f)) > .01f || Math.abs(checkT - (saveOn ? 1f : 0f)) > .01f || editingNow || busyT > .01f || rbActive || rbTail || tmActive || rbGlowT > .01f || sendBusyV > .01f || rbDust.isAlive()
             || !cutRects.isEmpty() && Math.abs(cutBgT - (cutBgOn ? 1f : 0f)) > .01f
             || Math.abs(langT - (shown && delegate.hasLanguagePill() ? 1f : 0f)) > .01f || pressLang > .01f || pressGear > .01f || pressSendText > .01f
-            || langT > .01f && Math.abs(sendTextT - (!paused && hasText ? 1f : 0f)) > .01f
+            || langT > .01f && Math.abs(sendTextT - (hasText ? 1f : 0f)) > .01f
             || Math.abs(coverT - (shown && delegate.isCovered() ? 1f : 0f)) > .01f
             || frameMovedB
             || Math.abs(drawnDim - delegate.getScrimDim()) > .002f || drawnDim > 0f && delegate.isCovered()
@@ -1137,18 +1038,15 @@ public class VoiceFieldOverlay extends View {
             postInvalidateOnAnimation();
         } else {
             lastFrame = 0;
-
             postInvalidateDelayed(120);
         }
     }
-
 
     private float enhanceWidth() {
         return enhanceWidth(busy);
     }
 
     private float enhanceWidth(boolean busy) {
-
         return dp(12) + dp(24) + dp(6) + labelPaint.measureText(busy ? org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextEnhancing) : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextEnhance)) + dp(12) + dp(1) + dp(8) + dp(14) + dp(10);
     }
 
@@ -1157,22 +1055,16 @@ public class VoiceFieldOverlay extends View {
         final float h = dp(36);
         final String label = busy ? org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextEnhancing) : org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextEnhance);
         final float w = enhanceWidth();
-
-
         float left = field.left + dp(2), bottom = field.top - dp(8);
         if (delegate.hasLanguagePill()) {
-
-
             final float rowLeft = left + GEAR_W + dp(8);
-            final float need = enhanceWidth() + (revertShown && !busy ? dp(6) + dp(36) : 0);
+            final float need = enhanceWidth() + (revertShown && !busy ? dp(6) + dp(36) : 0) + dp(8) + sendPillWidth();
             final boolean row = rowLeft + need <= field.right - dp(56);
             final float tLeft = row ? rowLeft : left, tDy = row ? 0 : h + dp(8);
             if (Float.isNaN(enhLeft)) {
                 enhLeft = tLeft;
                 enhDy = tDy;
             } else if (!paused) {
-
-
             } else {
                 enhLeft = approach(enhLeft, tLeft, .016f, .07f);
                 enhDy = approach(enhDy, tDy, .016f, .07f);
@@ -1183,8 +1075,6 @@ public class VoiceFieldOverlay extends View {
             bottom -= Float.isNaN(enhLeft) ? tDy : enhDy;
         }
         pill.set(left, bottom - h, left + w, bottom);
-
-
         if (delegate.hasLanguagePill() && !langHidden && !langMenuUp && Math.abs(pill.left - (field.left + dp(2) + GEAR_W + dp(8))) < 1f
             && Math.abs(bottom - (field.top - dp(8))) < 1f) {
             pillMorph = true;
@@ -1213,7 +1103,6 @@ public class VoiceFieldOverlay extends View {
         float glassA = Math.min(1f, v * 3f) * alpha;
         float contentA = Math.max(0f, Math.min(1f, (v - .62f) / .38f)) * alpha;
         if (!paused) {
-
             hh = h;
             ww = pill.width();
             final float k = v * v * (3f - 2f * v);
@@ -1272,7 +1161,6 @@ public class VoiceFieldOverlay extends View {
     private final Paint chevronPaint = new Paint(Paint.ANTI_ALIAS_FLAG), dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float chevronX;
 
-
     private void drawChevronPart(Canvas canvas, RectF p, float a) {
         if (chevronPath.isEmpty()) {
             chevronPath.moveTo(-dpf2(3.8f), dpf2(1.9f));
@@ -1298,12 +1186,13 @@ public class VoiceFieldOverlay extends View {
     private boolean pillHidden;
     private float enhLeft = Float.NaN, enhDy;
 
+    private float sendPillWidth() {
+        return dp(12) + dp(22) + dp(8) + labelPaint.measureText(org.telegram.messenger.LocaleController.getString(R.string.Send)) + dp(16);
+    }
 
     private final String DETECTING = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextDetecting);
     private String languageName, placeholder;
     private org.telegram.ui.Dictation.FitHintText fitHint;
-
-
     private String languageShort, languageShown;
     private float langT, pressLang, pressGear, pressSendText, sendTextT, langLabelW, languageKnownT;
     private boolean langHidden;
@@ -1324,7 +1213,6 @@ public class VoiceFieldOverlay extends View {
         invalidate();
     }
 
-
     public void setLanguage(CharSequence name) {
         languageName = name == null ? null : name.toString();
         final int v = languageName != null && languageName.endsWith(")") ? languageName.lastIndexOf(" (") : -1;
@@ -1332,7 +1220,6 @@ public class VoiceFieldOverlay extends View {
         languageShown = languageName;
         invalidate();
     }
-
 
     public void setPlaceholder(String text) {
         if (java.util.Objects.equals(text, placeholder)) return;
@@ -1376,7 +1263,6 @@ public class VoiceFieldOverlay extends View {
         final float bottom = field.top - dp(8);
         final float e = langT * langT * (3 - 2 * langT);
         final int fg = labelPaint.getColor();
-
         final float gl = field.left + dp(2);
         gearRect.set(gl, bottom - h, gl + GEAR_W, bottom);
         if (gearGlass == null) gearGlass = delegate.createGlass(this);
@@ -1391,8 +1277,6 @@ public class VoiceFieldOverlay extends View {
         final int gx = (int) gearRect.centerX(), gy = (int) gearRect.centerY();
         final int gs = dp(18.5f);
         gearIcon.setBounds(Math.round(gx - gs / 2f), Math.round(gy - gs / 2f), Math.round(gx - gs / 2f) + gs, Math.round(gy - gs / 2f) + gs);
-
-
         final float gd = org.telegram.messenger.AndroidUtilities.dpf2(0.05f);
         for (int gi = 0; gi < 4; gi++) {
             canvas.save();
@@ -1401,14 +1285,10 @@ public class VoiceFieldOverlay extends View {
             canvas.restore();
         }
         canvas.restore();
-
         final float left = gearRect.right + dp(8);
         final float langRight = left + langWidth();
         langRect.set(left, bottom - h, langRight, bottom);
-
-
         final float sendAfter = langHidden ? gearRect.right : pillMorph ? Math.max(langRight, morphRect.right) : langRight;
-
         final float lv = Math.max(0f, 1f - pausedT * 2f);
         if (lv < .01f && !langHidden) langRect.setEmpty();
         if (pillMorph && !langHidden) {
@@ -1427,7 +1307,6 @@ public class VoiceFieldOverlay extends View {
             canvas.translate(0, dp(6) * (1f - e));
             sc = (.9f + .1f * e) * (1f - .04f * pressLang);
             canvas.scale(sc, sc, langRect.left + dp(18), langRect.bottom);
-
             if (!langMenuUp) {
                 drawIsland(canvas, langGlass, langRect, a);
                 drawLangContent(canvas, langRect, a);
@@ -1435,16 +1314,27 @@ public class VoiceFieldOverlay extends View {
             canvas.restore();
             a = a0;
         }
-
-        sendTextT = approach(sendTextT, !paused && hasText ? 1f : 0f, dt, .06f);
-        if (sendTextT > .01f) {
+        sendTextT = approach(sendTextT, hasText ? 1f : 0f, dt, .06f);
+        if (sendTextT > .01f && !previewSendHidden) {
             final String send = org.telegram.messenger.LocaleController.getString(R.string.Send);
-
-
-            final float sl = sendAfter + dp(8);
-            sendTextRect.set(sl, bottom - h, sl + dp(12) + dp(22) + dp(8) + labelPaint.measureText(send) + dp(16), bottom);
+            float sl = sendAfter + dp(8), sb = bottom;
+            if (pausedT > 0f) {
+                if (!pill.isEmpty()) {
+                    sendPausedL = pill.right + (dp(6) + dp(36)) * revertT + dp(8);
+                    sendPausedB = pill.bottom;
+                } else if (!pillHidden || Float.isNaN(sendPausedL)) {
+                    sendPausedL = gearRect.right + dp(8);
+                    sendPausedB = bottom;
+                }
+                final float pk = pausedT * pausedT * (3f - 2f * pausedT);
+                sl += (sendPausedL - sl) * pk;
+                sb += (sendPausedB - sb) * pk;
+            } else {
+                sendPausedL = Float.NaN;
+            }
+            sendTextRect.set(sl, sb - h, sl + sendPillWidth(), sb);
             if (sendTextGlass == null) sendTextGlass = delegate.createGlass(this);
-            final float se = sendTextT * sendTextT * (3 - 2 * sendTextT), sa = a * sendTextT * lv;
+            final float se = sendTextT * sendTextT * (3 - 2 * sendTextT), sa = a * sendTextT;
             canvas.save();
             sc = (.6f + .4f * se) * (1f - .04f * pressSendText);
             canvas.scale(sc, sc, sendTextRect.left, sendTextRect.centerY());
@@ -1461,11 +1351,12 @@ public class VoiceFieldOverlay extends View {
             canvas.drawText(send, sendTextRect.left + dp(12) + dp(22) + dp(8), sendTextRect.centerY() - (fm.ascent + fm.descent) / 2f, labelPaint);
             labelPaint.setAlpha(la);
             canvas.restore();
-        } else {
+        } else if (!previewSendHidden) {
             sendTextRect.setEmpty();
         }
     }
 
+    private float sendPausedL = Float.NaN, sendPausedB;
 
     private void drawIsland(Canvas canvas, BlurredBackgroundDrawable glass, RectF r, float a) {
         final float rad = r.height() / 2f;
@@ -1497,7 +1388,6 @@ public class VoiceFieldOverlay extends View {
         canvas.clipRect(r.left, r.top, chevCx - dp(8), r.bottom);
         final int la = labelPaint.getAlpha();
         final float tx0 = r.left + dp(12) + dp(18) + dp(6);
-
         final boolean glint = languageName == null && languageKnownT < .99f;
         if (glint) {
             if (detectGlint == null) {
@@ -1516,10 +1406,8 @@ public class VoiceFieldOverlay extends View {
         final Paint.FontMetrics fm = labelPaint.getFontMetrics();
         final float ty0 = cy - (fm.ascent + fm.descent) / 2f;
         if (glint && dark) {
-
             if (detectHue == null) {
                 final int base = labelPaint.getColor() | 0xFF000000;
-
                 final int c1 = ColorUtils.blendARGB(base, DictationGlow.nightTint(0xFF8FB4FF), .40f), c2 = ColorUtils.blendARGB(base, DictationGlow.nightTint(0xFFA9C8FF), .28f);
                 detectHue = new LinearGradient(0, 0, 1, 0, new int[]{c1, c2, c1}, null, Shader.TileMode.MIRROR);
             }
@@ -1564,7 +1452,6 @@ public class VoiceFieldOverlay extends View {
         canvas.restore();
     }
 
-
     public View createLanguagePillContent() {
         return new View(getContext()) {
             @Override
@@ -1573,7 +1460,6 @@ public class VoiceFieldOverlay extends View {
             }
         };
     }
-
 
     private float sendBusyV;
     private long spinStart;
@@ -1623,7 +1509,6 @@ public class VoiceFieldOverlay extends View {
         return x * x * (3f - 2f * x);
     }
 
-
     private void drawSpinner(Canvas canvas, float cx, float cy, float a, float v, long now) {
         spinPaint.setStyle(Paint.Style.STROKE);
         spinPaint.setStrokeCap(Paint.Cap.ROUND);
@@ -1640,7 +1525,6 @@ public class VoiceFieldOverlay extends View {
         final float tail = (cyc % 18) * 220f + tailK * 220f, head = (cyc % 18) * 220f + headK * 220f;
         canvas.drawArc(spinRect, (base + tail) % 360f, 30f + head - tail, false, spinPaint);
     }
-
 
     private boolean busy, revertShown;
     private long busyStart;
@@ -1661,7 +1545,6 @@ public class VoiceFieldOverlay extends View {
         revertShown = b;
         invalidate();
     }
-
 
     private void drawRevert(Canvas canvas, float alpha) {
         revertT = approach(revertT, revertShown && !busy ? 1f : 0f, .016f, .06f);
@@ -1690,7 +1573,6 @@ public class VoiceFieldOverlay extends View {
             fillPaint.setAlpha((int) ((dark ? 0xD9 : 0xEB) * a));
             canvas.drawRoundRect(revert, h / 2, h / 2, fillPaint);
         }
-
         final int ic = delegate.getIconColor();
         final int col = ic != 0 ? ic : labelPaint.getColor();
         revertIcon.setColorFilter(new PorterDuffColorFilter(col | 0xFF000000, PorterDuff.Mode.SRC_IN));
@@ -1711,7 +1593,6 @@ public class VoiceFieldOverlay extends View {
         if (revertT > .01f && revertT < .99f) postInvalidateOnAnimation();
     }
 
-
     public float getFieldBottomInWindow() {
         if (getVisibility() != VISIBLE || getAlpha() < .05f || field.isEmpty() || getParent() == null) return Float.NaN;
         final int[] loc = new int[2];
@@ -1723,12 +1604,10 @@ public class VoiceFieldOverlay extends View {
         out.set(pill);
     }
 
-
     public void setPillHidden(boolean hidden) {
         pillHidden = hidden;
         invalidate();
     }
-
 
     public View createPillContent() {
         return new View(getContext()) {
@@ -1748,7 +1627,6 @@ public class VoiceFieldOverlay extends View {
             }
         };
     }
-
 
     private boolean wasTrimming, tmActive, tmRemoval, hByTm;
     private long tmStart;
@@ -1773,7 +1651,6 @@ public class VoiceFieldOverlay extends View {
         boolean newCut;
     }
 
-
     private static java.util.ArrayList<int[]> tokens(String t) {
         final java.util.ArrayList<int[]> out = new java.util.ArrayList<>();
         int i = 0;
@@ -1788,10 +1665,8 @@ public class VoiceFieldOverlay extends View {
         return out;
     }
 
-
     private boolean tmBegin(String old, String full) {
         final StaticLayout ol = layout;
-
         java.util.ArrayList<float[]> prev = null;
         if (tmActive) {
             prev = new java.util.ArrayList<>();
@@ -1806,7 +1681,6 @@ public class VoiceFieldOverlay extends View {
         final boolean removal = nt.size() < ot.size();
         final java.util.ArrayList<int[]> big = removal ? ot : nt, small = removal ? nt : ot;
         final String bigS = removal ? old : full, smallS = removal ? full : old;
-
         final boolean[] extra = new boolean[big.size()];
         int k = 0;
         for (int i = 0; i < big.size(); i++) {
@@ -1841,7 +1715,6 @@ public class VoiceFieldOverlay extends View {
             tmWords.add(w);
         }
         if (!removal) {
-
             int j = 0;
             for (TmWord w : tmWords) {
                 if (w.added) continue;
@@ -1862,11 +1735,9 @@ public class VoiceFieldOverlay extends View {
         tmOldTy = rbLastTy;
         tmOldScroll = rbLastScroll;
         tmOldVisH = Math.max(1, rbLastVisH);
-
         final SpannableString only = new SpannableString(old);
         int n = 0;
         order(true, 0f, .16f);
-
         for (int q = 0; q < tmWords.size(); q++) {
             final TmWord w = tmWords.get(q);
             w.ww = textPaint.measureText(w.w);
@@ -1912,7 +1783,6 @@ public class VoiceFieldOverlay extends View {
                         (8f + 30f * rbDust.rand()) * dp1, -(10f + 26f * rbDust.rand()) * dp1, .32f + .34f * rbDust.rand(), wd + within * TM_WIPE);
                 }
             }
-
             final float bs = dp(3);
             for (TmWord w : tmWords) {
                 if (!w.cut) continue;
@@ -1938,7 +1808,6 @@ public class VoiceFieldOverlay extends View {
         return true;
     }
 
-
     private void fromPrev(TmWord w, java.util.ArrayList<float[]> prev, int j) {
         if (prev == null || j >= prev.size()) return;
         final float[] p = prev.get(j);
@@ -1949,7 +1818,6 @@ public class VoiceFieldOverlay extends View {
         w.oTop += dy;
         w.oBot += dy;
     }
-
 
     private void order(boolean cutSide, float base, float spread) {
         int firstKept = -1, lastKept = -1;
@@ -1995,12 +1863,10 @@ public class VoiceFieldOverlay extends View {
         return nx == null || !nx.cut || Math.abs(nx.oTop - w.oTop) >= 1;
     }
 
-
     private float tmFront(TmWord w, float t) {
         final float k = Math.max(0f, Math.min(1f, (t - w.delay) / TM_WIPE));
         return w.ox + (w.segEnd - w.ox) * k;
     }
-
 
     private void tmRemain(TmWord w, float t, float[] out) {
         final float k = Math.max(0f, Math.min(1f, (t - w.delay) / TM_WIPE));
@@ -2025,7 +1891,6 @@ public class VoiceFieldOverlay extends View {
         }
         return best;
     }
-
 
     private void tmPlaceNew() {
         if (layout == null) {
@@ -2053,8 +1918,6 @@ public class VoiceFieldOverlay extends View {
         tmEnd = TM_MOVE_DELAY + TM_MOVE;
         tmAddN = tmAddP = 0;
         if (tmRemoval) return;
-
-
         int addCount = 0;
         for (TmWord w : tmWords) if (w.added) addCount++;
         int n = 0;
@@ -2102,7 +1965,6 @@ public class VoiceFieldOverlay extends View {
                     tmAddN++;
                 }
             }
-
             final float[] fs = tmAddS;
             final Integer[] idx = new Integer[tmAddN];
             for (int i = 0; i < tmAddN; i++) idx[i] = i;
@@ -2125,7 +1987,6 @@ public class VoiceFieldOverlay extends View {
         final float mk = TM_CURVE.getInterpolation(Math.max(0f, Math.min(1f, (t - TM_MOVE_DELAY) / TM_MOVE)));
         textPaint.setColor(textColor);
         if (false && !tmRemoval && !cutRects.isEmpty()) {
-
             final float ha = Math.max(0f, Math.min(1f, (t - TM_ADD_DELAY - TM_LAND * .5f) / .3f));
             cutPaint.setColor(highlight);
             cutPaint.setAlpha((int) (android.graphics.Color.alpha(highlight) * ha * alpha));
@@ -2136,7 +1997,6 @@ public class VoiceFieldOverlay extends View {
         }
         for (TmWord w : tmWords) {
             if (w.added) {
-
                 final float k = Math.max(0f, Math.min(1f, (t - w.delay - TM_LAND) / TM_WIPE));
                 if (k <= 0f) continue;
                 final float soft = dp(10);
@@ -2155,7 +2015,6 @@ public class VoiceFieldOverlay extends View {
                 continue;
             }
             if (w.cut) {
-
                 if (isRunStart(w)) {
                     final int i0 = tmWords.indexOf(w);
                     int i1 = i0;
@@ -2179,7 +2038,6 @@ public class VoiceFieldOverlay extends View {
                     }
                     canvas.restore();
                 }
-
                 tmRemain(w, t, tmRem);
                 final float rl = Math.max(tmRem[0], w.ox - dp(4)), rr = Math.min(tmRem[1], w.ox + w.ww + dp(4));
                 if (rr - rl < .5f) continue;
@@ -2197,8 +2055,6 @@ public class VoiceFieldOverlay extends View {
                 textPaint.setColor(pale ? cutText : textColor);
                 final float baseA = 255 * alpha * (pale ? CUT_DIM : 1f);
                 if (Math.abs(ny - oy) > textPaint.getTextSize() * 1.9f) {
-
-
                     final float outA = Math.max(0f, 1f - mk * 2.2f), inA = Math.max(0f, Math.min(1f, (mk - .25f) / .55f));
                     if (outA > 0f) {
                         textPaint.setAlpha((int) (baseA * outA));
@@ -2240,7 +2096,6 @@ public class VoiceFieldOverlay extends View {
         }
     }
 
-
     private static final long BUSY_PASS_MS = 1400;
     private static final org.telegram.ui.Components.CubicBezierInterpolator APPLY_FADE = new org.telegram.ui.Components.CubicBezierInterpolator(.3, 0, .2, 1);
     private static final org.telegram.ui.Components.CubicBezierInterpolator REBUILD_CURVE = org.telegram.ui.Dictation.DictationRebuild.CURVE;
@@ -2259,7 +2114,6 @@ public class VoiceFieldOverlay extends View {
     private LinearGradient rbMaskUp, rbMaskDown, rbTintGrad;
     private final Matrix rbM = new Matrix();
 
-
     private LinearGradient shimmer, shimmerSweep;
     private static final boolean shimmerSweepAlways = true;
     private final Matrix shimmerM = new Matrix();
@@ -2267,8 +2121,6 @@ public class VoiceFieldOverlay extends View {
     private void shimmerOn(long now) {
         if (!busy) return;
         if (shimmer == null) {
-
-
             final int mid = dark ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
             final int end = dark ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(accent | 0xFF000000, 0xFFFFFFFF, .30f);
             final float k = dark ? .6f : .95f;
@@ -2278,8 +2130,6 @@ public class VoiceFieldOverlay extends View {
         }
         final float sec = (now - busyStart) / 1000f;
         if (shimmerSweepAlways) {
-
-
             if (shimmerSweep == null) {
                 final int a = dark ? DictationGlow.nightTint(0xFF5B8CFF) : accent | 0xFF000000;
                 final int b = dark ? DictationGlow.nightTint(0xFFA27CFF) : ColorUtils.blendARGB(a, 0xFFFFFFFF, .30f);
@@ -2307,7 +2157,6 @@ public class VoiceFieldOverlay extends View {
     private void shimmerOff() {
         textPaint.setShader(null);
     }
-
 
     public void setRebuildNext(boolean on) {
         rbPending = on;
@@ -2342,8 +2191,6 @@ public class VoiceFieldOverlay extends View {
             return;
         }
         textPaint.setAlpha(255);
-
-
         rbFracX = rbOldTx - (float) Math.floor(rbOldTx);
         rbFracY = rbOldTy - (float) Math.floor(rbOldTy);
         final Canvas oc = new Canvas(rbOldBmp);
@@ -2363,12 +2210,10 @@ public class VoiceFieldOverlay extends View {
         } finally {
             if (b != null) b.recycle();
         }
-
         final float w = field.width(), cy = field.centerY() - rbOldTy;
         rbF0 = field.left - .35f * w - rbOldTx + RB_SLOPE * cy;
         rbF1 = field.left + 1.35f * w - rbOldTx + RB_SLOPE * cy;
         rbMs = org.telegram.ui.Dictation.DictationRebuild.durationFor(ol.getLineCount(), nl.getLineCount());
-
         rbTextStart = rbTimeTo(RB_SLOPE * rbOldScroll);
         rbTextEnd = Math.max(rbTextStart + .12f, rbTimeTo(ol.getWidth() + RB_SLOPE * (rbOldScroll + rbOldVisH)) + RB_LAG);
         rbOldP = rbNewP = 0;
@@ -2379,8 +2224,6 @@ public class VoiceFieldOverlay extends View {
         final long now = SystemClock.uptimeMillis();
         rbStart = now;
         if (busyT > .05f) {
-
-
             rbGlowT = Math.max(rbGlowT, busyT);
         }
         rbActive = true;
@@ -2428,7 +2271,6 @@ public class VoiceFieldOverlay extends View {
         return n;
     }
 
-
     private float rbTimeTo(float d) {
         if (rbF1 <= rbF0) return 0;
         float lo = 0, hi = rbMs / 1000f;
@@ -2459,13 +2301,11 @@ public class VoiceFieldOverlay extends View {
         g.setLocalMatrix(rbM);
     }
 
-
     private void rbDraw(Canvas canvas, long now, float tx, float ty, float alpha, float textTop, float visH) {
         final float t = (now - rbStart) / 1000f;
         final float front = rbFrontAt(t), reveal = rbFrontAt(t - RB_LAG);
         final float soft = dp(22);
         final float l = -dp(8), r = layout.getWidth() + dp(8), tp = -dp(40), bt = layout.getHeight() + dp(40);
-
         canvas.save();
         canvas.translate(tx, ty);
         final int sc = canvas.saveLayer(l, tp, r, bt, null);
@@ -2479,7 +2319,6 @@ public class VoiceFieldOverlay extends View {
         canvas.drawRect(l, tp, r, bt, rbMaskPaint);
         canvas.restoreToCount(sc);
         canvas.restore();
-
         if (rbOldBmp != null && front - soft < rbF1) {
             canvas.save();
             canvas.translate(rbOldTx, rbOldTy);
@@ -2493,7 +2332,6 @@ public class VoiceFieldOverlay extends View {
             canvas.restoreToCount(s2);
             canvas.restore();
         }
-
         final float dp1 = AndroidUtilities.density;
         final float left = Math.max(.05f, Math.min(rbMs, rbMs - (now - rbStart)) / 1000f);
         while (rbOldP < rbOldN && rbOldS[rbOldP * 3 + 2] <= front) {
@@ -2513,7 +2351,6 @@ public class VoiceFieldOverlay extends View {
         if (t * 1000f >= rbMs) rbCancel();
     }
 
-
     private float coverT;
 
     private int hit(float x, float y) {
@@ -2522,7 +2359,7 @@ public class VoiceFieldOverlay extends View {
         if (langT > .7f) {
             if (!gearRect.isEmpty() && x >= gearRect.left - slop && x < gearRect.right + dp(4) && y >= gearRect.top - slop && y <= gearRect.bottom + slop) return 7;
             if (!paused && !langRect.isEmpty() && !langHidden && x >= langRect.left - dp(4) && x < langRect.right + dp(4) && y >= langRect.top - slop && y <= langRect.bottom + slop) return 6;
-            if (sendTextT > .7f && !paused && !sendTextRect.isEmpty() && x >= sendTextRect.left - dp(4) && x <= sendTextRect.right + slop && y >= sendTextRect.top - slop && y <= sendTextRect.bottom + slop) return 8;
+            if (sendTextT > .7f && !busy && !previewSendHidden && !sendTextRect.isEmpty() && x >= sendTextRect.left - dp(4) && x <= sendTextRect.right + slop && y >= sendTextRect.top - slop && y <= sendTextRect.bottom + slop) return 8;
         }
         if (pausedT > .7f && sendT > .7f && !busy && !send.isEmpty() && x >= send.left - slop && x <= send.right + slop && y >= send.top - slop && y <= send.bottom + slop) return 0;
         if (!revert.isEmpty() && revertT > .7f && x >= revert.left - slop && x <= revert.right + slop && y >= revert.top - slop && y <= revert.bottom + slop) return 5;
@@ -2540,12 +2377,11 @@ public class VoiceFieldOverlay extends View {
                 dragging = false;
                 pressed = hit(e.getX(), e.getY());
                 if (pressed < 0) return false;
-
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 dragStartY = e.getY();
                 dragStartScroll = scroll;
                 if (pressed == 2 && !paused) pressed = 3;
-                if (pressed == 0) postDelayed(sendLongPress, android.view.ViewConfiguration.getLongPressTimeout());
+                if (pressed == 8 && paused) postDelayed(sendLongPress, android.view.ViewConfiguration.getLongPressTimeout());
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -2581,7 +2417,7 @@ public class VoiceFieldOverlay extends View {
                 invalidate();
                 if (p >= 0 && hit(e.getX(), e.getY()) == p) {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-                    if (p == 0) delegate.onSendText();
+                    if (p == 0) delegate.onSaveTextToggle();
                     else if (p == 1) delegate.onEnhance();
                     else if (p == 4) delegate.onStylesMenu();
                     else if (p == 5) delegate.onRevert();
@@ -2603,7 +2439,6 @@ public class VoiceFieldOverlay extends View {
     }
 
     private final Runnable sendLongPress = this::onSendHeld;
-
 
     private boolean previewTextHidden, previewSendHidden;
     private final int[] locTmp = new int[2];
@@ -2643,11 +2478,10 @@ public class VoiceFieldOverlay extends View {
 
         @Override
         public void getCircleCenter(int[] out) {
-
-            if (!haveCenter || !previewSendHidden && isAttachedToWindow() && !send.isEmpty()) {
+            if (!haveCenter || !previewSendHidden && isAttachedToWindow() && !sendTextRect.isEmpty()) {
                 getLocationOnScreen(locTmp);
-                center[0] = (int) (locTmp[0] + send.centerX());
-                center[1] = (int) (locTmp[1] + send.centerY());
+                center[0] = (int) (locTmp[0] + sendTextRect.centerX());
+                center[1] = (int) (locTmp[1] + sendTextRect.centerY());
                 haveCenter = true;
             }
             out[0] = center[0];
@@ -2661,7 +2495,7 @@ public class VoiceFieldOverlay extends View {
     }
 
     private void onSendHeld() {
-        if (pressed != 0) return;
+        if (pressed != 8) return;
         pressed = -1;
         invalidate();
         try {

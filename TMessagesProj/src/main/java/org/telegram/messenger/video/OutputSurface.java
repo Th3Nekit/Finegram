@@ -54,7 +54,6 @@ public class OutputSurface implements SurfaceTexture.OnFrameAvailableListener {
         mSurface = new Surface(mSurfaceTexture);
     }
 
-
     public void release() {
         if (mTextureRender != null) {
             mTextureRender.release();
@@ -72,7 +71,6 @@ public class OutputSurface implements SurfaceTexture.OnFrameAvailableListener {
         mSurface = null;
         mSurfaceTexture = null;
     }
-
 
     public Surface getSurface() {
         return mSurface;
@@ -104,7 +102,7 @@ public class OutputSurface implements SurfaceTexture.OnFrameAvailableListener {
     public void onFrameAvailable(SurfaceTexture st) {
         synchronized (mFrameSyncObject) {
             if (mFrameAvailable) {
-                throw new RuntimeException("mFrameAvailable already set, frame could be dropped");
+                FileLog.e("mFrameAvailable already set, frame could be dropped");
             }
             mFrameAvailable = true;
             mFrameSyncObject.notifyAll();

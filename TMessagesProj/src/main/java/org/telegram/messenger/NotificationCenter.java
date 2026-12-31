@@ -244,6 +244,9 @@ public class NotificationCenter {
     public static final int storiesLimitUpdate = totalEvents++;
     public static final int storiesSendAsUpdate = totalEvents++;
     public static final int unconfirmedAuthUpdate = totalEvents++;
+    public static final int simBindStateChanged = totalEvents++;
+    public static final int simBindUnfrozen = totalEvents++;
+    public static final int simBindSuggest = totalEvents++;
     public static final int dialogPhotosUpdate = totalEvents++;
     public static final int channelRecommendationsLoaded = totalEvents++;
     public static final int savedMessagesDialogsUpdate = totalEvents++;
@@ -295,6 +298,7 @@ public class NotificationCenter {
     public static final int updatedChatRanks = totalEvents++;
     public static final int joinedGroup = totalEvents++;
     public static final int loadedAiComposeTones = totalEvents++;
+    public static final int agentSettingsUpdated = totalEvents++;
     public static final int updatedChatbot = totalEvents++;
     public static final int walletUpdate = totalEvents++;
     public static final int walletTransactionsUpdate = totalEvents++;
@@ -660,7 +664,6 @@ public class NotificationCenter {
     private void postNotificationDebounced(int id, Object[] args) {
         int hash = id + (Arrays.hashCode(args) << 16);
         if (alreadyPostedRunnubles.indexOfKey(hash) >= 0) {
-
             return;
         }
         final Runnable runnable = () -> {
@@ -697,38 +700,38 @@ public class NotificationCenter {
         }
         broadcasting++;
         try {
-            ArrayList<NotificationCenterDelegate> objects = observers.get(id);
-            if (objects != null && !objects.isEmpty()) {
-                for (int a = 0; a < objects.size(); a++) {
-                    NotificationCenterDelegate obj = objects.get(a);
-                    obj.didReceivedNotification(id, currentAccount, args);
-                }
-            }
-        } finally {
-            broadcasting--;
-            if (broadcasting == 0) {
-                if (removeAfterBroadcast.size() != 0) {
-                    for (int a = 0; a < removeAfterBroadcast.size(); a++) {
-                        int key = removeAfterBroadcast.keyAt(a);
-                        ArrayList<NotificationCenterDelegate> arrayList = removeAfterBroadcast.get(key);
-                        for (int b = 0; b < arrayList.size(); b++) {
-                            removeObserver(arrayList.get(b), key);
-                        }
-                    }
-                    removeAfterBroadcast.clear();
-                }
-                if (addAfterBroadcast.size() != 0) {
-                    for (int a = 0; a < addAfterBroadcast.size(); a++) {
-                        int key = addAfterBroadcast.keyAt(a);
-                        ArrayList<NotificationCenterDelegate> arrayList = addAfterBroadcast.get(key);
-                        for (int b = 0; b < arrayList.size(); b++) {
-                            addObserverInternal(arrayList.get(b), key);
-                        }
-                    }
-                    addAfterBroadcast.clear();
-                }
+        ArrayList<NotificationCenterDelegate> objects = observers.get(id);
+        if (objects != null && !objects.isEmpty()) {
+            for (int a = 0; a < objects.size(); a++) {
+                NotificationCenterDelegate obj = objects.get(a);
+                obj.didReceivedNotification(id, currentAccount, args);
             }
         }
+        } finally {
+        broadcasting--;
+        if (broadcasting == 0) {
+            if (removeAfterBroadcast.size() != 0) {
+                for (int a = 0; a < removeAfterBroadcast.size(); a++) {
+                    int key = removeAfterBroadcast.keyAt(a);
+                    ArrayList<NotificationCenterDelegate> arrayList = removeAfterBroadcast.get(key);
+                    for (int b = 0; b < arrayList.size(); b++) {
+                        removeObserver(arrayList.get(b), key);
+                    }
+                }
+                removeAfterBroadcast.clear();
+            }
+            if (addAfterBroadcast.size() != 0) {
+                for (int a = 0; a < addAfterBroadcast.size(); a++) {
+                    int key = addAfterBroadcast.keyAt(a);
+                    ArrayList<NotificationCenterDelegate> arrayList = addAfterBroadcast.get(key);
+                    for (int b = 0; b < arrayList.size(); b++) {
+                        addObserverInternal(arrayList.get(b), key);
+                    }
+                }
+                addAfterBroadcast.clear();
+            }
+        }
+    }
     }
 
     public void updateObserver(boolean add, NotificationCenterDelegate observer, int id) {
@@ -914,7 +917,7 @@ public class NotificationCenter {
                 addAfterBroadcast.put(id, arrayList);
             }
             if (indexOfObserver(arrayList, observer) < 0) {
-                arrayList.add(observer);
+            arrayList.add(observer);
             }
             return;
         }
@@ -935,7 +938,6 @@ public class NotificationCenter {
     }
 
     private ArrayList<NotificationCenterDelegate> createArrayForId(int id) {
-
         if (id == didReplacedPhotoInMemCache || id == stopAllHeavyOperations || id == startAllHeavyOperations) {
             return new UniqArrayList<>();
         }
@@ -998,7 +1000,7 @@ public class NotificationCenter {
                 removeAfterBroadcast.put(id, arrayList);
             }
             if (indexOfObserver(arrayList, observer) < 0) {
-                arrayList.add(observer);
+            arrayList.add(observer);
             }
             return;
         }
@@ -1225,7 +1227,6 @@ public class NotificationCenter {
             }
         }
         if (unknownObservers > 0) {
-
         }
     }
 
@@ -1264,7 +1265,6 @@ public class NotificationCenter {
     }
 
     public static void diffObserverDumps(SparseArray<Integer> before, SparseArray<Integer> after) {
-
         for (int i = 0; i < before.size(); i++) {
             int key = before.keyAt(i);
             int sizeBefore = before.valueAt(i);
@@ -1275,7 +1275,6 @@ public class NotificationCenter {
                 Log.i("ObserverDiff", "key=" + key + " CHANGED: " + sizeBefore + " -> " + sizeAfter);
             }
         }
-
         for (int i = 0; i < after.size(); i++) {
             int key = after.keyAt(i);
             if (before.get(key, -1) == -1) {
@@ -1303,5 +1302,4 @@ public class NotificationCenter {
     public static final int pillStackLayoutChanged = totalEvents++;
     public static final int pillStackSettingsChanged = totalEvents++;
     public static final int localPremiumCapabilitiesChanged = totalEvents++;
-
 }

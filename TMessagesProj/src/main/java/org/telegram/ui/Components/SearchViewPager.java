@@ -44,7 +44,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -206,7 +206,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             }
 
             @Override
-            protected void openBotApp(TLRPC.User bot) {
+            protected void openBotApp(TLGen_User bot) {
                 if (bot == null) return;
                 if (parent instanceof DialogsActivity) {
                     ((DialogsActivity) parent).closeSearching();
@@ -216,7 +216,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             }
 
             @Override
-            protected void openSponsoredOptions(ProfileSearchCell cell, TLRPC.TL_sponsoredPeer sponsoredPeer) {
+            protected void openSponsoredOptions(ProfileSearchCell cell, TLGen_SponsoredPeer sponsoredPeer) {
                 AndroidUtilities.hideKeyboard(fragment.getParentActivity().getCurrentFocus());
                 final ItemOptions o = ItemOptions.makeOptions(fragment, cell, true);
                 if (!TextUtils.isEmpty(sponsoredPeer.sponsor_info) || !TextUtils.isEmpty(sponsoredPeer.additional_info)) {
@@ -272,7 +272,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             }
         };
         if (initialDialogsType == DialogsActivity.DIALOGS_TYPE_BOT_REQUEST_PEER) {
-            ArrayList<TLRPC.Dialog> dialogs = fragment.getDialogsArray(currentAccount, initialDialogsType, folderId, true);
+            ArrayList<TLGen_Dialog> dialogs = fragment.getDialogsArray(currentAccount, initialDialogsType, folderId, true);
             ArrayList<Long> dialogIds = new ArrayList<>();
             for (int i = 0; i < dialogs.size(); ++i) {
                 dialogIds.add(dialogs.get(i).id);
@@ -692,13 +692,12 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         for (int i = 0; i < currentSearchFilters.size(); i++) {
             FiltersView.MediaFilterData data = currentSearchFilters.get(i);
             if (data.filterType == FiltersView.FILTER_TYPE_CHAT) {
-                if (data.chat instanceof TLRPC.User) {
-                    dialogId = ((TLRPC.User) data.chat).id;
-                } else if (data.chat instanceof TLRPC.Chat) {
-                    if (ChatObject.isCommunity((TLRPC.Chat) data.chat)) {
-
+                if (data.chat instanceof TLGen_User) {
+                    dialogId = ((TLGen_User) data.chat).id;
+                } else if (data.chat instanceof TLGen_Chat) {
+                    if (ChatObject.isCommunity((TLGen_Chat) data.chat)) {
                     } else {
-                        dialogId = -((TLRPC.Chat) data.chat).id;
+                        dialogId = -((TLGen_Chat) data.chat).id;
                     }
                 }
             } else if (data.filterType == FiltersView.FILTER_TYPE_DATE) {
@@ -1040,7 +1039,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         } else if (DialogObject.isUserDialog(dialogId)) {
             args.putLong("user_id", dialogId);
         } else {
-            TLRPC.Chat chat = AccountInstance.getInstance(currentAccount).getMessagesController().getChat(-dialogId);
+            TLGen_Chat chat = AccountInstance.getInstance(currentAccount).getMessagesController().getChat(-dialogId);
             if (chat != null && chat.migrated_to != null) {
                 args.putLong("migrated_to", dialogId);
                 dialogId = -chat.migrated_to.channel_id;

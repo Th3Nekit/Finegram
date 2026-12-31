@@ -26,7 +26,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.proxy.ProxySettings;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -162,10 +162,10 @@ public final class ProxyConnectionActivity extends BaseFragment implements Notif
                 || getConnectionsManager().getConnectionState() != ConnectionsManager.ConnectionStateConnected) return;
         final ProxySettings settings = proxy.settings;
         final int token = confirmationGeneration;
-        confirmationRequest = getConnectionsManager().sendRequest(new TLRPC.TL_help_getNearestDc(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        confirmationRequest = getConnectionsManager().sendRequest(new TLMethod_help_getNearestDc(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (token != confirmationGeneration) return;
             confirmationRequest = 0;
-            if (resumed && selected() && proxy.settings == settings && error == null && response instanceof TLRPC.TL_nearestDc) {
+            if (resumed && selected() && proxy.settings == settings && error == null && response instanceof TLGen_NearestDc) {
                 confirmedSettings = settings;
             }
             render();

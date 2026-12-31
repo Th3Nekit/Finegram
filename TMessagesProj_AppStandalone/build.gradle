@@ -10,6 +10,12 @@ import java.time.format.DateTimeFormatter
 apply plugin: 'com.android.application'
 apply plugin: 'io.github.valacuz.proguard-dictionary-generator'
 apply plugin: 'org.telegram.build-app-plugin'
+apply plugin: 'org.telegram.tl-methods'
+
+repositories {
+    mavenCentral()
+    google()
+}
 
 configurations {
     compile.exclude module: 'support-v4'
@@ -106,6 +112,7 @@ android {
     def keystoreKeyPassword = System.getenv("KEY_PASSWORD") ?: (signProps.getProperty("KEY_PASSWORD") ?: "finegram")
 
     signingConfigs {
+
         release {
             storeFile file(keystorePath)
             storePassword keystorePassword
@@ -194,8 +201,8 @@ android {
     bundle {
         language {
             enableSplit = false
-        }
     }
+}
 
     splits.abi {
         enable true
@@ -203,7 +210,7 @@ android {
         //noinspection ChromeOsAbiSupport
         include(*splitAbis)
         universalApk true
-    }
+}
 }
 
 def compactApk = { File apk, String abi ->
@@ -290,5 +297,6 @@ tasks.matching { it.name == 'assembleAfatStandalone' || it.name == 'packageAfatS
 }
 
 if (file('google-services.json').exists()) {
-    apply plugin: 'com.google.gms.google-services'
+
+apply plugin: 'com.google.gms.google-services'
 }

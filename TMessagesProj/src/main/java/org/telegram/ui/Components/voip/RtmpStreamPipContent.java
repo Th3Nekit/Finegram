@@ -25,7 +25,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.GroupCallActivity;
@@ -45,27 +45,21 @@ import org.webrtc.VideoSink;
 
 import java.nio.ByteBuffer;
 
-
 public class RtmpStreamPipContent implements PipContent, NotificationCenter.NotificationCenterDelegate {
     private static final int PRIORITY = 10;
-
     private static final long STALL_MS = 5000;
-
     private static final long NO_FRAMES_MS = 700;
 
     private static @Nullable RtmpStreamPipContent instance;
 
     private @Nullable PipSession session;
 
-
     private final FrameFanout fanout = new FrameFanout();
-    private @Nullable TLRPC.GroupCallParticipant boundParticipant;
+    private @Nullable TLGen_GroupCallParticipant boundParticipant;
     private boolean boundPresentation;
-
 
     private @Nullable PipEglRenderer floatingRenderer;
     private @Nullable StreamSystemView systemView;
-
     private @Nullable StallPlaceholder stallPlaceholder;
     private final Runnable stallTick = new Runnable() {
         @Override
@@ -83,7 +77,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             AndroidUtilities.runOnUIThread(this, 500);
         }
     };
-
 
     private final int account;
 
@@ -104,14 +97,12 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.groupCallUpdated || id == NotificationCenter.applyGroupCallVisibleParticipants) {
-
             bindStream();
             if (systemView != null) {
                 systemView.update();
             }
         }
     }
-
 
     private static @Nullable ChatObject.Call getStreamCall() {
         final VoIPService service = VoIPService.getSharedInstance();
@@ -121,7 +112,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
         return call;
     }
-
 
     public static void update() {
         if (getStreamCall() == null) {
@@ -137,11 +127,9 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         instance.session.invalidate();
     }
 
-
     public static boolean isFloating() {
         return instance != null && instance.session != null && instance.session.isFloating();
     }
-
 
     public static boolean openFloating(@NonNull Activity activity) {
         if (getStreamCall() == null) {
@@ -170,13 +158,11 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         return true;
     }
 
-
     public static void onSheetShown() {
         if (instance != null && instance.session != null && instance.session.isFloating()) {
             instance.closeFloatingForSheet();
         }
     }
-
 
     private void ensureSession() {
         if (session == null || !session.isAlive()) {
@@ -195,13 +181,11 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         releaseRenderers();
     }
 
-
     private long floatingStartTime;
 
     private void startStallWatch() {
         floatingStartTime = SystemClock.elapsedRealtime();
         AndroidUtilities.cancelRunOnUIThread(stallTick);
-
         AndroidUtilities.runOnUIThread(stallTick, 700);
     }
 
@@ -220,12 +204,11 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         unbindStream();
     }
 
-
     private void bindStream() {
         final VoIPService service = VoIPService.getSharedInstance();
         final ChatObject.Call call = getStreamCall();
         final boolean needed = fanout.floating != null || fanout.system != null;
-        TLRPC.GroupCallParticipant participant = null;
+        TLGen_GroupCallParticipant participant = null;
         boolean presentation = false;
         if (needed && call != null && !call.visibleVideoParticipants.isEmpty()) {
             final ChatObject.VideoParticipant video = call.visibleVideoParticipants.get(0);
@@ -267,13 +250,10 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             if (texture != null) {
                 texture.release();
             }
-
-
             bindStream();
         });
         notifyVisibility();
     }
-
 
     private static void notifyVisibility() {
         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.groupCallVisibilityChanged));
@@ -289,7 +269,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             screen.getWindow().getDecorView().setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
         }
     }
-
 
     @Override
     public int getContentWidth() {
@@ -320,7 +299,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
     public int getPriority() {
         return PRIORITY;
     }
-
 
     @Override
     public boolean hasPlaybackControls() {
@@ -361,7 +339,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
     @Override
     public void seekTo(long positionMs) {}
 
-
     @Override
     public boolean needsPipOutsideApp() {
         return getStreamCall() != null;
@@ -372,12 +349,10 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         return RtmpStreamActivity.instance != null && GroupCallActivity.groupCallUiVisible;
     }
 
-
     @Override
     public void getPrimaryVideoRect(@NonNull Rect outScreenRect) {
         outScreenRect.setEmpty();
     }
-
 
     @Override
     public void releasePrimary(@NonNull PipTextureView target) {
@@ -417,7 +392,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
     @Override
     public void onDismissed() {
-
         session = null;
         if (systemView != null) {
             setSheetHidden(false);
@@ -426,7 +400,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         notifyVisibility();
         AndroidUtilities.runOnUIThread(RtmpStreamPipContent::update);
     }
-
 
     @Override
     public View createSystemView(@NonNull Context context) {
@@ -443,7 +416,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
     @Override
     public void onSystemEntered(@NonNull View view) {
-
         setSheetHidden(true);
     }
 
@@ -476,7 +448,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             FileLog.d("rtmp pip: " + message);
         }
     }
-
 
     private final class FrameFanout implements VideoSink {
         volatile @Nullable VideoSink floating;
@@ -513,7 +484,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             }
         }
 
-
         boolean isShowingVideo(long since) {
             final long now = SystemClock.elapsedRealtime();
             if (lastFrameTime < since) {
@@ -523,7 +493,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
     }
 
-
     private static final class StallPlaceholder {
         private static final int WIDTH = 640, HEIGHT = 360;
         private final ImageReceiver imageReceiver = new ImageReceiver();
@@ -531,7 +500,7 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
 
         StallPlaceholder() {
             final VoIPService service = VoIPService.getSharedInstance();
-            final TLRPC.Chat chat = service != null ? service.getChat() : null;
+            final TLGen_Chat chat = service != null ? service.getChat() : null;
             final AvatarDrawable avatarDrawable = new AvatarDrawable();
             if (chat != null) {
                 avatarDrawable.setInfo(service.getAccount(), chat);
@@ -599,7 +568,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
         }
     }
 
-
     @SuppressLint("ViewConstructor")
     private final class StreamSystemView extends FrameLayout {
         final VoIPTextureView textureView;
@@ -630,7 +598,6 @@ public class RtmpStreamPipContent implements PipContent, NotificationCenter.Noti
             if (textureView.backgroundView != null) {
                 textureView.backgroundView.setVisibility(View.GONE);
             }
-
             addView(textureView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             final ChatObject.Call call = getStreamCall();
             final VoIPService service = VoIPService.getSharedInstance();

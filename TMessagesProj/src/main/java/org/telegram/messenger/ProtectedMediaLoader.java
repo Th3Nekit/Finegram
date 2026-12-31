@@ -5,7 +5,7 @@ package org.telegram.messenger;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.iv.RichMediaUploader;
 
@@ -20,7 +20,7 @@ final class ProtectedMediaLoader implements NotificationCenter.NotificationCente
     private static final long NOTICE_SIZE = 2 * 1024 * 1024;
 
     interface Done {
-        void run(HashMap<MessageObject, TL_iv.RichMessage> articles);
+        void run(HashMap<MessageObject, TLGen_RichMessage> articles);
     }
 
     private static final class Item {
@@ -56,13 +56,13 @@ final class ProtectedMediaLoader implements NotificationCenter.NotificationCente
 
     private static final class Article {
         final MessageObject message;
-        final TL_iv.RichMessage copy;
+        final TLGen_RichMessage copy;
         final ArrayList<File> photos = new ArrayList<>();
         final ArrayList<File> documents = new ArrayList<>();
         final HashMap<Long, Long> ids = new HashMap<>();
         boolean failed;
 
-        Article(MessageObject message, TL_iv.RichMessage copy) {
+        Article(MessageObject message, TLGen_RichMessage copy) {
             this.message = message;
             this.copy = copy;
         }
@@ -71,7 +71,7 @@ final class ProtectedMediaLoader implements NotificationCenter.NotificationCente
     private final int account;
     private final ArrayList<MessageObject> messages;
     private final Done done;
-    private final HashMap<MessageObject, TL_iv.RichMessage> articles = new HashMap<>();
+    private final HashMap<MessageObject, TLGen_RichMessage> articles = new HashMap<>();
     private final HashMap<String, Item> waiting = new HashMap<>();
     private int pending;
 
@@ -92,13 +92,13 @@ final class ProtectedMediaLoader implements NotificationCenter.NotificationCente
     private void loadArticles() {
         pending = 1;
         for (MessageObject message : messages) {
-            final TL_iv.RichMessage article = message.messageOwner.rich_message;
+            final TLGen_RichMessage article = message.messageOwner.rich_message;
             if (article == null) continue;
             if (!article.part) {
                 articles.put(message, article);
                 continue;
             }
-            final TL_iv.getRichMessage request = new TL_iv.getRichMessage();
+            final TLMethod_messages_getRichMessage request = new TLMethod_messages_getRichMessage();
             request.peer = MessagesController.getInstance(account).getInputPeer(message.getDialogId());
             request.id = message.getId();
             if (request.peer == null) continue;
@@ -177,13 +177,13 @@ final class ProtectedMediaLoader implements NotificationCenter.NotificationCente
             done.run(articles);
             return;
         }
-        final HashMap<MessageObject, TL_iv.RichMessage> sources = new HashMap<>(articles);
+        final HashMap<MessageObject, TLGen_RichMessage> sources = new HashMap<>(articles);
         Utilities.globalQueue.postRunnable(() -> {
             final ArrayList<Article> uploads = new ArrayList<>();
             for (MessageObject message : messages) {
-                final TL_iv.RichMessage source = sources.get(message);
+                final TLGen_RichMessage source = sources.get(message);
                 if (source == null || source.photos.isEmpty() && source.documents.isEmpty()) continue;
-                TL_iv.RichMessage copy = null;
+                TLGen_RichMessage copy = null;
                 try {
                     copy = ProtectedMessageCopyHelper.copyObject(source);
                 } catch (RuntimeException e) {

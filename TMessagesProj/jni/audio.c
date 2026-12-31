@@ -124,7 +124,7 @@ int opus_header_to_packet(const OpusHeader *h, unsigned char *packet, int len) {
     int i;
     Packet p;
     unsigned char ch;
-    
+
     p.data = packet;
     p.maxlen = len;
     p.pos = 0;
@@ -139,40 +139,40 @@ int opus_header_to_packet(const OpusHeader *h, unsigned char *packet, int len) {
     if (!write_chars(&p, &ch, 1)) {
         return 0;
     }
-    
+
     ch = h->channels;
     if (!write_chars(&p, &ch, 1)) {
         return 0;
     }
-    
+
     if (!write_uint16(&p, h->preskip)) {
         return 0;
     }
-    
+
     if (!write_uint32(&p, h->input_sample_rate)) {
         return 0;
     }
-    
+
     if (!write_uint16(&p, h->gain)) {
         return 0;
     }
-    
+
     ch = h->channel_mapping;
     if (!write_chars(&p, &ch, 1)) {
         return 0;
     }
-    
+
     if (h->channel_mapping != 0) {
         ch = h->nb_streams;
         if (!write_chars(&p, &ch, 1)) {
             return 0;
         }
-        
+
         ch = h->nb_coupled;
         if (!write_chars(&p, &ch, 1)) {
             return 0;
         }
-        
+
         /* Multi-stream support */
         for (i = 0; i < h->channels; i++) {
             if (!write_chars(&p, &h->stream_map[i], 1)) {
@@ -180,7 +180,7 @@ int opus_header_to_packet(const OpusHeader *h, unsigned char *packet, int len) {
             }
         }
     }
-    
+
     return p.pos;
 }
 
@@ -231,8 +231,8 @@ const int with_cvbr = 1;
 const int max_ogg_delay = 0;
 const int comment_padding = 512;
 
-/* Сколько дорожек пишем: одна или две. Решает Java по тому, что умеет микрофон. */
 int channelCount = 1;
+
 opus_int32 rate = 48000;
 opus_int32 coding_rate = 48000;
 
@@ -269,14 +269,14 @@ void cleanupRecorder() {
     } else {
         ogg_stream_flush(&os, &og);
     }
-    
+
     if (_encoder) {
         opus_encoder_destroy(_encoder);
         _encoder = 0;
     }
-    
+
     ogg_stream_clear(&os);
-    
+
     if (_packet) {
         free(_packet);
         _packet = 0;
@@ -287,12 +287,12 @@ void cleanupRecorder() {
     }
     recordPcmSamples = 0;
     recorderFinished = 0;
-    
+
     if (_fileOs) {
         fclose(_fileOs);
         _fileOs = 0;
     }
-    
+
     _packetId = -1;
     bytes_written = 0;
     pages_out = 0;
@@ -333,7 +333,7 @@ int initRecorder(const char *path, opus_int32 sampleRate, int channels) {
         LOGE("error cannot open file: %s", path);
         return 0;
     }
-    
+
     inopt.rate = rate;
     inopt.gain = 0;
     inopt.endianness = 0;
@@ -343,27 +343,27 @@ int initRecorder(const char *path, opus_int32 sampleRate, int channels) {
     inopt.samplesize = 16;
     inopt.channels = channelCount;
     inopt.skip = 0;
-    
+
     comment_init(&inopt.comments, &inopt.comments_length, opus_get_version_string());
-    
+
     if (rate != coding_rate) {
         LOGE("Invalid rate");
         return 0;
     }
-    
+
     header.channels = channelCount;
     header.channel_mapping = 0;
     header.input_sample_rate = rate;
     header.gain = inopt.gain;
     header.nb_streams = 1;
-    
+
     int result = OPUS_OK;
     _encoder = opus_encoder_create(coding_rate, channelCount, opus_application, &result);
     if (result != OPUS_OK) {
         LOGE("Error cannot create encoder: %s", opus_strerror(result));
         return 0;
     }
-    
+
     min_bytes = max_frame_bytes = (1275 * 3 + 7) * header.nb_streams;
     _packet = malloc(max_frame_bytes);
     _recordPcm = malloc(frame_size * 2 * channelCount);
@@ -372,37 +372,37 @@ int initRecorder(const char *path, opus_int32 sampleRate, int channels) {
         cleanupRecorder();
         return 0;
     }
-    
+
     result = opus_encoder_ctl(_encoder, OPUS_SET_BITRATE(bitrate));
     //result = opus_encoder_ctl(_encoder, OPUS_SET_COMPLEXITY(10));
     if (result != OPUS_OK) {
         LOGE("Error OPUS_SET_BITRATE returned: %s", opus_strerror(result));
         return 0;
     }
-    
+
 #ifdef OPUS_SET_LSB_DEPTH
     result = opus_encoder_ctl(_encoder, OPUS_SET_LSB_DEPTH(MAX(8, MIN(24, inopt.samplesize))));
     if (result != OPUS_OK) {
         LOGE("Warning OPUS_SET_LSB_DEPTH returned: %s", opus_strerror(result));
     }
 #endif
-    
+
     opus_int32 lookahead;
     result = opus_encoder_ctl(_encoder, OPUS_GET_LOOKAHEAD(&lookahead));
     if (result != OPUS_OK) {
         LOGE("Error OPUS_GET_LOOKAHEAD returned: %s", opus_strerror(result));
         return 0;
     }
-    
+
     inopt.skip += lookahead;
     header.preskip = (int)(inopt.skip * (48000.0 / coding_rate));
     inopt.extraout = (int)(header.preskip * (rate / 48000.0));
-    
+
     if (ogg_stream_init(&os, serialno = rand()) == -1) {
         LOGE("Error: stream init failed");
         return 0;
     }
-    
+
     unsigned char header_data[100];
     int packet_size = opus_header_to_packet(&header, header_data, 100);
     op.packet = header_data;
@@ -412,12 +412,12 @@ int initRecorder(const char *path, opus_int32 sampleRate, int channels) {
     op.granulepos = 0;
     op.packetno = 0;
     ogg_stream_packetin(&os, &op);
-    
+
     while ((result = ogg_stream_flush(&os, &og))) {
         if (!result) {
             break;
         }
-        
+
         int pageBytesWritten = writeOggPage(&og, _fileOs);
         if (pageBytesWritten != og.header_len + og.body_len) {
             LOGE("Error: failed writing header to output stream");
@@ -426,7 +426,7 @@ int initRecorder(const char *path, opus_int32 sampleRate, int channels) {
         bytes_written += pageBytesWritten;
         pages_out++;
     }
-    
+
     comment_pad(&inopt.comments, &inopt.comments_length, comment_padding);
     op.packet = (unsigned char *)inopt.comments;
     op.bytes = inopt.comments_length;
@@ -435,24 +435,24 @@ int initRecorder(const char *path, opus_int32 sampleRate, int channels) {
     op.granulepos = 0;
     op.packetno = 1;
     ogg_stream_packetin(&os, &op);
-    
+
     while ((result = ogg_stream_flush(&os, &og))) {
         if (result == 0) {
             break;
         }
-        
+
         int writtenPageBytes = writeOggPage(&og, _fileOs);
         if (writtenPageBytes != og.header_len + og.body_len) {
             LOGE("Error: failed writing header to output stream");
             return 0;
         }
-        
+
         bytes_written += writtenPageBytes;
         pages_out++;
     }
-    
+
     free(inopt.comments);
-    
+
     return 1;
 }
 
@@ -462,19 +462,21 @@ static int encodeRecordingFrame(uint8_t *framePcmBytes, int end) {
     op.e_o_s = end;
 
     int nbBytes = opus_encode(_encoder, (opus_int16 *)framePcmBytes, cur_frame_size, _packet, max_frame_bytes / 10 * channelCount);
-    if (nbBytes < 0) {
-        LOGE("Encoding failed: %s. Aborting.", opus_strerror(nbBytes));
-        return 0;
-    }
-    enc_granulepos += cur_frame_size * 48000 / coding_rate;
-    size_segments = (nbBytes + 255) / 255;
-    min_bytes = MIN(nbBytes, min_bytes);
-    
+
+        if (nbBytes < 0) {
+            LOGE("Encoding failed: %s. Aborting.", opus_strerror(nbBytes));
+            return 0;
+        }
+
+        enc_granulepos += cur_frame_size * 48000 / coding_rate;
+        size_segments = (nbBytes + 255) / 255;
+        min_bytes = MIN(nbBytes, min_bytes);
+
     while ((((size_segments <= 255) && (last_segments + size_segments > 255)) || (enc_granulepos - last_granulepos > max_ogg_delay)) && ogg_stream_flush_fill(&os, &og, 255 * 255)) {
         if (ogg_page_packets(&og) != 0) {
             last_granulepos = ogg_page_granulepos(&og);
         }
-        
+
         last_segments -= og.header[26];
         int writtenPageBytes = writeOggPage(&og, _fileOs);
         if (writtenPageBytes != og.header_len + og.body_len) {
@@ -484,7 +486,7 @@ static int encodeRecordingFrame(uint8_t *framePcmBytes, int end) {
         bytes_written += writtenPageBytes;
         pages_out++;
     }
-    
+
     op.packet = _packet;
     op.bytes = nbBytes;
     op.b_o_s = 0;
@@ -495,7 +497,7 @@ static int encodeRecordingFrame(uint8_t *framePcmBytes, int end) {
     op.packetno = 2 + _packetId;
     ogg_stream_packetin(&os, &op);
     last_segments += size_segments;
-    
+
     while ((op.e_o_s || (enc_granulepos + (frame_size * 48000 / coding_rate) - last_granulepos > max_ogg_delay) || (last_segments >= 255)) ? ogg_stream_flush_fill(&os, &og, 255 * 255) : ogg_stream_pageout_fill(&os, &og, 255 * 255)) {
         if (ogg_page_packets(&og) != 0) {
             last_granulepos = ogg_page_granulepos(&og);
@@ -509,7 +511,7 @@ static int encodeRecordingFrame(uint8_t *framePcmBytes, int end) {
         bytes_written += writtenPageBytes;
         pages_out++;
     }
-    
+
     return 1;
 }
 
@@ -559,39 +561,11 @@ int writeFrame(uint8_t *framePcmBytes, uint32_t frameByteCount, int end) {
     return 1;
 }
 
-JNIEXPORT jint Java_org_telegram_messenger_MediaController_startRecord(JNIEnv *env, jclass class, jstring path, jint sampleRate, jint channels) {
-    const char *pathStr = (*env)->GetStringUTFChars(env, path, 0);
-
-    int32_t result = initRecorder(pathStr, sampleRate, channels);
-
-    if (pathStr != 0) {
-        (*env)->ReleaseStringUTFChars(env, path, pathStr);
-    }
-
-    return result;
-}
-
-JNIEXPORT jint Java_org_telegram_messenger_MediaController_writeFrame(JNIEnv *env, jclass class, jobject frame, jint len) {
-    jbyte *frameBytes = (*env)->GetDirectBufferAddress(env, frame);
-    jlong capacity = (*env)->GetDirectBufferCapacity(env, frame);
-    if (!frameBytes || len <= 0 || len > capacity) {
-        return 0;
-    }
-    return writeFrame((uint8_t *) frameBytes, (uint32_t) len, 0);
-}
-
-JNIEXPORT void Java_org_telegram_messenger_MediaController_stopRecord(JNIEnv *env, jclass class) {
-    if (_encoder && !writeFrame(NULL, 0, 1)) {
-        LOGE("Failed to finish voice recording");
-    }
-    cleanupRecorder();
-}
-
 JNIEXPORT jint Java_org_telegram_messenger_MediaController_isOpusFile(JNIEnv *env, jclass class, jstring path) {
     const char *pathStr = (*env)->GetStringUTFChars(env, path, 0);
-    
+
     int32_t result = 0;
-    
+
     int32_t error = OPUS_OK;
     OggOpusFile *file = op_test_file(pathStr, &error);
     if (file != NULL) {
@@ -599,11 +573,11 @@ JNIEXPORT jint Java_org_telegram_messenger_MediaController_isOpusFile(JNIEnv *en
         op_free(file);
         result = error == OPUS_OK;
     }
-    
+
     if (pathStr != 0) {
         (*env)->ReleaseStringUTFChars(env, path, pathStr);
     }
-    
+
     return result;
 }
 
@@ -616,75 +590,6 @@ static inline void set_bits(uint8_t *bytes, int32_t bitOffset, int32_t value) {
     bytes[1] |= (uint8_t) (bits >> 8);
 }
 
-JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform2(JNIEnv *env, jclass class, jshortArray array, jint length) {
-
-    jshort *sampleBuffer = (*env)->GetShortArrayElements(env, array, 0);
-    if (sampleBuffer == NULL) {
-        return NULL;
-    }
-
-    const int32_t resultSamples = 100;
-    uint16_t *samples = calloc(resultSamples, sizeof(uint16_t));
-    if (samples == NULL) {
-        (*env)->ReleaseShortArrayElements(env, array, sampleBuffer, JNI_ABORT);
-        return NULL;
-    }
-    uint64_t sampleIndex = 0;
-    uint16_t peakSample = 0;
-    int32_t sampleRate = (int32_t) MAX(1, length / resultSamples);
-    int32_t index = 0;
-
-    for (int32_t i = 0; i < length; i++) {
-        uint16_t sample = (uint16_t) abs(sampleBuffer[i]);
-        if (sample > peakSample) {
-            peakSample = sample;
-        }
-        if (sampleIndex++ % sampleRate == 0) {
-            if (index < resultSamples) {
-                samples[index++] = peakSample;
-            }
-            peakSample = 0;
-        }
-    }
-
-    int64_t sumSamples = 0;
-    for (int32_t i = 0; i < resultSamples; i++) {
-        sumSamples += samples[i];
-    }
-    uint16_t peak = (uint16_t) (sumSamples * 1.8f / resultSamples);
-    if (peak < 2500) {
-        peak = 2500;
-    }
-
-    for (int32_t i = 0; i < resultSamples; i++) {
-        uint16_t sample = (uint16_t) ((int64_t) samples[i]);
-        if (sample > peak) {
-            samples[i] = peak;
-        }
-    }
-
-    (*env)->ReleaseShortArrayElements(env, array, sampleBuffer, JNI_ABORT);
-
-    uint32_t bitstreamLength = resultSamples * 5 / 8 + 1;
-    jbyteArray result = (*env)->NewByteArray(env, bitstreamLength);
-    if (result) {
-        uint8_t *bytes = calloc(bitstreamLength + 4, 1);
-        if (bytes != NULL) {
-            for (int32_t i = 0; i < resultSamples; i++) {
-                int32_t value = MIN(31, abs((int32_t) samples[i]) * 31 / peak);
-                set_bits(bytes, i * 5, value & 31);
-            }
-            (*env)->SetByteArrayRegion(env, result, 0, bitstreamLength, (jbyte *) bytes);
-            free(bytes);
-        } else {
-            result = NULL;
-        }
-    }
-    free(samples);
-    
-    return result;
-}
-
 int16_t *sampleBuffer = NULL;
 
 JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNIEnv *env, jclass class, jstring path) {
@@ -693,7 +598,7 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
         return NULL;
     }
     jbyteArray result = 0;
-    
+
     int error = OPUS_OK;
     OggOpusFile *opusFile = op_open_file(pathStr, &error);
     if (opusFile != NULL && error == OPUS_OK) {
@@ -730,9 +635,9 @@ JNIEXPORT jbyteArray Java_org_telegram_messenger_MediaController_getWaveform(JNI
                 for (int32_t i = 0; i < readSamples; i++) {
                     for (int channel = 0; channel < channels; channel++) {
                         uint16_t sample = (uint16_t) abs(sampleBuffer[i * channels + channel]);
-                        if (sample > peakSample) {
-                            peakSample = sample;
-                        }
+                    if (sample > peakSample) {
+                        peakSample = sample;
+                    }
                     }
                     if (sampleIndex++ % sampleRate == 0) {
                         if (index < resultSamples) {
@@ -1029,7 +934,6 @@ int cropOpusAudio(const char *inputPath, const char *outputPath, float startTime
         return 0;
     }
 
-    // Столько же дорожек, сколько в исходном файле: мы его перезаписываем, а не пишем заново.
     if (!initRecorder(outputPath, rate, channels)) {
         LOGE("Failed to init recorder");
         op_free(opusFile);
@@ -1075,120 +979,10 @@ int cropOpusAudio(const char *inputPath, const char *outputPath, float startTime
     if (success && !writeFrame(NULL, 0, 1)) {
         success = 0;
     }
+
     free(buffer);
     cleanupRecorder();
     op_free(opusFile);
-
-    return success;
-}
-
-int append_stream(OggOpusFile *of, int16_t* buffer, int channels, int is_last) {
-    const OpusHead *head = op_head(of, -1);
-    if (!head || (head->channel_count != 1 && head->channel_count != 2)) {
-        LOGE("Unsupported voice channel count");
-        return 0;
-    }
-    int source_channels = head->channel_count;
-    opus_int64 total_source_samples = op_pcm_total(of, -1);
-    if (total_source_samples < 0) {
-        LOGE("Failed to get source sample count: %lld",(long long) total_source_samples);
-        return 0;
-    }
-
-    while (total_source_samples > 0) {
-        int samples_read = op_read(of, buffer, frame_size * source_channels, NULL);
-        if (samples_read < 0) {
-            LOGE("Decoding error from op_read(): %d", samples_read);
-            return 0;
-        }
-        if (samples_read == 0) {
-            break;
-        }
-        total_source_samples -= samples_read;
-        if (source_channels == 2 && channels == 1) {
-            for (int i = 0; i < samples_read; i++) {
-                buffer[i] = (int16_t) (((int32_t) buffer[i * 2] + buffer[i * 2 + 1]) / 2);
-            }
-        }
-        size_t byte_count = (size_t) samples_read * channels * sizeof(int16_t);
-        if (!writeFrame((uint8_t*) buffer, byte_count, is_last && total_source_samples <= 0)) {
-            LOGE("Failed to write encoded frame");
-            return 0;
-        }
-    }
-    return 1;
-}
-
-int joinOpusAudios(const char* file1, const char* file2, const char* dest) {
-    int error;
-    OggOpusFile *opusFile1 = op_open_file(file1, &error);
-    if (!opusFile1 || error != OPUS_OK) {
-        LOGE("Failed to open input opus file1: %s", opus_strerror(error));
-        return 0;
-    }
-    OggOpusFile *opusFile2 = op_open_file(file2, &error);
-    if (!opusFile2 || error != OPUS_OK) {
-        LOGE("Failed to open input opus file2: %s", opus_strerror(error));
-        if (opusFile2 != NULL) {
-            op_free(opusFile2);
-        }
-        op_free(opusFile1);
-        return 0;
-    }
-
-    const OpusHead *head1 = op_head(opusFile1, -1);
-    if (!head1) {
-        LOGE("Failed to read Opus header");
-        op_free(opusFile1);
-        op_free(opusFile2);
-        return 0;
-    }
-    const OpusHead *head2 = op_head(opusFile2, -1);
-    if (!head2) {
-        LOGE("Failed to read Opus header");
-        op_free(opusFile1);
-        op_free(opusFile2);
-        return 0;
-    }
-    if ((head1->channel_count != 1 && head1->channel_count != 2) || (head2->channel_count != 1 && head2->channel_count != 2)) {
-        LOGE("Unsupported voice channel count");
-        op_free(opusFile1);
-        op_free(opusFile2);
-        return 0;
-    }
-
-    int channels = MIN(head1->channel_count, head2->channel_count);
-    opus_int32 rate = 48000;
-
-    // channels посчитан выше как общий для обоих файлов.
-    if (!initRecorder(dest, rate, channels)) {
-        LOGE("Failed to init recorder");
-        op_free(opusFile1);
-        op_free(opusFile2);
-        return 0;
-    }
-
-    int16_t *buffer = malloc(sizeof(int16_t) * frame_size * MAX(head1->channel_count, head2->channel_count));
-    if (!buffer) {
-        LOGE("Out of memory");
-        cleanupRecorder();
-        op_free(opusFile1);
-        op_free(opusFile2);
-        return 0;
-    }
-
-    int success = append_stream(opusFile1, buffer, channels, 0);
-    if (success) {
-        success = append_stream(opusFile2, buffer, channels, 1);
-    }
-    if (success && !writeFrame(NULL, 0, 1)) {
-        success = 0;
-    }
-
-    free(buffer);
-    cleanupRecorder();
-    op_free(opusFile1);
-    op_free(opusFile2);
 
     return success;
 }
@@ -1199,17 +993,6 @@ JNIEXPORT jboolean Java_org_telegram_messenger_MediaController_cropOpusFile(JNIE
     int result = cropOpusAudio(srcStr, dstStr, startMs, endMs);
     (*env)->ReleaseStringUTFChars(env, src, srcStr);
     (*env)->ReleaseStringUTFChars(env, dst, dstStr);
-    return result == 1;
-}
-
-JNIEXPORT jboolean Java_org_telegram_messenger_MediaController_joinOpusFiles(JNIEnv* env, jclass class, jstring file1, jstring file2, jstring dest) {
-    const char* file1Str = (*env)->GetStringUTFChars(env, file1, 0);
-    const char* file2Str = (*env)->GetStringUTFChars(env, file2, 0);
-    const char* destStr = (*env)->GetStringUTFChars(env, dest, 0);
-    int result = joinOpusAudios(file1Str, file2Str, destStr);
-    (*env)->ReleaseStringUTFChars(env, file1, file1Str);
-    (*env)->ReleaseStringUTFChars(env, file2, file2Str);
-    (*env)->ReleaseStringUTFChars(env, dest, destStr);
     return result == 1;
 }
 

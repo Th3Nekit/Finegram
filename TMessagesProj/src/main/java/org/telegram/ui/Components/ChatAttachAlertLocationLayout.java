@@ -66,6 +66,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.GlassCaptureSignature;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -104,14 +105,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     private boolean doNotDrawMap;
 
-
     @Nullable
     private MapGlassSnapshot mapSnapshot;
     @Nullable
     private TextureView mapTexture;
-
     private boolean mapDrawsAsView;
-
     private boolean glassShown;
     private final Paint captureMapPaint = new Paint();
     private final RectF captureMapRect = new RectF();
@@ -145,7 +143,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     private boolean firstFocus = true;
 
     private Paint backgroundPaint = new Paint();
-
 
     private AnimatorSet animatorSet;
 
@@ -193,8 +190,8 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
     public static class LiveLocation {
         public int id;
         public TLRPC.Message object;
-        public TLRPC.User user;
-        public TLRPC.Chat chat;
+        public TLGen_User user;
+        public TLGen_Chat chat;
         public IMapsProvider.IMarker marker;
     }
 
@@ -293,7 +290,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
                 searchAdapter.searchDelayed(text);
             }
         });
-
         searchItem.setVisibility(View.GONE);
         searchItem.setSearchFieldHint(LocaleController.getString(R.string.Search));
         searchItem.setContentDescription(LocaleController.getString(R.string.Search));
@@ -536,7 +532,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             } else if (position == 1) {
                 if (delegate != null && userLocation != null) {
                     TLRPC.TL_messageMediaGeo location = new TLRPC.TL_messageMediaGeo();
-                    location.geo = new TLRPC.TL_geoPoint();
+                    location.geo = new TLGen_GeoPoint_geoPoint();
                     location.geo.lat = AndroidUtilities.fixLocationCoord(userLocation.getLatitude());
                     location.geo._long = AndroidUtilities.fixLocationCoord(userLocation.getLongitude());
                     AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), 1 + parentAlert.getAdditionalMessagesCount(), payStars -> {
@@ -822,7 +818,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         parentAlert.getHeaderMenu().removeView(searchItem);
     }
 
-
     private boolean headerOwned;
 
     @Override
@@ -850,7 +845,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     protected void writeCaptureSignature(GlassCaptureSignature out) {
-
         out.add(clipSize);
         out.add(doNotDrawMap);
         out.add(mapDrawsAsView);
@@ -859,13 +853,11 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     protected void captureContent(Canvas canvas, RectF position) {
-
         captureView(canvas, position, emptyView);
         captureMap(canvas, position);
         captureView(canvas, position, listView);
         captureView(canvas, position, searchListView);
     }
-
 
     private void captureMap(Canvas canvas, RectF position) {
         if (mapViewClip == null || mapViewClip.getVisibility() != VISIBLE || mapViewClip.getAlpha() <= 0) {
@@ -896,7 +888,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         canvas.restore();
     }
 
-
     private void pokeMapSnapshot() {
         if (mapSnapshot == null || mapView == null || mapDrawsAsView) {
             return;
@@ -911,7 +902,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         }
     }
 
-
     private void attachMapSurface() {
         if (mapSnapshot == null || mapView == null) {
             return;
@@ -923,7 +913,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (mapTexture != null) {
             listenMapTexture();
         }
-
         if (mapTexture == null && surface == null && map != null) {
             mapDrawsAsView = true;
             invalidateGlass();
@@ -941,7 +930,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             && mapViewClip.getVisibility() == View.VISIBLE && map.getParent() != null && map.getVisibility() == View.VISIBLE);
     }
 
-
     private void listenMapTexture() {
         if (mapTexture == null) {
             return;
@@ -951,7 +939,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             mapTexture.setSurfaceTextureListener(new MapTextureListener(listener));
         }
     }
-
 
     private class MapTextureListener implements TextureView.SurfaceTextureListener {
         @Nullable
@@ -1107,14 +1094,14 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         if (delegate == null || getParentActivity() == null || myLocation == null) {
             return;
         }
-        TLRPC.User user = null;
+        TLGen_User user = null;
         if (DialogObject.isUserDialog(dialogId)) {
             user = parentAlert.baseFragment.getMessagesController().getUser(dialogId);
         }
         AlertsCreator.createLocationUpdateDialog(getParentActivity(), false, user, param -> {
             AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), 1 + parentAlert.getAdditionalMessagesCount(), payStars -> {
                 final TLRPC.TL_messageMediaGeoLive location = new TLRPC.TL_messageMediaGeoLive();
-                location.geo = new TLRPC.TL_geoPoint();
+                location.geo = new TLGen_GeoPoint_geoPoint();
                 location.geo.lat = AndroidUtilities.fixLocationCoord(myLocation.getLatitude());
                 location.geo._long = AndroidUtilities.fixLocationCoord(myLocation.getLongitude());
                 location.period = param;
@@ -1325,7 +1312,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         return parentAlert.buttonsRecyclerViewWrapper != null && parentAlert.buttonsRecyclerViewWrapper.getVisibility() != GONE;
     }
 
-
     private int getBottomRoom() {
         return listPaddingBottom - listKeyboardRoom;
     }
@@ -1505,9 +1491,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         }
     }
 
-
     private int appliedMapCenter;
-
     private boolean mapCameraAnimating;
     private Object mapCameraAnimation;
 
@@ -1534,7 +1518,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
             }
         });
     }
-
     private int mapSurfaceCut;
     private SurfaceView mapSurfaceView;
 
@@ -1551,6 +1534,7 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         final float bodyTop = mapTop + AndroidUtilities.dp(12) * sheetRound;
         return Math.max(0, (int) Math.ceil(bodyTop - mapViewTop));
     }
+
     private int getMapContentHeight() {
         return mapHeight + mapTravel + AndroidUtilities.dp(10);
     }
@@ -1816,14 +1800,12 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_dialogScrollGlow));
         themeDescriptions.add(new ThemeDescription(searchItem != null ? searchItem.getSearchField() : null, ThemeDescription.FLAG_CURSORCOLOR, null, null, null, null, Theme.key_dialogTextBlack));
 
-
         themeDescriptions.add(new ThemeDescription(locationButton, ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_location_actionBackground));
         themeDescriptions.add(new ThemeDescription(locationButton, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_location_actionPressedBackground));
 
         themeDescriptions.add(new ThemeDescription(mapTypeButton, 0, null, null, null, cellDelegate, Theme.key_location_actionIcon));
         themeDescriptions.add(new ThemeDescription(mapTypeButton, ThemeDescription.FLAG_BACKGROUNDFILTER, null, null, null, null, Theme.key_location_actionBackground));
         themeDescriptions.add(new ThemeDescription(mapTypeButton, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_location_actionPressedBackground));
-
 
         themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, null, Theme.key_location_liveLocationProgress));
         themeDescriptions.add(new ThemeDescription(null, 0, null, null, null, null, Theme.key_location_placeLocationBackground));
@@ -1835,7 +1817,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_USEBACKGROUNDDRAWABLE | ThemeDescription.FLAG_CHECKTAG, new Class[]{SendLocationCell.class}, new String[]{"imageView"}, null, null, null, Theme.key_location_sendLiveLocationBackground));
 
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_USEBACKGROUNDDRAWABLE | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, new Class[]{LocationDirectionCell.class}, new String[]{"frameLayout"}, null, null, null, Theme.key_featuredStickers_addButtonPressed));
-
 
         return themeDescriptions;
     }
@@ -1922,7 +1903,6 @@ public class ChatAttachAlertLocationLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public boolean tabsFollowKeyboard() {
-
         return false;
     }
 }

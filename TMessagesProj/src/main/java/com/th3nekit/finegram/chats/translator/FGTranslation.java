@@ -24,6 +24,7 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.Bulletin;
 
 import java.io.ByteArrayOutputStream;
@@ -78,7 +79,7 @@ public final class FGTranslation {
         return ready(FinegramMessagesConfig.INSTANCE.getTranslator());
     }
 
-    public static int send(int account, TLRPC.TL_messages_translateText request, List<TLRPC.TL_textWithEntities> texts, RequestDelegate done) {
+    public static int send(int account, TLMethod_messages_translateText request, List<TLRPC.TL_textWithEntities> texts, RequestDelegate done) {
         final int provider = FinegramMessagesConfig.INSTANCE.getTranslator();
         if (!ready(provider) || !translatable(texts) || !TextUtils.isEmpty(request.tone)) {
             return ConnectionsManager.getInstance(account).sendRequest(request, done);
@@ -86,7 +87,7 @@ public final class FGTranslation {
         final List<TLRPC.TL_textWithEntities> source = new ArrayList<>(texts);
         final String language = request.to_lang;
         executor.execute(() -> {
-            final TLRPC.TL_messages_translateResult result = new TLRPC.TL_messages_translateResult();
+            final TLGen_messages_TranslatedText result = new TLGen_messages_TranslatedText();
             try {
                 result.result.addAll(translate(provider, source, language));
             } catch (Throwable e) {

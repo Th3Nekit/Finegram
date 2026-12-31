@@ -22,6 +22,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -42,9 +43,9 @@ public final class FinegramGhostPrefs {
     private final Map<String, Object> values;
     private final Map<String, Set<String>> attentionKeys = new HashMap<>();
     private final Map<TLRPC.Message, Boolean> mentionSources = new WeakHashMap<>();
-    private final Map<TLRPC.TL_messageReactions, Set<String>> reactionSources = new WeakHashMap<>();
+    private final Map<TLGen_MessageReactions, Set<String>> reactionSources = new WeakHashMap<>();
     private final Set<TLRPC.Message> serverMessages = Collections.newSetFromMap(new WeakHashMap<>());
-    private final Set<TLRPC.TL_messageReactions> serverReactions = Collections.newSetFromMap(new WeakHashMap<>());
+    private final Set<TLGen_MessageReactions> serverReactions = Collections.newSetFromMap(new WeakHashMap<>());
     private final Set<Object> appliedCounters = Collections.newSetFromMap(new WeakHashMap<>());
     private final Map<String, Set<String>> visibleReactions = new LinkedHashMap<String, Set<String>>(128, 0.75f, true) {
         @Override
@@ -198,12 +199,12 @@ public final class FinegramGhostPrefs {
         return true;
     }
 
-    public synchronized void readReactions(long dialogId, long topicId, int messageId, TLRPC.TL_messageReactions reactions) {
+    public synchronized void readReactions(long dialogId, long topicId, int messageId, TLGen_MessageReactions reactions) {
         if (owner == 0 || messageId <= 0 || !isLocalRead(dialogId) || reactions == null) return;
         Set<String> identities = new HashSet<>();
         Set<String> source = reactionSources.get(reactions);
         boolean unread = false;
-        for (TLRPC.MessagePeerReaction reaction : reactions.recent_reactions) {
+        for (TLGen_MessagePeerReaction reaction : reactions.recent_reactions) {
             String identity = reactionKey(reaction);
             if (identity != null) {
                 identities.add(identity);
@@ -237,7 +238,7 @@ public final class FinegramGhostPrefs {
         editor.apply();
     }
 
-    private String reactionKey(TLRPC.MessagePeerReaction reaction) {
+    private String reactionKey(TLGen_MessagePeerReaction reaction) {
         if (reaction == null || reaction.peer_id == null || reaction.reaction == null) return null;
         SerializedData data = new SerializedData();
         try {
@@ -283,7 +284,7 @@ public final class FinegramGhostPrefs {
         applyReactions(dialogId, message.id, message.reactions, fromServer);
     }
 
-    public synchronized void applyReactions(long dialogId, int messageId, TLRPC.TL_messageReactions reactions, boolean fromServer) {
+    public synchronized void applyReactions(long dialogId, int messageId, TLGen_MessageReactions reactions, boolean fromServer) {
         if (owner == 0 || dialogId == 0 || messageId <= 0 || DialogObject.isEncryptedDialog(dialogId)) return;
         String key = key(dialogId, messageId);
         if (!values.containsKey("r:" + key) && !isLocalRead(dialogId) && !attentionKeys.containsKey(dialogId + ":0")) return;
@@ -297,7 +298,7 @@ public final class FinegramGhostPrefs {
         if (source == null) source = new HashSet<>();
         Set<String> visible = new HashSet<>();
         boolean remainingUnread = false;
-        for (TLRPC.MessagePeerReaction reaction : reactions.recent_reactions) {
+        for (TLGen_MessagePeerReaction reaction : reactions.recent_reactions) {
             String identity = reactionKey(reaction);
             if (reaction.unread && identity != null) source.add(identity);
             if (read.contains(identity)) reaction.unread = false;
@@ -395,7 +396,7 @@ public final class FinegramGhostPrefs {
         if (reactions) {
             MessagesController controller = MessagesController.getInstance(account);
             if (topicId == 0) {
-                TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+                TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
                 if (dialog != null) dialog.unread_reactions_count = count;
             } else {
                 controller.getTopicsController().updateReactionsUnread(dialogId, topicId, count, false);
@@ -419,7 +420,7 @@ public final class FinegramGhostPrefs {
         return maxId > 0 && isLocalRead(dialogId) ? maxId : 0;
     }
 
-    public synchronized boolean applyChannelHistory(TLRPC.Dialog dialog, long dialogId) {
+    public synchronized boolean applyChannelHistory(TLGen_Dialog dialog, long dialogId) {
         int maxId = Math.min(dialog.top_message, channelReadMax(dialogId));
         if (maxId <= dialog.read_inbox_max_id) return false;
         dialog.read_inbox_max_id = maxId;
@@ -427,12 +428,12 @@ public final class FinegramGhostPrefs {
         return true;
     }
 
-    public synchronized void applyDialog(TLRPC.Dialog dialog) {
+    public synchronized void applyDialog(TLGen_Dialog dialog) {
         applyDialog(dialog, false);
     }
 
-    public synchronized void applyDialog(TLRPC.Dialog dialog, boolean fromServer) {
-        if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder || !fromServer && appliedCounters.contains(dialog)) return;
+    public synchronized void applyDialog(TLGen_Dialog dialog, boolean fromServer) {
+        if (dialog == null || dialog instanceof TLGen_Dialog_dialogFolder || !fromServer && appliedCounters.contains(dialog)) return;
         long dialogId = dialog.id != 0 ? dialog.id : DialogObject.getPeerDialogId(dialog.peer);
         if (dialogId != 0 && !DialogObject.isEncryptedDialog(dialogId)) applyChannelHistory(dialog, dialogId);
         dialog.unread_mentions_count = serverCount(dialogId, 0, dialog.unread_mentions_count, false);

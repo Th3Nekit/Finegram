@@ -46,6 +46,7 @@ public class WhatsNewPreferencesEntry extends BaseCGPreferencesEntry {
             new Feature(R.string.FilterChats, R.string.FG_GiftButtonInInput, ChatsPreferencesEntry::new, "giftButton"),
             new Feature(R.string.FilterChats, R.string.FG_SearchPills, ChatsPreferencesEntry::new, "searchPills"),
             new Feature(R.string.FilterChats, R.string.FG_CompactChannelPanel, ChatsPreferencesEntry::new, "compactChannelPanel"),
+            new Feature(R.string.CP_Category_Camera, R.string.FG_RoundTelegramCamera, CameraPreferencesEntry::new, "telegramRoundCamera"),
             new Feature(R.string.FG_Menu_Messages, R.string.FG_Translator, MessagesPreferencesEntry::new, "translator"),
             new Feature(R.string.FG_Menu_Messages, R.string.FG_StickerCorners, MessagesPreferencesEntry::new, "stickerCorners"),
             new Feature(R.string.FG_Menu_Messages, R.string.FG_Deletion_Title, DeletionPreferencesEntry::new, "deleteForAll"),

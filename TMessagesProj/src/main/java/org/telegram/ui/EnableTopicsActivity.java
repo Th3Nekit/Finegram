@@ -22,7 +22,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -44,7 +44,7 @@ import java.util.ArrayList;
 public class EnableTopicsActivity extends BaseFragment {
 
     private long dialogId;
-    private TLRPC.Chat currentChat;
+    private TLGen_Chat currentChat;
     private boolean forum;
     private boolean isTabs;
     private boolean isSidebar;
@@ -154,10 +154,8 @@ public class EnableTopicsActivity extends BaseFragment {
     private static final int LAYOUT_TABS = 0, LAYOUT_LIST = 1, LAYOUT_SIDEBAR = 2;
 
     private int getLayout() {
-
         return isSidebar ? LAYOUT_SIDEBAR : isTabs ? LAYOUT_TABS : LAYOUT_LIST;
     }
-
 
     private void onLayoutSelected(int layout) {
         if (layout == getLayout()) return;
@@ -183,7 +181,6 @@ public class EnableTopicsActivity extends BaseFragment {
         private static final int[] ANIMATIONS = { R.raw.topics_tabs, R.raw.topics_list, R.raw.topics_sidebar };
         private static final int[] TITLES = { R.string.TopicsLayoutTabs, R.string.TopicsLayoutList, R.string.TopicsSidebar };
         private static final int MAX_IMAGE_SIZE = 160;
-
         private static final float ART_WIDTH = .61f;
 
         private final Theme.ResourcesProvider resourcesProvider;
@@ -213,7 +210,6 @@ public class EnableTopicsActivity extends BaseFragment {
                 ScaleStateListAnimator.apply(layout, .05f, 1.25f);
                 layout.setOnClickListener(v -> {
                     if (onSelected != null && index != selected) {
-
                         if (item != null) item.intValue = index;
                         setSelected(index, true);
                         onSelected.run(index);
@@ -249,7 +245,6 @@ public class EnableTopicsActivity extends BaseFragment {
             setSelected(0, false);
         }
 
-
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
@@ -268,7 +263,6 @@ public class EnableTopicsActivity extends BaseFragment {
         }
 
         public void setSelected(int index, boolean animated) {
-
             if (selected == index) return;
             selected = index;
             if (animator != null) {
@@ -333,7 +327,6 @@ public class EnableTopicsActivity extends BaseFragment {
                     Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider),
                     checkedT[i]
                 );
-
                 if (color != lastColors[i]) {
                     lastColors[i] = color;
                     images[i].setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));

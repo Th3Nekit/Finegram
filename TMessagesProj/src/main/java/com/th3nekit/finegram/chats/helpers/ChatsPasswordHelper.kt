@@ -27,6 +27,7 @@ import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.TLRPC.MessageEntity
 import org.telegram.tgnet.TLRPC.TL_messageEntitySpoiler
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.TextStyleSpan
 import org.telegram.ui.Components.ForegroundDetector
 import com.th3nekit.finegram.core.FGBiometricPrompt
@@ -130,7 +131,7 @@ class ChatsPasswordHelper private constructor(num: Int) : BaseController(num) {
         return canAccessDialog(messagesController.getDialog(dialogId))
     }
 
-    fun canAccessDialog(dialog: TLRPC.Dialog?): Boolean {
+    fun canAccessDialog(dialog: TLGen_Dialog?): Boolean {
         return dialog == null || dialog.folder_id != 1 || !isArchiveLocked()
     }
 

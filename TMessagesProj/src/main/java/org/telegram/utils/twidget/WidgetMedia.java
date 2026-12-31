@@ -22,10 +22,10 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.LaunchActivity;
@@ -45,27 +45,17 @@ import java.util.zip.InflaterInputStream;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.RichWidgetBlock;
 
-
 public final class WidgetMedia {
 
     public static final String URL_PREFIX = "tg-widget:";
-
     public static final int MIN_WIDTH = 200, MIN_HEIGHT = 50, MAX_HEIGHT = 600;
-
     private static final int KEEP_RUNNING = 4;
-
     private static final int KEEP_SNAPSHOTS = 12;
-
     private static final int MAX_CRASHES = 2;
-
     private static final int KEEP_WIDTHS = 4;
-
     private static final int MEASURE_AT_ONCE = 3;
-
     private static final long MEASURE_LIMIT_MS = 4000;
-
     private static final long STORAGE_DELAY_MS = 1000;
-
 
     static final class Entry {
         final String url;
@@ -73,42 +63,30 @@ public final class WidgetMedia {
         final long dialogId;
         final int messageId;
         final int width, height;
-
         final byte[] payload;
-
         final boolean isCopy, canQuery, backgroundQuery, preview;
         final long widgetId;
         final String chatType;
-
         final long botId;
-
         final boolean profile;
-
         PageHost page;
-
         String chatData, publicData;
         long publicDataHash;
-
         TLRPC.TL_messageMediaWidget media;
         String html;
         WidgetSandboxMessage message;
         RichWidgetBlock block;
-
         final ArrayList<RichWidgetBlock> attached = new ArrayList<>();
         RichWidgetBlock owner;
         int shown;
         long lastShown;
-
-
         boolean stateLoaded;
         boolean activateOnLoad;
         int crashes, crashedSession;
-
         int throttledSession, throttledLogged;
         double throttledJsMs, throttledValidatorMs, throttledQueryMs;
         long throttledLoggedAt;
         boolean dead;
-
         int measureWidthPx;
         boolean measureOut;
         final Runnable measured = () -> onMeasured(this);
@@ -124,7 +102,6 @@ public final class WidgetMedia {
             this.payload = media.payload;
             this.preview = preview;
             this.isCopy = !preview && media.is_copy;
-
             this.canQuery = !preview && media.can_query && messageId > 0;
             this.backgroundQuery = !preview && media.background_query && messageId > 0;
             this.widgetId = media.widget_id;
@@ -136,8 +113,7 @@ public final class WidgetMedia {
             this.profile = false;
         }
 
-
-        Entry(String url, int account, long botId, TL_bots.TL_botProfileWidget widget) {
+        Entry(String url, int account, long botId, TLGen_BotProfileWidget widget) {
             this.url = url;
             this.account = account;
             this.dialogId = botId;
@@ -164,22 +140,17 @@ public final class WidgetMedia {
         }
     }
 
-
     public interface PageHost {
         View hostView();
-
 
         void restartWidget();
     }
 
     private static final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();
-
     private static final ConcurrentHashMap<String, Heights> heights = new ConcurrentHashMap<>();
-
 
     static final class Heights {
         private final ArrayList<int[]> byWidth = new ArrayList<>();
-
 
         synchronized int[] nearest(int width) {
             int[] best = null;
@@ -188,7 +159,6 @@ public final class WidgetMedia {
             }
             return best;
         }
-
 
         synchronized int near(int width) {
             int best = 0, distance = Integer.MAX_VALUE;
@@ -202,7 +172,6 @@ public final class WidgetMedia {
             return best;
         }
 
-
         synchronized boolean anchorBottom() {
             return !byWidth.isEmpty() && byWidth.get(0).length > 2 && byWidth.get(0)[2] != 0;
         }
@@ -210,7 +179,6 @@ public final class WidgetMedia {
         synchronized boolean put(int width, int height) {
             return put(width, height, false);
         }
-
 
         synchronized boolean put(int width, int height, boolean anchorBottom) {
             int anchor = anchorBottom ? 1 : 0;
@@ -225,7 +193,6 @@ public final class WidgetMedia {
             while (byWidth.size() > KEEP_WIDTHS) byWidth.remove(byWidth.size() - 1);
             return true;
         }
-
 
         synchronized void load(ArrayList<int[]> rows) {
             if (!byWidth.isEmpty()) return;
@@ -242,25 +209,19 @@ public final class WidgetMedia {
         }
         return h;
     }
-
     private static final HashMap<String, JSONObject> storages = new HashMap<>();
-
     private static final HashMap<String, Entry> pendingWrites = new HashMap<>();
     private static final Runnable writePending = WidgetMedia::flushStorage;
-
     private static final ArrayList<Entry> toMeasure = new ArrayList<>(), measuring = new ArrayList<>();
-
     private static final ArrayList<Runnable> heightWaiters = new ArrayList<>();
     private static boolean linkDialogShown, appPaused;
 
     private WidgetMedia() {
     }
 
-
     public static boolean isWidget(TLRPC.MessageMedia media) {
         return media instanceof TLRPC.TL_messageMediaWidget;
     }
-
 
     public static boolean isWidgetUrl(String url) {
         return url != null && url.startsWith(URL_PREFIX);
@@ -270,14 +231,12 @@ public final class WidgetMedia {
         return account + "/" + dialogId + "/" + messageId;
     }
 
-
-    public static TL_iv.RichMessage richMessage(MessageObject object, TLRPC.TL_messageMediaWidget media) {
+    public static TLGen_RichMessage richMessage(MessageObject object, TLRPC.TL_messageMediaWidget media) {
         String url = URL_PREFIX + object.currentAccount + "/" + object.getDialogId() + "/" + object.messageOwner.id + "/"
                 + Arrays.hashCode(media.payload);
         entry(object, url, media);
         return layout(object, url);
     }
-
 
     public static void onMessageSent(int account, long dialogId, int oldId, int newId) {
         if (oldId == newId) return;
@@ -288,7 +247,6 @@ public final class WidgetMedia {
         JSONObject storage = storages.remove(from);
         if (storage != null && !storages.containsKey(to)) storages.put(to, storage);
         MessagesStorage.getInstance(account).moveWidgetState(dialogId, oldId, newId);
-
         for (Entry entry : entries.values()) {
             if (entry.account != account || entry.dialogId != dialogId || entry.messageId != oldId || entry.message == null || entry.height != 0) continue;
             int width = css(entry.message.frameWidthPx());
@@ -300,12 +258,11 @@ public final class WidgetMedia {
         }
     }
 
-
     private static long botOf(MessageObject object) {
         TLRPC.Message message = object.messageOwner;
         if (message.via_bot_id != 0) return message.via_bot_id;
         if (message.fwd_from != null) {
-            return message.fwd_from.from_id instanceof TLRPC.TL_peerUser ? message.fwd_from.from_id.user_id : 0;
+            return message.fwd_from.from_id instanceof TLGen_Peer_peerUser ? message.fwd_from.from_id.user_id : 0;
         }
         long from = object.getFromChatId();
         return from > 0 ? from : 0;
@@ -323,7 +280,6 @@ public final class WidgetMedia {
                 loadState(entry);
             }
         } else if (entry.media != media) {
-
             Entry known = entry;
             AndroidUtilities.runOnUIThread(() -> {
                 known.media = media;
@@ -334,24 +290,21 @@ public final class WidgetMedia {
         return entry;
     }
 
-    private static TL_iv.RichMessage layout(MessageObject object, String url) {
+    private static TLGen_RichMessage layout(MessageObject object, String url) {
         TL_iv.pageBlockEmbed embed = new TL_iv.pageBlockEmbed();
         embed.url = url;
         embed.html = "";
-        embed.caption = new TL_iv.PageCaption();
+        embed.caption = new TLGen_PageCaption();
         embed.caption.text = new TL_iv.textEmpty();
         embed.caption.credit = new TL_iv.textEmpty();
-
-        TL_iv.RichMessage rich = new TL_iv.RichMessage();
+        TLGen_RichMessage rich = new TLGen_RichMessage();
         rich.blocks.add(embed);
         return rich;
     }
 
-
     public static WidgetSandboxMessage find(String url) {
         Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
         if (entry == null) return null;
-
         if (WidgetSandboxSession.disabledByConfig()) return null;
         synchronized (entry) {
             if (entry.message == null) {
@@ -371,13 +324,11 @@ public final class WidgetMedia {
         }
     }
 
-
     public static int widgetWidthPx(String url, int bubbleWidthPx) {
         Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
         if (entry == null || entry.width == 0) return bubbleWidthPx;
         return Math.min(bubbleWidthPx, AndroidUtilities.dp(Math.max(MIN_WIDTH, entry.width)));
     }
-
 
     public static int contentHeightPx(String url, WidgetSandboxMessage message, int widthPx) {
         Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
@@ -390,14 +341,12 @@ public final class WidgetMedia {
         return AndroidUtilities.dp(clamp(css > 0 ? css : WidgetSandboxMessage.PLACEHOLDER_DP));
     }
 
-
     public static boolean anchorBottom(String url, WidgetSandboxMessage message) {
         if (message != null && message.heightPx() > 0) return message.anchorBottom();
         Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
         Heights known = entry != null ? heights.get(entry.storageKey()) : null;
         return known != null && known.anchorBottom();
     }
-
 
     public static String heightSource(String url, WidgetSandboxMessage message, int widthPx) {
         Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
@@ -417,7 +366,6 @@ public final class WidgetMedia {
     private static int clamp(int dp) {
         return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, dp));
     }
-
 
     @SuppressWarnings("unchecked")
     private static void loadState(Entry entry) {
@@ -447,7 +395,6 @@ public final class WidgetMedia {
             JSONObject storage = storages.get(key);
             message.setSdk(locale(), storage == null ? null : storage.toString());
         }
-
         if (entry.block != null && (message == null || message.heightPx() <= 0)) entry.block.onResizedAway("cached heights read");
         if (entry.activateOnLoad) {
             entry.activateOnLoad = false;
@@ -456,13 +403,11 @@ public final class WidgetMedia {
         measureNext();
     }
 
-
     public static void measure(String url, int widthPx, boolean out) {
         AndroidUtilities.runOnUIThread(() -> {
             Entry entry = entries.get(url);
             if (entry == null || entry.message == null) return;
             if (measuring.contains(entry)) {
-
                 entry.measureWidthPx = widthPx;
                 entry.message.setWidthPx(widthPx);
                 return;
@@ -484,17 +429,13 @@ public final class WidgetMedia {
             String source = heightSource(entry.url, message, entry.measureWidthPx);
             if (!source.equals("placeholder") && !source.startsWith("cache of width")) continue;
             message.setWidthPx(entry.measureWidthPx);
-
-
             if (!message.hasTheme()) message.setTheme(WidgetSandboxTheme.build(null, entry.measureOut));
-
             if (message.isActive()) continue;
             measuring.add(entry);
             start(entry);
             AndroidUtilities.runOnUIThread(entry.measured, MEASURE_LIMIT_MS);
         }
     }
-
 
     private static Entry nextToMeasure() {
         Entry best = null;
@@ -514,7 +455,6 @@ public final class WidgetMedia {
         }
         return best;
     }
-
 
     public static void whenShownHeightsKnown(Runnable then, long limitMs) {
         if (shownHeightsKnown()) {
@@ -544,13 +484,10 @@ public final class WidgetMedia {
         return true;
     }
 
-
     private static void checkShownHeights() {
         if (heightWaiters.isEmpty() || !shownHeightsKnown()) return;
-
         for (Runnable waiter : new ArrayList<>(heightWaiters)) AndroidUtilities.runOnUIThread(waiter);
     }
-
 
     private static void onMeasured(Entry entry) {
         AndroidUtilities.cancelRunOnUIThread(entry.measured);
@@ -558,7 +495,6 @@ public final class WidgetMedia {
         trim();
         measureNext();
     }
-
 
     private static void flushStorage() {
         AndroidUtilities.cancelRunOnUIThread(writePending);
@@ -572,7 +508,6 @@ public final class WidgetMedia {
         pendingWrites.clear();
     }
 
-
     public static void onKillSwitch() {
         AndroidUtilities.runOnUIThread(() -> {
             if (!WidgetSandboxSession.disabledByConfig()) return;
@@ -583,7 +518,6 @@ public final class WidgetMedia {
         });
     }
 
-
     public static void onStateCleared(int account) {
         AndroidUtilities.runOnUIThread(() -> {
             String prefix = account + "/";
@@ -592,7 +526,6 @@ public final class WidgetMedia {
             removeAccount(pendingWrites.keySet(), prefix);
         });
     }
-
 
     public static void onHeightsCleared(int account) {
         AndroidUtilities.runOnUIThread(() -> {
@@ -603,7 +536,6 @@ public final class WidgetMedia {
         });
     }
 
-
     public static RichWidgetBlock registered(String url) {
         Entry entry = entries.get(url);
         return entry == null ? null : entry.block;
@@ -613,7 +545,6 @@ public final class WidgetMedia {
         Entry entry = entries.get(url);
         if (entry != null) entry.block = block;
     }
-
 
     public static boolean attach(String url, RichWidgetBlock block) {
         Entry entry = entries.get(url);
@@ -626,7 +557,6 @@ public final class WidgetMedia {
         if (previous != null && previous != block) previous.demote();
         return true;
     }
-
 
     public static void detach(String url, RichWidgetBlock block) {
         Entry entry = entries.get(url);
@@ -645,7 +575,6 @@ public final class WidgetMedia {
         return newest;
     }
 
-
         public static void onShown(WidgetSandboxMessage message) {
         Entry entry = entryOf(message);
         if (entry == null) return;
@@ -658,7 +587,6 @@ public final class WidgetMedia {
         updatePolls();
     }
 
-
     private static void start(Entry entry) {
         WidgetSandboxMessage message = entry.message;
         if (entry.dead) {
@@ -669,7 +597,6 @@ public final class WidgetMedia {
         message.activate();
     }
 
-
     public static void onHidden(WidgetSandboxMessage message) {
         Entry entry = entryOf(message);
         if (entry == null) return;
@@ -679,7 +606,6 @@ public final class WidgetMedia {
         flushStorage();
         updatePolls();
     }
-
 
     public static void onAppPaused(boolean paused) {
         if (appPaused == paused) return;
@@ -692,11 +618,9 @@ public final class WidgetMedia {
         updatePolls();
     }
 
-
     private static void trim() {
         ArrayList<Entry> hidden = new ArrayList<>();
         for (Entry entry : entries.values()) {
-
             if (entry.message != null && entry.shown == 0 && !measuring.contains(entry)) hidden.add(entry);
         }
         Collections.sort(hidden, (a, b) -> Long.compare(b.lastShown, a.lastShown));
@@ -725,20 +649,17 @@ public final class WidgetMedia {
         }
     }
 
-
     private static String text(String value) {
         return value == null || value.isEmpty() ? null : value;
     }
 
-
     private static String chatTypeOf(int account, long dialogId) {
         if (DialogObject.isUserDialog(dialogId)) return "private";
-        TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
         if (chat == null) return null;
         if (!ChatObject.isChannel(chat)) return "group";
         return chat.megagroup ? "supergroup" : "channel";
     }
-
 
     private static String dataOf(String chatData, String publicData) {
         try {
@@ -751,7 +672,6 @@ public final class WidgetMedia {
         }
     }
 
-
     private static String contextOf(Entry entry) {
         try {
             JSONObject context = new JSONObject();
@@ -761,9 +681,8 @@ public final class WidgetMedia {
             context.put("preview", entry.preview);
             context.put("wallet", walletAvailable(entry));
             if (entry.chatType != null) context.put("chatType", entry.chatType);
-
             if (entry.profile) context.put("surface", "profile");
-            TLRPC.User me = entry.canQuery ? UserConfig.getInstance(entry.account).getCurrentUser() : null;
+            TLGen_User me = entry.canQuery ? UserConfig.getInstance(entry.account).getCurrentUser() : null;
             if (me != null) {
                 JSONObject viewer = new JSONObject();
                 viewer.put("id", me.id);
@@ -780,7 +699,6 @@ public final class WidgetMedia {
         }
     }
 
-
     private static void applyData(Entry entry, String chatData, String publicData) {
         if (TextUtils.equals(entry.chatData, chatData) && TextUtils.equals(entry.publicData, publicData)) return;
         entry.chatData = chatData;
@@ -793,7 +711,6 @@ public final class WidgetMedia {
         if (entry.message != null) entry.message.setData(dataOf(chatData, publicData));
     }
 
-
     public static void onDataEdited(int account, long dialogId, int messageId, String publicData, long publicDataHash, String chatData) {
         for (Entry entry : entries.values()) {
             if (entry.preview || entry.account != account || entry.dialogId != dialogId || entry.messageId != messageId) continue;
@@ -805,9 +722,8 @@ public final class WidgetMedia {
         }
     }
 
-
-    public static String previewUrl(int account, TLRPC.BotInlineResult result) {
-        TLRPC.TL_botInlineMessageWidget widget = (TLRPC.TL_botInlineMessageWidget) result.send_message;
+    public static String previewUrl(int account, TLGen_BotInlineResult result) {
+        TLGen_BotInlineMessage_botInlineMessageWidget widget = (TLGen_BotInlineMessage_botInlineMessageWidget) result.send_message;
         String url = URL_PREFIX + "preview/" + account + "/" + result.query_id + "/" + result.id + "/" + Arrays.hashCode(widget.payload);
         if (!entries.containsKey(url)) {
             TLRPC.TL_messageMediaWidget media = new TLRPC.TL_messageMediaWidget();
@@ -825,13 +741,11 @@ public final class WidgetMedia {
         return url;
     }
 
-
-    public static TL_iv.RichMessage previewRichMessage(int account, TLRPC.BotInlineResult result) {
+    public static TLGen_RichMessage previewRichMessage(int account, TLGen_BotInlineResult result) {
         return layout(null, previewUrl(account, result));
     }
 
-
-    public static WidgetSandboxMessage profileWidget(int account, long botId, TL_bots.TL_botProfileWidget widget) {
+    public static WidgetSandboxMessage profileWidget(int account, long botId, TLGen_BotProfileWidget widget) {
         if (widget == null || widget.payload == null) return null;
         String url = URL_PREFIX + "profile/" + account + "/" + botId + "/" + Arrays.hashCode(widget.payload)
                 + "/" + (widget.can_query ? 1 : 0) + (widget.background_query ? 1 : 0);
@@ -847,12 +761,10 @@ public final class WidgetMedia {
         return find(url);
     }
 
-
     public static void setPage(WidgetSandboxMessage message, PageHost host) {
         Entry entry = entryOf(message);
         if (entry != null) entry.page = host;
     }
-
 
     public static void releasePage(WidgetSandboxMessage message) {
         Entry entry = entryOf(message);
@@ -864,7 +776,6 @@ public final class WidgetMedia {
         updatePolls();
     }
 
-
     public static void onProfileDataEdited(int account, long botId, String chatData) {
         for (Entry entry : entries.values()) {
             if (!entry.profile || entry.account != account || entry.botId != botId) continue;
@@ -872,28 +783,24 @@ public final class WidgetMedia {
         }
     }
 
-
     public static boolean isPreview(String url) {
         Entry entry = isWidgetUrl(url) ? entries.get(url) : null;
         return entry != null && entry.preview;
     }
 
-
     private static final long REQUEST_LIMIT_MS = 30_000;
-
 
     private static void request(Entry entry, WidgetSandboxMessage message, long id, String data, boolean wallet) {
         if (entry == null || !entry.canQuery || wallet && !walletAvailable(entry)) {
             message.answerRequest(id, WidgetSandboxSession.REQUEST_FAILED, null);
             return;
         }
-        TLRPC.TL_widgetQueryTypeData type = new TLRPC.TL_widgetQueryTypeData();
+        TLGen_WidgetQueryType_widgetQueryTypeData type = new TLGen_WidgetQueryType_widgetQueryTypeData();
         type.with_wallet = wallet;
         query(entry, message, id, type, data.getBytes(StandardCharsets.UTF_8));
     }
 
-
-    private static void query(Entry entry, WidgetSandboxMessage message, long id, TLRPC.WidgetQueryType type, byte[] data) {
+    private static void query(Entry entry, WidgetSandboxMessage message, long id, TLGen_WidgetQueryType type, byte[] data) {
         boolean[] answered = new boolean[1];
         ConnectionsManager connections = ConnectionsManager.getInstance(entry.account);
         int[] requestId = new int[1];
@@ -920,52 +827,29 @@ public final class WidgetMedia {
         AndroidUtilities.runOnUIThread(limit, REQUEST_LIMIT_MS);
     }
 
-
-    private static final boolean[] legacyQuery = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
-
-
-    private static void sendQuery(Entry entry, TLRPC.WidgetQueryType type, byte[] data, int[] requestId, Utilities.Callback2<TLRPC.TL_messages_botWidgetQueryAnswer, TLRPC.TL_error> done) {
-        final boolean plain = type instanceof TLRPC.TL_widgetQueryTypeData && !((TLRPC.TL_widgetQueryTypeData) type).with_wallet;
-        final boolean legacy = legacyQuery[entry.account];
-        if (legacy && !plain) {
-            TLRPC.TL_error error = new TLRPC.TL_error();
-            error.code = 400;
-            error.text = "WIDGET_QUERY_TYPE_UNSUPPORTED";
-            AndroidUtilities.runOnUIThread(() -> done.run(null, error));
-            return;
-        }
+    private static void sendQuery(Entry entry, TLGen_WidgetQueryType type, byte[] data, int[] requestId, Utilities.Callback2<TLGen_messages_BotWidgetQueryAnswer, TLRPC.TL_error> done) {
         if (entry.profile) {
-
-            TL_bots.getProfileWidgetQueryAnswer req = new TL_bots.getProfileWidgetQueryAnswer();
+            TLMethod_bots_getProfileWidgetQueryAnswer req = new TLMethod_bots_getProfileWidgetQueryAnswer();
             req.bot = MessagesController.getInstance(entry.account).getInputUser(entry.botId);
             req.query_type = type;
             req.data = data;
             requestId[0] = ConnectionsManager.getInstance(entry.account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> done.run(res, err));
             return;
         }
-        TLRPC.TL_messages_getBotWidgetQueryAnswer req = legacy ? new TLRPC.TL_messages_getBotWidgetQueryAnswer_layer233() : new TLRPC.TL_messages_getBotWidgetQueryAnswer();
+        TLMethod_messages_getBotWidgetQueryAnswer req = new TLMethod_messages_getBotWidgetQueryAnswer();
         req.peer = MessagesController.getInstance(entry.account).getInputPeer(entry.dialogId);
         req.msg_id = entry.messageId;
         req.query_type = type;
         req.data = data;
-        requestId[0] = ConnectionsManager.getInstance(entry.account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
-            if (!legacy && err != null && err.text != null && (err.text.startsWith("INPUT_METHOD_INVALID") || err.text.startsWith("INPUT_CONSTRUCTOR_INVALID"))) {
-                legacyQuery[entry.account] = true;
-                sendQuery(entry, type, data, requestId, done);
-                return;
-            }
-            done.run(res, err);
-        });
+        requestId[0] = ConnectionsManager.getInstance(entry.account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> done.run(res, err));
     }
-
 
     private static boolean walletAvailable(Entry entry) {
         return entry.canQuery && !entry.preview && MessagesController.getInstance(entry.account).config.walletAvailable.get();
     }
 
-
     private static void wallet(Entry entry, WidgetSandboxMessage message, long id, JSONObject call) {
-        TLRPC.User bot = entry == null || entry.botId == 0 ? null : MessagesController.getInstance(entry.account).getUser(entry.botId);
+        TLGen_User bot = entry == null || entry.botId == 0 ? null : MessagesController.getInstance(entry.account).getUser(entry.botId);
         BaseFragment fragment = LaunchActivity.getSafeLastFragment();
         if (entry == null || !walletAvailable(entry) || bot == null || !bot.bot) {
             message.answerRequest(id, WidgetSandboxSession.REQUEST_BAD_REQUEST, null);
@@ -978,7 +862,7 @@ public final class WidgetMedia {
         byte[] data = call.optString("data").getBytes(StandardCharsets.UTF_8);
         GramWalletWidget.open(fragment.getContext(), entry.account, bot, call, fragment.getResourceProvider(), new GramWalletWidget.Delegate() {
             @Override
-            public void sendOutcome(TLRPC.WidgetQueryType queryType) {
+            public void sendOutcome(TLGen_WidgetQueryType queryType) {
                 query(entry, message, id, queryType, data);
             }
 
@@ -999,20 +883,16 @@ public final class WidgetMedia {
         });
     }
 
-
     private static void copyText(String text) {
         if (TextUtils.isEmpty(text)) return;
         AndroidUtilities.addToClipboard(text);
-
         BaseFragment fragment = AndroidUtilities.shouldShowClipboardToast() ? LaunchActivity.getSafeLastFragment() : null;
         if (fragment == null) return;
         String shown = text.length() > 80 ? text.substring(0, 80) + "…" : text;
         BulletinFactory.of(fragment).createSimpleBulletin(R.raw.copy, LocaleController.formatString(R.string.WidgetTextCopied, shown)).show();
     }
 
-
     private static final int POLL_DEFAULT_S = 30, POLL_MIN_S = 5, POLL_MAX_S = 3600;
-
 
     private static final class Poll {
         final int account;
@@ -1033,14 +913,11 @@ public final class WidgetMedia {
         }
     }
 
-
     private static String pollKey(Entry entry) {
         return entry.profile ? entry.account + "/bot" + entry.botId : entry.account + "/" + entry.widgetId;
     }
 
-
     private static final HashMap<String, Poll> polls = new HashMap<>();
-
 
     private static void updatePolls() {
         HashMap<String, Entry> wanted = new HashMap<>();
@@ -1061,13 +938,11 @@ public final class WidgetMedia {
             if (polls.containsKey(item.getKey())) continue;
             Entry entry = item.getValue();
             Poll poll = new Poll(entry.account, entry.widgetId, entry.profile ? entry.botId : 0);
-
             poll.hash = entry.publicDataHash;
             polls.put(item.getKey(), poll);
             AndroidUtilities.runOnUIThread(poll.run, poll.periodS * 1000L);
         }
     }
-
 
     private static void poll(Poll poll) {
         Entry carrier = null;
@@ -1083,28 +958,27 @@ public final class WidgetMedia {
             updatePolls();
             return;
         }
-        TLObject req;
+        TLMethod<?> req;
         if (poll.botId != 0) {
-
-            TL_bots.getProfileWidgetPublicData profile = new TL_bots.getProfileWidgetPublicData();
+            TLMethod_bots_getProfileWidgetPublicData profile = new TLMethod_bots_getProfileWidgetPublicData();
             profile.bot = MessagesController.getInstance(carrier.account).getInputUser(poll.botId);
             profile.hash = poll.hash;
             req = profile;
         } else {
-            TLRPC.TL_messages_getWidgetPublicData message = new TLRPC.TL_messages_getWidgetPublicData();
+            TLMethod_messages_getWidgetPublicData message = new TLMethod_messages_getWidgetPublicData();
             message.peer = MessagesController.getInstance(carrier.account).getInputPeer(carrier.dialogId);
             message.msg_id = carrier.messageId;
             message.hash = poll.hash;
             req = message;
         }
         poll.requestId = ConnectionsManager.getInstance(poll.account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            TLRPC.messages_WidgetPublicData res = response instanceof TLRPC.messages_WidgetPublicData ? (TLRPC.messages_WidgetPublicData) response : null;
+            TLGen_messages_WidgetPublicData res = response instanceof TLGen_messages_WidgetPublicData ? (TLGen_messages_WidgetPublicData) response : null;
             poll.requestId = 0;
             if (polls.get(poll.key()) != poll) return;
             if (res != null) {
                 poll.periodS = res.period <= 0 ? POLL_DEFAULT_S : Math.max(POLL_MIN_S, Math.min(POLL_MAX_S, res.period));
-                if (res instanceof TLRPC.TL_messages_widgetPublicData) {
-                    TLRPC.TL_messages_widgetPublicData changed = (TLRPC.TL_messages_widgetPublicData) res;
+                if (res instanceof TLGen_messages_WidgetPublicData_widgetPublicData) {
+                    TLGen_messages_WidgetPublicData_widgetPublicData changed = (TLGen_messages_WidgetPublicData_widgetPublicData) res;
                     poll.hash = changed.hash;
                     if (poll.botId != 0) onProfilePublicData(poll.account, poll.botId, changed.data, changed.hash);
                     else onPublicData(poll.account, poll.widgetId, changed.data, changed.hash);
@@ -1114,7 +988,6 @@ public final class WidgetMedia {
         }));
     }
 
-
     private static void onProfilePublicData(int account, long botId, String data, long hash) {
         String publicData = text(data);
         for (Entry entry : entries.values()) {
@@ -1122,13 +995,12 @@ public final class WidgetMedia {
             entry.publicDataHash = hash;
             applyData(entry, entry.chatData, publicData);
         }
-        TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(botId);
+        TLGen_UserFull full = MessagesController.getInstance(account).getUserFull(botId);
         if (full != null && full.bot_profile_widget != null) {
             full.bot_profile_widget.public_data = data;
             full.bot_profile_widget.public_data_hash = hash;
         }
     }
-
 
     private static void onPublicData(int account, long widgetId, String data, long hash) {
         String publicData = text(data);
@@ -1141,7 +1013,6 @@ public final class WidgetMedia {
             MessagesStorage.getInstance(account).updateMessageWidgetData(entry.dialogId, entry.messageId, data == null ? "" : data, hash, null);
         }
     }
-
 
     private static String inflate(byte[] payload) {
         if (payload == null) return null;
@@ -1161,16 +1032,13 @@ public final class WidgetMedia {
         }
     }
 
-
     private static final long THROTTLED_LOG_MS = 5000;
-
 
     private static void logThrottled(Entry entry, WidgetSandboxMessage message, JSONObject diagnostics) {
         if (!BuildVars.LOGS_ENABLED || entry == null) return;
         int throttled = diagnostics.optInt("throttled");
         double jsMs = diagnostics.optDouble("jsMs", 0), validatorMs = diagnostics.optDouble("validatorMs", 0), queryMs = diagnostics.optDouble("queryMs", 0);
         long now = android.os.SystemClock.elapsedRealtime();
-
         if (entry.throttledSession != message.sessions() || throttled < entry.throttledLogged) {
             entry.throttledSession = message.sessions();
             entry.throttledLogged = 0;
@@ -1179,14 +1047,11 @@ public final class WidgetMedia {
         }
         if (throttled > entry.throttledLogged) {
             if (now - entry.throttledLoggedAt < THROTTLED_LOG_MS) return;
-
-
             FileLog.d("widget " + message.file + " held by the CPU quota: " + (throttled - entry.throttledLogged) + " tasks deferred in " + (now - entry.throttledLoggedAt)
                     + " ms (JavaScript " + Math.round(jsMs - entry.throttledJsMs) + " ms, validator " + Math.round(validatorMs - entry.throttledValidatorMs)
                     + " ms, layout queries " + Math.round(queryMs - entry.throttledQueryMs) + " ms; " + throttled + " deferred in all); last: " + diagnostics.optString("throttle"));
             entry.throttledLogged = throttled;
         }
-
         entry.throttledJsMs = jsMs;
         entry.throttledValidatorMs = validatorMs;
         entry.throttledQueryMs = queryMs;
@@ -1223,7 +1088,6 @@ public final class WidgetMedia {
             if ("openLink".equals(kind) || "openTelegramLink".equals(kind)) {
                 openLink(action.optString("url"), "openTelegramLink".equals(kind));
             } else if ("haptic".equals(kind)) {
-
                 View view = entry == null || entry.shown == 0 ? null
                         : entry.owner != null ? entry.owner.hostView() : entry.page != null ? entry.page.hostView() : null;
                 if (view != null) {
@@ -1265,8 +1129,6 @@ public final class WidgetMedia {
         public void onEngineDied(WidgetSandboxMessage message, boolean restart) {
             Entry entry = entryOf(message);
             FileLog.d("widget " + message.file + ": engine process died" + (restart ? ", restarting" : ""));
-
-
             if (restart && entry != null && entry.owner != null) entry.owner.restartWidget();
             else if (restart && entry != null && entry.page != null) entry.page.restartWidget();
         }
@@ -1296,7 +1158,6 @@ public final class WidgetMedia {
             } catch (Exception ignored) {
             }
             storages.put(key, storage);
-
             for (Entry other : entries.values()) {
                 if (other.message != null && key.equals(other.storageKey())) other.message.setSdk(locale(), storage.toString());
             }
@@ -1307,7 +1168,6 @@ public final class WidgetMedia {
             }
         }
     };
-
 
     private static void openLink(String url, boolean telegram) {
         if (TextUtils.isEmpty(url) || linkDialogShown) return;

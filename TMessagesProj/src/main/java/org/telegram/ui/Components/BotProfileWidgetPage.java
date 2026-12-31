@@ -16,7 +16,7 @@ import androidx.annotation.NonNull;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
@@ -25,14 +25,11 @@ import org.telegram.utils.twidget.WidgetProfileDebug;
 import org.telegram.utils.twidget.WidgetSandboxMessage;
 import org.telegram.utils.twidget.WidgetSandboxTheme;
 
-
 @SuppressLint("ViewConstructor")
 public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPlayer.Host, WidgetMedia.PageHost, IBlur3Capture {
 
-
     public interface Delegate {
         boolean isBlocked();
-
 
         boolean isStarted();
 
@@ -43,7 +40,6 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         void onOpenApp();
 
         void onOpenChat();
-
 
         default void onContentChanged() {}
     }
@@ -63,9 +59,7 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
     private final int background;
 
     private WidgetSandboxMessage message;
-
     private final Rect device = new Rect();
-
     private int chromeTop;
     private boolean attached, active = true, shown;
 
@@ -109,8 +103,7 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         return bottomBar;
     }
 
-
-    public void setWidget(@NonNull TL_bots.TL_botProfileWidget widget) {
+    public void setWidget(@NonNull TLGen_BotProfileWidget widget) {
         WidgetSandboxMessage next = WidgetMedia.profileWidget(account, botId, widget);
         if (next == message) return;
         release();
@@ -118,14 +111,12 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         startIfReady();
     }
 
-
     public void setActive(boolean active) {
         if (this.active == active) return;
         this.active = active;
         if (active) startIfReady();
         else stop();
     }
-
 
     public void release() {
         stop();
@@ -136,7 +127,6 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         }
         player.unbind();
     }
-
 
     public boolean hasLoadedFrame() {
         return message == null || message.hasLoadedFrame() || message.failure() != null;
@@ -165,7 +155,6 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         if (message != null) WidgetMedia.onHidden(message);
     }
 
-
     private void updateGeometry() {
         if (message == null || getHeight() <= 0) return;
         float d = AndroidUtilities.density;
@@ -173,13 +162,11 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         message.setPageGeometry(device.top / d, device.bottom / d, device.left / d, device.right / d, chromeTop / d, chromeBottom / d, getHeight() / d);
     }
 
-
     public void setChromeTop(int px) {
         if (chromeTop == px) return;
         chromeTop = px;
         updateGeometry();
     }
-
 
     public void setInsets(int left, int top, int right, int bottom) {
         if (device.left == left && device.top == top && device.right == right && device.bottom == bottom) return;
@@ -220,7 +207,6 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         stop();
     }
 
-
     public void updateState() {
         CharSequence label;
         if (!delegate.isStarted() || delegate.isBlocked()) {
@@ -243,7 +229,6 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         }
     }
 
-
     @Override
     public void capture(Canvas canvas, RectF position) {
         canvas.drawColor(background);
@@ -253,7 +238,6 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         player.draw(canvas, widgetView.getWidth());
         canvas.restore();
     }
-
 
     @Override
     public void onWidgetResized() {
@@ -287,7 +271,6 @@ public class BotProfileWidgetPage extends FrameLayout implements WidgetSandboxPl
         stop();
         startIfReady();
     }
-
 
     private class WidgetView extends View {
         WidgetView(Context context) {

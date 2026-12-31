@@ -9,7 +9,7 @@ import android.text.TextUtils;
 
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.poll.PollSendParams;
 
 import java.io.File;
@@ -55,7 +55,7 @@ final class ProtectedMessageCopyHelper {
 
     static SendMessagesHelper.SendMessageParams create(MessageObject messageObject, long peer, boolean hideCaption,
             boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject replyToTopMsg, long payStars,
-            long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean canSendPreview, TL_iv.RichMessage article) {
+            long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean canSendPreview, TLGen_RichMessage article) {
         if (!canCopy(messageObject) || !messageObject.canForwardMessage()) {
             return null;
         }
@@ -139,7 +139,7 @@ final class ProtectedMessageCopyHelper {
             params.user.last_name = media.last_name;
             params.user.id = media.user_id;
             if (media.vcard != null && !media.vcard.isEmpty()) {
-                TLRPC.TL_reastrictionReason reason = new TLRPC.TL_reastrictionReason();
+                TLGen_RestrictionReason reason = new TLGen_RestrictionReason();
                 reason.platform = "";
                 reason.reason = "";
                 reason.text = media.vcard;
@@ -190,7 +190,7 @@ final class ProtectedMessageCopyHelper {
         if (!media.poll.quiz || media.results == null || media.results.results == null) {
             return correct;
         }
-        for (TLRPC.PollAnswerVoters voters : media.results.results) {
+        for (TLGen_PollAnswerVoters voters : media.results.results) {
             for (int a = 0; voters.correct && a < media.poll.answers.size(); a++) {
                 if (Arrays.equals(media.poll.answers.get(a).option, voters.option)) {
                     correct.add(a);
@@ -202,7 +202,7 @@ final class ProtectedMessageCopyHelper {
 
     private static TLRPC.TL_messageMediaPoll createPoll(TLRPC.TL_messageMediaPoll source) {
         TLRPC.TL_messageMediaPoll copy = new TLRPC.TL_messageMediaPoll();
-        copy.poll = new TLRPC.TL_poll();
+        copy.poll = new TLGen_Poll_poll();
         copy.poll.public_voters = source.poll.public_voters;
         copy.poll.multiple_choice = source.poll.multiple_choice;
         copy.poll.open_answers = source.poll.open_answers;
@@ -217,7 +217,7 @@ final class ProtectedMessageCopyHelper {
             added.option = new byte[]{(byte) (48 + copy.poll.answers.size())};
             copy.poll.answers.add(added);
         }
-        copy.results = new TLRPC.TL_pollResults();
+        copy.results = new TLGen_PollResults_pollResults();
         if (source.results != null && !TextUtils.isEmpty(source.results.solution)) {
             copy.results.solution = source.results.solution;
             copy.results.solution_entities = new ArrayList<>(source.results.solution_entities);
@@ -310,7 +310,7 @@ final class ProtectedMessageCopyHelper {
         return true;
     }
 
-    static ArrayList<TLObject> files(MessageObject messageObject, TL_iv.RichMessage article) {
+    static ArrayList<TLObject> files(MessageObject messageObject, TLGen_RichMessage article) {
         ArrayList<TLObject> files = new ArrayList<>();
         TLRPC.MessageMedia media = messageObject.messageOwner.media;
         if (messageObject.messageOwner.rich_message != null) {

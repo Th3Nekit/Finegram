@@ -23,6 +23,7 @@ import org.telegram.messenger.UserObject
 import org.telegram.messenger.browser.Browser
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.TLRPC.TL_peerColorCollectible
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.ChatActivity
@@ -220,7 +221,7 @@ class TelegramSettingsHelper(
         }
     }
 
-    var cachedChannel: TLRPC.Chat? = null
+    var cachedChannel: TLGen_Chat? = null
     var isCheckingChannel = false
 
     fun checkChannelSubscription() {
@@ -288,7 +289,7 @@ class TelegramSettingsHelper(
 
     }
 
-    fun injectAccounts(adapter: UniversalAdapter, items: MutableList<UItem>, accountNumbers: ArrayList<Int>, user: TLRPC.User?) {
+    fun injectAccounts(adapter: UniversalAdapter, items: MutableList<UItem>, accountNumbers: ArrayList<Int>, user: TLGen_User?) {
         items.add(UItem.asHeader(getString(R.string.SettingsAccounts)))
 
         val addAccountItem = SettingsActivity.SettingCell.Factory.of(
@@ -325,7 +326,7 @@ class TelegramSettingsHelper(
     }
 
     object Helper {
-        fun getProfileButtonColor(user: TLRPC.User?, force: Boolean): Pair<Int, Int> {
+        fun getProfileButtonColor(user: TLGen_User?, force: Boolean): Pair<Int, Int> {
             var colorTop = IconBackgroundColors.BLUE.top
             var colorBottom = IconBackgroundColors.BLUE_LIGHT.bottom
 
@@ -371,7 +372,7 @@ class TelegramSettingsHelper(
         }
     }
 
-    fun injectMyProfile(items: MutableList<UItem>, user: TLRPC.User?) {
+    fun injectMyProfile(items: MutableList<UItem>, user: TLGen_User?) {
         val (colorTop, colorBottom) = Helper.getProfileButtonColor(user, false)
 
         items.add(
@@ -385,7 +386,7 @@ class TelegramSettingsHelper(
         )
     }
 
-    fun injectFinegramItems(items: MutableList<UItem>, user: TLRPC.User?) {
+    fun injectFinegramItems(items: MutableList<UItem>, user: TLGen_User?) {
 
         if (FinegramAppearanceConfig.showAccounts) {
             injectMyProfile(items, user)

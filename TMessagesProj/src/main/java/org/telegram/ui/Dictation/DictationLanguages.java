@@ -20,8 +20,8 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,10 +34,9 @@ public final class DictationLanguages {
     private static final java.util.HashMap<java.lang.Long, ArrayList<String>> serverLanguages = new java.util.HashMap<>();
     private static final java.util.HashSet<String> requested = new java.util.HashSet<>();
 
-
     public static void request(int currentAccount, long dialogId) {
         if (dialogId == 0 || !requested.add(currentAccount + "_" + dialogId)) return;
-        final TLRPC.TL_messages_getTranscriptionLangs req = new TLRPC.TL_messages_getTranscriptionLangs();
+        final TLMethod_messages_getTranscriptionLangs req = new TLMethod_messages_getTranscriptionLangs();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (res instanceof Vector.Strings) {
@@ -53,7 +52,6 @@ public final class DictationLanguages {
             }
         }));
     }
-
 
     public static ArrayList<String> collectForFile(long dialogId) {
         final ArrayList<String> server = serverLanguages.get(dialogId);
@@ -73,13 +71,21 @@ public final class DictationLanguages {
         return new ArrayList<>(byLanguage.values());
     }
 
-
     public static ArrayList<String> keyboard(Context context) {
         final LinkedHashMap<String, String> byLanguage = new LinkedHashMap<>();
         addKeyboard(byLanguage, context);
         if (byLanguage.isEmpty()) {
             addFallbacks(byLanguage, UserConfig.selectedAccount);
         }
+        return new ArrayList<>(byLanguage.values());
+    }
+
+    public static ArrayList<String> preferred(Context context, int currentAccount) {
+        final LinkedHashMap<String, String> byLanguage = new LinkedHashMap<>();
+        addPhoneCountry(byLanguage, currentAccount);
+        addAppLocale(byLanguage);
+        addSystemLocales(byLanguage);
+        if (context != null) addKeyboard(byLanguage, context);
         return new ArrayList<>(byLanguage.values());
     }
 
@@ -118,7 +124,7 @@ public final class DictationLanguages {
     private static void addPhoneCountry(LinkedHashMap<String, String> out, int currentAccount) {
         try {
             if (!UserConfig.isValidAccount(currentAccount)) return;
-            final TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
             if (user == null || TextUtils.isEmpty(user.phone)) return;
             final CallingCodeInfo info = PhoneFormat.getInstance().findCallingCodeInfo(user.phone);
             if (info == null || info.countries == null) return;
@@ -181,12 +187,10 @@ public final class DictationLanguages {
         out.put(language, new Locale(language, country == null ? "" : country).toLanguageTag());
     }
 
-
     public static boolean sameLanguage(String a, String b) {
         if (a == null || b == null) return false;
         return Locale.forLanguageTag(a.replace('_', '-')).getLanguage().equals(Locale.forLanguageTag(b.replace('_', '-')).getLanguage());
     }
-
 
     public static String match(java.util.Collection<String> list, String tag) {
         if (list == null || tag == null) return null;

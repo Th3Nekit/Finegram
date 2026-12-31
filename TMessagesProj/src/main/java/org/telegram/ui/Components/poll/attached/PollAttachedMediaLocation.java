@@ -20,6 +20,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.WebFile;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ClipRoundedDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -35,7 +36,7 @@ public class PollAttachedMediaLocation extends PollAttachedMedia {
     }
 
     private void setupImageReceiver(ImageReceiver imageReceiver) {
-        final TLRPC.GeoPoint point = media.geo;
+        final TLGen_GeoPoint point = media.geo;
         if (point == null) {
             imageReceiver.clearImage();
             return;
@@ -50,8 +51,6 @@ public class PollAttachedMediaLocation extends PollAttachedMedia {
         imageReceiver.setImageCoords(0, 0, w, h);
         imageReceiver.draw(canvas);
     }
-
-
 
     public Drawable createMessagePreviewDrawable(View view) {
         final ImageReceiver imageReceiver = new ImageReceiver(view);
@@ -76,7 +75,6 @@ public class PollAttachedMediaLocation extends PollAttachedMedia {
             }
         });
         imageReceiver.setRoundRadius(dp(14));
-
 
         Drawable redLocationIcon = view.getContext().getResources().getDrawable(R.drawable.map_pin).mutate();
         return new Drawable() {

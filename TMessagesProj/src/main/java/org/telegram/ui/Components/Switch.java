@@ -38,7 +38,7 @@ import androidx.annotation.Keep;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.BaseCell;
+import org.telegram.ui.Cells.RippleDrawableSafe;
 
 import me.vkryl.android.animator.BoolAnimator;
 
@@ -225,7 +225,7 @@ public class Switch extends View implements Theme.Colorable {
                 new int[][]{StateSet.WILD_CARD},
                 new int[]{0}
             );
-            rippleDrawable = new BaseCell.RippleDrawableSafe(colorStateList, null, maskDrawable);
+            rippleDrawable = new RippleDrawableSafe(colorStateList, null, maskDrawable);
             if (Build.VERSION.SDK_INT >= 23) {
                 rippleDrawable.setRadius(AndroidUtilities.dp(18));
             }
@@ -300,7 +300,6 @@ public class Switch extends View implements Theme.Colorable {
             interpolator = CubicBezierInterpolator.EASE_OUT_BACK;
         }
         checkAnimator.setInterpolator(interpolator);
-
         checkAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -500,9 +499,7 @@ public class Switch extends View implements Theme.Colorable {
 
             tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
         }
-
         int ty = getMeasuredHeight() / 2;
-
 
         int color1;
         int color2;
@@ -549,7 +546,6 @@ public class Switch extends View implements Theme.Colorable {
             color3 = processColor(Theme.getColor(Theme.key_alwaysWhite, resourcesProvider));
             color4 = processColor(Theme.getColor(Theme.key_alwaysGray, resourcesProvider));
             color5 = processColor(Theme.getColor(Theme.key_alwaysGrayDarkTheme, resourcesProvider));
-
             if (a == 0 && iconDrawable != null && lastIconColor != (isChecked ? color2 : color1)) {
                 iconDrawable.setColorFilter(new PorterDuffColorFilter(lastIconColor = (isChecked ? color2 : color1), PorterDuff.Mode.MULTIPLY));
             }
@@ -613,9 +609,10 @@ public class Switch extends View implements Theme.Colorable {
                 canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(11), AndroidUtilities.dpf2(11), paint);
                 canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(11), paint);
             } else {
-                rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-                canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
-                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+
+            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
+            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
+            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
             }
 
             if (a == 0 && rippleDrawable != null && !ios) {
@@ -674,7 +671,8 @@ public class Switch extends View implements Theme.Colorable {
             } else if (FinegramAppearanceConfig.INSTANCE.getSwitchStyle() == FinegramAppearanceConfig.SWITCH_ONE_UI) {
                 canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(9.5F), paint3);
             } else {
-                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+
+            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
             }
 
             if (a == 0) {

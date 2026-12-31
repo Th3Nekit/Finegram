@@ -38,7 +38,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.messenger.voip.VoIPService;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BlobDrawable;
@@ -62,13 +62,10 @@ import java.util.List;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
-
 public class GroupCallPipContent implements PipContent {
     private static final int PRIORITY = 10;
-
     private static final float MIN_ASPECT = 0.45f, MAX_ASPECT = 2.35f;
     private static final String AVATAR_KEY = "avatar";
-
     private static final float PRESENTATION_CROP_WEIGHT = 2f;
 
     private static GroupCallPipContent instance;
@@ -76,10 +73,8 @@ public class GroupCallPipContent implements PipContent {
     private PipSession session;
 
     private @Nullable MosaicView mosaic;
-
     private float plannedAspect = 1f;
     private @Nullable String plannedSignature;
-
 
     public static void update() {
         RtmpStreamPipContent.update();
@@ -104,7 +99,6 @@ public class GroupCallPipContent implements PipContent {
         instance.session.invalidate();
     }
 
-
     public static void onBubbleChanged() {
         if (instance == null || instance.session == null || !instance.session.isAlive()) {
             return;
@@ -112,7 +106,6 @@ public class GroupCallPipContent implements PipContent {
         final GroupCallPip bubble = GroupCallPip.getInstance();
         instance.session.setOwnFloating(bubble != null, bubble != null && bubble.isOverlay());
     }
-
 
     public static boolean isInSystemPip() {
         return instance != null && instance.mosaic != null;
@@ -130,7 +123,6 @@ public class GroupCallPipContent implements PipContent {
         final VoIPService service = VoIPService.getSharedInstance();
         return service != null ? service.groupCall : null;
     }
-
 
     private static ArrayList<ChatObject.VideoParticipant> collectVideos(@NonNull ChatObject.Call call, long selfId) {
         final ArrayList<ChatObject.VideoParticipant> result = new ArrayList<>();
@@ -156,21 +148,19 @@ public class GroupCallPipContent implements PipContent {
         if (peerId == selfId || call.participants.get(peerId) == null) {
             return false;
         }
-        final TLRPC.TL_groupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
+        final TLGen_GroupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
         return stream != null && keyOf(video) != null;
     }
-
 
     private static @Nullable String keyOf(@NonNull ChatObject.VideoParticipant video) {
         return video.presentation ? video.participant.presentationEndpoint : video.participant.videoEndpoint;
     }
 
-
     private static long pickSpeaker(@NonNull ChatObject.Call call, long selfId) {
         long best = 0;
         long bestTime = 0;
         for (int i = 0; i < call.currentSpeakingPeers.size(); i++) {
-            final TLRPC.GroupCallParticipant participant = call.currentSpeakingPeers.valueAt(i);
+            final TLGen_GroupCallParticipant participant = call.currentSpeakingPeers.valueAt(i);
             final long peerId = call.currentSpeakingPeers.keyAt(i);
             if (participant == null || peerId == selfId) {
                 continue;
@@ -182,7 +172,6 @@ public class GroupCallPipContent implements PipContent {
         }
         return best;
     }
-
 
     private static long pickParticipant(@NonNull ChatObject.Call call, long selfId) {
         for (int i = 0; i < call.sortedParticipants.size(); i++) {
@@ -221,7 +210,6 @@ public class GroupCallPipContent implements PipContent {
         }
     }
 
-
     private float getAspect() {
         return mosaic != null ? mosaic.containerAspect : plannedAspect;
     }
@@ -240,7 +228,6 @@ public class GroupCallPipContent implements PipContent {
     public int getPriority() {
         return PRIORITY;
     }
-
 
     @Override
     public boolean needsPipOutsideApp() {
@@ -269,7 +256,6 @@ public class GroupCallPipContent implements PipContent {
         outScreenRect.setEmpty();
     }
 
-
     @Override
     public void getSystemActions(@NonNull List<PipAction> out, int maxActions) {
         CallPipActions.build(out, maxActions, true);
@@ -280,7 +266,6 @@ public class GroupCallPipContent implements PipContent {
         CallPipActions.perform(actionId, true);
         AndroidUtilities.runOnUIThread(GroupCallPipContent::update, 300);
     }
-
 
     @Override
     public View createSystemView(@NonNull Context context) {
@@ -293,14 +278,12 @@ public class GroupCallPipContent implements PipContent {
         mosaic = (MosaicView) systemView;
         final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
         if (sheet != null) {
-
             sheet.onPause();
             if (sheet.getWindow() != null) {
                 sheet.getWindow().getDecorView().setVisibility(View.INVISIBLE);
             }
         }
         mosaic.start();
-
         GroupCallPip.updateVisibility(systemView.getContext());
     }
 
@@ -332,7 +315,6 @@ public class GroupCallPipContent implements PipContent {
 
     @Override
     public void onDismissed() {
-
         session = null;
         final GroupCallActivity sheet = GroupCallActivity.groupCallInstance;
         if (sheet != null && sheet.getWindow() != null) {
@@ -341,23 +323,16 @@ public class GroupCallPipContent implements PipContent {
         AndroidUtilities.runOnUIThread(GroupCallPipContent::update);
     }
 
-
     private final class MosaicView extends ViewGroup {
         private static final long TICK_MS = 250;
         private static final long ANIMATION_MS = 420;
-
         private static final float ASPECT_EPSILON = 0.1f;
-
         private static final long WINDOW_RESIZE_TIMEOUT_MS = 500;
-
         private static final long NEW_VIDEO_TIMEOUT_MS = 2000;
         private static final long ENTER_GRACE_MS = 1000;
 
-
         private final ArrayList<Tile> tiles = new ArrayList<>();
-
         private final ArrayList<Tile> removing = new ArrayList<>();
-
         private final ArrayList<Tile> pending = new ArrayList<>();
         private final TextView statusView;
         private final ImageView micView;
@@ -373,11 +348,9 @@ public class GroupCallPipContent implements PipContent {
         private final Runnable startPendingAnimation = () -> {
             if (animationPending) {
                 startAnimation();
-
                 post(this::checkWindowFit);
             }
         };
-
         private float layoutContainerAspect;
 
         private long lastSpeakerId;
@@ -404,7 +377,6 @@ public class GroupCallPipContent implements PipContent {
             micView = new ImageView(context);
             micView.setScaleType(ImageView.ScaleType.CENTER);
             micView.setColorFilter(Color.WHITE);
-
             micView.setBackground(Theme.createCircleDrawable(dp(28), 0x66000000));
             addView(micView);
 
@@ -479,7 +451,6 @@ public class GroupCallPipContent implements PipContent {
             final long now = SystemClock.elapsedRealtime();
             updateOverlays(service);
 
-
             final LinkedHashMap<String, ChatObject.VideoParticipant> wanted = new LinkedHashMap<>();
             for (ChatObject.VideoParticipant video : collectVideos(call, selfId)) {
                 wanted.put(keyOf(video), video);
@@ -488,7 +459,6 @@ public class GroupCallPipContent implements PipContent {
             boolean changed = false;
             for (int i = tiles.size() - 1; i >= 0; i--) {
                 final Tile tile = tiles.get(i);
-
                 if (avatarOnly ? !tile.isAvatar() : !tile.isAvatar() && !wanted.containsKey(tile.key)) {
                     tiles.remove(i);
                     tile.unsubscribe();
@@ -520,7 +490,6 @@ public class GroupCallPipContent implements PipContent {
                     if (tile == null) {
                         tile = new Tile(getContext(), key, video);
                         if (initial) {
-
                             addTile(tile);
                             changed = true;
                         } else {
@@ -536,7 +505,6 @@ public class GroupCallPipContent implements PipContent {
             }
             for (int i = 0; i < pending.size(); i++) {
                 final Tile tile = pending.get(i);
-
                 tile.updateAspect(false);
                 if (tile.aspect > 0 || now - tile.pendingSince >= NEW_VIDEO_TIMEOUT_MS) {
                     pending.remove(i--);
@@ -559,8 +527,6 @@ public class GroupCallPipContent implements PipContent {
                     }
                 }
             }
-
-
             boolean aspectChanged = false, waitingForFrames = false;
             for (Tile tile : tiles) {
                 tile.updateAspect(true);
@@ -579,7 +545,6 @@ public class GroupCallPipContent implements PipContent {
                 relayout(!initial);
             }
 
-
             final long speakerId = pickSpeaker(call, selfId);
             if (speakerId != 0) {
                 lastSpeakerId = speakerId;
@@ -594,7 +559,6 @@ public class GroupCallPipContent implements PipContent {
             } else if (service.getChat() != null) {
                 avatarPeerId = -service.getChat().id;
             } else {
-
                 avatarPeerId = pickParticipant(call, selfId);
             }
             for (Tile tile : tiles) {
@@ -608,7 +572,6 @@ public class GroupCallPipContent implements PipContent {
             selfView.update();
             final long actionsKey = CallPipActions.stateKey();
             if (actionsKey != lastActionsKey) {
-
                 lastActionsKey = actionsKey;
                 if (session != null) {
                     session.invalidate();
@@ -640,14 +603,11 @@ public class GroupCallPipContent implements PipContent {
             addView(tile);
         }
 
-
         private void relayout(boolean animate) {
             final int n = tiles.size();
             final float[] aspects = new float[n];
             final float[] weights = new float[n];
             final int[] rank = new int[n];
-
-
             boolean guessed = false;
             for (int i = 0; i < n; i++) {
                 final Tile tile = tiles.get(i);
@@ -660,8 +620,6 @@ public class GroupCallPipContent implements PipContent {
             final int width = getWidth(), height = getHeight();
             boolean fitted = false;
             if (Math.abs(result.aspect - containerAspect) <= 0.001f && width > 0 && height > 0 && !matchesAspect(width, height) && isWindowInPip()) {
-
-
                 final float windowAspect = width / (float) height;
                 result = MosaicLayout.layout(aspects, weights, windowAspect, windowAspect, rank, 0);
                 fitted = true;
@@ -686,7 +644,6 @@ public class GroupCallPipContent implements PipContent {
                 tile.toShown = 1f;
                 tile.layoutAspect = aspects[i];
                 if (!tile.hasLayout || !animate) {
-
                     System.arraycopy(tile.toRect, 0, tile.fromRect, 0, 4);
                     tile.fromShown = animate ? 0f : 1f;
                     tile.hasLayout = true;
@@ -718,7 +675,6 @@ public class GroupCallPipContent implements PipContent {
             if (animate) {
                 progress = 0f;
                 if (aspectChanged && getWidth() > 0 && getHeight() > 0 && !matchesAspect(getWidth(), getHeight())) {
-
                     animationPending = true;
                     AndroidUtilities.runOnUIThread(startPendingAnimation, WINDOW_RESIZE_TIMEOUT_MS);
                 } else {
@@ -731,7 +687,6 @@ public class GroupCallPipContent implements PipContent {
             layoutTiles();
         }
 
-
         private void checkWindowFit() {
             final int width = getWidth(), height = getHeight();
             if (started && !animationPending && width > 0 && height > 0 && !tiles.isEmpty() && layoutContainerAspect > 0 && isWindowInPip()
@@ -739,7 +694,6 @@ public class GroupCallPipContent implements PipContent {
                 relayout(true);
             }
         }
-
 
         private boolean isWindowInPip() {
             final android.app.Activity activity = AndroidUtilities.findActivity(getContext());
@@ -784,7 +738,6 @@ public class GroupCallPipContent implements PipContent {
             removing.clear();
             drawingOrder = null;
         }
-
 
         private void updateTextureSizes() {
             final int width = getWidth(), height = getHeight();
@@ -843,7 +796,6 @@ public class GroupCallPipContent implements PipContent {
             super.onSizeChanged(w, h, oldw, oldh);
             updateTextureSizes();
             if (animationPending && w > 0 && h > 0 && matchesAspect(w, h)) {
-
                 post(startPendingAnimation);
             } else if (!animationPending) {
                 post(this::checkWindowFit);
@@ -870,7 +822,6 @@ public class GroupCallPipContent implements PipContent {
             super.onViewRemoved(child);
             drawingOrder = null;
         }
-
 
         @Override
         protected int getChildDrawingOrder(int childCount, int drawingPosition) {
@@ -912,13 +863,12 @@ public class GroupCallPipContent implements PipContent {
         }
     }
 
-
     private final class Tile extends ViewGroup {
         private static final long STALL_MS = 1500;
         private static final long FIRST_FRAME_WAIT_MS = 1200;
 
         private boolean isStreamPaused(@NonNull ChatObject.VideoParticipant video) {
-            final TLRPC.TL_groupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
+            final TLGen_GroupCallParticipantVideo stream = video.presentation ? video.participant.presentation : video.participant.video;
             return stream == null || stream.paused;
         }
 
@@ -930,23 +880,19 @@ public class GroupCallPipContent implements PipContent {
         private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF borderRect = new RectF();
 
-
-        private @Nullable TLRPC.GroupCallParticipant subscribedParticipant;
+        private @Nullable TLGen_GroupCallParticipant subscribedParticipant;
         private boolean subscribedPresentation;
         private volatile long lastFrameTime;
         private volatile int frameWidth, frameHeight;
         long pendingSince;
         final long createdAt = SystemClock.elapsedRealtime();
-
         private boolean videoShown = false;
         private long shownPeerId;
         private boolean speaking;
         private float speakingProgress;
         private long lastDrawTime;
 
-
         float aspect = MosaicLayout.UNKNOWN;
-
         float layoutAspect = MosaicLayout.UNKNOWN;
         boolean hasLayout;
         final float[] fromRect = new float[4], toRect = new float[4], currentRect = new float[4];
@@ -998,12 +944,10 @@ public class GroupCallPipContent implements PipContent {
                 if (textureView.backgroundView != null) {
                     textureView.backgroundView.setVisibility(View.GONE);
                 }
-
                 addView(textureView);
             } else {
                 textureView = null;
             }
-
 
             avatarView = new CallPipAvatarView(context);
             addView(avatarView);
@@ -1064,7 +1008,6 @@ public class GroupCallPipContent implements PipContent {
         void updateAspect(boolean allowHint) {
             final int w = frameWidth, h = frameHeight;
             if (w > 0 && h > 0) {
-
                 aspect = w / (float) h;
             } else if (textureView != null && textureView.renderer.isFirstFrameRendered() && textureView.renderer.rotatedFrameWidth > 0 && textureView.renderer.rotatedFrameHeight > 0) {
                 aspect = textureView.renderer.rotatedFrameWidth / (float) textureView.renderer.rotatedFrameHeight;
@@ -1078,7 +1021,6 @@ public class GroupCallPipContent implements PipContent {
                 subscribe();
             }
             final boolean hasFrames = textureView != null && subscribedParticipant != null && textureView.renderer.isFirstFrameRendered() && now - lastFrameTime < STALL_MS;
-
             final boolean waitingForFirstFrame = textureView != null && subscribedParticipant != null && !textureView.renderer.isFirstFrameRendered()
                 && video != null && !isStreamPaused(video) && now - createdAt < FIRST_FRAME_WAIT_MS;
             setVideoShown(hasFrames || waitingForFirstFrame);
@@ -1088,7 +1030,7 @@ public class GroupCallPipContent implements PipContent {
                 shownPeerId = peerId;
                 showPeer(service.getAccount(), peerId);
             }
-            final TLRPC.GroupCallParticipant participant = call.participants.get(peerId);
+            final TLGen_GroupCallParticipant participant = call.participants.get(peerId);
             final boolean isSpeaking = participant != null && call.currentSpeakingPeers.get(peerId, null) != null;
             avatarView.setSpeaking(isSpeaking, isSpeaking ? participant.amplitude : 0f);
             if (speaking != isSpeaking) {
@@ -1115,18 +1057,17 @@ public class GroupCallPipContent implements PipContent {
             final TLObject object;
             final String name;
             if (DialogObject.isUserDialog(peerId)) {
-                final TLRPC.User user = controller.getUser(peerId);
+                final TLGen_User user = controller.getUser(peerId);
                 object = user;
                 name = UserObject.getUserName(user);
             } else {
-                final TLRPC.Chat chat = controller.getChat(-peerId);
+                final TLGen_Chat chat = controller.getChat(-peerId);
                 object = chat;
                 name = chat != null ? chat.title : "";
             }
             avatarView.setPeer(account, object);
             nameView.setText(name);
         }
-
 
         void captureFrom(float progress) {
             getRect(progress, fromRect);
@@ -1142,7 +1083,6 @@ public class GroupCallPipContent implements PipContent {
         float getShown(float progress) {
             return fromShown + (toShown - fromShown) * progress;
         }
-
 
         void setTargetSize(int width, int height) {
             targetWidth = width;
@@ -1198,7 +1138,6 @@ public class GroupCallPipContent implements PipContent {
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
             super.dispatchDraw(canvas);
-
             final long now = SystemClock.uptimeMillis();
             final long dt = lastDrawTime == 0 ? 16 : Math.min(48, now - lastDrawTime);
             lastDrawTime = now;
@@ -1218,7 +1157,6 @@ public class GroupCallPipContent implements PipContent {
             }
         }
     }
-
 
     @Override
     public boolean isPlaying() {

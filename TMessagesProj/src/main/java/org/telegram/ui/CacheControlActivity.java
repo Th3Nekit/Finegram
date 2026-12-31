@@ -76,7 +76,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
@@ -160,7 +160,6 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
     public static final int KEEP_MEDIA_TYPE_STORIES = 3;
 
     public static final long UNKNOWN_CHATS_DIALOG_ID = Long.MAX_VALUE;
-
 
     private ListAdapter listAdapter;
     private RecyclerListView listView;
@@ -495,8 +494,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             }
             cacheModel.sortBySize();
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                ArrayList<TLRPC.User> users = new ArrayList<>();
-                ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+                ArrayList<TLGen_User> users = new ArrayList<>();
+                ArrayList<TLGen_Chat> chats = new ArrayList<>();
                 if (!unknownUsers.isEmpty()) {
                     try {
                         getMessagesStorage().getUsersInternal(unknownUsers, users);
@@ -770,24 +769,25 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
         }
 
         if (!isInKaboomMode) {
-            itemInners.add(new ItemInner(VIEW_TYPE_HEADER, LocaleController.getString(R.string.AutoDeleteCachedMedia), null));
-            itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_USER));
-            itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_GROUP));
-            itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_CHANNEL));
-            itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_STORIES));
-            itemInners.add(ItemInner.asInfo(LocaleController.getString(R.string.KeepMediaInfoPart)));
 
-            if (totalDeviceSize > 0) {
-                itemInners.add(new ItemInner(VIEW_TYPE_HEADER, LocaleController.getString(R.string.MaxCacheSize), null));
-                itemInners.add(new ItemInner(VIEW_TYPE_MAX_CACHE_SIZE));
-                itemInners.add(ItemInner.asInfo(LocaleController.getString(R.string.MaxCacheSizeInfo)));
-            }
+        itemInners.add(new ItemInner(VIEW_TYPE_HEADER, LocaleController.getString(R.string.AutoDeleteCachedMedia), null));
+        itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_USER));
+        itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_GROUP));
+        itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_CHANNEL));
+        itemInners.add(new ItemInner(VIEW_TYPE_KEEP_MEDIA_CELL, KEEP_MEDIA_TYPE_STORIES));
+        itemInners.add(ItemInner.asInfo(LocaleController.getString(R.string.KeepMediaInfoPart)));
+
+        if (totalDeviceSize > 0) {
+            itemInners.add(new ItemInner(VIEW_TYPE_HEADER, LocaleController.getString(R.string.MaxCacheSize), null));
+            itemInners.add(new ItemInner(VIEW_TYPE_MAX_CACHE_SIZE));
+            itemInners.add(ItemInner.asInfo(LocaleController.getString(R.string.MaxCacheSizeInfo)));
+        }
 
         cachePagerRow = RecyclerView.NO_POSITION;
         if (hasCache && cacheModel != null && !cacheModel.isEmpty()) {
             cachePagerRow = itemInners.size();
             itemInners.add(new ItemInner(VIEW_TYPE_CACHE_VIEW_PAGER, null, null));
-}
+        }
         }
 
         if (listAdapter != null) {
@@ -2017,14 +2017,14 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
                 AndroidUtilities.rectTmp.set(0, 0, getMeasuredWidth() * progressT.set(this.progress), getMeasuredHeight());
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(3), AndroidUtilities.dp(3), in);
             }
-        
+
             @Override
             public void updateColors() {
                 try {
                     in.setColor(Theme.getColor(Theme.key_switchTrackChecked));
                     out.setColor(Theme.multAlpha(Theme.getColor(Theme.key_switchTrackChecked), .2f));
                     invalidate();
-            
+
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -2697,12 +2697,8 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
 
         arrayList.add(new ThemeDescription(listView, ThemeDescription.FLAG_CELLBACKGROUNDCOLOR, new Class[]{TextSettingsCell.class, SlideChooseView.class, StorageUsageView.class, HeaderCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
 
-
-
-
         arrayList.add(new ThemeDescription(listView, 0, new Class[]{StorageUsageView.class}, new String[]{"paintFill"}, null, null, null, Theme.key_player_progressBackground));
         arrayList.add(new ThemeDescription(listView, 0, new Class[]{StorageUsageView.class}, new String[]{"calculationgTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText));
-
 
         arrayList.add(new ThemeDescription(bottomSheetView, 0, null, null, null, null, Theme.key_windowBackgroundWhiteGrayText));
 
@@ -3216,7 +3212,7 @@ public class CacheControlActivity extends BaseFragment implements NotificationCe
             }
             deldegagteThemeColors();
             applyThemeColorsHook();
-    
+
         } catch (Exception e) {
             FileLog.e(e);
         }

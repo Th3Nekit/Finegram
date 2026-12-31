@@ -28,7 +28,6 @@ import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.BaseCell;
 import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.ShadowSectionCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
@@ -227,7 +226,7 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
             Drawable rippleMaskDrawable = Theme.createRoundRectDrawable(topLeft, topRight, bottomRight, bottomLeft, Color.WHITE);
             int rippleColor = Theme.getColor(Theme.key_listSelector, config.resourcesProvider);
             ColorStateList rippleColorStateList = new ColorStateList(new int[][]{StateSet.WILD_CARD}, new int[]{rippleColor});
-            Drawable rippleDrawable = new BaseCell.RippleDrawableSafe(rippleColorStateList, backgroundDrawable, rippleMaskDrawable);
+            Drawable rippleDrawable = new org.telegram.ui.Cells.RippleDrawableSafe(rippleColorStateList, backgroundDrawable, rippleMaskDrawable);
             holder.itemView.setBackground(rippleDrawable);
         } else {
             holder.itemView.setBackground(backgroundDrawable);
@@ -571,7 +570,7 @@ public abstract class MD3ListAdapter extends RecyclerListView.SelectionAdapter {
             if (config.useRipple) {
                 int rippleColor = Theme.getColor(Theme.key_listSelector, config.resourcesProvider);
                 ColorStateList rippleColorStateList = new ColorStateList(new int[][]{StateSet.WILD_CARD}, new int[]{rippleColor});
-                Drawable rippleDrawable = new BaseCell.RippleDrawableSafe(rippleColorStateList, backgroundDrawable, rippleMaskDrawable);
+                Drawable rippleDrawable = new org.telegram.ui.Cells.RippleDrawableSafe(rippleColorStateList, backgroundDrawable, rippleMaskDrawable);
                 child.setBackground(rippleDrawable);
             } else {
                 child.setBackground(backgroundDrawable);

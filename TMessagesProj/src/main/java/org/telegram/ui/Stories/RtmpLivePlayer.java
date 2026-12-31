@@ -15,27 +15,21 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.broadcast.RtmpStreamPlayer;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
-
 public class RtmpLivePlayer extends LivePlayer {
-
 
     private static final long REJOIN_MIN_GAP_MS = 4_000;
     private static final long REJOIN_MAX_GAP_MS = 60_000;
-
     private static final long REJOIN_RESET_AFTER_MS = 60_000;
 
-
     private static final ArrayList<RtmpLivePlayer> active = new ArrayList<>();
-
     private static final ArrayList<RtmpStreamPlayer> releasing = new ArrayList<>();
 
     private RtmpStreamPlayer streamPlayer;
-
     private boolean rejoining;
     private @Nullable Runnable deferredRejoin;
     private long rejoinGapMs;
@@ -43,7 +37,6 @@ public class RtmpLivePlayer extends LivePlayer {
     private long lastRejoinAtMs;
 
     private @Nullable RtmpStreamPlayer.VideoOutput videoOutput;
-
     private @Nullable OutputTap outputTap;
     private volatile int videoWidth, videoHeight;
     private @Nullable Runnable onVideoSizeChanged;
@@ -54,7 +47,7 @@ public class RtmpLivePlayer extends LivePlayer {
         TL_stories.StoryItem storyItem,
         long dialogId,
         int storyId,
-        TLRPC.InputGroupCall inputCall
+        TLGen_InputGroupCall inputCall
     ) {
         super(context, currentAccount, storyItem, dialogId, storyId, true, inputCall, false);
         active.add(this);
@@ -63,7 +56,6 @@ public class RtmpLivePlayer extends LivePlayer {
         am.setMode(AudioManager.MODE_NORMAL);
         am.setBluetoothScoOn(false);
     }
-
 
     @Override
     protected void init() {
@@ -83,7 +75,7 @@ public class RtmpLivePlayer extends LivePlayer {
     }
 
     @Override
-    protected void onJoined(TLRPC.TL_dataJSON params, boolean isRtmpStream) {
+    protected void onJoined(TLGen_DataJSON params, boolean isRtmpStream) {
         AndroidUtilities.runOnUIThread(this::onJoinAnswered);
     }
 
@@ -92,7 +84,6 @@ public class RtmpLivePlayer extends LivePlayer {
         if (streamPlayer != null) {
             if (rejoining) {
                 rejoining = false;
-
                 streamPlayer.rejoined();
             }
             return;
@@ -104,14 +95,12 @@ public class RtmpLivePlayer extends LivePlayer {
     @Override
     protected void onJoinFailed(TLRPC.TL_error err) {
         AndroidUtilities.runOnUIThread(() -> {
-
             if (!destroyed && rejoining) {
                 FileLog.d("[LivePlayer] rejoin failed: " + (err != null ? err.text : null));
                 requestRejoin();
             }
         });
     }
-
 
     @Override
     protected void onJoinMissing() {
@@ -125,7 +114,6 @@ public class RtmpLivePlayer extends LivePlayer {
             nextRejoinAtMs = 0;
         }
     }
-
 
     private void requestRejoin() {
         if (destroyed) return;
@@ -152,14 +140,12 @@ public class RtmpLivePlayer extends LivePlayer {
         init();
     }
 
-
     private void startStreamPlayer() {
         if (destroyed || streamPlayer != null) return;
-
         setConnected(true);
         streamPlayer = new RtmpStreamPlayer(currentAccount, inputCall, getCallStreamDatacenterId(), false, new RtmpStreamPlayer.Listener() {
             @Override
-            public void onStreamChannels(ArrayList<TL_phone.TL_groupCallStreamChannel> channels) {
+            public void onStreamChannels(ArrayList<TLGen_GroupCallStreamChannel> channels) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (destroyed) return;
                     if (channels.isEmpty()) {
@@ -167,12 +153,12 @@ public class RtmpLivePlayer extends LivePlayer {
                     } else {
                         setEmptyStream(false);
                         if (participant == null) {
-                            participant = new TLRPC.TL_groupCallParticipant();
+                            participant = new TLGen_GroupCallParticipant_groupCallParticipant();
                             participant.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
-                            participant.video = new TLRPC.TL_groupCallParticipantVideo();
-                            final TLRPC.TL_groupCallParticipantVideoSourceGroup sourceGroup = new TLRPC.TL_groupCallParticipantVideoSourceGroup();
+                            participant.video = new TLGen_GroupCallParticipantVideo();
+                            final TLGen_GroupCallParticipantVideoSourceGroup sourceGroup = new TLGen_GroupCallParticipantVideoSourceGroup();
                             sourceGroup.semantics = "SIM";
-                            for (TL_phone.TL_groupCallStreamChannel channel : channels) {
+                            for (TLGen_GroupCallStreamChannel channel : channels) {
                                 sourceGroup.sources.add(channel.channel);
                             }
                             participant.video.source_groups.add(sourceGroup);
@@ -233,11 +219,9 @@ public class RtmpLivePlayer extends LivePlayer {
         active.remove(this);
     }
 
-
     public @Nullable RtmpStreamPlayer.VideoOutput getVideoOutput() {
         return videoOutput;
     }
-
 
     public void setVideoOutput(@Nullable RtmpStreamPlayer.VideoOutput output) {
         if (videoOutput == output) return;
@@ -253,7 +237,6 @@ public class RtmpLivePlayer extends LivePlayer {
         setVideoOutput(null);
     }
 
-
     public int getVideoWidth() {
         return videoWidth;
     }
@@ -262,11 +245,9 @@ public class RtmpLivePlayer extends LivePlayer {
         return videoHeight;
     }
 
-
     public void setOnVideoSizeChanged(@Nullable Runnable listener) {
         onVideoSizeChanged = listener;
     }
-
 
     public static void onOutputSurfaceChanged(@NonNull RtmpStreamPlayer.VideoOutput output, @Nullable Runnable onOldSurfaceUnused) {
         final ArrayList<RtmpStreamPlayer> livePlayers = new ArrayList<>();
@@ -290,7 +271,6 @@ public class RtmpLivePlayer extends LivePlayer {
             return;
         }
         final int[] left = { count };
-
         final Runnable done = () -> AndroidUtilities.runOnUIThread(() -> {
             if (--left[0] == 0 && onOldSurfaceUnused != null) {
                 onOldSurfaceUnused.run();
@@ -303,7 +283,6 @@ public class RtmpLivePlayer extends LivePlayer {
             releasedPlayers.get(i).release(done);
         }
     }
-
 
     private static final class OutputTap implements RtmpStreamPlayer.VideoOutput {
         private final RtmpLivePlayer owner;

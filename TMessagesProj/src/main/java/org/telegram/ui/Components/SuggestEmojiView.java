@@ -40,6 +40,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -76,11 +77,9 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         EditTextBoldCursor getEditField();
         CharSequence getFieldText();
         Editable getEditText();
-
         default boolean isDictationListening() {
             return false;
         }
-
         default float getEditFieldBottomOffset() {
             return 0;
         }
@@ -146,7 +145,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                     if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
                         return null;
                     }
-                    TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+                    TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
                     if (user == null) {
                         return null;
                     }
@@ -168,7 +167,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                         }
                         emojiStatus = status;
                     }
-                    final TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+                    final TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
                     final TLRPC.EmojiStatus previousEmojiStatus = user == null ? new TLRPC.TL_emojiStatusEmpty() : user.emoji_status;
                     MessagesController.getInstance(currentAccount).updateEmojiStatus(emojiStatus);
 
@@ -209,7 +208,7 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                 }
 
                 @Override
-                public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {}
+                public void openSet(TLGen_InputStickerSet set, boolean clearsInputField) {}
 
                 @Override
                 public long getDialogId() {
@@ -396,7 +395,6 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         if (gradientFilter == null || gradientFilterColor != gradientColor) {
             gradientFilter = new PorterDuffColorFilter(gradientFilterColor = gradientColor, PorterDuff.Mode.MULTIPLY);
         }
-
         if (Theme.chat_gradientLeftDrawable != null && Theme.chat_gradientLeftDrawable.getColorFilter() != gradientFilter) {
             Theme.chat_gradientLeftDrawable.setColorFilter(gradientFilter);
         }
@@ -465,7 +463,6 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                     String emoji = text.toString().substring(emojiStart, emojiEnd);
                     show = true;
                     createListView();
-
                     arrowToSpan = lastEmoji;
                     arrowToStart = arrowToEnd = null;
                     searchAnimated(emoji);
@@ -480,7 +477,6 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
             if ((aspans == null || aspans.length == 0) && selectionEnd < 52) {
                 show = true;
                 createListView();
-
                 arrowToSpan = null;
                 searchKeywords(text.toString().substring(0, selectionEnd));
                 if (containerView != null) {
@@ -505,7 +501,6 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
     private String[] lastLang;
     private Runnable searchRunnable;
     private long lastLangChangedTime = 0;
-
 
     private String[] detectKeyboardLangThrottleFirstWithDelay() {
         long currentTime = System.currentTimeMillis();
@@ -551,7 +546,6 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
         searchRunnable = () -> {
             final HashSet<String> addedToResult = new HashSet<>();
             final ArrayList<MediaDataController.KeywordResult> result = new ArrayList<>();
-
                 MediaDataController.getInstance(currentAccount).getEmojiSuggestions(lang, query, true, (param, alias) -> {
                     if (id != lastQueryId) return;
                     lastQueryType = 1;
@@ -587,8 +581,6 @@ public class SuggestEmojiView extends FrameLayout implements NotificationCenter.
                         forceClose();
                     }
                 }, SharedConfig.suggestAnimatedEmoji && UserConfig.getInstance(currentAccount).isPremium());
-
-
         };
         if (keywordResults == null || keywordResults.isEmpty()) {
             AndroidUtilities.runOnUIThread(searchRunnable, 600);

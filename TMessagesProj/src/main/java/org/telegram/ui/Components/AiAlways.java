@@ -30,22 +30,21 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.messenger.utils.tlutils.TLInputAiComposeToneHelper;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_aicompose;
+import org.telegram.tlgen.*;
 
 public class AiAlways {
-
 
     public static class Setting {
         public boolean proofread, emojify;
         public String lang;
-        public TL_aicompose.InputAiComposeTone tone;
+        public TLGen_InputAiComposeTone tone;
         public String label;
         public int tab;
     }
-
 
     private static SharedPreferences prefs() {
         return ApplicationLoader.applicationContext.getSharedPreferences("anim_ai_always", Context.MODE_PRIVATE);
@@ -69,7 +68,7 @@ public class AiAlways {
     public static Setting get(int account, long dialogId) {
         if (dialogId == 0) return null;
         if (!localOnly(dialogId)) {
-            final TL_aicompose.inputAiComposeStyle style = MediaDataController.getInstance(account).getAiChatStyle(dialogId);
+            final TLGen_InputAiComposeStyle style = MediaDataController.getInstance(account).getAiChatStyle(dialogId);
             if (style != null) return fromStyle(account, style);
         }
         final Setting local = getLocal(account, dialogId);
@@ -92,7 +91,7 @@ public class AiAlways {
                 s.lang = d.readBool(false) ? d.readString(false) : null;
                 s.label = d.readString(false);
                 if (d.readBool(false)) {
-                    s.tone = TL_aicompose.InputAiComposeTone.TLdeserialize(d, d.readInt32(false), false);
+                    s.tone = TLGen_InputAiComposeTone.TLdeserialize(d, d.readInt32(false), false);
                 }
                 d.cleanup();
             } catch (Throwable e) {
@@ -130,40 +129,38 @@ public class AiAlways {
         d.writeBool(s.lang != null);
         if (s.lang != null) d.writeString(s.lang);
         d.writeString(s.label == null ? "" : s.label);
-        final TL_aicompose.InputAiComposeTone tone = normalizeTone(s.tone);
+        final TLGen_InputAiComposeTone tone = normalizeTone(s.tone);
         d.writeBool(tone != null);
         if (tone != null) tone.serializeToStream(d);
         prefs().edit().putString(key(account, dialogId), Base64.encodeToString(d.toByteArray(), Base64.NO_WRAP)).apply();
         d.cleanup();
     }
 
-
-    private static TL_aicompose.InputAiComposeTone normalizeTone(TL_aicompose.InputAiComposeTone tone) {
-        if (tone instanceof TL_aicompose.inputAiComposeToneDefault && TextUtils.isEmpty(((TL_aicompose.inputAiComposeToneDefault) tone).tone)) return null;
-        if (tone instanceof TL_aicompose.inputAiComposeToneSingleUse) return null;
+    private static TLGen_InputAiComposeTone normalizeTone(TLGen_InputAiComposeTone tone) {
+        if (tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneDefault && TextUtils.isEmpty(((TLGen_InputAiComposeTone_inputAiComposeToneDefault) tone).tone)) return null;
+        if (tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse) return null;
         return tone;
     }
 
-
     public static boolean storable(Setting s) {
-        return s != null && !(s.tone instanceof TL_aicompose.inputAiComposeToneSingleUse);
+        return s != null && !(s.tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse);
     }
 
-    private static TL_aicompose.inputAiComposeStyle toStyle(Setting s) {
-        final TL_aicompose.inputAiComposeStyle style = new TL_aicompose.inputAiComposeStyle();
+    private static TLGen_InputAiComposeStyle toStyle(Setting s) {
+        final TLGen_InputAiComposeStyle style = new TLGen_InputAiComposeStyle();
         style.tone = normalizeTone(s.tone);
         style.to_lang = TextUtils.isEmpty(s.lang) ? null : s.lang;
         style.emojify = s.emojify;
         return style;
     }
 
-    private static Setting fromStyle(int account, TL_aicompose.inputAiComposeStyle style) {
+    private static Setting fromStyle(int account, TLGen_InputAiComposeStyle style) {
         final Setting s = new Setting();
         s.lang = TextUtils.isEmpty(style.to_lang) ? null : style.to_lang;
         s.tone = normalizeTone(style.tone);
         s.emojify = style.emojify;
         s.tab = s.lang != null ? AIEditorAlert.TAB_TRANSLATE : AIEditorAlert.TAB_STYLE;
-        final TL_aicompose.AiComposeTone tone = findTone(account, s.tone);
+        final TLGen_AiComposeTone tone = findTone(account, s.tone);
         final String toneTitle = tone != null && !TextUtils.isEmpty(tone.title) ? tone.title : null;
         if (s.lang != null) {
             final String lng = TranslateAlert2.capitalFirst(TranslateAlert2.languageName(s.lang));
@@ -175,16 +172,15 @@ public class AiAlways {
         return s;
     }
 
-
-    public static TL_aicompose.AiComposeTone findTone(int account, TL_aicompose.InputAiComposeTone in) {
+    public static TLGen_AiComposeTone findTone(int account, TLGen_InputAiComposeTone in) {
         if (in == null) return null;
-        for (TL_aicompose.AiComposeTone t : MessagesController.getInstance(account).getTonesController().tones) {
-            if (in instanceof TL_aicompose.inputAiComposeToneID && t instanceof TL_aicompose.TL_aiComposeTone
-                && ((TL_aicompose.inputAiComposeToneID) in).id == ((TL_aicompose.TL_aiComposeTone) t).id) return t;
-            if (in instanceof TL_aicompose.inputAiComposeToneSlug && t instanceof TL_aicompose.TL_aiComposeTone
-                && TextUtils.equals(((TL_aicompose.inputAiComposeToneSlug) in).slug, ((TL_aicompose.TL_aiComposeTone) t).slug)) return t;
-            if (in instanceof TL_aicompose.inputAiComposeToneDefault && t instanceof TL_aicompose.TL_aiComposeToneDefault
-                && TextUtils.equals(((TL_aicompose.inputAiComposeToneDefault) in).tone, ((TL_aicompose.TL_aiComposeToneDefault) t).tone)) return t;
+        for (TLGen_AiComposeTone t : MessagesController.getInstance(account).getTonesController().tones) {
+            if (in instanceof TLGen_InputAiComposeTone_inputAiComposeToneID && t instanceof TLGen_AiComposeTone_aiComposeTone
+                && ((TLGen_InputAiComposeTone_inputAiComposeToneID) in).id == ((TLGen_AiComposeTone_aiComposeTone) t).id) return t;
+            if (in instanceof TLGen_InputAiComposeTone_inputAiComposeToneSlug && t instanceof TLGen_AiComposeTone_aiComposeTone
+                && TextUtils.equals(((TLGen_InputAiComposeTone_inputAiComposeToneSlug) in).slug, ((TLGen_AiComposeTone_aiComposeTone) t).slug)) return t;
+            if (in instanceof TLGen_InputAiComposeTone_inputAiComposeToneDefault && t instanceof TLGen_AiComposeTone_aiComposeToneDefault
+                && TextUtils.equals(((TLGen_InputAiComposeTone_inputAiComposeToneDefault) in).tone, ((TLGen_AiComposeTone_aiComposeToneDefault) t).tone)) return t;
         }
         return null;
     }
@@ -192,21 +188,20 @@ public class AiAlways {
     public static boolean same(Setting a, Setting b) {
         if (a == null || b == null) return a == b;
         return a.tab == b.tab && a.proofread == b.proofread && a.emojify == b.emojify && TextUtils.equals(a.lang, b.lang)
-            && TL_aicompose.InputAiComposeTone.equals(normalizeTone(a.tone), normalizeTone(b.tone));
+            && TLInputAiComposeToneHelper.equals(normalizeTone(a.tone), normalizeTone(b.tone));
     }
-
 
     public static int request(int account, CharSequence text, Setting s, Utilities.Callback2<CharSequence, TLRPC.TL_error> done) {
         final TLRPC.TL_textWithEntities from = new TLRPC.TL_textWithEntities();
         final CharSequence[] message = new CharSequence[]{text};
         from.entities = MediaDataController.getInstance(account).getEntities(message, true);
         from.text = message[0] == null ? "" : message[0].toString();
-        final TLRPC.TL_messages_composeMessageWithAI req = new TLRPC.TL_messages_composeMessageWithAI();
+        final TLMethod_messages_composeMessageWithAI req = new TLMethod_messages_composeMessageWithAI();
         req.text = from;
         req.proofread = s.proofread;
         req.emojify = s.emojify;
         req.translate_to_lang = s.lang;
-        req.tone = s.tone instanceof TL_aicompose.inputAiComposeToneSingleUse ? s.tone : normalizeTone(s.tone);
+        req.tone = s.tone instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse ? s.tone : normalizeTone(s.tone);
         return ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             if (err != null || res == null || res.result_text == null) {
                 done.run(null, err != null ? err : new TLRPC.TL_error());
@@ -215,7 +210,6 @@ public class AiAlways {
             done.run(MessageObject.formatTextWithEntities(res.result_text), null);
         });
     }
-
 
     public static class SendFx {
         private final View view;
@@ -239,7 +233,6 @@ public class AiAlways {
         private float builtR = -1;
         private int builtFill;
 
-
         private static final String PLANE = "M6.232,35.046C22.115,28.147 32.706,23.599 38.006,21.401C53.136,15.126 56.28,14.036 58.329,14C58.78,13.992 59.788,14.104 60.441,14.632C60.992,15.078 61.143,15.68 61.216,16.103C61.289,16.526 61.379,17.489 61.307,18.241C60.487,26.831 56.939,47.675 55.134,57.295C54.371,61.366 52.867,62.731 51.411,62.865C48.247,63.155 45.844,60.78 42.78,58.777C37.985,55.643 35.276,53.692 30.621,50.634C25.242,47.1 28.729,45.157 31.795,41.983C32.597,41.152 46.537,28.51 46.807,27.363C46.841,27.22 46.872,26.685 46.554,26.403C46.235,26.12 45.765,26.217 45.426,26.294C44.945,26.402 37.284,31.451 22.444,41.438C20.27,42.927 18.3,43.652 16.536,43.614C14.591,43.572 10.849,42.518 8.067,41.616C4.655,40.51 2.448,39.938 2.684,38.06C2.807,37.082 3.99,36.077 6.232,35.046Z";
         private static final int SLOTS = 3;
         private final float[] spX = new float[SLOTS], spY = new float[SLOTS], spR = new float[SLOTS], spRot = new float[SLOTS];
@@ -253,10 +246,8 @@ public class AiAlways {
         private long nextSpawn;
         private float lastX = Float.NaN, lastY = Float.NaN;
 
-
         private static final int TRAILS = 5;
         private final float[] trPhase = new float[TRAILS], trPeriod = new float[TRAILS], trOff = new float[TRAILS], trSize = new float[TRAILS], trTail = new float[TRAILS];
-
 
         public float planeDy() {
             final float b = busyT.get();
@@ -271,7 +262,6 @@ public class AiAlways {
             final float t = t();
             return 3.5f * b * (float) Math.sin(2 * Math.PI * t / 1.7f + 1.1f + .5f * Math.sin(2 * Math.PI * t / 2.9f));
         }
-
 
         private final java.util.ArrayList<View> mirrors = new java.util.ArrayList<>();
 
@@ -302,7 +292,6 @@ public class AiAlways {
             }
             sparkleT = new AnimatedFloat(view, 0, 420, CubicBezierInterpolator.EASE_OUT_QUINT);
             busyT = new AnimatedFloat(view, 0, 360, CubicBezierInterpolator.EASE_OUT);
-
             star.moveTo(0, -1);
             star.quadTo(0.2f, -0.2f, 1, 0);
             star.quadTo(0.2f, 0.2f, 0, 1);
@@ -329,7 +318,6 @@ public class AiAlways {
             invalidateAll();
         }
 
-
         public void setHold(boolean on) {
             if (hold == on) return;
             hold = on;
@@ -344,24 +332,20 @@ public class AiAlways {
             if (builtR == r && builtFill == fill) return;
             builtR = r;
             builtFill = fill;
-
             waveShader = new LinearGradient(0, 0, 2.2f * r, 0,
                 new int[]{0x00FFFFFF, 0x00FFFFFF, 0x38FFFFFF, 0x00FFFFFF, 0x00FFFFFF},
                 new float[]{0f, .3f, .5f, .7f, 1f}, Shader.TileMode.REPEAT);
             wavePaint.setShader(waveShader);
-
             cometShader = new SweepGradient(0, 0,
                 new int[]{0x0090ECFF, 0x0090ECFF, 0x8C9CF0FF, 0xE6D8F8FF, 0xFFFFFFFF},
                 new float[]{0f, .55f, .8f, .95f, 1f});
             cometPaint.setShader(cometShader);
-
             final int halo = androidx.core.graphics.ColorUtils.blendARGB(fill, 0xFF9FE8FF, .55f);
             glowShader = new RadialGradient(0, 0, r + dp(4),
                 new int[]{halo & 0x00FFFFFF, halo & 0x00FFFFFF | 0x80000000, halo & 0x00FFFFFF},
                 new float[]{(r - dp(1)) / (r + dp(4)), (r + dp(.5f)) / (r + dp(4)), 1f}, Shader.TileMode.CLAMP);
             glowPaint.setShader(glowShader);
         }
-
 
         public void drawGlow(Canvas c, RectF circle, int fill) {
             final float b = busyT.set(busy);
@@ -379,7 +363,6 @@ public class AiAlways {
             return (SystemClock.uptimeMillis() - busyStart) / 1000f;
         }
 
-
         public void drawUnder(Canvas c, RectF circle, int fill) {
             final float b = busyT.set(busy);
             if (b <= 0.003f) return;
@@ -391,20 +374,17 @@ public class AiAlways {
             clip.addCircle(circle.centerX(), circle.centerY(), r, Path.Direction.CW);
             c.clipPath(clip);
             c.translate(circle.centerX(), circle.centerY());
-
             m.reset();
             m.setTranslate(-r * 1.1f + (t / 1.25f % 1f) * 2.2f * r, 0);
             m.postRotate(-32f);
             waveShader.setLocalMatrix(m);
             wavePaint.setAlpha((int) (255 * b));
             c.drawRect(-r, -r, r, r, wavePaint);
-
             final float ux = -.848f, uy = .530f;
             for (int i = 0; i < TRAILS; i++) {
                 final float q = (t + trPhase[i]) / trPeriod[i];
                 final int cycle = (int) Math.floor(q);
                 final float p = q - cycle;
-
                 final float jit = (((cycle * 7919 + i * 104729) & 1023) / 1023f) - .5f;
                 final float off = trOff[i] + jit * dp(3);
                 final float along = -r * 1.05f + p * r * 2.1f;
@@ -413,7 +393,6 @@ public class AiAlways {
                 if (a <= .01f) continue;
                 final float sz = trSize[i] * (1f + jit * .3f);
                 final float tail = trTail[i];
-
                 for (int k = 0; k < 4; k++) {
                     final float f0 = k / 4f, f1 = (k + 1) / 4f;
                     streakPaint.setStrokeWidth(Math.max(dp(.5f), sz * .55f * (1f - f0)));
@@ -432,9 +411,7 @@ public class AiAlways {
             c.restore();
         }
 
-
         private static final float FLY_STAR_K = 0.5f;
-
 
         public void drawOver(Canvas c, RectF circle, int iconColor, int fill) {
             final float b = busyT.set(busy);
@@ -454,7 +431,6 @@ public class AiAlways {
                         spAlive[i] = false;
                         continue;
                     }
-
                     final float in = Math.min(1f, p / .3f), out = Math.min(1f, (1f - p) / .4f);
                     final float e = CubicBezierInterpolator.EASE_OUT.getInterpolation(in) * CubicBezierInterpolator.EASE_BOTH.getInterpolation(out);
                     final float sc = spR[i] * s * (.25f + .75f * e);
@@ -475,7 +451,6 @@ public class AiAlways {
                 final float t = t();
                 c.save();
                 c.translate(cx, cy);
-
                 final float lap = t / 1.1f;
                 final float frac = lap % 1f;
                 final float ang = 90f + 360f * ((float) Math.floor(lap) + (frac - .06f * (float) Math.sin(frac * 2 * Math.PI)));
@@ -497,7 +472,6 @@ public class AiAlways {
             }
             if (s > 0.003f || b > 0.003f || sparkleT.isInProgress() || busyT.isInProgress()) invalidateAll();
         }
-
 
         private void buildCandidates(float r) {
             if (candR == r) return;
@@ -549,7 +523,6 @@ public class AiAlways {
             return true;
         }
 
-
         private void spawn(long now) {
             if (candCount == 0) return;
             if (nextSpawn == 0) nextSpawn = now + 120;
@@ -588,7 +561,6 @@ public class AiAlways {
                 lastY = y;
                 break;
             }
-
             nextSpawn = now + (alive == 0 ? 200 + rnd.nextInt(250) : 300 + rnd.nextInt(600));
         }
     }

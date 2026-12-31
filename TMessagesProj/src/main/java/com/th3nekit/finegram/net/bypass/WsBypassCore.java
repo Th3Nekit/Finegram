@@ -207,6 +207,7 @@ public final class WsBypassCore {
     private volatile Thread acceptThread;
     private volatile ExecutorService handlerPool;
     private volatile byte[] secretBytes = new byte[0];
+    private static final int[] TRANSFER_KINDS = {MtprotoHandshake.KIND_DOWNLOAD, MtprotoHandshake.KIND_UPLOAD};
     private volatile String secretHex = "";
 
     private final Object trackedLock = new Object();
@@ -475,7 +476,7 @@ public final class WsBypassCore {
             if (!isBridgeGenerationCurrent(generation)) {
                 return;
             }
-            final byte[] connectionSecret = secretBytes;
+            byte[] connectionSecret = secretBytes;
             conn.setSoTimeout(HANDSHAKE_READ_TIMEOUT_MS);
             byte[] initPacket = recvExact(conn, MtprotoHandshake.HANDSHAKE_LEN);
             conn.setSoTimeout(0);
@@ -484,6 +485,14 @@ public final class WsBypassCore {
             }
 
             MtprotoHandshake.HandshakeResult hr = MtprotoHandshake.tryHandshake(initPacket, connectionSecret);
+            for (int i = 0; hr == null && i < TRANSFER_KINDS.length && connectionSecret.length > 0; i++) {
+                final byte[] kindSecret = MtprotoHandshake.secretForKind(connectionSecret, TRANSFER_KINDS[i]);
+                hr = MtprotoHandshake.tryHandshake(initPacket, kindSecret);
+                if (hr != null) {
+                    hr = hr.withKind(TRANSFER_KINDS[i]);
+                    connectionSecret = kindSecret;
+                }
+            }
             if (hr == null) { dbg("handshake: FAILED to parse tgnet init (" + initPacket.length + "B) — secret mismatch?"); return; }
 
             if (!runIfBridgeGenerationCurrent(generation, () -> lastRouteFailed = false)) return;

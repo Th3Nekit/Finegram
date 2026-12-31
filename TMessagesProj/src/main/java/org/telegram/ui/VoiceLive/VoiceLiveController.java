@@ -20,89 +20,52 @@ import java.nio.ByteBuffer;
 
 public class VoiceLiveController implements DictationRecognizer.Listener, VoiceLiveTap.Sink, VoiceLiveOverlay.Delegate {
 
-
     public VoiceFieldOverlay getFieldOverlay() {
         return fieldOverlay;
     }
 
     public interface Host {
-
         ViewGroup getRoot();
-
-
         View getComposerChild();
-
         float getInputTopInRoot();
-
         boolean isRecordingVoice();
         boolean isRecordLocked();
         int getAccentColor();
-
         default int getCaretColor() { return getAccentColor(); }
         int getCurrentAccount();
         long getDialogId();
         Theme.ResourcesProvider getResourcesProvider();
-
-
         void applyEdit(String text, long delayMs);
-
         void applySend(String text, long delayMs);
-
-
         default void showSendPreview(String text, Runnable handOff, VoiceFieldOverlay field) {}
-
         default android.graphics.drawable.Drawable getEffectEmoji() { return null; }
-
         boolean getFieldTextRect(android.graphics.RectF out);
         float getFieldTextSize();
-
-
         void showAiStylesMenu(VoiceLiveOverlay overlay, org.telegram.messenger.Utilities.Callback<Object> onPick);
-
         void applyEditWithStyle(String text, long delayMs, Object style);
-
         void pauseRecording();
-
         default float getPauseCenterYInRoot() { return -1; }
-
         boolean hasVoiceDraft();
-
         default android.graphics.drawable.Drawable styleIcon(Object style) { return null; }
-
         default String styleTitle(Object style) { return null; }
-
         void runAiStyle(Object style, String src, org.telegram.messenger.Utilities.Callback<String> done);
 
-
         default boolean isVoicePaused() { return false; }
-
         default boolean getFieldFrame(android.graphics.RectF out, boolean paused) { return false; }
-
         default org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable createGlass(View owner) { return null; }
-
         default boolean isChatCovered() { return false; }
         default float getScrimDim() { return 0f; }
-
         default boolean getTrim(float[] out) { return false; }
-
         default Object enhanceStyle() { return null; }
-
         default boolean enhanceAllowed() { return true; }
-
-
+        default boolean canSaveTranscription() { return true; }
         void showLanguageMenu(VoiceLiveOverlay overlay, java.util.List<CharSequence> names, int checked, java.util.List<LangVariants> variants, org.telegram.messenger.Utilities.Callback<Integer> onPick);
-
         void openSpeechSettings();
-
         default void showFieldLanguageMenu(VoiceFieldOverlay f, java.util.List<CharSequence> names, int checked, java.util.List<LangVariants> variants, org.telegram.messenger.Utilities.Callback<Integer> onPick, Runnable onSettings) {}
-
-
         default void setFieldMicLine(float centerYInRoot, float k) {}
         default void setFieldMicFade(float a) {}
-
         default int fieldIconColor() { return 0; }
         default boolean fieldIconPlus() { return false; }
-
         default void showFieldStylesMenu(VoiceFieldOverlay field, org.telegram.messenger.Utilities.Callback<Object> onPick) {}
     }
 
@@ -120,7 +83,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private boolean recognizerDone;
     private long preparedAt, liveAt;
 
-
     private volatile long tapBytesIn, tapBytesOut;
     private volatile int tapChunks, tapRate, tapSource;
     private volatile boolean tapWarnedRate;
@@ -130,11 +92,9 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         this.host = host;
     }
 
-
     public boolean isLive() {
         return (state == LIVE || state == REVIEW) && !field;
     }
-
 
     public boolean isFieldActive() {
         return field && (state == LIVE || state == PAUSED);
@@ -144,6 +104,158 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         return state == REVIEW;
     }
 
+    public static final class Transcription {
+        public final String text;
+        public final int[] timestamps;
+        Transcription(String text, int[] timestamps) {
+            this.text = text;
+            this.timestamps = timestamps;
+        }
+    }
+
+    private static final int MAX_TRANSCRIPTION_LENGTH = 8192, MAX_TRANSCRIPTION_TIMESTAMPS = 2048;
+
+    public Transcription fieldTranscription(long leftMs, long rightMs) {
+        if (!field || state != PAUSED || !VoiceLive.isSaveText()) return null;
+        final String full = editView != null && editView.getText() != null ? editView.getText().toString() : text;
+        return makeTranscription(full, leftMs, rightMs);
+    }
+
+    private Transcription makeTranscription(String full, long leftMs, long rightMs) {
+        final String t = full == null ? "" : full.trim();
+        if (t.isEmpty() || t.length() > MAX_TRANSCRIPTION_LENGTH) return null;
+        int[] stamps = null;
+        try {
+            stamps = transcriptionTimestamps(t, Math.max(0, leftMs), rightMs);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        FileLog.d("VoiceLive: field: the voice goes with its text (" + t.length() + " chars, " + (stamps == null ? 0 : stamps.length / 2) + " timestamps)");
+        return new Transcription(t, stamps);
+    }
+
+    private static final long SEND_FINAL_WAIT_MS = 1200;
+    private DictationRecognizer sendFinishing;
+    private org.telegram.messenger.Utilities.Callback<Transcription> sendDone;
+    private final Runnable sendTimeout = () -> deliverSendTranscription(true);
+
+    public boolean liveTranscriptionForSend(org.telegram.messenger.Utilities.Callback<Transcription> done) {
+        if (!field || state != LIVE) return false;
+        if (sendDone != null) deliverSendTranscription(true);
+        if (!VoiceLive.isSaveText()) {
+            done.run(null);
+            return true;
+        }
+        final boolean edited = editView != null || frozen != null;
+        if (edited || recognizer == null) {
+            final String full = editView != null && editView.getText() != null ? editView.getText().toString() : text;
+            done.run(makeTranscription(full, 0, -1));
+            return true;
+        }
+        final DictationRecognizer r = recognizer;
+        recognizer = null;
+        VoiceLiveTap.clearSink(this);
+        if (audio != null) audio.stop();
+        sendFinishing = r;
+        sendDone = done;
+        r.stop();
+        AndroidUtilities.runOnUIThread(sendTimeout, SEND_FINAL_WAIT_MS);
+        FileLog.d("VoiceLive: field: sent while listening, waiting for the last words");
+        return true;
+    }
+
+    private void deliverSendTranscription(boolean timedOut) {
+        AndroidUtilities.cancelRunOnUIThread(sendTimeout);
+        final org.telegram.messenger.Utilities.Callback<Transcription> done = sendDone;
+        final DictationRecognizer f = sendFinishing;
+        sendDone = null;
+        sendFinishing = null;
+        if (done == null) return;
+        if (timedOut && f != null) {
+            FileLog.d("VoiceLive: field: the last words didn't come in time, sent with what was heard");
+            f.cancel();
+        }
+        commitSession();
+        final StringBuilder b = new StringBuilder();
+        for (Word w : words) {
+            if (b.length() > 0) b.append(' ');
+            b.append(w.w);
+        }
+        done.run(makeTranscription(b.toString(), 0, -1));
+    }
+
+    private static String wordKey(String w) {
+        final StringBuilder b = new StringBuilder(w.length());
+        for (int i = 0; i < w.length(); ) {
+            final int c = w.codePointAt(i);
+            if (Character.isLetterOrDigit(c)) b.appendCodePoint(Character.toLowerCase(c));
+            i += Character.charCount(c);
+        }
+        return b.length() == 0 ? w : b.toString();
+    }
+
+    private int[] transcriptionTimestamps(String t, long leftMs, long rightMs) {
+        final java.util.ArrayList<Word> all = allWords();
+        final boolean[] cut = cutFlags(all);
+        final java.util.ArrayList<String> keys = new java.util.ArrayList<>();
+        final java.util.ArrayList<Long> times = new java.util.ArrayList<>();
+        long prevEnd = 0;
+        for (int i = 0; i < all.size(); i++) {
+            final Word w = all.get(i);
+            final long start = w.st >= 0 ? w.st : Math.max(prevEnd, w.ms - 900);
+            prevEnd = w.ms;
+            if (cut[i]) continue;
+            keys.add(wordKey(w.w));
+            times.add(start);
+        }
+        final java.util.ArrayList<String> tok = new java.util.ArrayList<>();
+        final java.util.ArrayList<Integer> offs = new java.util.ArrayList<>();
+        for (int i = 0; i < t.length(); ) {
+            while (i < t.length() && Character.isWhitespace(t.charAt(i))) i++;
+            int j = i;
+            while (j < t.length() && !Character.isWhitespace(t.charAt(j))) j++;
+            if (j > i) {
+                tok.add(wordKey(t.substring(i, j)));
+                offs.add(i);
+            }
+            i = j;
+        }
+        final int n = tok.size(), m = keys.size();
+        if (n == 0 || m == 0 || (long) n * m > 4_000_000L) return null;
+        final int[] match = new int[n];
+        java.util.Arrays.fill(match, -1);
+        final short[][] lcs = new short[n + 1][m + 1];
+        for (int i = n - 1; i >= 0; i--) {
+            for (int j = m - 1; j >= 0; j--) {
+                lcs[i][j] = tok.get(i).equals(keys.get(j)) ? (short) (lcs[i + 1][j + 1] + 1) : (short) Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+            }
+        }
+        for (int i = 0, j = 0; i < n && j < m; ) {
+            if (tok.get(i).equals(keys.get(j))) match[i++] = j++;
+            else if (lcs[i + 1][j] >= lcs[i][j + 1]) i++;
+            else j++;
+        }
+        final java.util.ArrayList<Integer> out = new java.util.ArrayList<>();
+        long lastTime = -1;
+        for (int i = 0; i < n; i++) {
+            if (match[i] < 0) continue;
+            long time = times.get(match[i]) - leftMs;
+            if (rightMs > leftMs) time = Math.min(time, rightMs - leftMs);
+            time = Math.max(0, time);
+            if (time < lastTime) continue;
+            lastTime = time;
+            out.add(offs.get(i));
+            out.add((int) time);
+        }
+        if (out.isEmpty()) return null;
+        final int count = out.size() / 2, step = (count + MAX_TRANSCRIPTION_TIMESTAMPS - 1) / MAX_TRANSCRIPTION_TIMESTAMPS;
+        final int[] res = new int[((count + step - 1) / step) * 2];
+        for (int i = 0, k = 0; i < count; i += step) {
+            res[k++] = out.get(i * 2);
+            res[k++] = out.get(i * 2 + 1);
+        }
+        return res;
+    }
 
     private String beforeStyle;
 
@@ -184,7 +296,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         AndroidUtilities.runOnUIThread(reviewWatch, 400);
     }
 
-
     private final Runnable reviewWatch = new Runnable() {
         @Override
         public void run() {
@@ -196,7 +307,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             AndroidUtilities.runOnUIThread(this, 300);
         }
     };
-
 
     public void sync() {
         if (state == REVIEW) return;
@@ -242,6 +352,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         tapWarnedRate = false;
         text = "";
         recognizerDone = false;
+        if (sendDone != null) deliverSendTranscription(true);
         field = VoiceLive.isFieldMode();
         words.clear();
         sess.clear();
@@ -267,8 +378,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         if (field) showField(); else showOverlay();
         if (overlay != null) overlay.setDetected(detected);
         if (fieldOverlay != null) fieldOverlay.setDetected(detected);
-
-
         if (fieldOverlay != null && field && fieldLanguage != null) fieldOverlay.setLanguage(fieldLanguage);
         applySingleLanguage();
         org.telegram.ui.Dictation.DictationAsr.removeListener(downloadsChanged);
@@ -276,7 +385,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         updatePlaceholder();
         AndroidUtilities.runOnUIThread(tapCheck, 1500);
     }
-
 
     private final class SessionListener implements DictationRecognizer.Listener {
         DictationRecognizer r;
@@ -308,7 +416,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         r.start();
     }
 
-
     private static final class Word {
         String w;
         long ms;
@@ -330,6 +437,10 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private DictationRecognizer finishing;
 
     private void onSessionText(DictationRecognizer from, String full, int stable) {
+        if (from != null && from == sendFinishing) {
+            updateSession(from, full);
+            return;
+        }
         if (from != recognizer && from != finishing) return;
         if (!field) {
             onText(full, stable);
@@ -341,6 +452,12 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     }
 
     private void onSessionStopped(DictationRecognizer from, String full, String error) {
+        if (from != null && from == sendFinishing) {
+            if (full != null && !full.isEmpty()) updateSession(from, full);
+            FileLog.d("VoiceLive: field: sent voice's last words in" + (error != null ? " error=" + error : ""));
+            deliverSendTranscription(false);
+            return;
+        }
         if (!field) {
             if (from == recognizer) onStopped(full, error);
             return;
@@ -363,7 +480,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         commitSession();
         pushWords();
     }
-
 
     private void updateSession(DictationRecognizer from, String full) {
         final String[] tok = full == null ? new String[0] : full.trim().split("\\s+");
@@ -388,8 +504,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             }
             idx++;
         }
-
-
         final int[] tm = from.wordTimings();
         if (tm != null && tm.length >= 4 && full != null) {
             int p = 0, ti = 0;
@@ -423,7 +537,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         sess.clear();
     }
 
-
     private boolean[] cutFlags(java.util.ArrayList<Word> all) {
         return cutFlags(all, trimL, trimR);
     }
@@ -435,8 +548,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         long prevEnd = 0;
         for (int i = 0; i < all.size(); i++) {
             final long end = all.get(i).ms;
-
-
             final long start = all.get(i).st >= 0 ? all.get(i).st : Math.max(prevEnd, end - 900);
             final long mid = (start + end) / 2;
             cut[i] = mid < l || mid > r;
@@ -472,8 +583,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             return;
         }
         final boolean[] cut = cutFlags(all);
-
-
         final boolean[] cut0 = trimming ? cutFlags(all, dragL0, dragR0) : null;
         final StringBuilder b = new StringBuilder();
         final java.util.ArrayList<String> list = new java.util.ArrayList<>(all.size());
@@ -526,6 +635,9 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                     lp.setColorFilter(new android.graphics.LightingColorFilter(android.graphics.Color.rgb(k, k, k), 0));
                     editView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, lp);
                 }
+                @Override public void onTextAlpha(float a) {
+                    if (editView != null && Math.abs(editView.getAlpha() - a) > .002f) editView.setAlpha(a);
+                }
                 @Override public void onMicFade(float a) { host.setFieldMicFade(a); }
                 @Override public void onMicLine(float cy, float k) {
                     final boolean leaving = fieldOverlay != null && !fieldOverlay.isShown2();
@@ -549,6 +661,12 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                     host.showFieldStylesMenu(fieldOverlay, style -> fieldStyle(style));
                 }
                 @Override public void onSendText() { fieldSend(); }
+                @Override public boolean isSaveText() { return VoiceLive.isSaveText(); }
+                @Override public boolean canSaveText() { return host.canSaveTranscription(); }
+                @Override public void onSaveTextToggle() {
+                    VoiceLive.setSaveText(!VoiceLive.isSaveText());
+                    if (fieldOverlay != null) fieldOverlay.invalidate();
+                }
                 @Override public void onSendLongPress() { fieldSendPreview(); }
                 @Override public android.graphics.drawable.Drawable getEffectEmoji() { return host.getEffectEmoji(); }
                 @Override public void onEnhance() { fieldEnhance(); }
@@ -562,7 +680,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         if (fieldOverlay.getParent() != root) {
             AndroidUtilities.removeFromParent(fieldOverlay);
             final int index = composer != null && composer.getParent() == root ? root.indexOfChild(composer) : -1;
-
             if (index >= 0) root.addView(fieldOverlay, index, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             else root.addView(fieldOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
@@ -573,7 +690,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         fieldOverlay.show();
         FileLog.d("VoiceLive: field shown");
     }
-
 
     private void enterPaused() {
         state = PAUSED;
@@ -606,7 +722,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
 
     private final float[] trimTmp = new float[3];
 
-
     private final Runnable trimPoll = new Runnable() {
         @Override
         public void run() {
@@ -634,7 +749,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             AndroidUtilities.runOnUIThread(this, 50);
         }
     };
-
 
     private void resumeField() {
         AndroidUtilities.cancelRunOnUIThread(trimPoll);
@@ -691,7 +805,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         AndroidUtilities.runOnUIThread(watchdog, 250);
     }
 
-
     private void handOff(String reason) {
         final boolean fromPreview = state == PAUSED;
         dispose(reason, false);
@@ -710,7 +823,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         host.applySend(t, 0);
     }
 
-
     private void fieldSendPreview() {
         final String t = text.trim();
         if (t.isEmpty() || state != PAUSED) return;
@@ -720,7 +832,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private void fieldEdit() {
         startEditing();
     }
-
 
     private org.telegram.ui.Components.EditTextBoldCursor editView;
     private int editWordsBase;
@@ -739,8 +850,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             return;
         }
         final Theme.ResourcesProvider rp = host.getResourcesProvider();
-
-
         final org.telegram.ui.Components.EditTextBoldCursor et = new org.telegram.ui.Components.EditTextBoldCursor(context) {
             @Override
             public void scrollTo(int x, int y) {
@@ -759,14 +868,11 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         et.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, host.getFieldTextSize());
         et.setTextColor(Theme.getColor(Theme.key_chat_messagePanelText, rp));
         et.setCursorColor(host.getCaretColor());
-
         org.telegram.ui.ActionBar.ThemeBind.highlightColor(et, Theme.key_chat_inTextSelectionHighlight, rp);
         org.telegram.ui.ActionBar.ThemeBind.editHandlesColor(et, Theme.key_chat_TextSelectionCursor, rp);
         et.setCursorSize(AndroidUtilities.dp(20));
         et.setCursorWidth(2f);
         et.setGravity(android.view.Gravity.TOP | android.view.Gravity.LEFT);
-
-
         et.setVerticalFadingEdgeEnabled(true);
         et.setFadingEdgeLength(AndroidUtilities.dp(18));
         et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -793,15 +899,12 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         fieldOverlay.invalidate();
     }
 
-
     private void pushToEdit(java.util.ArrayList<Word> all) {
         final android.text.Editable e = editView.getText();
         if (e == null) return;
         final boolean tailIntact = tailStart >= 0 && tailStart + lastTail.length() == e.length()
             && e.toString().substring(tailStart).equals(lastTail);
         if (!tailIntact) {
-
-
             editWordsBase = Math.min(lastAllSize, all.size());
             tailStart = e.length();
             lastTail = "";
@@ -821,7 +924,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         lastTail = tail;
     }
 
-
     private void placeEdit(float l, float t, float r, float bottom) {
         final android.view.View et = editView;
         if (et == null || fieldOverlay == null) return;
@@ -832,12 +934,8 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             lp.height = h;
             et.setLayoutParams(lp);
         }
-
-
         final android.graphics.Rect cb = et.getClipBounds();
         if (cb == null || cb.width() != w || cb.height() != h || cb.left != 0 || cb.top != 0) et.setClipBounds(new android.graphics.Rect(0, 0, w, h));
-
-
         fieldOverlay.getLocationInWindow(locA);
         et.getLocationInWindow(locB);
         final float baseX = locB[0] - et.getTranslationX(), baseY = locB[1] - et.getTranslationY();
@@ -872,7 +970,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         fieldRestyle(host.enhanceStyle());
     }
 
-
     private String frozen;
     private int frozenBase;
     private String styleSrc;
@@ -895,7 +992,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         FileLog.d("VoiceLive: field: style " + host.styleTitle(style) + " in place on " + src.length() + " chars");
         final long busyFrom = android.os.SystemClock.uptimeMillis();
         host.runAiStyle(style, src, result0 -> {
-
             final long wait = Math.max(0, busyFrom + 1200 - android.os.SystemClock.uptimeMillis());
             AndroidUtilities.runOnUIThread(() -> {
             final String result = result0;
@@ -924,11 +1020,9 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         });
     }
 
-
     private boolean fieldHasLanguages() {
         return org.telegram.ui.Dictation.DictationAsr.isUsable() && org.telegram.ui.Dictation.DictationAsr.languages().length > 0;
     }
-
 
     private void fieldLanguageClick() {
         if (fieldOverlay == null || state != LIVE && state != PAUSED) return;
@@ -952,8 +1046,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             org.telegram.ui.Dictation.DictationAsr.selectLanguage(lang);
             org.telegram.ui.Dictation.DictationAsr.download(m, lang);
             if (needsDownload && state == LIVE && editView == null && frozen == null) {
-
-
                 sess.clear();
                 pushWords();
             }
@@ -965,7 +1057,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         host.showFieldLanguageMenu(fieldOverlay, names, checked, variants(langs, auto, onPick), onPick, this::fieldSpeechSettings);
     }
 
-
     private void fieldSpeechSettings() {
         if (state == PAUSED) {
             sync();
@@ -974,8 +1065,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         }
         if (state != LIVE) return;
         host.pauseRecording();
-
-
         AndroidUtilities.runOnUIThread(() -> {
             sync();
             host.openSpeechSettings();
@@ -1000,7 +1089,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         if (fieldOverlay != null) fieldOverlay.setRebuildNext(false);
     }
 
-
     private final Runnable tapCheck = () -> {
         if (state != LIVE) return;
         if (tapChunks == 0) {
@@ -1021,11 +1109,9 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         }
     };
 
-
     public void dispose(String reason) {
         dispose(reason, true);
     }
-
 
     private static final class Snap {
         final java.util.ArrayList<Word> words = new java.util.ArrayList<>();
@@ -1080,8 +1166,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         trimL = 0;
         trimR = 1;
         trimming = false;
-
-
         final boolean hadTrim = sn.trimL > .001f || sn.trimR < .999f;
         final boolean showsTrim = host.getTrim(trimTmp) && (trimTmp[0] > .001f || trimTmp[1] < .999f);
         if (hadTrim && !showsTrim && totalMs > 0) {
@@ -1113,8 +1197,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             fieldOverlay.setPaused(true);
             fieldOverlay.setRevertShown(styleSrc != null);
             fieldOverlay.showNow();
-
-
             fieldOverlay.setLanguage(fieldLanguage);
             applySingleLanguage();
         }
@@ -1148,7 +1230,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         frozen = null;
         styleSrc = null;
         styling = false;
-
         if (!(hideOverlay && fieldOverlay != null && fieldOverlay.isShown2())) host.setFieldMicLine(Float.NaN, 0);
         if (hideOverlay && fieldOverlay != null) fieldOverlay.hide();
         AndroidUtilities.cancelRunOnUIThread(reviewWatch);
@@ -1184,7 +1265,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         }
     }
 
-
     @Override
     public void onPcm(ByteBuffer buf, int len, int sampleRate, int source) {
         final DictationAudio a = audio;
@@ -1209,9 +1289,8 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     }
 
     private static String sourceName(int s) {
-        return s == VoiceLiveTap.SOURCE_LEGACY ? "MediaController" : s == VoiceLiveTap.SOURCE_V2 ? "AudioRecorderV2" : "none";
+        return s == VoiceLiveTap.SOURCE_V2 ? "AudioRecorderV2" : "none";
     }
-
 
     @Override
     public void onLevel(float level) {
@@ -1243,9 +1322,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         }
     }
 
-
     private String fieldLanguage;
-
 
     private void applySingleLanguage() {
         final String single = org.telegram.ui.Dictation.DictationAsr.singleLanguage();
@@ -1261,7 +1338,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     private final Runnable downloadsChanged = () -> {
         if (state == LIVE) updatePlaceholder();
     };
-
 
     private void updatePlaceholder() {
         final long[] p = new long[2];
@@ -1289,14 +1365,11 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                 return;
             }
             final String lang = langs[i - 1];
-
-
             final org.telegram.ui.Dictation.DictationAsr.Model m = org.telegram.ui.Dictation.DictationAsr.modelOf(lang);
             final boolean needsDownload = m != null && !org.telegram.ui.Dictation.DictationAsr.isDownloaded(m);
             org.telegram.ui.Dictation.DictationAsr.selectLanguage(lang);
             org.telegram.ui.Dictation.DictationAsr.download(m, lang);
             if (needsDownload && state == LIVE && overlay != null) {
-
                 text = "";
                 overlay.restartText();
             }
@@ -1306,7 +1379,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         };
         host.showLanguageMenu(overlay, names, checked, variants(langs, auto, onPick), onPick);
     }
-
 
     public static final class LangVariants {
         public final CharSequence subtitle;
@@ -1321,7 +1393,6 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
             this.onPick = onPick;
         }
     }
-
 
     private static java.util.List<LangVariants> variants(String[] langs, boolean auto, org.telegram.messenger.Utilities.Callback<Integer> onPick) {
         final java.util.ArrayList<LangVariants> out = new java.util.ArrayList<>();
@@ -1368,14 +1439,12 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
         audio = null;
         resampler = null;
         if (TextUtils.isEmpty(text.trim())) {
-
             if (overlay != null) overlay.hide();
         } else if (overlay != null) {
             overlay.setText(text);
             overlay.setListening(false);
         }
     }
-
 
     private void showOverlay() {
         final ViewGroup root = host.getRoot();
@@ -1419,13 +1488,11 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
     @Override
     public void onEditMenuClick(android.graphics.RectF anchor) {
         if (text.trim().isEmpty() || overlay == null) return;
-
         host.showAiStylesMenu(overlay, style -> {
             if (text.trim().isEmpty()) return;
             enterReview(style);
         });
     }
-
 
     private static final boolean FLY = false;
 

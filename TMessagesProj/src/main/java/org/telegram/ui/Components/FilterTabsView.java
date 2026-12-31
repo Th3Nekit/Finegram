@@ -71,6 +71,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -234,7 +235,6 @@ public class FilterTabsView extends FrameLayout {
 
         public boolean animateCounterChange;
         private float locIconXOffset;
-
 
         float lastTextX;
         float animateFromTextX;
@@ -434,7 +434,6 @@ public class FilterTabsView extends FrameLayout {
                 countWidth = 0;
             }
 
-
             if (showRemove && (isEditing || editingStartAnimationProgress != 0)) {
                 countWidth = (int) (countWidth + (dp(TAB_COUNTER_HEIGHT) - countWidth) * editingStartAnimationProgress);
             }
@@ -448,7 +447,7 @@ public class FilterTabsView extends FrameLayout {
             } else if (tabMode == FinegramAppearanceConfig.TAB_TYPE_ICON) {
                 tabWidth = currentTab.iconWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(-2 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             } else if (tabMode == FinegramAppearanceConfig.TAB_TYPE_TEXT) {
-                tabWidth = currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(-2 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
+            tabWidth = currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(-2 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             } else {
                 tabWidth = currentTab.iconWidth + currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(-2 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
             }
@@ -468,6 +467,7 @@ public class FilterTabsView extends FrameLayout {
             }
 
             int iconX = 0;
+
             float titleOffsetX = 0;
             if (verticalIconTabs) {
                 int emoticonSize = dp(19);
@@ -595,6 +595,7 @@ public class FilterTabsView extends FrameLayout {
             if (verticalIconTabs) {
                 titleOffsetX = 0;
             }
+
             if (animateCounterEnter || counterText != null || showRemove && (isEditing || editingStartAnimationProgress != 0)) {
                 if (aBackgroundColorKey < 0) {
                     textCounterPaint.setColor(Theme.getColor(backgroundColorKey, resourcesProvider));
@@ -633,7 +634,6 @@ public class FilterTabsView extends FrameLayout {
                 } else {
                     counterPaint.setAlpha(255);
                 }
-
 
                 float w = (animateCounterReplace && animateFromCountWidth != countWidth) ? animateFromCountWidth * (1f - changeProgress) + countWidth * changeProgress : countWidth;
                 if (animateCounterReplace) {
@@ -722,6 +722,7 @@ public class FilterTabsView extends FrameLayout {
             }
 
             lastEmoticon = currentEmoticon;
+
             lastTextX = textX;
             lastIconX = iconX;
             lastTabCount = currentTab.counter;
@@ -1022,7 +1023,6 @@ public class FilterTabsView extends FrameLayout {
 
     private int additionalTabWidth;
     private int extraTabWidth;
-
 
     public void setExtraTabWidth(int width) {
         if (extraTabWidth != width) {
@@ -1362,7 +1362,6 @@ public class FilterTabsView extends FrameLayout {
         addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, TABS_HEIGHT_DP, Gravity.TOP));
     }
 
-
     public static final int TABS_HEIGHT_DP = 36;
     public static final int VERTICAL_TABS_HEIGHT_DP = 44;
     public static final int UNREAD_ONLY_BANNER_HEIGHT_DP = 48;
@@ -1496,7 +1495,6 @@ public class FilterTabsView extends FrameLayout {
         return unreadOnlyBannerVisible;
     }
 
-
     public float getUnreadOnlyBannerHeight() {
         return dp(UNREAD_ONLY_BANNER_HEIGHT_DP) * unreadOnlyBannerProgress;
     }
@@ -1515,6 +1513,7 @@ public class FilterTabsView extends FrameLayout {
 
     BlurredBackgroundDrawable blurredBackgroundDrawable;
     private BlurredBackgroundDrawable glassSelectorDrawable;
+
     public void setBlurredBackground(BlurredBackgroundDrawable drawable) {
         setBackground(blurredBackgroundDrawable = drawable);
     }
@@ -1942,9 +1941,9 @@ public class FilterTabsView extends FrameLayout {
             clipPath.addRoundRect(dp(8), dp(8), w - dp(8), h - dp(8),
                 dp(20), dp(20), Path.Direction.CW);
         } else {
-            clipPath.addRoundRect(dp(9), dp(9), w - dp(9), h - dp(9),
-                dp(16), dp(16), Path.Direction.CW);
-        }
+        clipPath.addRoundRect(dp(9), dp(9), w - dp(9), h - dp(9),
+            dp(16), dp(16), Path.Direction.CW);
+    }
     }
 
     @Override
@@ -1990,11 +1989,11 @@ public class FilterTabsView extends FrameLayout {
             if (firstTab != null || FinegramAppearanceConfig.INSTANCE.getTabsHideAllChats()) {
                 int trueTabsWidth;
                 if (!FinegramAppearanceConfig.INSTANCE.getTabsHideAllChats()) {
-                    firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
-                    int tabWidth = firstTab.getWidth(false);
-                    firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);
+                firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+                int tabWidth = firstTab.getWidth(false);
+                firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);
                     trueTabsWidth = allTabsWidth - tabWidth;
-                    trueTabsWidth += firstTab.getWidth(false);
+                trueTabsWidth += firstTab.getWidth(false);
                 } else {
                     trueTabsWidth = allTabsWidth;
                 }
@@ -2011,7 +2010,6 @@ public class FilterTabsView extends FrameLayout {
                 updateTabsWidths();
                 invalidated = false;
             } else {
-
                 if (additionalTabWidth != extraTabWidth) {
                     additionalTabWidth = extraTabWidth;
                     ignoreLayout = true;
@@ -2175,14 +2173,14 @@ public class FilterTabsView extends FrameLayout {
         invalidate();
         if (!isEditing && orderChanged) {
             MessagesStorage.getInstance(UserConfig.selectedAccount).saveDialogFiltersOrder();
-            TLRPC.TL_messages_updateDialogFiltersOrder req = new TLRPC.TL_messages_updateDialogFiltersOrder();
+            TLMethod_messages_updateDialogFiltersOrder req = new TLMethod_messages_updateDialogFiltersOrder();
             ArrayList<MessagesController.DialogFilter> filters = MessagesController.getInstance(UserConfig.selectedAccount).getDialogFilters();
             boolean localPremium = UserConfig.getInstance(UserConfig.selectedAccount).isPremium() && !UserConfig.getInstance(UserConfig.selectedAccount).isPremiumReal();
             for (int a = 0, N = filters.size(); a < N; a++) {
                 MessagesController.DialogFilter filter = filters.get(a);
                 if (filter.isDefault()) {
                     if (!localPremium) {
-                        req.order.add(0);
+                    req.order.add(0);
                     }
                 } else {
                     req.order.add(filter.id);
@@ -2210,10 +2208,10 @@ public class FilterTabsView extends FrameLayout {
                 requestLayout();
                 allTabsWidth = 0;
                 if (!FinegramAppearanceConfig.INSTANCE.getTabsHideAllChats()) {
-                    final FilterTabsView.Tab defaultTab = findDefaultTab();
-                    if (defaultTab != null) {
-                        defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
-                    }
+                final FilterTabsView.Tab defaultTab = findDefaultTab();
+                if (defaultTab != null) {
+                    defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+                }
                 }
                 for (int b = 0; b < N; b++) {
                     allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
@@ -2248,10 +2246,10 @@ public class FilterTabsView extends FrameLayout {
             }
             allTabsWidth = 0;
             if (!FinegramAppearanceConfig.INSTANCE.getTabsHideAllChats()) {
-                final FilterTabsView.Tab defaultTab = findDefaultTab();
-                if (defaultTab != null) {
-                    defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
-                }
+            final FilterTabsView.Tab defaultTab = findDefaultTab();
+            if (defaultTab != null) {
+                defaultTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
+            }
             }
             for (int b = 0, N = tabs.size(); b < N; b++) {
                 allTabsWidth += tabs.get(b).getWidth(true) + dp(TAB_PADDING_WIDTH);
@@ -2561,4 +2559,5 @@ public class FilterTabsView extends FrameLayout {
         }
         return "";
     }
+
 }

@@ -29,6 +29,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stats;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Business.BusinessLinksActivity;
@@ -247,7 +248,6 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         }
         boolean fromItemHadDivider = hasDivider(fromPosition);
         boolean toItemHadDivider = hasDivider(toPosition);
-
         UItem fromItem = items.remove(fromPosition);
         items.add(toPosition, fromItem);
         notifyItemMoved(fromPosition, toPosition);
@@ -740,7 +740,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 }
                 checkCell.setEnabled(item.enabled, null);
                 if (TextUtils.isEmpty(item.subtext)) {
-                    checkCell.setTextAndCheck(item.text, item.checked, divider);
+                checkCell.setTextAndCheck(item.text, item.checked, divider);
                 } else {
                     checkCell.setTextAndValueAndCheck(item.text, item.subtext.toString(), item.checked, true, divider);
                 }
@@ -780,7 +780,6 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 checkCell1.setTextAndValueAndCheck(item.text, item.subtext, item.checked, 0, multiline, divider);
                 break;
             case VIEW_TYPE_ICON_TEXT_CHECK:
-
                 ((NotificationsCheckCell) holder.itemView).setTextAndValueAndCheck(item.text, item.subtext, item.checked, divider);
                 break;
             case VIEW_TYPE_SHADOW_COLLAPSE_BUTTON:
@@ -820,20 +819,20 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     cell3 = btn;
                 }
                 if (!FinegramAppearanceConfig.INSTANCE.getDisableDividers()) {
-                    final boolean prev = prevItem != null && !isShadow(prevItem.viewType);
-                    final boolean next = nextItem != null && !isShadow(nextItem.viewType);
-                    if (listView.hasSections()) {
-                        cell3.setBackground(null);
+                final boolean prev = prevItem != null && !isShadow(prevItem.viewType);
+                final boolean next = nextItem != null && !isShadow(nextItem.viewType);
+                if (listView.hasSections()) {
+                    cell3.setBackground(null);
+                } else {
+                    int drawable;
+                    if (prev && next) {
+                        drawable = R.drawable.greydivider;
+                    } else if (prev) {
+                        drawable = R.drawable.greydivider_bottom;
+                    } else if (next) {
+                        drawable = R.drawable.greydivider_top;
                     } else {
-                        int drawable;
-                        if (prev && next) {
-                            drawable = R.drawable.greydivider;
-                        } else if (prev) {
-                            drawable = R.drawable.greydivider_bottom;
-                        } else if (next) {
-                            drawable = R.drawable.greydivider_top;
-                        } else {
-                            drawable = R.drawable.field_carret_empty;
+                        drawable = R.drawable.field_carret_empty;
                     }
                     Drawable shadowDrawable = Theme.getThemedDrawableByKey(context, drawable, Theme.key_windowBackgroundGrayShadow, resourcesProvider);
                     if (dialog) {
@@ -845,8 +844,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         }));
                     } else {
                         cell3.setBackground(shadowDrawable);
-}
                     }
+                }
                 }
                 break;
             case VIEW_TYPE_CUSTOM:
@@ -968,7 +967,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 break;
             case VIEW_TYPE_RADIO_USER:
                 StoryPrivacyBottomSheet.UserCell userCell1 = (StoryPrivacyBottomSheet.UserCell) holder.itemView;
-                final boolean animated = userCell1.dialogId == (item.object instanceof TLRPC.User ? ((TLRPC.User) item.object).id : (item.object instanceof TLRPC.Chat ? -((TLRPC.Chat) item.object).id : 0));
+                final boolean animated = userCell1.dialogId == (item.object instanceof TLGen_User ? ((TLGen_User) item.object).id : (item.object instanceof TLGen_Chat ? -((TLGen_Chat) item.object).id : 0));
                 userCell1.setIsSendAs(false, true);
                 userCell1.set(item.object);
                 userCell1.checkBox.setVisibility(View.GONE);
@@ -1012,25 +1011,25 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 ProfileSearchCell profileCell = (ProfileSearchCell) holder.itemView;
                 Object object = item.object;
                 CharSequence s = "";
-                if (item.accent && object instanceof TLRPC.User && ((TLRPC.User) object).bot_active_users != 0) {
-                    TLRPC.User user = (TLRPC.User) object;
+                if (item.accent && object instanceof TLGen_User && ((TLGen_User) object).bot_active_users != 0) {
+                    TLGen_User user = (TLGen_User) object;
                     if (user.bot_active_users != 0) {
                         s = LocaleController.formatPluralStringSpaced("BotUsers", user.bot_active_users);
                     }
                 } else if (item.withUsername) {
                     String username = null;
-                    if (object instanceof TLRPC.User) {
-                        username = UserObject.getPublicUsername((TLRPC.User) object);
-                    } else if (object instanceof TLRPC.Chat) {
-                        username = ChatObject.getPublicUsername((TLRPC.Chat) object);
+                    if (object instanceof TLGen_User) {
+                        username = UserObject.getPublicUsername((TLGen_User) object);
+                    } else if (object instanceof TLGen_Chat) {
+                        username = ChatObject.getPublicUsername((TLGen_Chat) object);
                     }
                     if (username != null) {
                         s += "@" + username;
                     }
                 }
                 String title = "";
-                if (object instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) object;
+                if (object instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) object;
                     if (chat.participants_count != 0) {
                         String membersString;
                         if (ChatObject.isChannel(chat) && !chat.megagroup) {
@@ -1047,9 +1046,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                         }
                     }
                     title = chat.title;
-                } else if (object instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) object;
-
+                } else if (object instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) object;
                     title = UserObject.getUserName(user);
                 }
                 profileCell.allowBotOpenButton(item.locked, item.object2 instanceof Utilities.Callback ? (Utilities.Callback) item.object2 : null);
@@ -1083,7 +1081,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 if (item.subtext != null) {
                     checkBoxCell.setText(item.text, item.subtext.toString(), item.checked, divider, checkBoxCell.itemId == item.id);
                 } else {
-                    checkBoxCell.setText(item.text, "", item.checked, divider, checkBoxCell.itemId == item.id);
+                checkBoxCell.setText(item.text, "", item.checked, divider, checkBoxCell.itemId == item.id);
                 }
                 checkBoxCell.itemId = item.id;
                 checkBoxCell.setIcon(item.locked ? R.drawable.permission_locked : 0);
@@ -1108,7 +1106,6 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     switchCell.setTextAndCheck(item.text, item.checked, divider, switchCell.id == item.id);
                 }
                 switchCell.setCheckBoxHidden(item.checkboxHidden);
-
                 switchCell.getCheckBox().setDrawIconType(item.intValue);
                 switchCell.getCheckBox().setColors(item.intValue == 0 ? Theme.key_switchTrack : Theme.key_fill_RedNormal,
                     Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
@@ -1294,7 +1291,6 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         }
     }
 
-
     public static class FullscreenCustomFrameLayout extends FrameLayout {
         private int minusHeight = 0;
         private boolean minusPadding;
@@ -1368,8 +1364,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(
-                    MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
             );
         }
     }
@@ -1388,5 +1384,4 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         if (sectionId < 0) return false;
         return reorderSections.get(sectionId).end == position;
     }
-
 }

@@ -16,13 +16,12 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
-
 
 public final class WallpaperMaskLoader implements NotificationCenter.NotificationCenterDelegate {
 
@@ -35,7 +34,6 @@ public final class WallpaperMaskLoader implements NotificationCenter.Notificatio
     private static class Job {
         final WallpaperMaskStore.Key key;
         final String slug;
-
         String wallpaperSlug;
         final ArrayList<Utilities.Callback<WallpaperBitmapHolder>> callbacks = new ArrayList<>();
         TLRPC.Document document;
@@ -65,20 +63,18 @@ public final class WallpaperMaskLoader implements NotificationCenter.Notificatio
         return instance;
     }
 
-
-    public static String getPatternName(TLRPC.WallPaper wallPaper) {
+    public static String getPatternName(TLGen_WallPaper wallPaper) {
         if (!TextUtils.isEmpty(wallPaper.slug)) {
             return wallPaper.slug;
         }
         return "id" + wallPaper.id;
     }
 
-    public static void load(int account, TLRPC.WallPaper wallPaper, Utilities.Callback<WallpaperBitmapHolder> callback) {
+    public static void load(int account, TLGen_WallPaper wallPaper, Utilities.Callback<WallpaperBitmapHolder> callback) {
         final String name = getPatternName(wallPaper);
         final boolean hasSlug = !TextUtils.isEmpty(wallPaper.slug);
         AndroidUtilities.runOnUIThread(() -> getInstance(account).loadInternal(name, hasSlug, wallPaper.document, wallPaper, callback));
     }
-
 
     public static void load(int account, String slug, @Nullable TLRPC.Document document, @Nullable Object parentObject, @Nullable Utilities.Callback<WallpaperBitmapHolder> callback) {
         AndroidUtilities.runOnUIThread(() -> getInstance(account).loadInternal(slug, true, document, parentObject, callback));
@@ -131,13 +127,13 @@ public final class WallpaperMaskLoader implements NotificationCenter.Notificatio
             return;
         }
         job.requestedBySlug = true;
-        final TL_account.getWallPaper req = new TL_account.getWallPaper();
-        final TLRPC.TL_inputWallPaperSlug inputWallPaper = new TLRPC.TL_inputWallPaperSlug();
+        final TLMethod_account_getWallPaper req = new TLMethod_account_getWallPaper();
+        final TLGen_InputWallPaper_inputWallPaperSlug inputWallPaper = new TLGen_InputWallPaper_inputWallPaperSlug();
         inputWallPaper.slug = job.slug;
         req.wallpaper = inputWallPaper;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (response instanceof TLRPC.TL_wallPaper && ((TLRPC.TL_wallPaper) response).document != null) {
-                final TLRPC.TL_wallPaper wallPaper = (TLRPC.TL_wallPaper) response;
+            if (response instanceof TLGen_WallPaper_wallPaper && ((TLGen_WallPaper_wallPaper) response).document != null) {
+                final TLGen_WallPaper_wallPaper wallPaper = (TLGen_WallPaper_wallPaper) response;
                 job.document = wallPaper.document;
                 job.parentObject = wallPaper;
                 loadDocument(job);
@@ -171,7 +167,6 @@ public final class WallpaperMaskLoader implements NotificationCenter.Notificatio
             AndroidUtilities.runOnUIThread(() -> finish(job, holder));
         });
     }
-
 
     private boolean isRejected(String slug) {
         final long time = getPreferences().getLong(REJECTED_PREFIX + slug, 0);
@@ -216,7 +211,6 @@ public final class WallpaperMaskLoader implements NotificationCenter.Notificatio
         if (id == NotificationCenter.fileLoaded) {
             rasterize(job, FileLoader.getInstance(account).getPathToAttach(job.document, true));
         } else {
-
             requestWallpaper(job);
         }
     }

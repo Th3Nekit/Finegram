@@ -1,8 +1,7 @@
-/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
-
 package org.telegram.utils.recorder.round;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.net.Uri;
 import android.os.Build;
@@ -18,19 +17,24 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.VideoPlayer;
+import org.telegram.utils.roundvideo.RoundVideoDualLayout;
+import org.telegram.utils.roundvideo.RoundVideoEffect;
+import org.telegram.utils.roundvideo.RoundVideoShapes;
+import org.telegram.utils.roundvideo.RoundVideoTimeline;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class RoundVideoSession {
 
     public enum OutputResolution {
-
         P480(480),
-
         P360(360);
 
         private final int size;
@@ -45,25 +49,18 @@ public final class RoundVideoSession {
     }
 
     public enum CameraResolution {
-
         HIGH,
-
         MEDIUM,
-
         LOW
     }
 
     public enum CameraFacing {
-
         FRONT,
-
         BACK
     }
 
     public enum FrameRate {
-
         FPS_30(30),
-
         FPS_60(60);
 
         private final int value;
@@ -78,50 +75,32 @@ public final class RoundVideoSession {
     }
 
     public enum State {
-
         IDLE,
-
         STARTING,
-
         RECORDING,
-
         PAUSING,
-
         PREVIEWING,
-
         RESUMING,
-
         FINISHING,
-
         COMPLETED,
-
         ERROR,
-
         RELEASED
     }
 
     public enum FlashType {
-
         NONE,
-
         TORCH,
-
         SCREEN
     }
 
     public enum OutputInvalidationReason {
-
         TRIMMED,
-
         AUDIO_REMOVED,
-
         CANCELLED,
-
         ERROR
     }
 
     public interface Listener {
-
         default void onStateChanged(@NonNull StateInfo stateInfo) {}
 
         default void onCameraCapabilitiesChanged(@NonNull CameraCapabilities capabilities) {}
@@ -131,6 +110,8 @@ public final class RoundVideoSession {
         default void onCameraSwitchCompleted(@NonNull CameraFacing facing) {}
 
         default void onCameraSwitchFirstFrame() {}
+
+        default void onLivePreviewFirstFrame() {}
 
         default void onPreviewReady(long durationMs, long trimStartMs, long trimEndMs) {}
 
@@ -146,7 +127,6 @@ public final class RoundVideoSession {
     }
 
     public interface OutputListener {
-
         default void onOutputStarted(long outputId, @NonNull File file) {}
 
         default void onBytesAvailable(
@@ -173,7 +153,6 @@ public final class RoundVideoSession {
     }
 
     public interface ScreenFlashController {
-
         void setScreenFlashEnabled(boolean enabled);
     }
 
@@ -189,6 +168,7 @@ public final class RoundVideoSession {
         private long maximumDurationMs = DEFAULT_MAXIMUM_DURATION_MS;
         private boolean compositionEnabled = true;
         private boolean appendOnlyOutput;
+        private boolean displayMetadata;
         private Listener listener;
         private OutputListener outputListener;
         private ScreenFlashController screenFlashController;
@@ -237,6 +217,12 @@ public final class RoundVideoSession {
             appendOnlyOutput = enabled;
             return this;
         }
+
+        public @NonNull Builder setDisplayMetadataEnabled(boolean enabled) {
+            displayMetadata = enabled;
+            return this;
+        }
+
         public @NonNull Builder setOutputDirectory(@NonNull File directory) {
             outputDirectory = directory;
             return this;
@@ -347,9 +333,7 @@ public final class RoundVideoSession {
         private final FrameRate requestedFrameRate;
         private final FrameRate activeFrameRate;
         private final FlashType flashType;
-        private final float minimumZoomRatio;
         private final float maximumZoomRatio;
-        private final float[] zoomShortcuts;
 
         private CameraCapabilities(
                 CameraFacing requestedFacing,
@@ -359,9 +343,7 @@ public final class RoundVideoSession {
                 FrameRate requestedFrameRate,
                 FrameRate activeFrameRate,
                 FlashType flashType,
-                float minimumZoomRatio,
-                float maximumZoomRatio,
-                float[] zoomShortcuts
+                float maximumZoomRatio
         ) {
             this.requestedFacing = requestedFacing;
             this.activeFacing = activeFacing;
@@ -370,9 +352,7 @@ public final class RoundVideoSession {
             this.requestedFrameRate = requestedFrameRate;
             this.activeFrameRate = activeFrameRate;
             this.flashType = flashType;
-            this.minimumZoomRatio = minimumZoomRatio;
             this.maximumZoomRatio = maximumZoomRatio;
-            this.zoomShortcuts = zoomShortcuts.clone();
         }
 
         public @NonNull CameraFacing getRequestedFacing() { return requestedFacing; }
@@ -389,13 +369,9 @@ public final class RoundVideoSession {
 
         public @NonNull FlashType getFlashType() { return flashType; }
 
-        public float getMinimumZoomRatio() { return minimumZoomRatio; }
-
-        public float[] getZoomShortcuts() { return zoomShortcuts.clone(); }
-
         public float getMaximumZoomRatio() { return maximumZoomRatio; }
 
-        public boolean isZoomSupported() { return maximumZoomRatio > minimumZoomRatio; }
+        public boolean isZoomSupported() { return maximumZoomRatio > 1f; }
     }
 
     public static final class Result {
@@ -404,20 +380,35 @@ public final class RoundVideoSession {
         private final long durationMs;
         private final boolean hasAudio;
         private final FrameRate frameRate;
+        private final int frameWidth;
+        private final int frameHeight;
+        private final TLGen_VideoMessageDisplayMetadata displayMetadata;
 
         private Result(
                 long outputId,
                 File file,
                 long durationMs,
                 boolean hasAudio,
-                FrameRate frameRate
+                FrameRate frameRate,
+                int frameWidth,
+                int frameHeight,
+                @Nullable TLGen_VideoMessageDisplayMetadata displayMetadata
         ) {
             this.outputId = outputId;
             this.file = file;
             this.durationMs = durationMs;
             this.hasAudio = hasAudio;
             this.frameRate = frameRate;
+            this.frameWidth = frameWidth;
+            this.frameHeight = frameHeight;
+            this.displayMetadata = displayMetadata;
         }
+
+        public int getFrameWidth() { return frameWidth; }
+
+        public int getFrameHeight() { return frameHeight; }
+
+        public @Nullable TLGen_VideoMessageDisplayMetadata getDisplayMetadata() { return displayMetadata; }
 
         public long getOutputId() { return outputId; }
 
@@ -431,11 +422,9 @@ public final class RoundVideoSession {
     }
 
     private static final long DEFAULT_MAXIMUM_DURATION_MS = 60_000L;
+    private static final int VIDEO_TIMESCALE = 90_000;
     private static final long MINIMUM_TRIM_DURATION_MS = 800L;
     private static final long PREVIEW_PROGRESS_DELAY_MS = 33L;
-    private static final long MAXIMUM_ROUND_FILE_SIZE = 11_500_000L;
-    private static final int RESERVED_AUDIO_BITRATE = 160_000;
-    private static final int MINIMUM_FITTED_BITRATE = 600_000;
 
     private final Context context;
     private final TextureView previewView;
@@ -453,6 +442,9 @@ public final class RoundVideoSession {
             runnable -> new Thread(runnable, "RoundVideoOutput")
     );
     private final RoundVideoCameraController cameraController;
+    private final RoundVideoDisplayState displayState = new RoundVideoDisplayState();
+    @Nullable
+    private final RoundVideoDisplayLog displayLog;
     private final RoundVideoDiagnostics diagnostics;
     private final OutputResolution outputResolution;
     private final int videoBitrate;
@@ -468,11 +460,11 @@ public final class RoundVideoSession {
     private CameraResolution activeCameraResolution;
     private FrameRate activeFrameRate;
     private FlashType flashType = FlashType.NONE;
-    private float minimumZoomRatio = 1f;
     private float maximumZoomRatio = 1f;
-    private float[] zoomShortcuts = {1f};
     private float zoomProgress;
     private boolean flashEnabled;
+    private boolean flashRestoreAfterSwitch;
+    private CameraFacing mainFacing;
     private boolean screenFlashEnabled;
     private boolean cameraSwitching;
     private boolean previewPlaying;
@@ -482,11 +474,14 @@ public final class RoundVideoSession {
     private boolean pauseAfterRecordingStarts;
     private boolean cameraStopPending;
     private boolean cleanupStarted;
-
     private boolean releaseAfterCompletion;
     private volatile boolean cancelRequested;
     private long recordedDurationMs;
     private long recordingStartedAtRealtimeMs;
+    private static final int MAX_KEYFRAMES = 48;
+    private final ArrayList<Bitmap> keyframes = new ArrayList<>();
+    private final ArrayList<Long> keyframeTimesUs = new ArrayList<>();
+    private long keyframeSpacingUs;
     private long trimStartMs;
     private long trimEndMs;
     private long nextOutputId = 1;
@@ -561,11 +556,16 @@ public final class RoundVideoSession {
                 diagnostics,
                 cameraCallback
         );
+        displayLog = builder.displayMetadata ? new RoundVideoDisplayLog() : null;
+        if (displayLog != null) {
+            cameraController.setDisplay(displayState, displayLog);
+        }
     }
 
     @MainThread
     public boolean start() {
         requireMainThread();
+        flushPendingPlayerRelease();
         if (state != State.IDLE) return false;
         try {
             diagnostics.log("start requested");
@@ -591,6 +591,15 @@ public final class RoundVideoSession {
         setState(State.PAUSING);
         cameraStopPending = cameraController.stopSegment();
         if (!cameraStopPending) fail(new IllegalStateException("Unable to stop the camera segment"));
+        return true;
+    }
+
+    @MainThread
+    public boolean pauseWhenRecordingStarts() {
+        requireMainThread();
+        if (state != State.STARTING && state != State.RESUMING) return false;
+        diagnostics.log("pause requested while starting: state=" + state);
+        pauseAfterRecordingStarts = true;
         return true;
     }
 
@@ -673,12 +682,87 @@ public final class RoundVideoSession {
                 + ", state=" + state);
         requestedFacing = facing;
         if (state == State.RECORDING || state == State.STARTING) {
-            suspendCameraEffects();
+            final boolean keepFlash = flashEnabled;
+            disableCameraEffects();
+            flashRestoreAfterSwitch = keepFlash && state == State.RECORDING;
             cameraSwitching = cameraController.setCameraFacing(facing);
         }
         notifyCapabilities();
         notifyState();
         return true;
+    }
+
+    @MainThread
+    public boolean isDualPipAvailable() {
+        return cameraController.isDualActive() && cameraController.isDualRecordable();
+    }
+
+    @MainThread
+    public boolean isDualRuledOut() {
+        return cameraController.isDualRuledOut();
+    }
+
+    public static boolean isDualRuledOutByDevice(@NonNull Context context) {
+        return RoundVideoCameraController.isDualRuledOutByDevice(context);
+    }
+
+    @MainThread
+    public void setDualPip(boolean on, float cx, float cy, float radius, float alpha, float swap) {
+        cameraController.setDualPip(on, cx, cy, radius, alpha, swap);
+    }
+
+    public boolean isPipCutShown() {
+        return cameraController.isPipCutShown();
+    }
+
+    @MainThread
+    public void setDualSwapTimeline(float from, float to, long startUptimeMs) {
+        cameraController.setDualSwapTimeline(from, to, startUptimeMs);
+    }
+
+    @MainThread
+    public void setDisplayShape(int shape) {
+        displayState.shape = shape;
+    }
+
+    @MainThread
+    public void setDisplayDual(boolean dual, boolean swapped) {
+        displayState.layout = (dual ? RoundVideoDisplayState.DUAL : 0) | (swapped ? RoundVideoDisplayState.SWAPPED : 0);
+    }
+
+    @MainThread
+    public void setDisplayPipCorner(int corner) {
+        displayState.corner = corner;
+    }
+
+    @MainThread
+    public void setDisplayPipDrag(boolean dragging, float x, float y) {
+        displayState.pipX = x;
+        displayState.pipY = y;
+        displayState.dragging = dragging;
+    }
+
+    @MainThread
+    public void armFlip() {
+        cameraController.armFlip();
+    }
+
+    @MainThread
+    public void setShapeRadii(@Nullable float[] radii) {
+        cameraController.setShapeRadii(radii);
+    }
+
+    @MainThread
+    public void setWindowFrameCost(long costNs) {
+        cameraController.setWindowFrameCost(costNs);
+    }
+
+    public boolean isShapeTurning() {
+        return cameraController.isShapeTurning();
+    }
+
+    public void setPreviewShapeByView(boolean byView) {
+        cameraController.setPreviewShapeByView(byView);
     }
 
     @MainThread
@@ -690,32 +774,54 @@ public final class RoundVideoSession {
     }
 
     @MainThread
-    public boolean focusToPoint(float x, float y) {
-        requireMainThread();
-        return state == State.RECORDING && !cameraSwitching && cameraController.focusToPoint(x, y);
-    }
-
-    @MainThread
-    public boolean mapPreviewPoint(float x, float y, float[] out) {
-        requireMainThread();
-        return state == State.RECORDING && !cameraSwitching && cameraController.mapPreviewPoint(x, y, out);
-    }
-
-    @MainThread
     public boolean setFlashEnabled(boolean enabled) {
         requireMainThread();
         if (state != State.RECORDING || cameraSwitching || flashType == FlashType.NONE) return false;
         flashEnabled = enabled;
-        applyCameraFlash();
+        applyFlash();
         notifyState();
         return true;
     }
 
-    private void applyCameraFlash() {
-        final boolean enabled = flashEnabled && state == State.RECORDING
-                && !cameraSwitching && activeFacing == requestedFacing;
-        setScreenFlashEnabled(enabled && flashType == FlashType.SCREEN);
-        cameraController.setTorchEnabled(enabled && flashType == FlashType.TORCH);
+    @MainThread
+    public void setMainFacing(@Nullable CameraFacing facing) {
+        requireMainThread();
+        if (mainFacing == facing) return;
+        mainFacing = facing;
+        if (activeFacing == null) return;
+        updateFlashType();
+        notifyCapabilities();
+        if (flashEnabled && state == State.RECORDING && !cameraSwitching) {
+            if (flashType == FlashType.NONE) flashEnabled = false;
+            applyFlash();
+            notifyState();
+        }
+    }
+
+    private CameraFacing flashFacing() {
+        return mainFacing != null && cameraController.isDualActive() ? mainFacing : activeFacing;
+    }
+
+    private void updateFlashType() {
+        final CameraFacing target = flashFacing();
+        if (target == CameraFacing.FRONT) {
+            flashType = screenFlashController == null ? FlashType.NONE : FlashType.SCREEN;
+        } else if (target == activeFacing) {
+            flashType = activeTorchAvailable ? FlashType.TORCH : FlashType.NONE;
+        } else {
+            flashType = FlashType.TORCH;
+        }
+    }
+
+    private boolean activeTorchAvailable;
+
+    private void applyFlash() {
+        final CameraFacing target = flashFacing();
+        final boolean on = flashEnabled && flashType != FlashType.NONE;
+        diagnostics.log("flash applied: enabled=" + on + ", target=" + target + ", active=" + activeFacing + ", type=" + flashType);
+        setScreenFlashEnabled(on && target == CameraFacing.FRONT);
+        cameraController.setTorchEnabled(on && target == CameraFacing.BACK && target == activeFacing);
+        cameraController.setStandbyTorchEnabled(on && target == CameraFacing.BACK && target != activeFacing);
     }
 
     @MainThread
@@ -736,7 +842,7 @@ public final class RoundVideoSession {
             cameraStopPending = cameraController.stopSegment();
             if (!cameraStopPending) fail(new IllegalStateException("Unable to stop the camera segment"));
         } else {
-            releasePlayer();
+            releasePlayerLater();
             setState(State.FINISHING);
             finishFromPreview(includeAudio);
         }
@@ -748,11 +854,9 @@ public final class RoundVideoSession {
         requireMainThread();
         if (state == State.RELEASED || state == State.COMPLETED) return false;
         diagnostics.log("cancel requested: state=" + state);
-
-
         cancelOutput(OutputInvalidationReason.CANCELLED, true);
         disableCameraEffects();
-        releasePlayer();
+        releasePlayerLater();
         setState(State.RELEASED);
         if (cameraStopPending || cameraController.stopSegment()) {
             cameraStopPending = true;
@@ -763,12 +867,11 @@ public final class RoundVideoSession {
         return true;
     }
 
-
     @MainThread
     public void release() {
         requireMainThread();
         if (state == State.RELEASED) {
-            if (!cleanupStarted && !cameraStopPending) finishCancellation();
+            if (!cleanupStarted) finishCancellation();
             return;
         }
         if (state == State.FINISHING) {
@@ -862,8 +965,18 @@ public final class RoundVideoSession {
                 }
 
                 @Override
+                public void onLivePreviewFirstFrame() {
+                    mainHandler.post(listener::onLivePreviewFirstFrame);
+                }
+
+                @Override
                 public void onRecordingStopped() {
                     mainHandler.post(RoundVideoSession.this::handleRecordingStopped);
+                }
+
+                @Override
+                public void onKeyframe(long timelineUs, @NonNull Bitmap bitmap) {
+                    mainHandler.post(() -> addKeyframe(timelineUs, bitmap));
                 }
 
                 @Override
@@ -873,7 +986,7 @@ public final class RoundVideoSession {
 
                 @Override
                 public void onError(@NonNull Exception error) {
-                    mainHandler.post(() -> fail(error));
+                    mainHandler.post(() -> handleSegmentError(error));
                 }
             };
 
@@ -885,14 +998,9 @@ public final class RoundVideoSession {
         activeFacing = info.facing;
         activeCameraResolution = info.cameraResolution;
         activeFrameRate = info.frameRate;
-        minimumZoomRatio = info.minimumZoomRatio;
         maximumZoomRatio = info.maximumZoomRatio;
-        zoomShortcuts = info.zoomShortcuts.clone();
-        zoomProgress = com.th3nekit.finegram.camera.RoundVideoZoom.progress(
-                1f, minimumZoomRatio, maximumZoomRatio);
-        flashType = info.facing == CameraFacing.FRONT
-                ? screenFlashController == null ? FlashType.NONE : FlashType.SCREEN
-                : info.torchAvailable ? FlashType.TORCH : FlashType.NONE;
+        activeTorchAvailable = info.torchAvailable;
+        updateFlashType();
         notifyCapabilities();
         diagnostics.log("camera configured: facing=" + info.facing
                 + ", mode=" + info.cameraResolution
@@ -903,8 +1011,11 @@ public final class RoundVideoSession {
                 + ", switch=" + cameraSwitch);
         if (cameraSwitch || cameraSwitching) {
             cameraSwitching = false;
-            if (flashType == FlashType.NONE) flashEnabled = false;
-            applyCameraFlash();
+            if (flashRestoreAfterSwitch && state == State.RECORDING && flashType != FlashType.NONE) {
+                flashEnabled = true;
+                applyFlash();
+            }
+            flashRestoreAfterSwitch = false;
             listener.onCameraSwitchCompleted(info.facing);
             notifyState();
         }
@@ -924,7 +1035,6 @@ public final class RoundVideoSession {
         }
     }
 
-
     private void handleSegmentInterrupted(@NonNull Exception error) {
         diagnostics.error("recording segment interrupted in state=" + state, error);
         if (state == State.RECORDING) {
@@ -934,8 +1044,30 @@ public final class RoundVideoSession {
         }
     }
 
+    private void handleSegmentError(@NonNull Exception error) {
+        if (state == State.RECORDING) {
+            diagnostics.error("recording segment failed", error);
+            segmentFailed = true;
+            pauseRecording();
+        } else if (state == State.STARTING && recordedDurationMs > 0) {
+            diagnostics.error("resumed segment failed to start", error);
+            segmentFailed = true;
+            pauseAfterRecordingStarts = false;
+            setState(State.PAUSING);
+            cameraStopPending = cameraController.stopSegment();
+            if (!cameraStopPending) createPreviewSnapshot();
+        } else if (state == State.PAUSING && segmentFailed) {
+            diagnostics.error("error while the failed segment stops", error);
+        } else {
+            fail(error);
+        }
+    }
+
+    private boolean segmentFailed;
+
     private void handleRecordingStopped() {
         cameraStopPending = false;
+        segmentFailed = false;
         diagnostics.log("recording segment stopped: state=" + state
                 + ", retainedDurationMs=" + recordedDurationMs);
         if (cancelAfterCameraStops) {
@@ -989,6 +1121,11 @@ public final class RoundVideoSession {
         previewView.setTransform(identityPreviewTransform);
         player = VideoPlayer.withSteadyPositionUpdates(new ExoPlayer.Builder(context)).build();
         player.setVideoTextureView(previewView);
+        final RoundVideoTimeline timeline = previewTimeline();
+        previewComposed = timeline != null;
+        if (previewComposed) {
+            player.setVideoEffects(Collections.singletonList(new RoundVideoEffect(timeline, 0, false)));
+        }
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(previewFile)));
         player.setRepeatMode(Player.REPEAT_MODE_OFF);
         player.setVolume(1f);
@@ -1002,6 +1139,23 @@ public final class RoundVideoSession {
         playPreview();
     }
 
+    private boolean previewComposed;
+
+    @MainThread
+    public boolean isPreviewComposed() {
+        return previewComposed && state == State.PREVIEWING;
+    }
+
+    @Nullable
+    private RoundVideoTimeline previewTimeline() {
+        if (displayLog == null) {
+            return null;
+        }
+        final int frameWidth = writer.getFrameWidth();
+        final int frameHeight = writer.getFrameHeight();
+        return RoundVideoTimeline.compile(displayLog.build(VIDEO_TIMESCALE, frameWidth, frameHeight), frameWidth, frameHeight, VIDEO_TIMESCALE);
+    }
+
     private final Player.Listener playerListener = new Player.Listener() {
         @Override
         public void onRenderedFirstFrame() {
@@ -1011,7 +1165,13 @@ public final class RoundVideoSession {
         @Override
         public void onPlayerError(@NonNull PlaybackException error) {
             diagnostics.log("preview player error: code=" + error.errorCode);
-            fail(error);
+            if (state != State.PREVIEWING) {
+                fail(error);
+                return;
+            }
+            releasePlayer();
+            listener.onPreviewPlaybackChanged(false);
+            notifyState();
         }
 
         @Override
@@ -1051,6 +1211,7 @@ public final class RoundVideoSession {
             try {
                 ensureNotCancelled();
                 long retainedDuration = recordedDurationMs;
+                long keptStartMs = 0;
                 if (trimChanged) {
                     oldWriter.closeForReplacement();
                     ensureNotCancelled();
@@ -1067,6 +1228,10 @@ public final class RoundVideoSession {
                             encoderConfig(oldWriter)
                     );
                     retainedDuration = result.durationMs;
+                    keptStartMs = result.startMs;
+                    if (displayLog != null) {
+                        displayLog.keepRange(result.startMs * 1000L, trimEndMs * 1000L);
+                    }
                     diagnostics.log("resume trim remux completed: requested="
                             + trimStartMs + ".." + trimEndMs
                             + ", actualStartMs=" + result.startMs
@@ -1078,12 +1243,14 @@ public final class RoundVideoSession {
                 ensureNotCancelled();
                 previewFile = null;
                 long finalRetainedDuration = retainedDuration;
+                final long finalKeptStartMs = keptStartMs;
                 if (!trimChanged) {
                     diagnostics.log("resume prepared without remux: retainedDurationMs="
                             + retainedDuration + ", elapsedMs=" + elapsedMs(rebuildStartedNs));
                 }
                 mainHandler.post(() -> {
                     if (state != State.RESUMING) return;
+                    if (trimChanged) trimKeyframes(finalKeptStartMs, finalKeptStartMs + finalRetainedDuration, finalKeptStartMs);
                     recordedDurationMs = finalRetainedDuration;
                     previewSourceDurationMs = 0;
                     trimStartMs = 0;
@@ -1117,21 +1284,18 @@ public final class RoundVideoSession {
                         + ", elapsedMs=" + elapsedMs(finishStartedNs));
                 ensureNotCancelled();
                 boolean exceedsLimit = actualDurationMs > maximumDurationMs;
-                boolean exceedsSize = fittedBitrate(currentWriter.getFile(), actualDurationMs,
-                        0, Math.min(maximumDurationMs, actualDurationMs)) > 0;
-                if (includeAudio && !exceedsLimit && !exceedsSize) {
+                if (includeAudio && !exceedsLimit) {
                     completeOutput(currentGeneration, currentWriter.getFile(), actualDurationMs, true);
                 } else {
                     File source = currentWriter.getFile();
                     try {
                         replaceWithFinalRange(
                                 source,
-                                actualDurationMs,
-                                currentWriter.getEncoderFrameRate(),
+                                currentWriter,
                                 0,
                                 Math.min(maximumDurationMs, actualDurationMs),
                                 includeAudio,
-                                exceedsLimit || exceedsSize
+                                exceedsLimit
                                         ? OutputInvalidationReason.TRIMMED
                                         : OutputInvalidationReason.AUDIO_REMOVED
                         );
@@ -1146,19 +1310,11 @@ public final class RoundVideoSession {
     }
 
     private void finishFromPreview(boolean includeAudio) {
-        final boolean trimChanged = isTrimChanged();
-        final long rangeStartMs = trimStartMs;
-        final long rangeEndMs = trimEndMs;
-        final long sourceDurationMs = previewSourceDurationMs > 0
-                ? previewSourceDurationMs
-                : recordedDurationMs;
-        final File source = previewFile;
-        final boolean exceedsSize = source != null
-                && fittedBitrate(source, sourceDurationMs, rangeStartMs, rangeEndMs) > 0;
-        final boolean replace = trimChanged || !includeAudio || exceedsSize;
-        final OutputInvalidationReason reason = trimChanged || exceedsSize
+        final boolean replace = isTrimChanged() || !includeAudio;
+        final OutputInvalidationReason reason = isTrimChanged()
                 ? OutputInvalidationReason.TRIMMED
                 : OutputInvalidationReason.AUDIO_REMOVED;
+        final File source = previewFile;
         final RoundVideoMp4Writer currentWriter = writer;
         final OutputGeneration currentGeneration = outputGeneration;
         fileExecutor.execute(() -> {
@@ -1172,10 +1328,9 @@ public final class RoundVideoSession {
                 if (replace) {
                     replaceWithFinalRange(
                             source,
-                            sourceDurationMs,
-                            currentWriter.getEncoderFrameRate(),
-                            rangeStartMs,
-                            rangeEndMs,
+                            currentWriter,
+                            trimStartMs,
+                            trimEndMs,
                             includeAudio,
                             reason
                     );
@@ -1183,7 +1338,9 @@ public final class RoundVideoSession {
                     completeOutput(
                             currentGeneration,
                             currentWriter.getFile(),
-                            sourceDurationMs,
+                            previewSourceDurationMs > 0
+                                    ? previewSourceDurationMs
+                                    : recordedDurationMs,
                             true
                     );
                 }
@@ -1199,51 +1356,11 @@ public final class RoundVideoSession {
 
     private void replaceWithFinalRange(
             @NonNull File source,
-            long sourceDurationMs,
-            int sourceEncoderFrameRate,
+            @NonNull RoundVideoMp4Writer sourceWriter,
             long startMs,
             long endMs,
             boolean includeAudio,
             @NonNull OutputInvalidationReason reason
-    ) throws IOException {
-        int fittedBitrate = fittedBitrate(source, sourceDurationMs, startMs, endMs);
-        if (fittedBitrate > 0) {
-            try {
-                writeFinalRange(source, sourceEncoderFrameRate, startMs, endMs,
-                        includeAudio, reason, fittedBitrate);
-                return;
-            } catch (IOException e) {
-                ensureNotCancelled();
-                diagnostics.error("size limited re-encoding failed", e);
-                RoundVideoMp4Writer failedWriter = writer;
-                try {
-                    failedWriter.closeForReplacement();
-                } catch (IOException ignore) {
-                }
-                RoundVideoRemuxer.erase(failedWriter.getFile());
-            }
-        }
-        writeFinalRange(source, sourceEncoderFrameRate, startMs, endMs, includeAudio, reason, 0);
-    }
-
-    private int fittedBitrate(@NonNull File source, long sourceDurationMs, long startMs, long endMs) {
-        long rangeMs = endMs - startMs;
-        if (appendOnlyOutput || sourceDurationMs <= 0 || rangeMs <= 0) return 0;
-        double share = Math.min(1.0, rangeMs / (double) sourceDurationMs);
-        if (source.length() * share <= MAXIMUM_ROUND_FILE_SIZE) return 0;
-        long total = MAXIMUM_ROUND_FILE_SIZE * 8L * 1000L / rangeMs;
-        long video = (long) (total * 0.9) - RESERVED_AUDIO_BITRATE;
-        return (int) Math.max(MINIMUM_FITTED_BITRATE, Math.min(videoBitrate, video));
-    }
-
-    private void writeFinalRange(
-            @NonNull File source,
-            int sourceEncoderFrameRate,
-            long startMs,
-            long endMs,
-            boolean includeAudio,
-            @NonNull OutputInvalidationReason reason,
-            int fittedBitrate
     ) throws IOException {
         long remuxStartedNs = System.nanoTime();
         diagnostics.log("final range remux started: range=" + startMs + ".." + endMs
@@ -1259,9 +1376,12 @@ public final class RoundVideoSession {
                 startMs,
                 endMs,
                 includeAudio,
-                encoderConfig(sourceEncoderFrameRate, fittedBitrate)
+                encoderConfig(sourceWriter)
         );
         writer.finish();
+        if (displayLog != null) {
+            displayLog.keepRange(result.startMs * 1000L, endMs * 1000L);
+        }
         long outputDurationMs = writer.getDurationMs();
         diagnostics.log("final range remux completed: durationMs=" + outputDurationMs
                 + ", requestedDurationMs=" + (endMs - startMs)
@@ -1275,19 +1395,18 @@ public final class RoundVideoSession {
 
     @NonNull
     private RoundVideoRemuxer.EncoderConfig encoderConfig(@NonNull RoundVideoMp4Writer sourceWriter) {
-        return encoderConfig(sourceWriter.getEncoderFrameRate(), 0);
+        return encoderConfig(sourceWriter.getEncoderFrameRate(), sourceWriter.getFrameWidth(), sourceWriter.getFrameHeight());
     }
 
-
     @NonNull
-    private RoundVideoRemuxer.EncoderConfig encoderConfig(int sourceEncoderFrameRate, int fittedBitrate) {
+    private RoundVideoRemuxer.EncoderConfig encoderConfig(int sourceEncoderFrameRate, int frameWidth, int frameHeight) {
         return new RoundVideoRemuxer.EncoderConfig(
-                outputResolution.getSize(),
-                fittedBitrate > 0 ? fittedBitrate : videoBitrate,
+                frameWidth,
+                frameHeight,
+                frameHeight > outputResolution.getSize() ? videoBitrate * 3 / 2 : videoBitrate,
                 sourceEncoderFrameRate > 0
                         ? sourceEncoderFrameRate
-                        : requestedFrameRate.getValue(),
-                fittedBitrate > 0
+                        : requestedFrameRate.getValue()
         );
     }
 
@@ -1297,6 +1416,9 @@ public final class RoundVideoSession {
             long durationMs,
             boolean hasAudio
     ) {
+        final int frameWidth = writer.getFrameWidth();
+        final int frameHeight = writer.getFrameHeight();
+        final TLGen_VideoMessageDisplayMetadata metadata = displayLog == null ? null : displayLog.build(VIDEO_TIMESCALE, frameWidth, frameHeight);
         outputExecutor.execute(() -> {
             synchronized (outputLock) {
                 if (cancelRequested || generation.invalidated || generation.completed) return;
@@ -1322,7 +1444,10 @@ public final class RoundVideoSession {
                         file,
                         durationMs,
                         hasAudio,
-                        activeFrameRate == null ? FrameRate.FPS_30 : activeFrameRate
+                        activeFrameRate == null ? FrameRate.FPS_30 : activeFrameRate,
+                        frameWidth,
+                        frameHeight,
+                        metadata
                 ));
                 if (releaseAfterCompletion) release();
             });
@@ -1365,6 +1490,10 @@ public final class RoundVideoSession {
                         }
                     }
             );
+            if (displayLog != null) {
+                displayLog.startFile();
+                writer.setDisplayLog(displayLog);
+            }
             diagnostics.log("output generation started: id=" + generation.id
                     + ", includeAudio=" + includeAudio
                     + ", file=" + file.getName());
@@ -1428,22 +1557,17 @@ public final class RoundVideoSession {
                 requestedFrameRate,
                 activeFrameRate,
                 flashType,
-                minimumZoomRatio,
-                maximumZoomRatio,
-                zoomShortcuts
+                maximumZoomRatio
         ));
     }
 
     private void disableCameraEffects() {
+        zoomProgress = 0f;
         flashEnabled = false;
-        suspendCameraEffects();
-    }
-
-    private void suspendCameraEffects() {
-        zoomProgress = com.th3nekit.finegram.camera.RoundVideoZoom.progress(
-                1f, minimumZoomRatio, maximumZoomRatio);
-        cameraController.setZoom(zoomProgress);
+        cameraController.setZoom(0f);
+        flashRestoreAfterSwitch = false;
         cameraController.setTorchEnabled(false);
+        cameraController.setStandbyTorchEnabled(false);
         setScreenFlashEnabled(false);
     }
 
@@ -1451,6 +1575,36 @@ public final class RoundVideoSession {
         if (screenFlashEnabled == enabled) return;
         screenFlashEnabled = enabled;
         if (screenFlashController != null) screenFlashController.setScreenFlashEnabled(enabled);
+    }
+
+    private void releasePlayerLater() {
+        mainHandler.removeCallbacks(previewProgressRunnable);
+        previewPlaying = false;
+        final ExoPlayer p = player;
+        if (p == null) return;
+        player = null;
+        p.removeListener(playerListener);
+        p.pause();
+        final TextureView view = previewView;
+        final Runnable release = new Runnable() {
+            @Override
+            public void run() {
+                view.removeCallbacks(this);
+                if (pendingPlayerRelease == this) pendingPlayerRelease = null;
+                p.clearVideoTextureView(view);
+                p.release();
+            }
+        };
+        flushPendingPlayerRelease();
+        pendingPlayerRelease = release;
+        view.postDelayed(release, 1500);
+    }
+
+    private static Runnable pendingPlayerRelease;
+
+    static void flushPendingPlayerRelease() {
+        final Runnable r = pendingPlayerRelease;
+        if (r != null) r.run();
     }
 
     private void releasePlayer() {
@@ -1470,6 +1624,71 @@ public final class RoundVideoSession {
         return sourceDurationMs > maximumDurationMs
                 || trimStartMs > 0
                 || trimEndMs + 10 < sourceDurationMs;
+    }
+
+    private void addKeyframe(long timeUs, @NonNull Bitmap bitmap) {
+        final int last = keyframeTimesUs.size() - 1;
+        if (cleanupStarted || isTerminalState()
+                || last >= 0 && timeUs < keyframeTimesUs.get(last) + keyframeSpacingUs) {
+            bitmap.recycle();
+            return;
+        }
+        keyframes.add(bitmap);
+        keyframeTimesUs.add(timeUs);
+        if (keyframes.size() > MAX_KEYFRAMES) {
+            for (int i = keyframes.size() - 1; i >= 0; i--) {
+                if (i % 2 == 1) {
+                    keyframes.remove(i).recycle();
+                    keyframeTimesUs.remove(i);
+                }
+            }
+            keyframeSpacingUs = keyframeSpacingUs == 0 ? 500_000L : keyframeSpacingUs * 2;
+        }
+    }
+
+    private void trimKeyframes(long startMs, long endMs, long shiftMs) {
+        for (int i = keyframes.size() - 1; i >= 0; i--) {
+            final long t = keyframeTimesUs.get(i);
+            if (t < startMs * 1000L || t > endMs * 1000L) {
+                keyframes.remove(i).recycle();
+                keyframeTimesUs.remove(i);
+            } else {
+                keyframeTimesUs.set(i, Math.max(0, t - shiftMs * 1000L));
+            }
+        }
+    }
+
+    private void clearKeyframes() {
+        for (Bitmap bitmap : keyframes) bitmap.recycle();
+        keyframes.clear();
+        keyframeTimesUs.clear();
+        keyframeSpacingUs = 0;
+    }
+
+    @MainThread
+    public @NonNull ArrayList<Bitmap> getPreviewKeyframes(long durationMs) {
+        requireMainThread();
+        final ArrayList<Bitmap> result = new ArrayList<>();
+        final int count = keyframes.size();
+        if (count == 0 || durationMs <= 0) return result;
+        final Bitmap[] copies = new Bitmap[count];
+        int k = 0;
+        for (int i = 0; i < count; i++) {
+            final long t = durationMs * 1000L * i / count;
+            while (k + 1 < count && Math.abs(keyframeTimesUs.get(k + 1) - t) <= Math.abs(keyframeTimesUs.get(k) - t)) k++;
+            if (copies[k] == null) {
+                final Bitmap source = keyframes.get(k);
+                copies[k] = source.isRecycled() ? null : source.copy(Bitmap.Config.ARGB_8888, false);
+                if (copies[k] == null) {
+                    for (Bitmap b : copies) if (b != null) b.recycle();
+                    result.clear();
+                    return result;
+                }
+                copies[k].setHasAlpha(false);
+            }
+            result.add(copies[k]);
+        }
+        return result;
     }
 
     private boolean isTerminalState() {
@@ -1527,6 +1746,7 @@ public final class RoundVideoSession {
 
     private void shutdownExecutors() {
         mainHandler.removeCallbacksAndMessages(null);
+        clearKeyframes();
         fileExecutor.shutdown();
         outputExecutor.shutdown();
     }

@@ -10,7 +10,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -89,12 +89,12 @@ public final class FGDeletedKeeper {
             if (dialogId == UserConfig.getInstance(account).getClientUserId()) return true;
 
             if (dialogId > 0) {
-                final TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
+                final TLGen_User user = MessagesController.getInstance(account).getUser(dialogId);
                 if (user != null && user.bot && !FinegramPrivacyConfig.INSTANCE.getSaveDeletedFromBots()) {
                     return true;
                 }
             } else if (!FinegramPrivacyConfig.INSTANCE.getSaveDeletedFromChannels()) {
-                final TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+                final TLGen_Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
                 if (chat != null && ChatObject.isChannelAndNotMegaGroup(chat)) {
                     return true;
                 }

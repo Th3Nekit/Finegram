@@ -5,6 +5,7 @@ import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.SQLite.SQLitePreparedStatement;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -173,10 +174,10 @@ public class DatabaseMigrationHelper {
                 long chatId = cursor.intValue(0);
                 NativeByteBuffer data = cursor.byteBufferValue(1);
                 if (data != null) {
-                    TLRPC.ChatParticipants participants = TLRPC.ChatParticipants.TLdeserialize(data, data.readInt32(false), false);
+                    TLGen_ChatParticipants participants = TLGen_ChatParticipants.TLdeserialize(data, data.readInt32(false), false);
                     data.reuse();
                     if (participants != null) {
-                        TLRPC.TL_chatFull chatFull = new TLRPC.TL_chatFull();
+                        TLGen_ChatFull_chatFull chatFull = new TLGen_ChatFull_chatFull();
                         chatFull.id = chatId;
                         chatFull.chat_photo = new TLRPC.TL_photoEmpty();
                         chatFull.notify_settings = new TLRPC.TL_peerNotifySettingsEmpty_layer77();
@@ -1090,7 +1091,6 @@ public class DatabaseMigrationHelper {
             version = 96;
         }
 
-
         if (version == 96) {
             database.executeFast("CREATE TABLE IF NOT EXISTS premium_promo(data BLOB, date INTEGER);").stepThis().dispose();
             database.executeFast("UPDATE stickers_v2 SET date = 0");
@@ -1238,8 +1238,6 @@ public class DatabaseMigrationHelper {
         }
 
         if (version == 113) {
-
-
             messagesStorage.reset();
             database.executeFast("PRAGMA user_version = 114").stepThis().dispose();
             version = 114;
@@ -1387,7 +1385,6 @@ public class DatabaseMigrationHelper {
         }
 
         if (version == 135) {
-
             if (ApplicationLoader.isAndroidTestEnvironment()) {
                 database.executeFast("DROP TABLE stickersets").stepThis().dispose();
             }
@@ -1439,7 +1436,6 @@ public class DatabaseMigrationHelper {
         }
 
         if (version == 144) {
-
 
             database.executeFast("PRAGMA user_version = 145").stepThis().dispose();
             version = 145;
@@ -1649,7 +1645,6 @@ public class DatabaseMigrationHelper {
             database.executeFast("CREATE INDEX IF NOT EXISTS flags_idx_4_saved_dialogs ON saved_dialogs(flags);").stepThis().dispose();
             database.executeFast("CREATE INDEX IF NOT EXISTS flags_idx_4_dialogs ON dialogs(flags);").stepThis().dispose();
 
-
             database.executeFast("DROP INDEX IF EXISTS uid_end_messages_holes;").stepThis().dispose();
             database.executeFast("DROP INDEX IF EXISTS date_idx_dialogs;").stepThis().dispose();
             database.executeFast("DROP INDEX IF EXISTS last_mid_idx_dialogs;").stepThis().dispose();
@@ -1701,8 +1696,6 @@ public class DatabaseMigrationHelper {
             version = 180;
         }
         if (version == 180) {
-
-
             if (hasColumn(database, "widget_state", "height")) {
                 database.executeFast("DROP TABLE widget_state").stepThis().dispose();
             }
@@ -1720,8 +1713,6 @@ public class DatabaseMigrationHelper {
             version = 182;
         }
         if (version == 182) {
-
-
             executeTimed(database, "CREATE INDEX IF NOT EXISTS folder_pinned_date_idx_dialogs ON dialogs(folder_id, pinned, date);");
             database.executeFast("PRAGMA user_version = 183").stepThis().dispose();
             version = 183;
@@ -1744,10 +1735,19 @@ public class DatabaseMigrationHelper {
             database.executeFast("PRAGMA user_version = 186").stepThis().dispose();
             version = 186;
         }
+        if (version == 186) {
+            MessagesStorage.createVideoCaptions(database);
+            database.executeFast("PRAGMA user_version = 187").stepThis().dispose();
+            version = 187;
+        }
+        if (version == 187) {
+            database.executeFast("CREATE TABLE IF NOT EXISTS star_gift_attributes(id INTEGER PRIMARY KEY, data BLOB, hash INTEGER);").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 188").stepThis().dispose();
+            version = 188;
+        }
 
         return version;
     }
-
 
     private static void executeTimed(SQLiteDatabase database, String sql) throws Exception {
         final long start = System.currentTimeMillis();
@@ -1776,7 +1776,6 @@ public class DatabaseMigrationHelper {
             FileLog.e(e);
         }
     }
-
 
     public static boolean recoverDatabase(File oldDatabaseFile, File oldDatabaseWall, File oldDatabaseShm, int currentAccount) {
         File filesDir = ApplicationLoader.getFilesDirFixed();
@@ -1836,7 +1835,6 @@ public class DatabaseMigrationHelper {
             excludeTables.add("dialog_filter_ep");
             excludeTables.add("dialog_filter_pin_v2");
 
-
             for (int i = 0; i < MessagesStorage.DATABASE_TABLES.length; i++) {
                 String tableName = MessagesStorage.DATABASE_TABLES[i];
                 if (excludeTables.contains(tableName)) {
@@ -1856,7 +1854,6 @@ public class DatabaseMigrationHelper {
                 }
             }
             cursor.dispose();
-
 
             for (int i = 0; i < encryptedDialogs.size(); i++) {
                 long dialogId = encryptedDialogs.get(i);

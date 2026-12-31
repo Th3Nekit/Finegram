@@ -7,6 +7,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -51,9 +52,9 @@ final class FinegramGhostAttentionSync {
             return;
         }
         MessagesController controller = MessagesController.getInstance(account);
-        TLObject request;
+        org.telegram.tgnet.TLMethod<?> request;
         if (reactions) {
-            TLRPC.TL_messages_getUnreadReactions req = new TLRPC.TL_messages_getUnreadReactions();
+            TLMethod_messages_getUnreadReactions req = new TLMethod_messages_getUnreadReactions();
             req.peer = controller.getInputPeer(dialogId);
             req.limit = 100;
             req.offset_id = offsetId;
@@ -70,7 +71,7 @@ final class FinegramGhostAttentionSync {
                 finish(null);
                 return;
             }
-            TLRPC.TL_messages_getUnreadMentions req = new TLRPC.TL_messages_getUnreadMentions();
+            TLMethod_messages_getUnreadMentions req = new TLMethod_messages_getUnreadMentions();
             req.peer = controller.getInputPeer(dialogId);
             req.limit = 100;
             req.offset_id = offsetId;
@@ -87,11 +88,11 @@ final class FinegramGhostAttentionSync {
                         finish(null);
                         return;
                     }
-                    if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+                    if (error != null || !(response instanceof TLGen_messages_Messages)) {
                         finish(null);
                         return;
                     }
-                    TLRPC.messages_Messages result = (TLRPC.messages_Messages) response;
+                    TLGen_messages_Messages result = (TLGen_messages_Messages) response;
                     int nextOffset = offsetId;
                     int previousSize = ids.size();
                     for (TLRPC.Message message : result.messages) {

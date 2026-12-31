@@ -13,6 +13,7 @@ import com.th3nekit.finegram.core.FinegramLogger
 import com.th3nekit.finegram.plugins.api.PluginEvents
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 
 object FGPluginsDispatcher {
 
@@ -135,7 +136,7 @@ object FGPluginsDispatcher {
     @JvmStatic
     fun onSendRequestHooked(account: Int, request: TLObject?): Verdict {
         if (request == null || !namesActive && dexListeners.isEmpty()) return Verdict.PASS
-        val name = request.javaClass.simpleName
+        val name = FGTlNames.simpleName(request.javaClass)
         var cancel = false
 
         for (listener in dexSubscribers()) {
@@ -167,7 +168,7 @@ object FGPluginsDispatcher {
     @JvmStatic
     fun onRequestResponse(account: Int, request: TLObject?, response: TLObject?, error: TLRPC.TL_error?) {
         if (request == null || !namesActive && dexListeners.isEmpty()) return
-        val name = request.javaClass.simpleName
+        val name = FGTlNames.simpleName(request.javaClass)
 
         for (listener in dexSubscribers()) {
             try {
@@ -200,7 +201,7 @@ object FGPluginsDispatcher {
     fun onAppStop() = onAppEvent("app_stop")
 
     @JvmStatic
-    fun onUpdates(account: Int, updates: MutableList<TLRPC.Update?>?) {
+    fun onUpdates(account: Int, updates: MutableList<TLGen_Update?>?) {
         if (updates.isNullOrEmpty() || !namesActive && dexListeners.isEmpty()) return
         val listeners = dexSubscribers()
         val module = if (namesActive) FGPluginsController.runtimeOrNull() else null
@@ -211,7 +212,7 @@ object FGPluginsDispatcher {
                 index++
                 continue
             }
-            val name = update.javaClass.simpleName
+            val name = FGTlNames.simpleName(update.javaClass)
             for (listener in listeners) {
                 try {
                     listener.onUpdate(account, name, update)
@@ -235,7 +236,7 @@ object FGPluginsDispatcher {
             }
             when {
                 answer.cancel -> updates.removeAt(index)
-                answer.replacement is TLRPC.Update -> {
+                answer.replacement is TLGen_Update -> {
                     updates[index] = answer.replacement
                     index++
                 }

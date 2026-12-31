@@ -15,6 +15,7 @@ import org.telegram.messenger.LocaleController.getString
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.R
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.AnimatedEmojiDrawable
 import org.telegram.ui.Components.EmojiPacksAlert
@@ -30,7 +31,7 @@ class PhotoViewerHelper(
     private var actionBarContainer: PhotoViewerActionBarContainer
 ) {
 
-    fun getUserFull(): TLRPC.UserFull? {
+    fun getUserFull(): TLGen_UserFull? {
         return parentFragment.messagesController.getUserFull(avatarsDialogId)
     }
 
@@ -101,7 +102,7 @@ class PhotoViewerHelper(
             }
 
             is TLRPC.TL_videoSizeStickerMarkup -> {
-                val inputStickerSet = TLRPC.TL_inputStickerSetID().apply {
+                val inputStickerSet = TLGen_InputStickerSet_inputStickerSetID().apply {
                     access_hash = emojiMarkup.stickerset.access_hash
                     id = emojiMarkup.stickerset.id
                 }

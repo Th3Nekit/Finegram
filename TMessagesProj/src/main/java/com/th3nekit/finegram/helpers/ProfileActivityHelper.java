@@ -35,7 +35,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -81,7 +81,7 @@ public class ProfileActivityHelper extends BaseController {
     public final static int OPTION_APPLY_PROFILE_BACKGROUND = 1003;
     public final static int OPTION_USER_INFO = 1004;
 
-    public void injectFinegramFeats(ActionBarMenuItem otherItem, TLRPC.User user, TLRPC.EncryptedChat currentEncryptedChat, boolean isBot) {
+    public void injectFinegramFeats(ActionBarMenuItem otherItem, TLGen_User user, TLRPC.EncryptedChat currentEncryptedChat, boolean isBot) {
         long emojiDocumentId = UserObject.getProfileEmojiId(user);
         if (!UserObject.isUserSelf(user) && currentEncryptedChat == null && !isBot && MessagesController.PeerColor.fromCollectible(user.emoji_status) == null) {
             otherItem.addColoredGap();
@@ -169,9 +169,9 @@ public class ProfileActivityHelper extends BaseController {
                 return;
             }
 
-            TLRPC.InputStickerSet stickerSet = document == null ? null : MessageObject.getInputStickerSet(document);
+            TLGen_InputStickerSet stickerSet = document == null ? null : MessageObject.getInputStickerSet(document);
             if (stickerSet == null) return;
-            ArrayList<TLRPC.InputStickerSet> inputSets = new ArrayList<>(1);
+            ArrayList<TLGen_InputStickerSet> inputSets = new ArrayList<>(1);
             inputSets.add(stickerSet);
 
             EmojiPacksAlert alert = new EmojiPacksAlert(fragment, fragment.getContext(), null, inputSets);
@@ -182,12 +182,12 @@ public class ProfileActivityHelper extends BaseController {
     public void applyProfileBackground(BaseFragment fragment, long dialogID) {
         long emojiDocumentId = UserObject.getProfileEmojiId(getMessagesController().getUser(dialogID));
         int colorId = UserObject.getProfileColorId(getMessagesController().getUser(dialogID));
-        TLRPC.User me = getUserConfig().getCurrentUser();
+        TLGen_User me = getUserConfig().getCurrentUser();
 
         if (me.profile_color == null) {
             me.profile_color = new TLRPC.PeerColor();
         }
-        TL_account.updateColor req = new TL_account.updateColor();
+        TLMethod_account_updateColor req = new TLMethod_account_updateColor();
         req.for_profile = true;
         me.flags2 |= 512;
 
@@ -231,12 +231,12 @@ public class ProfileActivityHelper extends BaseController {
         }));
     }
 
-    public void showUserInfo(BaseFragment fragment, TLRPC.User user) {
+    public void showUserInfo(BaseFragment fragment, TLGen_User user) {
         if (fragment == null || fragment.getParentActivity() == null || user == null) return;
         StringBuilder text = new StringBuilder("ID: ").append(user.id);
         ArrayList<String> names = new ArrayList<>();
         if (!TextUtils.isEmpty(user.username)) names.add("@" + user.username);
-        for (TLRPC.TL_username name : user.usernames) {
+        for (TLGen_Username name : user.usernames) {
             String value = "@" + name.username;
             if (name.active && !names.contains(value)) names.add(value);
         }
@@ -267,7 +267,7 @@ public class ProfileActivityHelper extends BaseController {
         fragment.showDialog(builder.create());
     }
 
-    public void showRestrictionReason(BaseFragment baseFragment, TLRPC.Chat chat) {
+    public void showRestrictionReason(BaseFragment baseFragment, TLGen_Chat chat) {
         AlertDialog.Builder builder = new AlertDialog.Builder(
                 baseFragment.getParentActivity(),
                 baseFragment.getResourceProvider()
@@ -285,7 +285,7 @@ public class ProfileActivityHelper extends BaseController {
         baseFragment.showDialog(builder.create());
     }
 
-    public static String getRestrictionReasons(ArrayList<TLRPC.RestrictionReason> reasons) {
+    public static String getRestrictionReasons(ArrayList<TLGen_RestrictionReason> reasons) {
         if (reasons == null || reasons.isEmpty()) {
             return null;
         }
@@ -293,7 +293,7 @@ public class ProfileActivityHelper extends BaseController {
 
         StringBuilder sb = new StringBuilder();
 
-        for (TLRPC.RestrictionReason reason : reasons) {
+        for (TLGen_RestrictionReason reason : reasons) {
             sb.append("Platform: ").append(reason.platform)
                     .append("\nReason: ").append(reason.reason)
                     .append("\nText: ").append(reason.text)

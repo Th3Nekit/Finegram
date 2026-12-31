@@ -11,6 +11,8 @@ import android.util.SparseIntArray;
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.ui.ActionBar.MessageDrawable;
+import org.telegram.ui.ActionBar.ServiceBackground;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.HashSet;
@@ -22,7 +24,7 @@ public class DarkThemeResourceProvider implements Theme.ResourcesProvider {
     protected SparseIntArray sparseIntArray = new SparseIntArray();
 
     Paint dividerPaint = new Paint();
-    Paint actionPaint;
+    private ServiceBackground serviceBackground;
     ColorFilter animatedEmojiColorFilter;
 
     public DarkThemeResourceProvider() {
@@ -60,7 +62,6 @@ public class DarkThemeResourceProvider implements Theme.ResourcesProvider {
         sparseIntArray.put(Theme.key_featuredStickers_addedIcon, Color.WHITE);
         sparseIntArray.put(Theme.key_actionBarDefault, Color.WHITE);
         sparseIntArray.put(Theme.key_chat_gifSaveHintText, Color.WHITE);
-
 
         sparseIntArray.put(Theme.key_chat_emojiSearchBackground, ColorUtils.setAlphaComponent(Color.WHITE, 30));
         sparseIntArray.put(Theme.key_chat_emojiPanelBackground, 0xFF20242A);
@@ -107,7 +108,6 @@ public class DarkThemeResourceProvider implements Theme.ResourcesProvider {
         sparseIntArray.put(Theme.key_dialogFloatingIcon, 0xffffffff);
         sparseIntArray.put(Theme.key_graySection, 0xFF292929);
         sparseIntArray.put(Theme.key_graySectionText, -8158332);
-
         sparseIntArray.put(Theme.key_windowBackgroundGray, Color.BLACK);
         sparseIntArray.put(Theme.key_windowBackgroundWhiteBlueHeader, 0xFF1A9CFF);
         sparseIntArray.put(Theme.key_windowBackgroundWhiteInputFieldActivated, -10177041);
@@ -222,14 +222,22 @@ public class DarkThemeResourceProvider implements Theme.ResourcesProvider {
         if (paintKey.equals(Theme.key_paint_divider)) {
             return dividerPaint;
         }
-        if (paintKey.equals(Theme.key_paint_chatActionBackground)) {
-            if (actionPaint == null) {
-                actionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                actionPaint.setColor(ColorUtils.blendARGB(Color.BLACK, Color.WHITE, 0.1f));
-            }
-            return actionPaint;
+        final ServiceType serviceType = Theme.getServiceType(paintKey);
+        if (serviceType != null) {
+            return getServiceBackground().getKeyPaint(serviceType);
         }
         return Theme.getThemePaint(paintKey);
+    }
+
+    @Override
+    public ServiceBackground getServiceBackground() {
+        if (serviceBackground == null) {
+            serviceBackground = new ServiceBackground();
+            serviceBackground.setColor(ServiceType.ACTION, ColorUtils.blendARGB(Color.BLACK, Color.WHITE, 0.1f));
+            serviceBackground.setColor(ServiceType.ACTION_SELECTED, ColorUtils.blendARGB(Color.BLACK, Color.WHITE, 0.2f));
+            serviceBackground.setColor(ServiceType.MESSAGE_SELECTED, 0x40000000);
+        }
+        return serviceBackground;
     }
 
     @Override

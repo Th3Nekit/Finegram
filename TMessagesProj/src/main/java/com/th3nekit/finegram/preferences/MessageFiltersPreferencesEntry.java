@@ -23,7 +23,7 @@ import android.view.View;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -352,8 +352,8 @@ public class MessageFiltersPreferencesEntry extends BaseCGPreferencesEntry {
         for (String chatIdStr : savedChats) {
             long chatId = Long.parseLong(chatIdStr);
 
-            TLRPC.User user = getMessagesController().getUser(chatId);
-            TLRPC.Chat chat = getMessagesController().getChat(-chatId);
+            TLGen_User user = getMessagesController().getUser(chatId);
+            TLGen_Chat chat = getMessagesController().getChat(-chatId);
 
             if (user != null) {
                 chatsList.add(user.id);

@@ -7,7 +7,6 @@
     <string name="LanguageNameInEnglish">English</string>
     <string name="LanguageCode">en</string>
     <string name="ContinueOnThisLanguage">Continue in English</string>
-    
     <string name="YourPhone">Your Phone</string>
     <string name="StartText">Please confirm your country code and enter your phone number.</string>
     <string name="StartTextPasskey">Please enter your phone number\nor **log in using passkey >**</string>
@@ -31,7 +30,6 @@
     <string name="DidNotGetTheCodeInfo">If you didn\'t get the code by SMS or call, please check your **cellular data settings** and phone number:\n\n**%1$s**\n\nYour remaining options are to try another number or to contact Telegram Support. Tap **Help** to send us the technical details so that we can identify the problem.</string>
     <string name="DidNotGetTheCodeHelpButton">Help</string>
     <string name="DidNotGetTheCodeEditNumberButton">Edit number</string>
-    
     <string name="YourCode">Phone verification</string>
     <string name="SentSmsCode">We’ve sent an SMS with an activation code to your phone **%1$s**.</string>
     <string name="SentAppCode">We\'ve sent the code to the **Telegram** app on your other device.</string>
@@ -70,7 +68,6 @@
     <string name="RequestMissedCall">Get the code via phone call</string>
     <string name="LoginAccessibilityCountryCode">Country code</string>
     <string name="SignInWithGoogle">Sign in with Google</string>
-    
     <string name="YourName">Your name</string>
     <string name="RegisterText2">Enter your name and add a profile picture.</string>
     <string name="FirstName">First name (required)</string>
@@ -79,7 +76,6 @@
     <string name="LastNameSmall">Last name</string>
     <string name="CancelRegistration">Cancel registration</string>
     <string name="RegistrationProfileInfo">Profile info</string>
-    
     <string name="PaymentSuccessfullyPaid">You have just successfully transferred %1$s to %2$s for %3$s</string>
     <string name="PaymentSuccessfullyPaidSubscription">You have just successfully transferred %1$s to %2$s for %3$s until %4$s</string>
     <string name="PaymentSuccessfullyPaidNoItem">You have just successfully transferred %1$s to %2$s</string>
@@ -157,7 +153,6 @@
     <string name="PaymentInfoHint">You paid **%1$s** for **%2$s**.</string>
     <string name="PaymentInfoHintStars_other">You paid **%2$s** for **%1$d Stars**.</string>
     <string name="PaymentAppNotFoundForDeeplink">No app found to handle this deep link.</string>
-    
     <string name="NewConversationShortcut">New conversation</string>
     <string name="AutoNightSystemModeOff">System Default theme is disabled</string>
     <string name="AutoNightModeOff">Auto-Night Mode is off</string>
@@ -432,7 +427,6 @@
     <string name="ImportHeaderContacts">Or choose one of your contacts</string>
     <string name="DiscardSelectionAlertTitle">Discard selection</string>
     <string name="DiscardSelectionAlertMessage">Do you want to close the attach menu?</string>
-    
     <string name="EditWidget">Edit Widget</string>
     <string name="EditWidgetContactsInfo">Display shortcuts to your most important chats for quick access.\n\nIf nobody is selected, your most frequent contacts will be shown in this widget.</string>
     <string name="EditWidgetChatsInfo">Display the latest message from the chats you choose.\n\nIf no specific chats are selected, your most recent chats will be shown in this widget.</string>
@@ -444,7 +438,6 @@
     <string name="WidgetChats">Chats</string>
     <string name="WidgetShortcuts">Shortcuts</string>
     <string name="WidgetLoggedOff">Account was logged off.</string>
-    
     <string name="SetAsAdmin">Promote to admin</string>
     <string name="EditAdminRights">Edit admin rights</string>
     <string name="DeleteMega">Delete Group</string>
@@ -887,7 +880,6 @@
     <string name="UserSetAsAdminHint">**%1$s** promoted to admin</string>
     <string name="UserAddedAsAdminHint">**%1$s** added as admin</string>
     <string name="UserRemovedFromChatHint">**%1$s** removed from **%2$s**</string>
-    
     <string name="NewPoll">New Poll</string>
     <string name="NewQuiz">New Quiz</string>
     <string name="Poll">Poll</string>
@@ -959,7 +951,6 @@
     <string name="Option_one">%1$d more option</string>
     <string name="Option_other">%1$d more options</string>
     <string name="OptionHint">Option</string>
-    
     <string name="EventLog">Recent Actions</string>
     <string name="EventLogAllEvents">All actions</string>
     <string name="EventLogSelectedEvents">Selected actions</string>
@@ -1148,12 +1139,10 @@
     <string name="EventLogRankAdd">un1 set un2’s tag to «%1$s»</string>
     <string name="EventLogRankEdit">un1 changed un2’s tag from «%1$s» to «%2$s»</string>
     <string name="EventLogRankRemove">un1 removed un2’s «%1$s» tag</string>
-    
     <string name="NewBroadcastList">New Broadcast List</string>
     <string name="EnterListName">Enter list name</string>
     <string name="YouCreatedBroadcastList">You created a broadcast list</string>
     <string name="KickFromBroadcast">Remove from broadcast list</string>
-    
     <string name="NoAudioFiles">No audio files</string>
     <string name="NoAudioFilesInfo">Your music library is empty.</string>
     <string name="NoAudioFound">No results found</string>
@@ -1167,7 +1156,6 @@
     <string name="RepeatList">Repeat list</string>
     <string name="ShuffleList">Shuffle list</string>
     <string name="ReverseOrder">Reverse order</string>
-    
     <string name="SelectFile">Select File</string>
     <string name="FreeOfTotal">Free %1$s of %2$s</string>
     <string name="UnknownError">Unknown error</string>
@@ -1185,7 +1173,6 @@
     <string name="InternalFolderInfo">Browse your file system</string>
     <string name="ExternalFolderInfo">Browse your external storage</string>
     <string name="SearchMusic">Search music</string>
-    
     <string name="GroupStickers">Group Stickers</string>
     <string name="GroupStickersInfo">You can choose a sticker set that will be available to all group members when they are chatting in this group.</string>
     <string name="ChooseStickerSet">CHOOSE STICKER SET</string>
@@ -1203,7 +1190,6 @@
     <string name="AddEmojiPackHeader">Add emoji pack by link</string>
     <string name="AddGroupEmojiPackHint">All members will be able to use these emoji in the group, even if they don\'t have Telegram Premium.</string>
     <string name="AddEmojiPackLinkHint">emojiset</string>
-    
     <string name="Invisible">invisible</string>
     <string name="SupportStatus">support</string>
     <string name="Typing">typing...</string>
@@ -1715,7 +1701,6 @@
     <string name="ForwardingFromNames">From %s</string>
     <string name="NoWordsRecognized">No words recognized.</string>
     <string name="RateTranscription">Rate transcription</string>
-    
     <string name="NotificationMessageGiftCode">%1$s sent you a Gift Code for %2$s of Telegram Premium</string>
     <string name="NotificationMessageGiveaway">%1$s sent you a giveaway of %2$sx %3$sm Premium subscriptions</string>
     <string name="NotificationMessageStarsGiveaway2">%1$s sent you a giveaway of %3$s stars %2$s</string>
@@ -1893,7 +1878,6 @@
     <string name="NotificationActionMissedCallConferenceOther_one">You missed a call from %2$s and %1$d other</string>
     <string name="NotificationActionMissedCallConferenceOther_other">You missed a call from %2$s and %1$d others</string>
     <string name="SecretChatName">Telegram</string>
-    
     <string name="SelectContact">Select Contact</string>
     <string name="ShareContactTitle">Share Contact</string>
     <string name="AddContactPhonebookTitle">Add Contact</string>
@@ -1938,7 +1922,6 @@
     <string name="NewContactAlertButton">Add contact</string>
     <string name="Gift2AvailabilitySold_other">%d sold</string>
     <string name="Gift2AvailabilityLeft_other">%d left</string>
-    
     <string name="SendMessageTo">Add people...</string>
     <string name="SoftUserLimitAlert">You will be able to add more users after you finish creating the group and convert it to a supergroup.</string>
     <string name="GigagroupAlertText">Your group has reached the limit of **200,000** members.\n\nYou can increase this limit by converting the group to a **broadcast group** where only admins can post.\nInterested?</string>
@@ -1997,7 +1980,6 @@
     <string name="GigagroupConvertAlertText">Regular members of the group (non-admins) will **irrevocably** lose their right to post messages in the group.\n\nThis action **can\'t** be undone.</string>
     <string name="GigagroupConvertAlertConver">CONVERT</string>
     <string name="GigagroupConvertCancelHint">If you change your mind, go to the settings of your group.</string>
-    
     <string name="GroupMembers">Members</string>
     <string name="SharedMedia">Shared Media</string>
     <string name="SETTINGS">Settings</string>
@@ -2017,7 +1999,6 @@
     <string name="ConvertGroupInfo">**Members limit reached.**\n\nTo go over the limit and get additional features, upgrade to a supergroup:\n\n• Supergroups can get up to %1$s\n• New members can see the full message history\n• Deleted messages will disappear for all members\n• Admins can add a description to the group\n• Creator can set a public link for the group</string>
     <string name="ConvertGroupInfo2">**In supergroups:**\n\n• New members can see the full message history\n• Deleted messages will disappear for all members\n• Admins can add a description to the group\n• Creator can set a public link for the group</string>
     <string name="ConvertGroupInfo3">**Note:** this action can\'t be undone.</string>
-    
     <string name="ShareContact">Share contact</string>
     <string name="AddContact">Add to contacts</string>
     <string name="AddContactTitle">Add Contact</string>
@@ -2081,7 +2062,6 @@
     <string name="BioCopied">Bio copied to clipboard.</string>
     <string name="BirthdayCopied">Birthday copied to clipboard.</string>
     <string name="DeletedFromYourContacts">%s deleted from your contacts</string>
-    
     <string name="Username">Username</string>
     <string name="UsernameAlso">also %1$s</string>
     <string name="UsernameLinkPlaceholder">username</string>
@@ -2099,7 +2079,6 @@
     <string name="UsernameEmpty">None</string>
     <string name="ErrorOccurred">An error occurred.</string>
     <string name="None">None</string>
-    
     <string name="StickersName">Stickers</string>
     <string name="StickersSettings">Settings</string>
     <string name="LoopAnimatedStickers">Loop Animated Stickers</string>
@@ -2242,7 +2221,6 @@
     <string name="ImportStickersImportingTitle">Importing stickers</string>
     <string name="ImportStickersDoneTitle">Stickers imported successfully!</string>
     <string name="ImportStickersDoneInfo">Import more stickers to Telegram and share them with your friends.</string>
-    
     <string name="Theme">Theme</string>
     <string name="AutoNightTheme">Auto-Night Mode</string>
     <string name="AutoNightThemeOff">Off</string>
@@ -2354,7 +2332,6 @@
     <string name="OpenInEditor">Open in editor</string>
     <string name="SaveChangesAlertTitle">Save changes?</string>
     <string name="SaveChangesAlertText">Do you want to apply the new colors you chose?</string>
-    
     <string name="ResetNotificationsText">All notification settings reset to default</string>
     <string name="ResetNotificationsAlertTitle">Reset all notifications</string>
     <string name="ResetNotificationsAlert">Are you sure you want to reset all notification settings to default?</string>
@@ -2828,7 +2805,6 @@
     <string name="CheckPhoneNumberYes">Yes</string>
     <string name="CheckPhoneNumberYes2">👍 Yes</string>
     <string name="CheckPhoneNumberNo">No</string>
-    
     <string name="LocalDatabase">Local Database</string>
     <string name="LocalDatabaseClearTextTitle">Clear local database</string>
     <string name="LocalDatabaseClearText">Are you sure you want to clear cached text messages?</string>
@@ -2851,7 +2827,6 @@
     <string name="AutoDeleteCachedMedia">Auto-remove cached media</string>
     <string name="KeepMediaInfoPart">Photos, videos and other files from cloud chats that you have **not accessed** during this period will be removed from this device to save disk space.</string>
     <string name="KeepMediaForever">Forever</string>
-    
     <string name="TelegramPassport">Telegram Passport</string>
     <string name="PassportRequestedInformation">Requested Information</string>
     <string name="PassportProvidedInformation">Provided Information</string>
@@ -3037,7 +3012,6 @@
     <string name="PassportLanguage_UK">Ukrainian</string>
     <string name="PassportLanguage_UZ">Uzbek</string>
     <string name="PassportLanguage_VI">Vietnamese</string>
-    
     <string name="SessionsTitle">Active Sessions</string>
     <string name="CurrentSession">Current session</string>
     <string name="OtherSessions">Active sessions</string>
@@ -3062,7 +3036,6 @@
     <string name="ClearOtherWebSessionsHelp">You can log in on websites that support signing in with Telegram.</string>
     <string name="LoginAttempts">Incomplete login attempts</string>
     <string name="LoginAttemptsInfo">The devices above have no access to your messages. The code was entered correctly, but no correct password was given.</string>
-    
     <string name="Filters">Folders</string>
     <string name="CreateNewFilter">Create New Folder</string>
     <string name="CreateNewFilterInfo">Create folders for different groups of chats and quickly switch between them.</string>
@@ -3146,7 +3119,6 @@
     <string name="FilterChatsRemovedFrom">**%1$s** removed from **%2$s**</string>
     <string name="FilterAddToAlertFullTitle">Limit reached</string>
     <string name="FilterAddToAlertFullText">Sorry, you can\'t exlude more than 100 chats from a folder.</string>
-    
     <string name="Passcode">Passcode Lock</string>
     <string name="ChangePasscode">Change Passcode</string>
     <string name="ChangePasscodeInfo">When you set up an additional passcode, a lock icon will appear on the chats page. Tap it to lock and unlock your Telegram app.\n\nNote: if you forget the passcode, you\'ll need to delete and reinstall the app. All secret chats will be lost.</string>
@@ -3177,7 +3149,6 @@
     <string name="ScreenCaptureInfo">If disabled, you won\'t be able to take screenshots in the app but chat content will be hidden in the task switcher.</string>
     <string name="ScreenCaptureAlert">This will hide the contents of your chats or chat list from the task switcher, but you will not be able to take screenshots on Telegram.\n\nYou may need to restart the app for this to take effect.</string>
     <string name="TooManyTries">Too many tries.\nPlease try again in %1$s.</string>
-    
     <string name="January">January</string>
     <string name="February">February</string>
     <string name="March">March</string>
@@ -3213,7 +3184,6 @@
     <string name="NoSharedLinksSecret">Shared links from this chat will be shown here.</string>
     <string name="NoSharedVoiceSecret">Voice messages from this chat will be shown here.</string>
     <string name="NoSharedGifSecret">GIFs from this chat will be shown here.</string>
-    
     <string name="Map">Map</string>
     <string name="Satellite">Satellite</string>
     <string name="Hybrid">Hybrid</string>
@@ -3288,7 +3258,6 @@
     <string name="ProximityAlertSetInfoUser">We will notify you once %1$s is within %2$s from you.</string>
     <string name="ProximityAlertSetInfoGroup2">We will notify you once someone is within %1$s from you.</string>
     <string name="ProximityAlertCancelled">Proximity alert cancelled</string>
-    
     <string name="Quality">Quality</string>
     <string name="QualityList">Video Quality</string>
     <string name="QualityAuto">Auto</string>
@@ -3445,7 +3414,6 @@
     <string name="AudiosSavedHint_other">%1$d files saved to music</string>
     <string name="MediaSavedHint_one">An item saved to gallery</string>
     <string name="MediaSavedHint_other">%1$d items saved to gallery</string>
-    
     <string name="TwoStepVerification">Two-Step Verification</string>
     <string name="TwoStepVerificationTitle">Two-Step Verification</string>
     <string name="TwoStepVerificationPasswordSet">Password Set!</string>
@@ -3569,7 +3537,6 @@
     <string name="CheckYourNewEmail">Check Your New Email</string>
     <string name="CheckYourNewEmailSubtitle">Please enter the code we have sent to your new email %1$s.</string>
     <string name="LoginOrSingInWithGoogle">or</string>
-    
     <string name="DataSettings">Data and Storage</string>
     <string name="DataUsage">Disk and network usage</string>
     <string name="StorageUsage">Storage Usage</string>
@@ -3615,7 +3582,6 @@
     <string name="NoNetworkUsageSince">No network usage since %1$s</string>
     <string name="ResetStatisticsAlertTitle">Reset statistics</string>
     <string name="ResetStatisticsAlert">Do you want to reset your usage statistics?</string>
-    
     <string name="PrivacySettings">Privacy and Security</string>
     <string name="PrivacyTitle">Privacy</string>
     <string name="PrivacyLastSeen">Last Seen &amp; Online</string>
@@ -3740,11 +3706,9 @@
     <string name="BlockedEmpty">None</string>
     <string name="SyncContactsDeleteTitle">Delete contacts</string>
     <string name="SyncContactsDeleteText">This will remove your contacts from the Telegram servers.\n\nIf \'**Sync Contacts**\' is enabled, contacts will be re-synced.</string>
-    
     <string name="SendingVideo">Sending video...</string>
     <string name="ConvertingVideo">Converting video...</string>
     <string name="SendingGif">Sending GIF...</string>
-    
     <string name="Bot">bot</string>
     <string name="BotTypeAgent">Agent</string>
     <string name="BotTypeGame">Game</string>
@@ -3785,7 +3749,6 @@
     <string name="BotWebViewRequestWriteMessage">Allow this bot to send you messages?</string>
     <string name="BotMultiContactsSelectorLimit_one">You can select maximum %1$d user.</string>
     <string name="BotMultiContactsSelectorLimit_other">You can select maximum %1$d users.</string>
-    
     <string name="Done">Done</string>
     <string name="Open">Open</string>
     <string name="Save">Save</string>
@@ -3848,7 +3811,6 @@
     <string name="Next">Next</string>
     <string name="Enable">Enable</string>
     <string name="ReportFalsePositive">Report False Positive</string>
-    
     <string name="ActionJoinedFromCommunityYou">You joined the group via un1 community</string>
     <string name="ActionJoinedFromCommunityYouChannel">You joined the channel via un1 community</string>
     <string name="ActionJoinedFromCommunityUser">un2 joined the group via un1 community</string>
@@ -3964,7 +3926,6 @@
     <string name="ActionTakeScreenshootYou">You took a screenshot!</string>
     <string name="ActionTakeScreenshoot">un1 took a screenshot!</string>
     <string name="Album">Album</string>
-    
     <string name="LimitReached">Limit Reached</string>
     <string name="InactiveChats">Inactive chats</string>
     <string name="InactiveChannelSignature">channel, inactive for %1$s</string>
@@ -3975,7 +3936,6 @@
     <string name="TooManyCommunitiesHintCreate">Sorry, you are a member of too many groups or channels. Please leave some before creating a new one.</string>
     <string name="TooManyCommunitiesHintEdit">Sorry, you are a member of too many groups and channels. For technical reasons, you need to leave some first before changing this setting in your groups.</string>
     <string name="UserChannelTooMuchJoin">Sorry, the target user is a member of too many groups and channels. Please ask them to leave some first.</string>
-    
     <string name="LimitReachedPinnedTopics">Sorry, you can\'t pin more than %d topics to the top.</string>
     <string name="DeleteAllMessagesAlert">Warning! This will **delete all messages** in this chat for **both** participants.</string>
     <string name="DeleteAllMessagesChannelAlert">Warning! This will **delete all messages** in this channel.</string>
@@ -4139,7 +4099,6 @@
     <string name="TosAgeText">Tap Agree to confirm that you are %1$s or over.</string>
     <string name="TosUpdateDecline">We\'re very sorry, but this means we must part ways here. Unlike others, we don\'t use your data for ad targeting or other commercial purposes. Telegram only stores the information it needs to function as a feature-rich cloud service. You can adjust how we use your data (e.g., delete synced contacts) in Privacy &amp; Security settings.\n\nBut if you\'re generally not OK with Telegram\'s modest needs, it won\'t be possible for us to provide this service. You can deactivate your account now — or look around some more and deactivate it later if you feel you\'re not happy with the way we use your data.</string>
     <string name="TosDeclineDeleteAccount">Warning, this will irreversibly delete your Telegram account along with all the data you store in the Telegram cloud.\n\nImportant: You can Cancel now and export your data before deleting your account instead of losing it all. (To do this, open the latest version of Telegram Desktop and go to Settings &gt; Export Telegram Data.)</string>
-    
     <string name="PermissionStorageWithHint">**Telegram** needs storage access so you can send and save photos, videos, music and other media. Tap Settings -> Permissions, and turn **Files and media** on.</string>
     <string name="PermissionNoAudioWithHint">**Telegram** needs microphone access so that you can send voice messages. Tap Settings -> Permissions, and turn **Microphone** on.</string>
     <string name="PermissionNoBluetoothWithHint">**Telegram** needs bluetooth access to record video from your headset microphone. Tap Settings -> Permissions, and turn **Bluetooth** on.</string>
@@ -4162,7 +4121,6 @@
     <string name="PermissionBackgroundLocation">To share your live location in this chat, Telegram needs access to your location all the time, including while the app is in the background.\n\nWe will access your location only for the duration you choose, and you can stop sharing it any time. We won\'t use your location for any purpose other than sharing it in this chat.</string>
     <string name="PermissionDrawAboveOtherAppsTitle">Picture-in-Picture</string>
     <string name="PermissionDrawAboveOtherAppsGroupCallTitle">Voice Chat Overlay</string>
-    
     <string name="GrowthChartTitle">Growth</string>
     <string name="FollowersChartTitle">Followers</string>
     <string name="ViewsAndSharesChartTitle">Views and Shares</string>
@@ -4231,7 +4189,6 @@
     <string name="ViewChannelStats">View Channel Stats</string>
     <string name="ViewMessageStatistic">Message Statistic</string>
     <string name="ViewMessage">Open Message</string>
-    
     <string name="Page1Title">Telegram</string>
     <string name="Page2Title">Fast</string>
     <string name="Page3Title">Free</string>
@@ -4245,7 +4202,6 @@
     <string name="Page5Message">**Telegram** has no limits on\nthe size of your media and chats.</string>
     <string name="Page6Message">**Telegram** lets you access your messages\nfrom multiple devices.</string>
     <string name="StartMessaging">Start Messaging</string>
-    
     <string name="AccountSettings">Account Settings</string>
     <string name="VoipUseLessData">Use less data for calls</string>
     <string name="VoipConnecting">Connecting</string>
@@ -4349,6 +4305,7 @@
     <string name="CallReportLogsExplain">Doesn\'t reveal chat contents and helps us fix the issue sooner.</string>
     <string name="CallReportSent">Thank you for helping make Telegram calls better.</string>
     <string name="TranscriptionReportSent">Thank you for your feedback.</string>
+    <string name="VoiceTranscriptShow">Show transcript</string>
     <string name="VoipQuickReplies">Respond with Text</string>
     <string name="VoipQuickRepliesExplain">These quick responses will be available when you respond to an incoming call with a Telegram message. Change them to say anything you like.</string>
     <string name="AllowCustomQuickReply">Allow Custom</string>
@@ -4628,7 +4585,6 @@
     <string name="VoipMyMicrophoneState">Your microphone is turned off</string>
     <string name="NoRtmpStreamFromAppOwner">**Oops!** Telegram doesn\'t see any stream coming from your streaming app.\n\nPlease make sure you entered the right Server URL and Stream Key in your app.</string>
     <string name="NoRtmpStreamFromAppViewer">%1$s is currently not broadcasting live stream data to Telegram.</string>
-    
     <string name="ManageInviteLinks">Manage Invite Links</string>
     <string name="ManageLinksInfoHelp">You can create additional invite links that have a limited time or number of uses.</string>
     <string name="ManageLinksInfoHelpPaid">You can create additional invite links that have a limited time, number of uses or require a paid subscription.</string>
@@ -4685,11 +4641,9 @@
     <string name="LinkActionShare">Share</string>
     <string name="InviteRevokedHint">The invite link has been revoked.</string>
     <string name="ExpiredLink">Expired Link</string>
-    
     <string name="ContactShortcutMessage">Message %1$s</string>
     <string name="ContactShortcutVoiceCall">Voice call %1$s</string>
     <string name="ContactShortcutVideoCall">Video call %1$s</string>
-    
     <string name="RevokeLinks_one">Revoke link</string>
     <string name="RevokeLinks_other">Revoke %d links</string>
 
@@ -4876,7 +4830,6 @@
     <string name="Shared_other">%1$s shared</string>
     <string name="StickerSets_one">%1$s sticker set</string>
     <string name="StickerSets_other">%1$s sticker sets</string>
-    
     <string name="ForwardedMessageCount_one">Forwarded message</string>
     <string name="ForwardedMessageCount_other">%1$d forwarded messages</string>
     <string name="PreviewForwardMessagesCount_one">Forward message</string>
@@ -4994,7 +4947,6 @@
 
     <string name="MessagePlayed_one">Played</string>
     <string name="MessagePlayed_other">%1$d Played</string>
-    
     <string name="AccDescrGroup">Group</string>
     <string name="AccDescrChannel">Channel</string>
     <string name="AccDescrTopic">Topic</string>
@@ -5196,7 +5148,6 @@
     <string name="AccDescrCaptureStory">Capture story</string>
     <string name="AccDescrProfileMusic">Profile Music</string>
     <string name="AccDescrProfileRatingLevel">Profile Stars Rating Level</string>
-    
     <string name="formatterBoostExpired">MMM dd, yyyy</string>
     <string name="formatterGiveawayCard">dd MMM yyyy</string>
     <string name="formatterGiveawayMonthDay">MMMM dd</string>
@@ -5473,6 +5424,7 @@
     <string name="DoubleTapPreviewMessage">I hope you\'re enjoying your day as much as I am.</string>
     <string name="DoubleTapPreviewSenderName">Dino</string>
     <string name="GroupThemePreviewSenderName">Monika</string>
+    <string name="ChatSettingsPreviewSenderName">Duck</string>
     <string name="DoubleTapSetting">Quick Reactions</string>
     <string name="DoubleTapPreviewRational">Double tap this message for a quck reaction.</string>
     <string name="ActionReactionsChanged">un1 changed chat reactions \nfrom: %1$s \nto: %2$s</string>
@@ -5947,6 +5899,9 @@
 
     <string name="SetUsernameHeader">Set username</string>
     <string name="UsernamesChannelHeader">Links order</string>
+    <string name="ChannelCollectibleLinks">Collectible Links</string>
+    <string name="ChannelCollectibleLinksHeader">Links</string>
+    <string name="ChannelCollectibleLinksHelp">Tap a link to show or hide it on the info page.</string>
     <string name="UsernamesProfileHeader">Usernames order</string>
     <string name="UsernameActivateLink">Activate link</string>
     <string name="UsernameDeactivateLink">Deactivate link</string>
@@ -6378,6 +6333,11 @@
     <string name="AccDescrRateTranscriptionDown">Rate down</string>
     <string name="PauseMusicOnMedia">Pause music while playing media</string>
     <string name="CompactMode">Compact Mode</string>
+    <string name="MessageStyle">Message style</string>
+    <string name="MessageStylePlain">Plain</string>
+    <string name="MessageStyleBubbles">Bubbles</string>
+    <string name="MessageStylePlainInfo">All chats show messages without bubbles.</string>
+    <string name="MessageStyleBubblesInfo">All chats show messages in bubbles.</string>
     <string name="ProxyBottomSheetCheckStatus">**Check Status**</string>
     <string name="ProxyBottomSheetChecking">Checking</string>
     <string name="ProxyBottomSheetCheckWarning">Warning</string>
@@ -8060,6 +8020,45 @@
     <string name="FragmentUsernameMessage">This username was bought on **Fragment** on %1$s for **%2$s** %3$s</string>
     <string name="FragmentUsernameOpen">Learn More</string>
     <string name="FragmentUsernameCopy">Copy Link</string>
+    <string name="FragmentUsernameCollectible">Telegram username</string>
+    <string name="FragmentUsernamePurchased">Purchased</string>
+    <string name="FragmentUsernameBoughtFor">Bought for</string>
+    <string name="FragmentUsernameViewOnFragment">View on Fragment</string>
+    <string name="FragmentUsernameAssignedToPeer">Linked to %1$s</string>
+    <string name="FragmentUsernameInWallet">Linked to **Your Wallet >**</string>
+    <string name="FragmentUsernameAlsoInWallet">Also linked to **Your Wallet >**</string>
+    <string name="FragmentUsernameAssign">Link to…</string>
+    <string name="FragmentUsernameAssignTitle">Link Username to</string>
+    <string name="FragmentUsernameTargetProfile">personal account</string>
+    <string name="FragmentUsernameTargetBot">bot</string>
+    <string name="FragmentUsernameTargetWallet">Your Wallet</string>
+    <string name="FragmentUsernameCurrentlyUsed">linked</string>
+    <string name="FragmentUsernameReassignTitle">Relink username</string>
+    <string name="FragmentUsernameReassignText">**%1$s** is linked to %2$s.\n\nLink it to %3$s instead?</string>
+    <string name="FragmentUsernameYourProfile">your profile</string>
+    <string name="FragmentUsernameYourWallet">your wallet</string>
+    <string name="FragmentUsernameAssignConfirmTitle">Link username</string>
+    <string name="FragmentUsernameAssignConfirmText">Link **%1$s** to %2$s?</string>
+    <string name="FragmentUsernameLinkWalletTitle">Link to wallet</string>
+    <string name="FragmentUsernameLinkWalletText">**%1$s** will point to your wallet in TON DNS. It takes a transaction of **%2$s** plus the network fee.\n\nWhere the username is used in Telegram stays the same.</string>
+    <string name="FragmentUsernameLinkWalletSent">Transaction sent. **%1$s** will be linked to your wallet once it’s confirmed.</string>
+    <string name="FragmentUsernameLinkWalletDone">**%1$s** is now linked to your wallet.</string>
+    <string name="FragmentUsernameLinkWalletFailed">The transaction linking **%1$s** to your wallet failed.</string>
+    <string name="FragmentUsernameErrorNotOwned">This username isn’t in your wallet anymore.</string>
+    <string name="FragmentUsernameErrorWallet">Your wallet isn’t ready yet. Please try again in a moment.</string>
+    <string name="FragmentUsernameErrorTarget">This username can’t be linked there.</string>
+    <string name="FragmentCollectibleErrorNotFound">This collectible wasn’t found.</string>
+    <string name="FragmentUsernameAssigned">**%1$s** is now linked to **%2$s**.</string>
+    <string name="FragmentUsernameBotPayTitle">Allow for bots</string>
+    <string name="FragmentUsernameBotPayText">Linking **%1$s** to a bot requires a one-time payment. After that, you can link it to any of your bots. The username stays in your wallet.</string>
+    <string name="FragmentUsernameBotPayUsername">Username</string>
+    <string name="FragmentUsernameBotPayTarget">Link to</string>
+    <string name="FragmentUsernameBotPayButton">Pay</string>
+    <string name="FragmentUsernameBotPayNotEnough">You need at least %s in your wallet to link this username to a bot.</string>
+    <string name="FragmentUsernameBotPaySent">Payment sent. **%1$s** will be linked to **%2$s** once it’s processed.</string>
+    <string name="FragmentUsernameBotPayWait">Your payment is being processed. **%1$s** will be linked to **%2$s** after that.</string>
+    <string name="FragmentUsernameBotPayFailed">The payment for **%1$s** failed.</string>
+    <string name="FragmentUsernameBotPayPending">payment is being processed</string>
     <string name="FragmentPhoneTitle">**%s** is a collectible phone number that belongs to</string>
     <string name="FragmentPhoneMessage">This phone number was bought on **Fragment** on %1$s for **%2$s** %3$s</string>
     <string name="FragmentPhoneCopy">Copy Phone Number</string>
@@ -8410,7 +8409,6 @@
 
     <string name="StarsCountX">%s Stars</string>
     <string name="TonCountX">%s TON</string>
-
 
     <string name="StarsTOS">By proceeding and purchasing Stars, you agree with the **Terms and Conditions**.</string>
     <string name="StarsTOSLink">https://telegram.org/tos</string>
@@ -9592,6 +9590,9 @@
     <string name="GiftOnchainErrorTitleFixed">Fixed Price Sale</string>
     <string name="GiftOnchainErrorPriceChanged">The price of this gift on Fragment has changed. Please check the new price and try again.</string>
     <string name="GiftOnchainErrorPriceChangedFixed">The price of this gift has changed. Please check the new price and try again.</string>
+    <string name="GiftOnchainNewPriceTitle">Price Changed</string>
+    <string name="GiftOnchainNewPriceText">The price of **%1$s** has changed from **%2$s** to **%3$s**. Do you want to buy it for the new price?</string>
+    <string name="GiftOnchainNewPriceButton">Buy for %s</string>
     <string name="GiftOnchainErrorSaleDisabled">Sales on Fragment are currently unavailable.</string>
     <string name="GiftOnchainErrorSaleDisabledFixed">Fixed price sales are currently unavailable.</string>
     <string name="GiftOnchainErrorNotForSale">This gift is no longer for sale on Fragment.</string>
@@ -10110,6 +10111,17 @@
     <string name="Gift2ListingsCount_one">%d listings</string>
     <string name="Gift2ListingsCount_other">%d listings</string>
     <string name="Gift2ResaleNoCount">no results</string>
+    <string name="GiftMarketListed">%1$s listed</string>
+    <string name="GiftMarketListedOf">%1$s of %2$s listed</string>
+    <string name="GiftUnlistedMore_one">%1$s more such gift exists, but it’s not for sale.</string>
+    <string name="GiftUnlistedMore_other">%1$s more such gifts exist, but they’re not for sale.</string>
+    <string name="GiftUnlistedOnly_one">%1$s such gift exists, but it’s not for sale.</string>
+    <string name="GiftUnlistedOnly_other">%1$s such gifts exist, but they’re not for sale.</string>
+    <string name="GiftUnlistedViewAnyway">View Anyway ></string>
+    <string name="GiftUnlistedEmptyTitle">No Matching Gifts</string>
+    <string name="GiftUnlistedTitle">Not for Sale</string>
+    <string name="GiftUnlistedOfferable">Available for offers</string>
+    <string name="GiftUnlistedNotOfferable">Not available for offers</string>
     <string name="Gift2ResaleEnable">%s is now for sale!</string>
     <string name="Gift2ResaleDisable">%s is removed from sale!</string>
     <string name="Gift2BuyPriceText_one">Do you want to buy **%2$s** for **%1$d Star** and gift it to **%3$s**?</string>
@@ -10146,7 +10158,6 @@
     <string name="Gift2ResaleFiltersCollectionEmpty">No collections found.</string>
     <string name="Gift2ResaleCollectionsLimit_one">You can search up to %d collection at once.</string>
     <string name="Gift2ResaleCollectionsLimit_other">You can search up to %d collections at once.</string>
-    <string name="Gift2ResaleSearchHint">Collections and attributes</string>
     <string name="Gift2BalanceStars">Stars</string>
     <string name="Gift2BalanceGrams">Grams</string>
     <string name="Gift2ResaleFiltersEmptyTitle">No gifts found</string>
@@ -10541,6 +10552,7 @@
     <string name="ProfileButtonUnmute">Unmute</string>
     <string name="GiftValue2">Value</string>
     <string name="GiftValue2LearnMore">learn more</string>
+    <string name="GiftValueWeekChange">%1$s this week</string>
     <string name="GiftValueAverage">This is average sale price of **%s** on Telegram and Fragment over the past month.</string>
     <string name="GiftValueLastFragment">This is the price at which **%s** was last sold on Fragment.</string>
     <string name="GiftValueLastTelegram">This is the price at which **%s** was last sold on Telegram.</string>
@@ -10988,6 +11000,9 @@
     <string name="GiftCraftSelectYour">Your Gifts</string>
     <string name="GiftCraftSelectYourEmpty">You don\'t have other gifts\nfrom this collection.</string>
     <string name="GiftCraftSelectResale">Suitable for crafting from resale</string>
+    <string name="GiftCraftPurchaseConfirming">Confirming purchase…</string>
+    <string name="GiftCraftPurchaseConfirmingText">You can craft once it’s done.</string>
+    <string name="GiftCraftPurchaseInProgress">Purchase in progress…</string>
     <string name="GiftCraftSelect_one">You need to add up to **%d gift** from\nthe same collection for crafting.</string>
     <string name="GiftCraftSelect_other">You need to add up to **%d gifts** from\nthe same collection for crafting.</string>
     <string name="GiftCraftInfoTitle">Gift Crafting</string>
@@ -11598,13 +11613,11 @@
 
     <string name="AudioRecorderSettings">Voice Messages</string>
     <string name="AudioRecorderGeneral">Recorder</string>
-    <string name="AudioRecorderUseNewRecorder">Use new recorder</string>
     <string name="AudioRecorderNoiseSuppression">Noise suppression</string>
     <string name="AudioRecorderNoiseSuppressionOff">Off</string>
     <string name="AudioRecorderNoiseSuppressionRNNoise">RNNoise</string>
     <string name="AudioRecorderGeneralInfo">RNNoise removes background noise may affect music or very quiet speech.</string>
 
-    
     <string name="WalletUseDevicePasscode">Use device PIN or password</string>
     <string name="WalletTouchFingerprint">Touch the fingerprint sensor to unlock your wallet.</string>
     <string name="WalletFingerprintRetry">Fingerprint not recognized. Try again.</string>
@@ -11638,6 +11651,7 @@
     <string name="WalletSendMoney">Send Money</string>
     <string name="WalletOpenMyMoney">Open My Money</string>
     <string name="WalletProfileOwnsGrams">%1$s owns %2$s on the TON Blockchain.</string>
+    <string name="WalletProfileOwnsGramsStaked">%1$s owns %2$s, including %3$s staked.</string>
     <string name="WalletProfileOwnsNoGrams">%1$s doesn\'t own any Grams yet.</string>
     <string name="WalletPublicBalanceNote">Your balance is public due to\nblockchain transparency.</string>
     <string name="WalletCurrencyUSD">US Dollar</string>
@@ -11845,12 +11859,16 @@
     <string name="WalletStakingIntroWithdrawInfo">Unstake any time. Grams return instantly or, at the latest, when the round ends.</string>
     <string name="WalletStakingIntroButton">Stake Grams</string>
     <string name="WalletStakingStaked">%1$s staked</string>
+    <string name="WalletCardStakingPerMonth">%1$s / month</string>
     <string name="WalletStakingAprPerYear">+%1$s (%2$s) per year</string>
     <string name="WalletStakingUnstake">Unstake</string>
     <string name="WalletStakingStakeMore">Stake More</string>
     <string name="WalletStakingYourStake">Your Stake</string>
     <string name="WalletStakingRowStaked">Staked</string>
+    <string name="WalletStakingRowEarned">Earned</string>
     <string name="WalletStakingRowRate">Rate</string>
+    <string name="WalletStakingRowPerDay">Per day</string>
+    <string name="WalletStakingRowPerMonth">Per month</string>
     <string name="WalletStakingRatePerYear">%1$s per year</string>
     <string name="WalletStakingFooterMore">**Stake your remaining Grams** and earn %1$s per year.</string>
     <string name="WalletStakingHalted">The pool is paused. Your Grams stay staked; staking and unstaking are unavailable for now.</string>
@@ -12083,6 +12101,38 @@
     <string name="NoPaidMessagesTokenUsed">un1 used your QR code and can message you for free</string>
     <string name="NoPaidMessagesTokenUsedOut">You used the QR code of un1 and can message them for free</string>
     <string name="NoPaidMessagesTokenImported">You can now message **%1$s** for free.</string>
+    <string name="AgentAddApiKey">Add Your AI API key</string>
+    <string name="AgentChooseProvider">Choose AI Provider</string>
+    <string name="AgentSubscriptionInfo">This chatbot works only if you have an active subscription for an AI service.</string>
+    <string name="AgentConnectApiKey">Connect API Key</string>
+    <string name="AgentProviderHeader">Provider</string>
+    <string name="AgentProviderInfo">Select the AI provider you have an account with.</string>
+    <string name="AgentHundredsOfModels">Hundreds of models</string>
+    <string name="AgentApiKey">API Key</string>
+    <string name="AgentApiKeyHeader">API key</string>
+    <string name="AgentApiKeyPlaceholder">Paste your new API key</string>
+    <string name="AgentApiKeyInvalid">Invalid API key</string>
+    <string name="AgentApiKeyHint">Get your API key or API token in your **AI provider’s settings**.</string>
+    <string name="AgentConnectProvider">Connect %1$s</string>
+    <string name="AgentConnecting">Connecting…</string>
+    <string name="AgentProviderUnavailable">The AI provider didn’t respond. Please try again later.</string>
+    <string name="AgentNotAvailable">AI agents are not available yet.</string>
+    <string name="AgentAddAnotherProvider">Add Another Provider</string>
+    <string name="AgentTapHoldToDelete">Tap and hold to delete.</string>
+    <string name="AgentProviderConnected">%1$s connected!</string>
+    <string name="AgentProviderConnectedText">You can now use %1$s.</string>
+    <string name="AgentStart">Start</string>
+    <string name="AgentModel">Model</string>
+    <string name="AgentModelSearch">Search models</string>
+    <string name="AgentModelsEmpty">No models found.</string>
+    <string name="AgentEffortTitle">Reasoning effort</string>
+    <string name="AgentEffortFast">Fast</string>
+    <string name="AgentEffortMedium">Medium</string>
+    <string name="AgentEffortExpert">Expert</string>
+    <string name="AgentEffortUltra">Ultra</string>
+    <string name="AgentEffort">Effort</string>
+    <string name="AgentModelsRecent">Recent</string>
+    <string name="AgentModelsAll">All Models</string>
     <string name="WidgetStopped">Widget stopped</string>
     <string name="WidgetLoading">Loading widget…</string>
     <string name="WidgetLoadFailed">Widget failed to load</string>
@@ -12109,7 +12159,6 @@
     <string name="FpnvConsentSimSlot">SIM Slot</string>
     <string name="FpnvConsentSimSlotValue">SIM %1$d</string>
     <string name="FpnvConsentPhoneNumber">Phone Number</string>
-    <!-- Speech to Text -->
     <string name="SpeechToTextTitle">Speech to Text</string>
     <string name="SpeechToTextSettingsSubtitle">Voice message transcription and dictation</string>
     <string name="SpeechToTextDictationRowSubtitle">Dictation and captions</string>
@@ -12185,10 +12234,10 @@
     <string name="VideoPlayerLiveCaptions">Live Captions</string>
     <string name="VideoPlayerLiveCaptionsOn">Enabled</string>
     <string name="VideoPlayerLiveCaptionsOff">Disabled</string>
+    <string name="PhotoViewerEditCaption">Edit Caption</string>
     <string name="LanguageUzLatinRussian">Mixed</string>
     <string name="LanguageHiDeva">All Devanagari</string>
     <string name="LanguageMrDeva">All Devanagari</string>
-    <!-- [ADS-SHEET-COMPACT] -->
     <string name="AdsInfoCompactTitle">Telegram Ads</string>
     <string name="AdsInfoCompactPrivateTitle">Private</string>
     <string name="AdsInfoCompactPrivateText">Your messages and contact lists are never used for ads. See our **Privacy Policy**.</string>
@@ -12197,6 +12246,55 @@
     <string name="AdsInfoCompactLaunchTitle">Easy to Launch</string>
     <string name="AdsInfoCompactLaunchText">Anyone can launch ads — even with minimal budgets.</string>
     <string name="AdsInfoCompactButton">Launch your Ad</string>
+    <string name="GiftMarketSearchHint">Search collectibles</string>
+    <string name="GiftMarketCollections">Collections</string>
+    <string name="GiftMarketSearchModels">Search models</string>
+    <string name="GiftMarketSearchBackdrops">Search backdrops</string>
+    <string name="GiftMarketSearchSymbols">Search symbols</string>
+    <string name="GiftMarketModelNeedsSingleCollection">Select a single collection to filter by model</string>
+    <string name="GiftMarketMyStars">My Stars</string>
+    <string name="GiftMarketMyMoney">My Money</string>
+    <string name="GiftMarketShowResults">Show Results</string>
+    <string name="GiftMarketFilterButton">Filter market</string>
+    <string name="GiftMarketSendAsGift">Send as a Gift</string>
+    <string name="GiftMarketChooseRecipient">Choose Recipient</string>
+    <string name="SecurityCodeChatHiddenTitle">Security Alert</string>
+    <string name="SecurityCodeChatHiddenText">This chat is hidden during\ncalls and screen recording.</string>
+    <string name="SecurityCodeChatHiddenCode">It contains your security code. To view it,\nend your call or stop recording your screen.</string>
+    <string name="SecurityCodeChatHiddenWarning">If someone asks you to open this chat during\na call, they may be trying to steal your\nsecurity code and take over your account.</string>
+    <string name="SecurityCodeChatHiddenNever">Never share your security code.</string>
+    <string name="SecurityCodeChatHiddenBack">Go Back</string>
+    <string name="SimBindTitle">Verify your SIM</string>
+    <string name="SimBindText">Telegram works on this phone only while the SIM card with your number **%1$s** is inside. Verify it to continue — your chats are safe.</string>
+    <string name="SimBindNoSimText">Insert the SIM card with your number **%1$s** into this phone to continue, or confirm it on the device where it is now. Your chats are safe.</string>
+    <string name="SimBindSecondaryTitle">Confirm SIM on your main device</string>
+    <string name="SimBindSecondaryText">Your account is paused until the SIM card with your number **%1$s** is confirmed on your main device. Open Telegram there — this device will continue automatically.</string>
+    <string name="SimBindVerify">Verify SIM</string>
+    <string name="SimBindHere">The SIM is in this phone</string>
+    <string name="SimBindSwitchAccount">Switch Account</string>
+    <string name="SimBindNotAvailable">SIM verification is not available for this account on this device.</string>
+    <string name="SimBindCodeTitle">Verify your SIM</string>
+    <string name="SimBindCodeExpired">The code has expired. Please request a new one.</string>
+    <string name="SimBindWaitingSms">We’ve sent an SMS to **%1$s**. Telegram reads the code by itself, so keep this screen open. The SIM card with this number has to be in this phone.</string>
+    <string name="SimBindResendSms">Send the SMS again</string>
+    <string name="SimBindSuggestTitle">Verify your SIM</string>
+    <string name="SimBindSuggestText">To keep using Telegram with your Indian number, confirm that its SIM card is in this phone. We will send a code by SMS and read it automatically.</string>
+    <string name="SimBindLater">Later</string>
+    <string name="SimBindSessionBadge">SIM verified</string>
+    <string name="SimBindSessionPrimary">Main device</string>
+    <string name="SimBindSessionPrimaryInfo">The account\'s SIM card is verified on this device</string>
+    <string name="SimBindStrongPrimary">The SIM card of this account is verified on another device. Confirm it there to use Telegram here.</string>
+    <string name="SimBindPermissionTitle">Check your SIM</string>
+    <string name="SimBindPermissionText">To confirm that the SIM card with your number **%1$s** is in this phone, Telegram needs to read the phone number of your SIM cards. The number never leaves your device.</string>
+    <string name="SimBindPermissionAllow">Continue</string>
+    <string name="SimLoginPermission">To create an account with the number **%1$s**, Telegram needs to check that its SIM card is in this phone. Please allow Telegram to read the phone number of your SIM card.</string>
+    <string name="SimLoginNumberMismatch">The SIM card in this phone has another number. To create an account with **%1$s**, insert the SIM card with this number or check the number you entered.</string>
+    <string name="SimLoginNotPresent">To create an account with the number **%1$s**, insert its SIM card into this phone.</string>
+    <string name="SimLoginUnsupported">Telegram can’t check the SIM card with the number **%1$s** on this device. To create an account, use the phone where this SIM card is.</string>
+    <string name="SimBindLimitedTitle">Verify your SIM</string>
+    <string name="SimBindLimitedText">Some features are limited until the SIM card with your number **%1$s** is confirmed in this phone.</string>
+    <string name="TimelinePrecisionTip">Hold a handle to trim precisely</string>
+    <string name="TimelineSecondsShort">%1$s s</string>
     <string name="FG_M3Expressive">Material 3 Expressive</string>
     <string name="FG_M3Expressive_Desc">Segmented expressive cards, dynamic tonal accents, and updated menus.</string>
     <string name="FG_GoogleFonts_Title">Google Fonts</string>

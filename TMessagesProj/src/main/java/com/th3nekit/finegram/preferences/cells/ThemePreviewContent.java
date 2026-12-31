@@ -29,6 +29,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
@@ -136,7 +137,7 @@ public final class ThemePreviewContent {
         day.date = start;
         final MessageObject dayObject = new MessageObject(account, day, false, false);
         dayObject.type = MessageObject.TYPE_DATE;
-        dayObject.contentType = 1;
+        dayObject.contentType = org.telegram.ui.Cells.Messages.ChatItemType.ACTION;
         dayObject.isDateObject = true;
         list.add(0, dayObject);
 
@@ -207,9 +208,9 @@ public final class ThemePreviewContent {
         message.date = date;
         message.out = out;
         message.flags = out ? 259 : 257;
-        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id = new TLGen_Peer_peerUser();
         message.from_id.user_id = out ? self : 0;
-        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id = new TLGen_Peer_peerUser();
         message.peer_id.user_id = out ? 0 : self;
         message.media = new TLRPC.TL_messageMediaEmpty();
         message.message = "";
@@ -235,7 +236,7 @@ public final class ThemePreviewContent {
         result.reaction = reaction;
         result.count = count;
         result.chosen = chosen;
-        message.reactions = new TLRPC.TL_messageReactions();
+        message.reactions = new TLGen_MessageReactions_messageReactions();
         message.reactions.results.add(result);
     }
 

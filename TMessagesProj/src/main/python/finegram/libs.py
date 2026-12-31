@@ -88,7 +88,7 @@ def review_root(path):
 
 
 def _require_approved(root, source=None):
-    report = security.scan(root, source)
+    report = security.scan(root, source, check=False)
     if not report['approved']:
         raise security.ReviewRequired(root)
     return report

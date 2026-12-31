@@ -68,6 +68,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
@@ -147,7 +148,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     private long channelId;
     private long chatId;
     private String selectAlertString = null;
-    private LongSparseArray<TLRPC.User> ignoreUsers;
+    private LongSparseArray<TLGen_User> ignoreUsers;
     private boolean allowUsernameSearch = true;
     private ContactsActivityDelegate delegate;
     private String initialSearchString;
@@ -157,7 +158,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
 
     private boolean disableSections;
 
-    private final LongSparseArray<TLRPC.User> selectedContacts = new LongSparseArray<>();
+    private final LongSparseArray<TLGen_User> selectedContacts = new LongSparseArray<>();
 
     private SimpleActionBarMenuItem searchItem;
 
@@ -172,9 +173,8 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     private final static int delete = 100;
     private final static int export = 1000;
 
-
     public interface ContactsActivityDelegate {
-        void didSelectContact(TLRPC.User user, String param, ContactsActivity activity);
+        void didSelectContact(TLGen_User user, String param, ContactsActivity activity);
     }
 
     public ContactsActivity(Bundle args) {
@@ -361,10 +361,10 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         searchListViewAdapter.setAddMutualIcon(true);
         int inviteViaLink;
         if (chatId != 0) {
-            TLRPC.Chat chat = getMessagesController().getChat(chatId);
+            TLGen_Chat chat = getMessagesController().getChat(chatId);
             inviteViaLink = ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_INVITE) ? 1 : 0;
         } else if (channelId != 0) {
-            TLRPC.Chat chat = getMessagesController().getChat(channelId);
+            TLGen_Chat chat = getMessagesController().getChat(channelId);
             inviteViaLink = ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_INVITE) && !ChatObject.isPublic(chat) ? 2 : 0;
         } else {
             inviteViaLink = 0;
@@ -401,7 +401,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 measureChildWithMargins(simpleActionBar, widthMeasureSpec, 0, heightMeasureSpec, 0);
-
                 ((MarginLayoutParams) emptyView.getLayoutParams()).topMargin = ((MarginLayoutParams) listView.getLayoutParams()).topMargin + listView.getPaddingTop();
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
@@ -463,10 +462,10 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
                     return;
                 }
 
-                if (object instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) object;
+                if (object instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) object;
                     if (searchListViewAdapter.isGlobalSearch(position)) {
-                        ArrayList<TLRPC.User> users = new ArrayList<>();
+                        ArrayList<TLGen_User> users = new ArrayList<>();
                         users.add(user);
                         getMessagesController().putUsers(users, false);
                         MessagesStorage.getInstance(currentAccount).putUsersAndChats(users, null, false, true);
@@ -517,7 +516,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
                 if (row < 0 || section < 0) {
                     return;
                 }
-
 
                 if (view instanceof ViewGroup && ((ViewGroup) view).getChildAt(0) instanceof ContactsEmptyView) {
                     if (floatingButton != null) {
@@ -580,8 +578,8 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
                     row = listViewAdapter.getPositionInSectionForPosition(position);
                     Object item1 = listViewAdapter.getItem(section, row);
 
-                    if (item1 instanceof TLRPC.User) {
-                        TLRPC.User user = (TLRPC.User) item1;
+                    if (item1 instanceof TLGen_User) {
+                        TLGen_User user = (TLGen_User) item1;
                         if (returnAsResult) {
                             if (ignoreUsers != null && ignoreUsers.indexOfKey(user.id) >= 0) {
                                 return;
@@ -660,7 +658,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
 
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
-
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                     if (searching && searchWas) {
                         AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
@@ -726,14 +723,13 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         return fragmentView;
     }
 
-
     public boolean addOrRemoveSelectedContact(UserCell cell) {
         long dialogId = cell.getDialogId();
         if (selectedContacts.indexOfKey(dialogId) >= 0) {
             selectedContacts.remove(dialogId);
             cell.setChecked(false, true);
-        } else if (cell.getCurrentObject() instanceof TLRPC.User) {
-            selectedContacts.put(dialogId, (TLRPC.User) cell.getCurrentObject());
+        } else if (cell.getCurrentObject() instanceof TLGen_User) {
+            selectedContacts.put(dialogId, (TLGen_User) cell.getCurrentObject());
             cell.setChecked(true, true);
             return true;
         }
@@ -832,7 +828,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     }
 
     private void performSelectedContactsExport() {
-        final ArrayList<TLRPC.User> contacts = new ArrayList<>(selectedContacts.size());
+        final ArrayList<TLGen_User> contacts = new ArrayList<>(selectedContacts.size());
         for (int i = 0; i < selectedContacts.size(); i++) {
             contacts.add(selectedContacts.get(selectedContacts.keyAt(i)));
         }
@@ -850,10 +846,10 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             builder.setMessage(getString(R.string.DeleteContactsSubtitle));
         }
         builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
-            ArrayList<TLRPC.User> contacts = new ArrayList<>(selectedContacts.size());
+            ArrayList<TLGen_User> contacts = new ArrayList<>(selectedContacts.size());
             for (int i = 0; i < selectedContacts.size(); i++) {
                 long key = selectedContacts.keyAt(i);
-                TLRPC.User contact = selectedContacts.get(key);
+                TLGen_User contact = selectedContacts.get(key);
                 contacts.add(contact);
             }
 
@@ -867,7 +863,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         dialog.redPositive();
     }
 
-    private void didSelectResult(final TLRPC.User user, boolean useAlert, String param) {
+    private void didSelectResult(final TLGen_User user, boolean useAlert, String param) {
         if (useAlert && selectAlertString != null) {
             if (getParentActivity() == null) {
                 return;
@@ -882,7 +878,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
                     return;
                 }
                 if (channelId != 0) {
-                    TLRPC.Chat chat = getMessagesController().getChat(channelId);
+                    TLGen_Chat chat = getMessagesController().getChat(channelId);
                     AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
                     if (ChatObject.canAddAdmins(chat)) {
                         builder.setTitle(getString(R.string.AddBotAdminAlert));
@@ -1011,9 +1007,9 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             if (activity != null) {
                 checkPermission = false;
                 if (activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED
-                                                                                                                           ) {
+) {
                     if (activity.shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS)
-                                                                                                           ) {
+) {
                         AlertDialog.Builder builder = AlertsCreator.createContactsPermissionDialog(activity, param -> {
                             askAboutContacts = param != 0;
                             if (param == 0) {
@@ -1086,9 +1082,9 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
                         ContactsController.getInstance(currentAccount).forceImportContacts();
                     } else {
                         MessagesController.getGlobalNotificationsSettings().edit()
-                                .putBoolean("askAboutContacts", askAboutContacts = false)
-                                .putBoolean("askAboutContacts2", false)
-                                .apply();
+                            .putBoolean("askAboutContacts", askAboutContacts = false)
+                            .putBoolean("askAboutContacts2", false)
+                            .apply();
                         if (SystemClock.elapsedRealtime() - permissionRequestTime < 200) {
                             try {
                                 Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
@@ -1182,7 +1178,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         this.delegate = delegate;
     }
 
-    public void setIgnoreUsers(LongSparseArray<TLRPC.User> users) {
+    public void setIgnoreUsers(LongSparseArray<TLGen_User> users) {
         ignoreUsers = users;
     }
 
@@ -1201,7 +1197,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         }
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
 
-
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollActive));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollInactive));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_FASTSCROLL, null, null, null, null, Theme.key_fastScrollText));
@@ -1215,10 +1210,8 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             themeDescriptions.add(new ThemeDescription(floatingButton.imageView, ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, null, null, null, null, Theme.key_chats_actionPressedBackground));
         }
 
-
         return themeDescriptions;
     }
-
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
@@ -1235,7 +1228,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         }
         return true;
     }
-
 
     @Override
     public boolean isSupportEdgeToEdge() {
@@ -1307,13 +1299,11 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
 
     private boolean hintSet;
 
-
     private void checkUi_sortItem() {
         if (sortItem != null) {
             sortItem.setShown(listViewAdapter != null && !listViewAdapter.isEmpty(), true);
         }
     }
-
 
     private void checkUi_floatingButtonPosition() {
         if (floatingButton != null) {
@@ -1326,7 +1316,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
             floatingButton.setButtonVisible(floatingButtonVisibleByScroll && !searching && !listViewAdapter.isEmpty(), true);
         }
     }
-
 
     @Override
     protected RecyclerListView getListViewForSimpleGlass() {
@@ -1347,7 +1336,6 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     public boolean drawEdgeNavigationBar() {
         return !hasMainTabs;
     }
-
 
     @Override
     public void onParentScrollToTop() {

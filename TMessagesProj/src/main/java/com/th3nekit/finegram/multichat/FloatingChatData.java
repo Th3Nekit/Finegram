@@ -24,6 +24,7 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.LaunchActivity;
 
 import java.util.ArrayList;
@@ -75,15 +76,15 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
             }
             MessagesController mc = MessagesController.getInstance(account);
             if (dialogId > 0) {
-                TLRPC.User user = mc.getUser(dialogId);
-                TLRPC.UserFull full = mc.getUserFull(dialogId);
+                TLGen_User user = mc.getUser(dialogId);
+                TLGen_UserFull full = mc.getUserFull(dialogId);
                 return topicId == 0 && user != null && !UserObject.isDeleted(user)
                         && !user.bot_forum_view
                         && TextUtils.isEmpty(mc.getRestrictionReason(user.restriction_reason))
                         && (dialogId == owner || full != null)
                         && (full == null || !full.noforwards_peer_enabled && !full.noforwards_my_enabled);
             }
-            TLRPC.Chat chat = mc.getChat(-dialogId);
+            TLGen_Chat chat = mc.getChat(-dialogId);
             if (chat == null || ChatObject.isNotInChat(chat) || chat.deactivated || chat.noforwards
                     || chat.migrated_to != null || ChatObject.isMonoForum(chat)
                     || !TextUtils.isEmpty(mc.getRestrictionReason(chat.restriction_reason))) {
@@ -101,11 +102,11 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
             if (DialogObject.isEncryptedDialog(dialogId)) return R.string.FG_Floating_SecretChat;
             MessagesController mc = MessagesController.getInstance(account);
             if (dialogId > 0) {
-                TLRPC.UserFull full = mc.getUserFull(dialogId);
+                TLGen_UserFull full = mc.getUserFull(dialogId);
                 if (full != null && (full.noforwards_peer_enabled || full.noforwards_my_enabled)) return R.string.FG_Floating_ProtectedChat;
                 if (dialogId != owner && full == null) return R.string.FG_Floating_DataUnavailable;
             } else {
-                TLRPC.Chat chat = mc.getChat(-dialogId);
+                TLGen_Chat chat = mc.getChat(-dialogId);
                 if (chat != null && chat.noforwards) return R.string.FG_Floating_ProtectedChat;
                 if (chat != null && chat.forum && (topicId == 0 || mc.getTopicsController().findTopic(-dialogId, topicId) == null)) return R.string.FG_Floating_TopicUnavailable;
             }
@@ -121,12 +122,12 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
                 return false;
             }
             if (dialogId > 0) {
-                TLRPC.UserFull full = mc.getUserFull(dialogId);
+                TLGen_UserFull full = mc.getUserFull(dialogId);
                 return dialogId == owner || full != null && !full.blocked
                         && mc.isUserContactBlocked(dialogId) == null;
             }
-            TLRPC.Chat chat = mc.getChat(-dialogId);
-            TLRPC.ChatFull full = mc.getChatFull(-dialogId);
+            TLGen_Chat chat = mc.getChat(-dialogId);
+            TLGen_ChatFull full = mc.getChatFull(-dialogId);
             if (!ChatObject.canSendMessages(chat) || !ChatObject.canSendPlain(chat)
                     || !ChatObject.canWriteToChat(chat) || full == null
                     || full.slowmode_seconds != 0 || full.slowmode_next_send_date > ConnectionsManager.getInstance(account).getCurrentTime()
@@ -144,7 +145,7 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
                 return topic == null ? "" : topic.title;
             }
             if (dialogId < 0) {
-                TLRPC.Chat chat = mc.getChat(-dialogId);
+                TLGen_Chat chat = mc.getChat(-dialogId);
                 return chat == null ? "" : chat.title;
             }
             return UserObject.getUserName(mc.getUser(dialogId));
@@ -209,19 +210,19 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
             replyId = preferences.getInt(key + ":reply", 0);
             draftUnsupported = preferences.getBoolean(key + ":unsupported", false);
         } else {
-            TLRPC.DraftMessage source = MediaDataController.getInstance(target.account).getDraft(target.dialogId, target.topicId);
+            TLGen_DraftMessage source = MediaDataController.getInstance(target.account).getDraft(target.dialogId, target.topicId);
             draft = source == null ? "" : source.message;
             replyId = source == null || source.reply_to == null ? 0 : source.reply_to.reply_to_msg_id;
             draftUnsupported = source != null && (source.media != null || source.rich_message != null
                     || source.suggested_post != null || source.entities != null && !source.entities.isEmpty()
-                    || source.reply_to != null && (!(source.reply_to instanceof TLRPC.TL_inputReplyToMessage)
+                    || source.reply_to != null && (!(source.reply_to instanceof TLGen_InputReplyTo_inputReplyToMessage)
                     || !TextUtils.isEmpty(source.reply_to.quote_text)
                     || source.reply_to.reply_to_peer_id != null
                     && DialogObject.getPeerDialogId(source.reply_to.reply_to_peer_id) != target.dialogId));
         }
         savedDraft = draft;
         savedReplyId = replyId;
-        TLRPC.Dialog dialog = MessagesController.getInstance(target.account).dialogs_dict.get(target.dialogId);
+        TLGen_Dialog dialog = MessagesController.getInstance(target.account).dialogs_dict.get(target.dialogId);
         TLRPC.TL_forumTopic topic = target.topicId == 0 ? null : MessagesController.getInstance(target.account)
                 .getTopicsController().findTopic(-target.dialogId, target.topicId);
         unread = topic != null ? topic.unread_count : dialog == null ? 0 : dialog.unread_count;
@@ -241,22 +242,22 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
         loading = true;
         final int generation = ++requestGeneration;
         MessagesController mc = MessagesController.getInstance(target.account);
-        TLObject request;
+        org.telegram.tgnet.TLMethod<?> request;
         if (target.topicId != 0) {
-            TLRPC.TL_messages_getReplies replies = new TLRPC.TL_messages_getReplies();
+            TLMethod_messages_getReplies replies = new TLMethod_messages_getReplies();
             replies.peer = mc.getInputPeer(target.dialogId);
             replies.msg_id = (int) target.topicId;
             replies.limit = 40;
             request = replies;
         } else {
-            TLRPC.TL_messages_getHistory history = new TLRPC.TL_messages_getHistory();
+            TLMethod_messages_getHistory history = new TLMethod_messages_getHistory();
             history.peer = mc.getInputPeer(target.dialogId);
             history.limit = 40;
             request = history;
         }
         requestId = ConnectionsManager.getInstance(target.account).sendRequest(request, (response, error) -> {
-            if (response instanceof TLRPC.messages_Messages) {
-                TLRPC.messages_Messages result = (TLRPC.messages_Messages) response;
+            if (response instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages result = (TLGen_messages_Messages) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     if (closed || generation != requestGeneration || !target.valid() || !FloatingChatService.unlocked()) {
                         return;
@@ -330,10 +331,10 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
         long peer = DialogObject.getPeerDialogId(message.from_id);
         MessagesController mc = MessagesController.getInstance(target.account);
         if (peer < 0) {
-            TLRPC.Chat chat = mc.getChat(-peer);
+            TLGen_Chat chat = mc.getChat(-peer);
             return chat == null ? "" : chat.title;
         }
-        TLRPC.User user = mc.getUser(peer);
+        TLGen_User user = mc.getUser(peer);
         return user == null ? "" : UserObject.getUserName(user);
     }
 
@@ -523,7 +524,7 @@ final class FloatingChatData implements NotificationCenter.NotificationCenterDel
             revision++;
         } else if (id == NotificationCenter.messagesDeleted) {
             long channel = (long) args[1];
-            TLRPC.Chat chat = target.dialogId < 0 ? MessagesController.getInstance(account).getChat(-target.dialogId) : null;
+            TLGen_Chat chat = target.dialogId < 0 ? MessagesController.getInstance(account).getChat(-target.dialogId) : null;
             long expected = ChatObject.isChannel(chat) ? -target.dialogId : 0;
             if (channel != expected || args.length > 2 && (boolean) args[2]) {
                 return;

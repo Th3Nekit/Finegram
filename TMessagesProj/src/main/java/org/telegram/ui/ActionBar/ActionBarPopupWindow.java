@@ -167,6 +167,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
             this.rounded_corners = roundy;
             this.cornerRadius = cornerRadius;
+
             if (resId != 0) {
                 backgroundDrawable = getResources().getDrawable(resId).mutate();
                 setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -178,7 +179,6 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (rounded_corners) {
                 roundedBackgroundPaint.setColor(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground));
             }
-
 
             setWillNotDraw(false);
 
@@ -507,7 +507,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     if (rounded_corners) {
                         roundedBackgroundPaint.setAlpha(applyAlpha ? backAlpha : 255);
                     } else {
-                        backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
+                    backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
                     }
                     if (shownFromBottom) {
                         final int height = getMeasuredHeight();
@@ -554,8 +554,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.drawRoundRect(AndroidUtilities.rectTmp2.left + bgPaddings.left, AndroidUtilities.rectTmp2.top + bgPaddings.top, AndroidUtilities.rectTmp2.right - bgPaddings.right, AndroidUtilities.rectTmp2.bottom - bgPaddings.top, pd, pd, roundedBackgroundPaint);
                         backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
                     } else {
-                        backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
-                        backgroundDrawable.draw(canvas);
+                    backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
+                    backgroundDrawable.draw(canvas);
                     }
                     if (clipChildren) {
                         AndroidUtilities.rectTmp2.left += bgPaddings.left;
@@ -617,7 +617,6 @@ public class ActionBarPopupWindow extends PopupWindow {
         public int getItemsCount() {
             return linearLayout.getChildCount();
         }
-
 
         public void setEdgeRowsInset(int inset) {
             View first = null, last = null;
@@ -791,7 +790,6 @@ public class ActionBarPopupWindow extends PopupWindow {
     public void setAnimationEnabled(boolean value) {
         animationEnabled = value;
     }
-
 
     private View.OnTouchListener touchInterceptor;
 

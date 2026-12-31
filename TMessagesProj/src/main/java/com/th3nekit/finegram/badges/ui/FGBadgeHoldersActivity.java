@@ -13,7 +13,7 @@ import com.th3nekit.finegram.preferences.BaseCGPreferencesEntry;
 
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 
@@ -65,10 +65,10 @@ public class FGBadgeHoldersActivity extends BaseCGPreferencesEntry {
 
     private String name(FGBadgesApi.Holder holder) {
         if (holder.id > 0) {
-            final TLRPC.User user = getMessagesController().getUser(holder.id);
+            final TLGen_User user = getMessagesController().getUser(holder.id);
             if (user != null) return UserObject.getUserName(user);
         } else {
-            final TLRPC.Chat chat = getMessagesController().getChat(-holder.id);
+            final TLGen_Chat chat = getMessagesController().getChat(-holder.id);
             if (chat != null) return chat.title;
         }
         return !TextUtils.isEmpty(holder.name) ? holder.name

@@ -20,7 +20,7 @@ import android.widget.FrameLayout;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.LocaleController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -38,7 +38,7 @@ public class CheckBoxUserCell extends FrameLayout {
     private AvatarDrawable avatarDrawable;
     private boolean needDivider;
 
-    private TLRPC.User currentUser;
+    private TLGen_User currentUser;
 
     public CheckBoxUserCell(Context context, boolean alert) {
         super(context);
@@ -70,7 +70,7 @@ public class CheckBoxUserCell extends FrameLayout {
         textView.setTextColor(color);
     }
 
-    public TLRPC.User getCurrentUser() {
+    public TLGen_User getCurrentUser() {
         return currentUser;
     }
 
@@ -82,7 +82,7 @@ public class CheckBoxUserCell extends FrameLayout {
         return verifiedDrawable;
     }
 
-    public void setUser(TLRPC.User user, boolean checked, boolean divider) {
+    public void setUser(TLGen_User user, boolean checked, boolean divider) {
         currentUser = user;
         if (user != null) {
             textView.setText(ContactsController.formatName(user.first_name, user.last_name));

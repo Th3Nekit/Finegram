@@ -28,12 +28,11 @@ public class CreateTopicEmptyView extends LinearLayout {
     private final Theme.ResourcesProvider resourcesProvider;
     BackupImageView backupImageView;
 
-
     public CreateTopicEmptyView(Context context, FrameLayout parent, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
 
-        setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(18), this, parent, getThemedPaint(Theme.key_paint_chatActionBackground)));
+        setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(18), this, parent, resourcesProvider));
         setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
         setOrientation(LinearLayout.VERTICAL);
 
@@ -50,7 +49,6 @@ public class CreateTopicEmptyView extends LinearLayout {
 
         headerTextView.setText(LocaleController.getString(R.string.AlmostDone));
 
-
         TextView description = new TextView(context);
         description.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         ThemeBind.textColor(description, textColorKey, resourcesProvider);
@@ -65,7 +63,6 @@ public class CreateTopicEmptyView extends LinearLayout {
 
         setSticker();
     }
-
 
     private int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);

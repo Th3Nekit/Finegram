@@ -30,6 +30,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.ItemOptions;
@@ -42,11 +43,9 @@ import org.telegram.ui.NewsAds;
 
 import java.util.ArrayList;
 
-
 public class FeedAdCell extends View implements ItemOptions.ScrimView {
 
     public interface Host {
-
         float getAdProgress();
     }
 
@@ -90,13 +89,11 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
     private float progress;
     private Bitmap blurred;
 
-
     private final Geo c = new Geo(), e = new Geo();
     private StaticLayout preview, body;
     private CharSequence name = "";
     private CharSequence[] inlineTexts = new CharSequence[0];
     private float labelWidth, buttonWidth;
-
     private float nameMaxC, nameMaxE, nameDrawnMax = -1;
 
     private static class Geo {
@@ -121,7 +118,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         inlinePaint.setTextSize(dp(14));
         domainPaint.setTextSize(dp(14));
         external = ContextCompat.getDrawable(context, R.drawable.mini_external_link).mutate();
-
         org.telegram.messenger.NotificationCenter.listenEmojiLoading(this);
     }
 
@@ -142,10 +138,9 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         this.ad = ad;
         this.style = style;
         if (!same) {
-            TLRPC.TL_sponsoredMessage message = ad.message;
+            TLGen_SponsoredMessage message = ad.message;
             AvatarDrawable placeholder = new AvatarDrawable();
             placeholder.setInfo(ad.id, ad.name, null);
-
             TLRPC.PhotoSize avatarSize = message.photo != null ? FileLoader.getClosestPhotoSizeWithSize(message.photo.sizes, dp(48), true, null, true) : null;
             if (avatarSize != null) {
                 TLRPC.PhotoSize small = FileLoader.getClosestPhotoSizeWithSize(message.photo.sizes, 40);
@@ -167,7 +162,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         requestLayout();
         invalidate();
     }
-
 
     private boolean setPicture(TLRPC.MessageMedia media, Object parent) {
         TLRPC.Photo photo = media != null ? media.photo : null;
@@ -200,7 +194,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         return hasImage && (style.button == NewsAds.BUTTON_PHOTO_PILL || style.button == NewsAds.BUTTON_PHOTO_BAR || style.button == NewsAds.BUTTON_PHOTO_ISLANDS);
     }
 
-
     private boolean noButton() {
         return style.button == NewsAds.BUTTON_NONE;
     }
@@ -221,7 +214,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         return Math.round(lerp(c.height, e.height, progress) * (1f - collapse));
     }
 
-
     private float collapse;
 
     public void setCollapse(float value) {
@@ -230,7 +222,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         requestLayout();
     }
 
-
     public float getHeightAt(float progress) {
         return lerp(c.height, e.height, Math.max(0f, Math.min(1f, progress))) * (1f - collapse);
     }
@@ -238,7 +229,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
     public float getProgress() {
         return progress;
     }
-
 
     public int getPartAt(float x, float y) {
         float p = progress;
@@ -271,7 +261,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         image.onDetachedFromWindow();
     }
 
-
     private StaticLayout layout(CharSequence text, TextPaint paint, int width, int maxLines, int line) {
         width = Math.max(1, width);
         float spacing = Math.max(0, dp(line) - paint.getFontSpacing());
@@ -291,7 +280,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
             setMeasuredDimension(w, 0);
             return;
         }
-
         labelWidth = labelPaint.measureText(style.label) + dp(14) + (style.labelDots ? dp(10) : 0);
         buttonWidth = buttonPaint.measureText(ad.button) + dp(4 + 16);
         nameDrawnMax = -1;
@@ -309,7 +297,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         else measurePost(w);
         setMeasuredDimension(w, Math.round(lerp(c.height, e.height, progress) * (1f - collapse)));
     }
-
 
     private float stackActions(float left, float right, float y) {
         int count = e.inline.length;
@@ -334,7 +321,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         for (int i = 0; i < e.inline.length; i++) c.inline[i].set(e.inline[i].left, bottom, e.inline[i].right, bottom);
         c.button.set(e.button.left, bottom, e.button.right, bottom);
     }
-
 
     private void measurePost(int w) {
         int textW = w - (hasImage ? dp(40 + 72) : dp(25));
@@ -373,7 +359,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         e.dividerX = dp(60);
         flattenActions(c.height - dp(4));
 
-
         nameMaxC = (textW - dp(28) - labelWidth) / c.nameScale;
         nameMaxE = column - labelWidth - dp(8);
         c.labelX = c.nameX + nameWidth(nameMaxC) * c.nameScale + dp(6);
@@ -381,7 +366,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         c.labelCY = c.nameCY;
         e.labelCY = e.nameCY;
     }
-
 
     private void measureCard(int w) {
         int m = dp(12), pad = dp(14), top = dp(6);
@@ -434,7 +418,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         e.labelCY = e.nameCY;
     }
 
-
     private void measureBanner(int w) {
         int thumb = dp(48);
         int textW = w - dp(66) - dp(14) - (hasImage ? thumb + dp(12) : 0);
@@ -485,14 +468,12 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         return namePaint.measureText(text, 0, text.length());
     }
 
-
     private void currentButton(RectF out, float p) {
         if (buttonOnPhoto()) {
             lerpRect(imageRect, c.image, e.image, p);
             if (style.button == NewsAds.BUTTON_PHOTO_BAR) {
                 out.set(imageRect.left, imageRect.bottom - dp(48), imageRect.right, imageRect.bottom);
             } else if (style.button == NewsAds.BUTTON_PHOTO_ISLANDS) {
-
                 float w = buttonWidth + dp(16 * 2);
                 out.set(imageRect.right - dp(10) - w, imageRect.bottom - dp(10 + 36), imageRect.right - dp(10), imageRect.bottom - dp(10));
             } else {
@@ -502,7 +483,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
             lerpRect(out, c.button, e.button, p);
         }
     }
-
 
     private static void lerpRect(RectF out, RectF a, RectF b, float t) {
         out.set(lerp(a.left, b.left, t), lerp(a.top, b.top, t), lerp(a.right, b.right, t), lerp(a.bottom, b.bottom, t));
@@ -540,7 +520,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
             canvas.clipPath(clip);
         }
 
-
         int radiusTop = 0, radiusBottom = 0;
         if (hasImage) {
             lerpRect(imageRect, c.image, e.image, p);
@@ -553,12 +532,10 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         }
         if (card) canvas.restore();
 
-
         lerpRect(rect, c.avatar, e.avatar, p);
         avatar.setRoundRadius((int) (rect.width() / 2));
         avatar.setImageCoords(rect.left, rect.top, rect.width(), rect.height());
         avatar.draw(canvas);
-
 
         float nameMax = Math.max(0, lerp(nameMaxC, nameMaxE, p));
         if (nameMax != nameDrawnMax) {
@@ -573,7 +550,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         canvas.drawText(name, 0, name.length(), 0, centreY(namePaint, 0), namePaint);
         canvas.restore();
 
-
         float lx = lerp(c.labelX, e.labelX, p), lcy = lerp(c.labelCY, e.labelCY, p);
         rect.set(lx, lcy - dp(9), lx + labelWidth, lcy + dp(9));
         fill.setColor(ColorUtils.setAlphaComponent(accent, 0x22));
@@ -585,7 +561,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
             float dx = lx + labelWidth - dp(8.5f), r = dp(1.1f);
             for (int i = -1; i <= 1; i++) canvas.drawCircle(dx, lcy + i * dp(3.4f), r, fill);
         }
-
 
         float tx = lerp(c.textX, e.textX, p), ty = lerp(c.textY, e.textY, p);
         float leaving = range(p, 0f, .6f), arriving = range(p, .3f, 1f);
@@ -611,7 +586,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
             body.draw(canvas);
             canvas.restore();
         }
-
 
         float actionsAlpha = range(p, .35f, 1f);
         if (actionsAlpha > 0) {
@@ -648,7 +622,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fill);
     }
 
-
     private void drawButtonLabel(Canvas canvas, float x, float cy, int color, float alpha) {
         buttonPaint.setColor(color);
         buttonPaint.setAlpha((int) (255 * alpha));
@@ -657,7 +630,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         external.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
         external.setAlpha((int) (255 * alpha));
         external.setBounds((int) iconX, (int) (cy - dp(8)), (int) iconX + dp(16), (int) (cy + dp(8)));
-
         float d = AndroidUtilities.density * .05f;
         for (int i = 0; i < 4; i++) {
             canvas.save();
@@ -667,7 +639,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         }
     }
 
-
     private final RectF domainRect = new RectF();
 
     private void drawPhotoButton(Canvas canvas, float p, int radiusTop, int radiusBottom) {
@@ -676,7 +647,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         if (alpha <= 0 || blurred == null) return;
         currentButton(rect, p);
         if (style.button == NewsAds.BUTTON_PHOTO_BAR) {
-
             canvas.save();
             clip.rewind();
             float[] radii = {radiusTop, radiusTop, radiusTop, radiusTop, radiusBottom, radiusBottom, radiusBottom, radiusBottom};
@@ -715,7 +685,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         }
     }
 
-
     private void drawIsland(Canvas canvas, RectF r, float alpha) {
         float radius = r.height() / 2f;
         canvas.save();
@@ -736,7 +705,6 @@ public class FeedAdCell extends View implements ItemOptions.ScrimView {
         canvas.drawRoundRect(r, radius - inset, radius - inset, rimPaint);
         r.inset(-inset, -inset);
     }
-
 
     @Override
     public void setScrimHidden(boolean hidden) {

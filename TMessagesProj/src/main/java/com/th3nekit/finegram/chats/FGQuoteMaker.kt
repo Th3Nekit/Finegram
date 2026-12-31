@@ -46,6 +46,7 @@ import org.telegram.messenger.R
 import org.telegram.messenger.UserObject
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.AnimatedEmojiDrawable
 import org.telegram.ui.Components.AnimatedEmojiSpan
@@ -403,8 +404,8 @@ class FGQuoteMaker(
 
     private fun headerOf(peer: TLObject, date: Int): Header? {
         val title = when (peer) {
-            is TLRPC.User -> UserObject.getUserName(peer)
-            is TLRPC.Chat -> peer.title
+            is TLGen_User -> UserObject.getUserName(peer)
+            is TLGen_Chat -> peer.title
             else -> null
         }
         if (title.isNullOrEmpty()) {

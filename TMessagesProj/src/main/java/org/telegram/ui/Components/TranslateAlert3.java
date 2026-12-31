@@ -50,6 +50,7 @@ import org.telegram.messenger.XiaomiUtilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -388,16 +389,14 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
         translatedLoading = true;
 
         if (summarized && dialogId != 0 && messageId != 0) {
-            final TLRPC.TL_messages_summarizeText req = new TLRPC.TL_messages_summarizeText();
+            final TLMethod_messages_summarizeText req = new TLMethod_messages_summarizeText();
 
-            req.flags |= TLObject.FLAG_0;
             req.to_lang = to_lang;
 
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.id = messageId;
 
             if (tone != 1) {
-                req.flags |= TLObject.FLAG_2;
                 req.tone = tones[tone];
             }
 
@@ -420,7 +419,7 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             });
         } else {
 
-            final TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+            final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
             req.to_lang = to_lang;
 
             if (dialogId != 0 && messageId != 0) {
@@ -433,14 +432,13 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             }
 
             if (tone != 1) {
-                req.flags |= TLObject.FLAG_2;
                 req.tone = tones[tone];
             }
 
             final String requestedLanguage = to_lang;
             requestId = com.th3nekit.finegram.chats.translator.FGTranslation.send(currentAccount, req, java.util.Collections.singletonList(fromText), (response, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (!TextUtils.equals(requestedLanguage, to_lang)) return;
-                final TLRPC.TL_messages_translateResult res = (TLRPC.TL_messages_translateResult) response;
+                final TLGen_messages_TranslatedText res = (TLGen_messages_TranslatedText) response;
                 requestId = -1;
 
                 button.setLoading(false);
@@ -734,15 +732,12 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
 
             moreView = new TextView(context);
             moreView.setText(getString(R.string.DescriptionMore));
-
-
             moreView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             moreView.setIncludeFontPadding(false);
             moreView.setGravity(Gravity.CENTER);
             final android.graphics.Rect xb = new android.graphics.Rect();
             final Paint.FontMetrics mfm = moreView.getPaint().getFontMetrics();
             moreView.getPaint().getTextBounds("x", 0, 1, xb);
-
             final float delta = xb.top / 2f - (mfm.ascent + mfm.descent) / 2f;
             final int vPad = Math.round(Math.abs(delta) * 2);
             moreView.setPadding(dp(8), delta < 0 ? vPad : 0, dp(8), delta > 0 ? vPad : 0);
@@ -831,8 +826,6 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                         .setHeight(spans[i].height)
                         .setAlpha(spans[i].alpha)
                         .setFullWidth(spans[i].fullWidth);
-
-
                     if (spans[i].fullWidth && androidx.core.graphics.ColorUtils.calculateLuminance(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)) > .5f) {
                         final float a = Math.max(.05f, spans[i].alpha);
                         ns.setColors(Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .07f / a)), Theme.multAlpha(0xFFFFFFFF, Math.min(1f, .115f / a)));
@@ -977,7 +970,6 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
                 setBackgroundColor(gray);
             }
             if (buttonContainer != null && buttonContainer.getBackground() instanceof GradientDrawable && gray != lastButtonContainerColor) {
-
                 lastButtonContainerColor = gray;
                 ((GradientDrawable) buttonContainer.getBackground()).setColors(new int[] { Theme.multAlpha(gray, 0.0f), gray, gray });
             }

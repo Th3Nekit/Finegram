@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 final class ConfigDoubleImpl extends ConfigEntry implements ConfigDouble {
     private final double defaultValue;
@@ -35,11 +35,11 @@ final class ConfigDoubleImpl extends ConfigEntry implements ConfigDouble {
     }
 
     @Override
-    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue json) {
-        if (!(json instanceof TLRPC.TL_jsonNumber)) {
+    boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue json) {
+        if (!(json instanceof TLGen_JSONValue_jsonNumber)) {
             return false;
         }
-        final double number = ((TLRPC.TL_jsonNumber) json).value;
+        final double number = ((TLGen_JSONValue_jsonNumber) json).value;
         if (Double.isNaN(number) || Double.isInfinite(number)) {
             return false;
         }
@@ -48,7 +48,6 @@ final class ConfigDoubleImpl extends ConfigEntry implements ConfigDouble {
             return false;
         }
         value = newValue;
-
         editor.putLong(storageKey(), Double.doubleToRawLongBits(newValue));
         return true;
     }
@@ -72,7 +71,6 @@ final class ConfigDoubleImpl extends ConfigEntry implements ConfigDouble {
         try {
             value = clamp(Double.longBitsToDouble(preferences.getLong(storageKey(), 0)));
         } catch (ClassCastException e) {
-
             try {
                 value = clamp(preferences.getFloat(storageKey(), (float) defaultValue));
             } catch (ClassCastException e2) {

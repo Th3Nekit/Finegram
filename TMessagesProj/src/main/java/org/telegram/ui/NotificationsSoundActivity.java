@@ -50,7 +50,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.ringtone.RingtoneDataStore;
 import org.telegram.messenger.ringtone.RingtoneUploader;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -116,7 +116,6 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
     ChatAvatarContainer avatarContainer;
     long dialogId;
     int currentType = -1;
-
 
     private Tone startSelectedTone;
     ChatAttachAlert chatAttachAlert;
@@ -213,7 +212,6 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
     @Override
     public void onThemeColorsChanged() {
         try {
-
             final int backgroundColor = Theme.getColor(Theme.key_switchTrackChecked, resourcesProvider);
             final int iconColor = Theme.getColor(Theme.key_checkboxCheck, resourcesProvider);
             if (listView != null && (backgroundColor != creationCellsBackgroundColor || iconColor != creationCellsIconColor)) {
@@ -333,8 +331,8 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
 
                 for (int i = 0; i < documentsToRemove.size(); i++) {
                     TLRPC.Document document = documentsToRemove.get(i);
-                    TL_account.saveRingtone req = new TL_account.saveRingtone();
-                    req.id = new TLRPC.TL_inputDocument();
+                    TLMethod_account_saveRingtone req = new TLMethod_account_saveRingtone();
+                    req.id = new TLGen_InputDocument_inputDocument();
                     req.id.id = document.id;
                     req.id.access_hash = document.access_hash;
                     req.id.file_reference = document.file_reference;
@@ -365,7 +363,6 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
                 simpleActionBar.setTitle(LocaleController.getString(R.string.NotificationsSoundReactions));
             }
         } else {
-
             avatarContainer = new ChatAvatarContainer(context, null, false, resourcesProvider);
             if (dialogId < 0) {
                 if (topicId != 0) {
@@ -373,12 +370,12 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
                     ForumUtilities.setTopicIcon(avatarContainer.getAvatarImageView(), forumTopic, false, true, resourcesProvider);
                     simpleActionBar.setTitle(forumTopic.title);
                 } else {
-                    TLRPC.Chat chatLocal = getMessagesController().getChat(-dialogId);
+                    TLGen_Chat chatLocal = getMessagesController().getChat(-dialogId);
                     avatarContainer.setChatAvatar(chatLocal);
                     simpleActionBar.setTitle(chatLocal.title);
                 }
             } else {
-                TLRPC.User user = getMessagesController().getUser(dialogId);
+                TLGen_User user = getMessagesController().getUser(dialogId);
                 if (user != null) {
                     avatarContainer.setUserAvatar(user);
                     simpleActionBar.setTitle(ContactsController.formatName(user.first_name, user.last_name));
@@ -390,7 +387,6 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
         }
 
         final SimpleActionBarMenu actionMode = simpleActionBar.createActionMode();
-
 
         actionMode.addItemWithWidth(shareId, R.drawable.msg_forward, AndroidUtilities.dp(54), LocaleController.getString(R.string.ShareFile));
         actionMode.addItemWithWidth(deleteId, R.drawable.msg_delete, AndroidUtilities.dp(54), LocaleController.getString(R.string.Delete));
@@ -544,7 +540,6 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
         noSoundTone.title = LocaleController.getString(R.string.NoSound);
         noSoundTone.isSystemNoSound = true;
         systemTones.add(noSoundTone);
-
 
         Tone defaultTone = new Tone();
         defaultTone.stableId = stableIds++;
@@ -795,7 +790,6 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
             radioButton.setSize(AndroidUtilities.dp(20));
             ThemeBind.radioColors(radioButton, Theme.key_radioBackground, Theme.key_radioBackgroundChecked, resourcesProvider);
             addView(radioButton, LayoutHelper.createFrame(22, 22, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, (LocaleController.isRTL ? 0 : 20), 0, (LocaleController.isRTL ? 20 : 0), 0));
-
 
             checkBox = new CheckBox2(context, 24, resourcesProvider);
             checkBox.setColor(-1, Theme.key_windowBackgroundWhite, Theme.key_checkboxCheck);

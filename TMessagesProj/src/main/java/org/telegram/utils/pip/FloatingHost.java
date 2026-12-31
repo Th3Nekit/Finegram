@@ -15,6 +15,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.RectF;
@@ -56,17 +57,16 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SeekSpeedDrawable;
 import org.telegram.ui.Components.SimpleFloatPropertyCompat;
 import org.telegram.ui.Components.VideoForwardDrawable;
+import org.telegram.utils.roundvideo.RoundVideoRenderer;
 
 import java.util.ArrayList;
 import java.util.List;
-
 
 final class FloatingHost {
     private static final float SIDE_PADDING_DP = 16;
     private static final float ROUNDED_CORNERS_DP = 10;
     private static final float MIN_SCALE_FACTOR = 0.75f;
     private static final float ROUND_SIZE_DP = 120;
-
     private static final float ROUND_PADDING_DP = 3;
 
     private static final FloatPropertyCompat<FloatingHost> PIP_X_PROPERTY = new SimpleFloatPropertyCompat<>("pipX", obj -> obj.pipX, (obj, value) -> {
@@ -81,6 +81,7 @@ final class FloatingHost {
     private final PipContent content;
     private final Activity activity;
     private final boolean isRound;
+    private final boolean isMaskedRound;
 
     private WindowManager windowManager;
     private final WindowManager.LayoutParams windowLayoutParams = new WindowManager.LayoutParams();
@@ -119,7 +120,6 @@ final class FloatingHost {
     private boolean isVideoCompleted;
     private float videoProgress, bufferProgress;
     private boolean isDismissing;
-
     private boolean isSlidingOut;
     private boolean isHidden;
     private AnimatorSet hideAnimator;
@@ -155,6 +155,7 @@ final class FloatingHost {
         this.content = session.content;
         this.activity = activity;
         this.isRound = content.getFloatingShape() == PipContent.SHAPE_ROUND;
+        this.isMaskedRound = isRound && content.isMaskedByContent();
     }
 
     static boolean isWindowRoot(@Nullable View view) {
@@ -176,7 +177,6 @@ final class FloatingHost {
     static float getCornerRadius() {
         return dp(ROUNDED_CORNERS_DP);
     }
-
 
     private static float getRatio(int contentWidth, int contentHeight) {
         if (contentWidth <= 0 || contentHeight <= 0) {
@@ -218,7 +218,6 @@ final class FloatingHost {
         return MathUtils.clamp(y, sidePadding(), AndroidUtilities.displaySize.y - height - sidePadding());
     }
 
-
     static void getTargetRect(int contentWidth, int contentHeight, @NonNull RectF out) {
         final float ratio = getRatio(contentWidth, contentHeight);
         final PipConfig config = PipConfig.get(false);
@@ -230,7 +229,6 @@ final class FloatingHost {
         final float y = savedY != -1 ? clampY(savedY, height) : sidePadding();
         out.set(x, y + AndroidUtilities.statusBarHeight, x + width, y + AndroidUtilities.statusBarHeight + height);
     }
-
 
     private static void getRoundTargetRect(@NonNull RectF out) {
         final float size = dp(ROUND_SIZE_DP + ROUND_PADDING_DP * 2);
@@ -254,7 +252,6 @@ final class FloatingHost {
             out.set(pipX, pipY + AndroidUtilities.statusBarHeight, pipX + pipWidth, pipY + AndroidUtilities.statusBarHeight + pipHeight);
         }
     }
-
 
     @Nullable PipTextureView show(@Nullable Bitmap placeholder, boolean animateAppear) {
         final RectF rect = new RectF();
@@ -281,8 +278,7 @@ final class FloatingHost {
             contentFrameLayout.addView(floatingView, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         } else {
             renderTarget = new PipTextureView(activity);
-            if (isRound) {
-
+            if (isRound && !isMaskedRound) {
                 final float scale = (ROUND_SIZE_DP + 2) / ROUND_SIZE_DP;
                 renderTarget.setScaleX(scale);
                 renderTarget.setScaleY(scale);
@@ -314,7 +310,6 @@ final class FloatingHost {
         return renderTarget;
     }
 
-
     void onAppHidden() {
         if (renderTarget == null || placeholderView == null || !renderTarget.isAvailable()) {
             return;
@@ -324,8 +319,6 @@ final class FloatingHost {
             if (bitmap != null) {
                 placeholderView.setImageBitmap(bitmap);
                 placeholderView.setVisibility(View.VISIBLE);
-
-
                 renderTarget.setFirstFrameCallback(null);
             }
         } catch (Throwable e) {
@@ -333,13 +326,11 @@ final class FloatingHost {
         }
     }
 
-
     void onAppShown() {
         if (renderTarget == null) {
             return;
         }
         final PipTextureView target = renderTarget;
-
         target.post(() -> {
             if (renderTarget != target) {
                 return;
@@ -379,7 +370,6 @@ final class FloatingHost {
         }
     }
 
-
     @Nullable PipTextureView detachForSystem() {
         final PipTextureView target = renderTarget;
         renderTarget = null;
@@ -390,7 +380,6 @@ final class FloatingHost {
         }
         return target;
     }
-
 
     void attachAfterSystem(@NonNull PipTextureView target) {
         renderTarget = target;
@@ -403,7 +392,6 @@ final class FloatingHost {
     void removeForExpand(@NonNull Utilities.Callback<SurfaceTexture> onTexture) {
         isDismissing = true;
         cancelGestures();
-
         AndroidUtilities.runOnUIThread(() -> {
             removeWindow();
             final PipTextureView target = renderTarget;
@@ -456,7 +444,6 @@ final class FloatingHost {
             AndroidUtilities.removeFromParent(target);
         }
         if (floatingView != null) {
-
             AndroidUtilities.removeFromParent(floatingView);
             floatingView = null;
         }
@@ -485,7 +472,6 @@ final class FloatingHost {
         content.cancelRewind();
     }
 
-
     private void addWindow() {
         if (isWindowAdded) {
             return;
@@ -493,7 +479,6 @@ final class FloatingHost {
         isOverlay = shouldUseOverlay();
         final Context wmContext = isOverlay ? ApplicationLoader.applicationContext : activity;
         windowManager = (WindowManager) wmContext.getSystemService(Context.WINDOW_SERVICE);
-
 
         windowLayoutParams.token = null;
         windowLayoutParams.gravity = Gravity.TOP | Gravity.LEFT;
@@ -563,7 +548,6 @@ final class FloatingHost {
         updateWindowLayout();
     }
 
-
     void checkWindowType() {
         if (!isWindowAdded || isDismissing) {
             return;
@@ -598,7 +582,6 @@ final class FloatingHost {
         pipYSpring.start();
     }
 
-
     void invalidateState() {
         if (content.isPlaying()) {
             isVideoCompleted = false;
@@ -610,7 +593,6 @@ final class FloatingHost {
             roundProgressView.invalidate();
         }
     }
-
 
     void setHidden(boolean hidden) {
         if (isHidden == hidden || contentView == null) {
@@ -633,7 +615,6 @@ final class FloatingHost {
         );
         hideAnimator.start();
     }
-
 
     private float getSideOverflow() {
         return Math.max(Math.max(0, -pipX), pipX + pipWidth - AndroidUtilities.displaySize.x);
@@ -751,7 +732,6 @@ final class FloatingHost {
         bufferProgress = Math.max(bufferProgress, content.getBufferedProgress());
         videoProgressView.invalidate();
     }
-
 
     private void toggleControls(boolean show) {
         if (controlsView == null) {
@@ -997,8 +977,6 @@ final class FloatingHost {
 
             @Override
             public boolean hasDoubleTap(MotionEvent e) {
-
-
                 return !isRound && !isDismissing && !isVideoCompleted && canSeek();
             }
 
@@ -1039,8 +1017,6 @@ final class FloatingHost {
                     }
                 }
                 if (isScrolling && e1 != null) {
-
-
                     final float newPipX = startPipX + e2.getRawX() - e1.getRawX();
                     pipY = startPipY + e2.getRawY() - e1.getRawY();
                     if (pipXSpring.isRunning()) {
@@ -1066,7 +1042,6 @@ final class FloatingHost {
                 }
                 final int action = ev.getActionMasked();
                 if (isRound) {
-
                 } else if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
                     if (ev.getPointerCount() == 1) {
                         canLongClick = true;
@@ -1146,7 +1121,7 @@ final class FloatingHost {
             contentFrameLayout.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(0, dp(ROUNDED_CORNERS_DP)));
             ThemeBind.backgroundColor(contentFrameLayout, Theme.key_voipgroup_actionBar);
         }
-        contentFrameLayout.setClipToOutline(true);
+        contentFrameLayout.setClipToOutline(!isMaskedRound);
 
         placeholderView = new ImageView(context);
         placeholderView.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -1231,7 +1206,6 @@ final class FloatingHost {
         contentFrameLayout.addView(controlsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
 
-
     private final class WindowRootView extends ViewGroup {
         WindowRootView(Context context) {
             super(context);
@@ -1268,7 +1242,14 @@ final class FloatingHost {
 
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
-            if (isRound && Theme.chat_roundVideoShadow != null) {
+            if (isMaskedRound && Theme.chat_roundVideoShadow != null) {
+                final RoundVideoRenderer shape = content.getRoundShape();
+                if (shape != null) {
+                    final int inset = inset();
+                    Theme.chat_roundVideoShadow.setAlpha(255);
+                    Theme.chat_roundVideoShadow.draw(canvas, shape.getInsetOutline(inset, inset, pipWidth - inset * 2, dp(2)));
+                }
+            } else if (isRound && Theme.chat_roundVideoShadow != null) {
                 final int inset = inset();
                 Theme.chat_roundVideoShadow.setAlpha(255);
                 Theme.chat_roundVideoShadow.setBounds(inset - dp(2), inset - dp(1), pipWidth - inset + dp(2), pipHeight - inset + dp(2));
@@ -1282,9 +1263,9 @@ final class FloatingHost {
         }
     }
 
-
     private final class RoundProgressView extends View {
         private final RectF rect = new RectF();
+        private final Path shapeProgress = new Path();
         final Runnable pollRunnable = this::invalidate;
         private long lastSecureCheck;
 
@@ -1298,14 +1279,22 @@ final class FloatingHost {
             if (duration > 0 && Theme.chat_radialProgressPaint != null) {
                 final float progress = MathUtils.clamp(content.getCurrentPosition() / (float) duration, 0f, 1f);
                 final float inset = AndroidUtilities.dpf2(1.5f);
-                rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
-                canvas.drawArc(rect, -90, 360 * progress, false, Theme.chat_radialProgressPaint);
+                final RoundVideoRenderer shape = isMaskedRound ? content.getRoundShape() : null;
+                if (shape != null) {
+                    shape.trackProgress(0, 0, getWidth(), inset, progress, shapeProgress);
+                    canvas.drawPath(shapeProgress, Theme.chat_radialProgressPaint);
+                } else {
+                    rect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+                    canvas.drawArc(rect, -90, 360 * progress, false, Theme.chat_radialProgressPaint);
+                }
+            }
+            if (isMaskedRound && content.isRoundShapeChanging() && contentView != null) {
+                contentView.invalidate();
             }
             removeCallbacks(pollRunnable);
             if (isDismissing) {
                 return;
             }
-
             final long now = SystemClock.elapsedRealtime();
             if (now - lastSecureCheck > 500) {
                 lastSecureCheck = now;
@@ -1314,7 +1303,6 @@ final class FloatingHost {
             if (content.isPlaying()) {
                 postInvalidateOnAnimation();
             } else {
-
                 postDelayed(pollRunnable, 250);
             }
         }
@@ -1349,7 +1337,6 @@ final class FloatingHost {
             canvas.drawLine(left, y, left + available * videoProgress, y, progressPaint);
         }
     }
-
 
     private static final class PipConfig {
         private static PipConfig instance, roundInstance;

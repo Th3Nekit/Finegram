@@ -32,6 +32,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -126,12 +127,10 @@ public class HashtagActivity extends BaseFragment implements NotificationCenter.
     private FrameLayout storiesTotal;
     private TextView storiesTotalTextView;
 
-
     @Override
     protected boolean useSimpleActionBar() {
         return true;
     }
-
 
     private int getHeaderHeight() {
         return (simpleActionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + ActionBar.getCurrentActionBarHeight();
@@ -192,7 +191,7 @@ public class HashtagActivity extends BaseFragment implements NotificationCenter.
                 return false;
             }
             @Override
-            public TLRPC.Chat getCurrentChat() {
+            public TLGen_Chat getCurrentChat() {
                 return null;
             }
             @Override
@@ -273,7 +272,6 @@ public class HashtagActivity extends BaseFragment implements NotificationCenter.
             sharedMediaLayout.getSearchOptionsItem().setTranslationY(0);
         }
         sharedMediaLayout.updateStoriesList(storiesList);
-
         sharedMediaLayout.setPagesInsets(0, getHeaderHeight() + dp(48) + BaseFragmentSimpleGlass.getOverscan(AndroidUtilities.statusBarHeight), dp(8), 0);
         sharedMediaLayoutContainer = new FrameLayout(context);
         sharedMediaLayoutContainer.setClipChildren(false);

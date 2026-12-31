@@ -38,6 +38,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.TextWatcherImpl;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -92,12 +93,12 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
         private CheckBox2 checkBox;
 
         private AvatarDrawable avatarDrawable;
-        private TLRPC.User currentUser;
+        private TLGen_User currentUser;
         private int currentId;
 
         private CharSequence currentName;
         private CharSequence currentStatus;
-        private TLRPC.User formattedPhoneNumberUser;
+        private TLGen_User formattedPhoneNumberUser;
         private CharSequence formattedPhoneNumber;
 
         private String lastName;
@@ -149,7 +150,7 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
             currentId = id;
         }
 
-        public void setData(TLRPC.User user, CharSequence name, CharSequence status, boolean divider) {
+        public void setData(TLGen_User user, CharSequence name, CharSequence status, boolean divider) {
             if (user == null && name == null && status == null) {
                 currentStatus = null;
                 currentName = null;
@@ -170,7 +171,7 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
             CharSequence run();
         }
 
-        public void setData(TLRPC.User user, CharSequence name, CharSequenceCallback status, boolean divider) {
+        public void setData(TLGen_User user, CharSequence name, CharSequenceCallback status, boolean divider) {
             setData(user, name, (CharSequence) null, divider);
             Utilities.globalQueue.postRunnable(() -> {
                 final CharSequence newCurrentStatus = status.run();
@@ -359,7 +360,6 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
             @Override
             public void onScrolled(int dx, int dy) {
                 super.onScrolled(dx, dy);
-
             }
         };
         listView.setSections();
@@ -537,7 +537,6 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
 
     @Override
     protected void collectCaptureViews(ArrayList<View> out) {
-
         out.add(emptyView);
         super.collectCaptureViews(out);
     }
@@ -814,7 +813,6 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_TEXTCOLOR, null, null, null, null, Theme.key_emptyListPlaceholder));
         themeDescriptions.add(new ThemeDescription(emptyView, ThemeDescription.FLAG_PROGRESSBAR, null, null, null, null, Theme.key_progressCircle));
 
-
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{UserCell.class}, new String[]{"nameTextView"}, null, null, null, Theme.key_dialogTextGray2));
 
         return themeDescriptions;
@@ -858,7 +856,6 @@ public class ChatAttachAlertQuickRepliesLayout extends ChatAttachAlert.AttachAle
 
     @Override
     public boolean tabsFollowKeyboard() {
-
         return false;
     }
 }

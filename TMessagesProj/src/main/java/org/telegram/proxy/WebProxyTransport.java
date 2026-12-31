@@ -28,6 +28,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Components.ForegroundDetector;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -54,6 +55,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 public final class WebProxyTransport implements ForegroundDetector.Listener {
+    private static final int MAX_CONTROL_LENGTH = 16 * 1024;
     private static final int FRAME_OPEN = 0x01;
     private static final int FRAME_DATA = 0x02;
     private static final int FRAME_CLOSE = 0x03;
@@ -555,8 +557,11 @@ public final class WebProxyTransport implements ForegroundDetector.Listener {
     }
 
     private void handleControl(String data, JavaScriptReplyProxy sourceReplyProxy) {
+        if (data == null || data.length() > MAX_CONTROL_LENGTH) {
+            return;
+        }
         try {
-            JSONObject object = new JSONObject(data);
+            JSONObject object = SafeJson.parseObject(data);
             String type = object.optString("t");
             if ("tproxy-android-init".equals(type)
                     && object.optInt("v") == 1

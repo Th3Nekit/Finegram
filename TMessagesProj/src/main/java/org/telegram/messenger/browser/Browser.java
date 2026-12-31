@@ -46,7 +46,7 @@ import org.telegram.messenger.support.customtabsclient.shared.ServiceConnection;
 import org.telegram.messenger.support.customtabsclient.shared.ServiceConnectionCallback;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -116,11 +116,11 @@ public class Browser {
                     if (MessagesController.getInstance(UserConfig.selectedAccount).isWebBrowserUseCustomTabs()) {
                         if (customTabsClient != null) {
                             Utilities.globalQueue.postRunnable(() -> {
-                                try {
-                                    customTabsClient.warmup(0);
-                                } catch (Exception e) {
-                                    FileLog.e(e);
-                                }
+                            try {
+                                customTabsClient.warmup(0);
+                            } catch (Exception e) {
+                                FileLog.e(e);
+                            }
                             });
                         }
                     }
@@ -404,7 +404,7 @@ public class Browser {
                     };
 
                     Uri finalUri = uri;
-                    TL_account.getWebPagePreview req = new TL_account.getWebPagePreview();
+                    TLMethod_messages_getWebPagePreview req = new TLMethod_messages_getWebPagePreview();
                     req.message = uri.toString();
                     final int reqId = ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         if (inCaseLoading != null) {
@@ -417,13 +417,13 @@ public class Browser {
                         }
 
                         boolean ok = false;
-                        if (response instanceof TL_account.webPagePreview) {
-                            final TL_account.webPagePreview preview = (TL_account.webPagePreview) response;
+                        if (response instanceof TLGen_messages_WebPagePreview) {
+                            final TLGen_messages_WebPagePreview preview = (TLGen_messages_WebPagePreview) response;
                             MessagesController.getInstance(currentAccount).putUsers(preview.users, false);
                             MessagesController.getInstance(currentAccount).putChats(preview.chats, false);
                             if (preview.media instanceof TLRPC.TL_messageMediaWebPage) {
                                 TLRPC.TL_messageMediaWebPage webPage = (TLRPC.TL_messageMediaWebPage) preview.media;
-                                if (webPage.webpage instanceof TLRPC.TL_webPage && webPage.webpage.cached_page != null) {
+                                if (webPage.webpage instanceof TLGen_WebPage_webPage && webPage.webpage.cached_page != null) {
                                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.openArticle, webPage.webpage, finalUri.toString());
                                     ok = true;
                                 }
@@ -504,7 +504,6 @@ public class Browser {
         }
         try {
 
-
             final boolean inappBrowser = (
                 allowInAppBrowser && BubbleActivity.instance == null &&
                 uri != null && MessagesController.getInstance(currentAccount).isWebBrowserOpenInApp(uri.toString()) &&
@@ -570,7 +569,7 @@ public class Browser {
                 return false;
             }
         } else {
-            activity.onNewIntent(intent, progress);
+        activity.onNewIntent(intent, progress);
         }
         return true;
     }
@@ -651,7 +650,6 @@ public class Browser {
         }
         return false;
     }
-
 
     public static Intent parseWebIntent(String url) throws URISyntaxException {
         final Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
@@ -1013,7 +1011,6 @@ public class Browser {
         return modifiedUriBuilder.toString();
     }
 
-
     public static String formatUrlForDisplay(String url, boolean unicodeHost) {
         if (url == null) return null;
         try {
@@ -1055,7 +1052,6 @@ public class Browser {
             final int cp = decoded.codePointAt(i);
             final int len = Character.charCount(cp);
             if (Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT) {
-
                 sb.append(Uri.encode(decoded.substring(i, i + len)));
             } else {
                 sb.append(decoded, i, i + len);

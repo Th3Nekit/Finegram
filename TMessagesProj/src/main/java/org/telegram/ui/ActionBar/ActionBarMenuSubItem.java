@@ -47,7 +47,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     private PorterDuff.Mode iconColorMode;
     private int selectorColor;
 
-
     private int textColorKey = Theme.key_actionBarDefaultSubmenuItem, iconColorKey = Theme.key_actionBarDefaultSubmenuItemIcon, selectorColorKey = Theme.key_dialogButtonSelector;
     private int themedTextColor, themedIconColor, themedSelectorColor;
     private boolean iconColorSet;
@@ -145,7 +144,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     }
 
     private int edgeInsetTop, edgeInsetBottom;
-
 
     public void setEdgeInsets(int top, int bottom) {
         if (edgeInsetTop == top && edgeInsetBottom == bottom) {
@@ -268,7 +266,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         backupImageView.setImage(imageLocation, imageFilter, thumb, parentObject);
     }
 
-
     public void setIconColorImage(int iconColor) {
         if (backupImageView != null) {
             backupImageView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
@@ -281,13 +278,11 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         }
     }
 
-
     public ActionBarMenuSubItem setColors(int textColor, int iconColor) {
         setTextColor(textColor);
         setIconColor(iconColor);
         return this;
     }
-
 
     public ActionBarMenuSubItem setColorKeys(int textKey, int iconKey) {
         setColors(getThemedColor(textKey), getThemedColor(iconKey));
@@ -394,7 +389,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
     public void setSubtextColor(int color) {
         if (subtextView != null) {
-
             ThemeBind.clear(subtextView);
             subtextView.setTextColor(color);
         }
@@ -437,7 +431,6 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     }
 
     private float selectorAlpha = 1f;
-
 
     public void setSelectorColorKey(int key, float alpha) {
         selectorAlpha = alpha;

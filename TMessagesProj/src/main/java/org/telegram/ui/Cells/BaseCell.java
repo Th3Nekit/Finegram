@@ -9,11 +9,10 @@
 
 package org.telegram.ui.Cells;
 
+import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.RectShape;
 import android.view.HapticFeedbackConstants;
@@ -22,13 +21,9 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 
-import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
-
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.FileLog;
 
 public abstract class BaseCell extends ViewGroup {
 
@@ -50,9 +45,9 @@ public abstract class BaseCell extends ViewGroup {
                 checkingForLongPress = false;
                 if (onLongPress()) {
                     if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                        try {
-                            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                        } catch (Exception ignore) {}
+                    try {
+                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    } catch (Exception ignore) {}
                     }
                     MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
                     onTouchEvent(event);
@@ -136,29 +131,6 @@ public abstract class BaseCell extends ViewGroup {
 
     public int getBoundsRight() {
         return getWidth();
-    }
-
-
-    public void invalidateLite() {
-        super.invalidate();
-    }
-
-    public static class RippleDrawableSafe extends RippleDrawable {
-        public RippleDrawableSafe(@NonNull ColorStateList color, @Nullable Drawable content, @Nullable Drawable mask) {
-            super(color, content, mask);
-        }
-
-        @Override
-        public void draw(@NonNull Canvas canvas) {
-            final int save = canvas.save();
-            try {
-                super.draw(canvas);
-            } catch (Exception e) {
-                FileLog.e("probably forgot to put setCallback", e);
-            } finally {
-                canvas.restoreToCount(save);
-            }
-        }
     }
     private void applyRippleIfNeeded() {
         Drawable background = getBackground();

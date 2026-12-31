@@ -51,6 +51,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -165,7 +166,7 @@ public class ChatActivityHelper extends BaseController {
             ArrayList<MessageObject> messages,
             SparseArray<MessageObject>[] selectedMessagesIds,
             long mergeDialogId, int editTextStart, int editTextEnd,
-            TLRPC.TL_forumTopic forumTopic, TLRPC.Chat currentChat, TLRPC.User currentUser
+            TLRPC.TL_forumTopic forumTopic, TLGen_Chat currentChat, TLGen_User currentUser
     ) {
         if (id == com.th3nekit.finegram.plugins.FGPluginsMenu.CHAT_ITEM_BASE) {
             com.th3nekit.finegram.plugins.FGPluginsMenu.showChatItems(chatActivity);
@@ -236,7 +237,7 @@ public class ChatActivityHelper extends BaseController {
         } else if (id == OPTION_CREATE_QUOTE) {
             com.th3nekit.finegram.chats.FGQuoteSheet.showSelection(chatActivity);
         } else if (id == OPTION_FOR_ADMINS_REACTIONS) {
-            TLRPC.ChatFull info = getMessagesController().getChatFull(currentChat.id);
+            TLGen_ChatFull info = getMessagesController().getChatFull(currentChat.id);
             if (info == null) {
                 info = MessagesStorage.getInstance(currentAccount).loadChatInfo(currentChat.id, ChatObject.isChannel(currentChat), new CountDownLatch(1), false, false);
             }
@@ -334,7 +335,7 @@ public class ChatActivityHelper extends BaseController {
             ChatActivity chatActivity,
             MessageObject selectedObject, MessageObject.GroupedMessages selectedObjectGroup,
             long threadMessageId,
-            TLRPC.Chat currentChat
+            TLGen_Chat currentChat
     ) {
 
         if (option >= com.th3nekit.finegram.plugins.FGPluginsMenu.MESSAGE_ITEM_BASE
@@ -576,7 +577,7 @@ public class ChatActivityHelper extends BaseController {
                 if (selectedObject == null) {
                     break;
                 }
-                ArrayList<TLRPC.InputStickerSet> stickerSets = chatActivity.getChatsHelper().getCustomReactionSets(selectedObject);
+                ArrayList<TLGen_InputStickerSet> stickerSets = chatActivity.getChatsHelper().getCustomReactionSets(selectedObject);
                 if (stickerSets.isEmpty()) break;
                 EmojiPacksAlert alert = new EmojiPacksAlert(chatActivity, chatActivity.getParentActivity(), chatActivity.getResourceProvider(), stickerSets) {
                     @Override
@@ -593,7 +594,7 @@ public class ChatActivityHelper extends BaseController {
             }
             case OPTION_VIEW_HISTORY: {
                 if (selectedObject == null || selectedObject.messageOwner == null) break;
-                TLRPC.Peer peer = selectedObject.messageOwner.from_id != null ? selectedObject.messageOwner.from_id : selectedObject.messageOwner.peer_id;
+                TLGen_Peer peer = selectedObject.messageOwner.from_id != null ? selectedObject.messageOwner.from_id : selectedObject.messageOwner.peer_id;
                 if (peer == null) break;
                 if ((threadMessageId == 0 || chatActivity.isTopic) && !UserObject.isReplyUser(chatActivity.getCurrentUser())) {
                     chatActivity.openSearchWithText("");
@@ -601,13 +602,13 @@ public class ChatActivityHelper extends BaseController {
                     chatActivity.searchItem.openSearch(false);
                 }
                 if (peer.user_id != 0) {
-                    TLRPC.User user = getMessagesController().getUser(peer.user_id);
+                    TLGen_User user = getMessagesController().getUser(peer.user_id);
                     chatActivity.searchUserMessages(user, null);
                 } else if (peer.chat_id != 0) {
-                    TLRPC.Chat chat = getMessagesController().getChat(peer.chat_id);
+                    TLGen_Chat chat = getMessagesController().getChat(peer.chat_id);
                     chatActivity.searchUserMessages(null, chat);
                 } else if (peer.channel_id != 0) {
-                    TLRPC.Chat chat = getMessagesController().getChat(peer.channel_id);
+                    TLGen_Chat chat = getMessagesController().getChat(peer.channel_id);
                     chatActivity.searchUserMessages(null, chat);
                 }
                 if (chatActivity.searchFilterButton != null && chatActivity.searchFilterButton.getVisibility() == View.VISIBLE) chatActivity.searchFilterButton.setVisibility(View.INVISIBLE);
@@ -732,8 +733,8 @@ public class ChatActivityHelper extends BaseController {
             return;
         }
 
-        TLRPC.User user = getMessagesController().getUser(chatID);
-        TLRPC.Chat chat = getMessagesController().getChat(chatID);
+        TLGen_User user = getMessagesController().getUser(chatID);
+        TLGen_Chat chat = getMessagesController().getChat(chatID);
 
         if (chat == null && inputID.startsWith("100") && inputID.length() > 10) {
             try {

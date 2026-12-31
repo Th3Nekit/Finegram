@@ -41,7 +41,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BackDrawable;
 import org.telegram.ui.ActionBar.Theme;
@@ -102,7 +102,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
     private boolean drawRenderesOnly;
     private boolean drawFirst;
     private boolean notDrawRenderes;
-
 
     boolean uiVisible = true;
 
@@ -233,7 +232,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
                 pinRippleDrawable.jumpToCurrentState();
             }
 
-
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 float w = pinTextView.getMeasuredWidth() * (1f - pinDrawable.getProgress()) + unpinTextView.getMeasuredWidth() * pinDrawable.getProgress();
@@ -260,7 +258,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
         pinButton.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
         addView(pinButton, LayoutHelper.createFrame(56, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
 
-
         pinTextView = new TextView(context);
         pinTextView.setTextColor(Color.WHITE);
         pinTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -272,7 +269,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
         unpinTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         unpinTextView.setTypeface(AndroidUtilities.bold());
         unpinTextView.setText(LocaleController.getString(R.string.CallVideoUnpin));
-
 
         addView(pinTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
         addView(unpinTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
@@ -290,7 +286,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
                 RtmpStreamPipContent.openFloating(groupCallActivity.getParentActivity());
                 return;
             }
-
             GroupCallPip.clearForce();
             groupCallActivity.dismiss();
         });
@@ -323,7 +318,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
         speakingMembersToast.setClipChildren(false);
         speakingMembersToast.setClipToPadding(false);
         speakingMembersToast.addView(speakingMembersAvatars, LayoutHelper.createFrame(100, 32, Gravity.CENTER_VERTICAL, 0, 0, 0, 0));
-
 
         speakingMembersText = new TextView(context);
         speakingMembersText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -577,7 +571,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
             speakingMembersToast.invalidate();
         }
 
-
         if (showSpeakingMembersToast && showSpeakingMembersToastProgress != 1f) {
             showSpeakingMembersToastProgress += 16 / 150f;
             if (showSpeakingMembersToastProgress > 1f) {
@@ -593,7 +586,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
                 invalidate();
             }
         }
-
 
         if (isLandscapeMode) {
             speakingMembersToast.setTranslationY(AndroidUtilities.dp(16));
@@ -634,8 +626,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
         if ((videoParticipant == null && fullscreenParticipant == null) || (videoParticipant != null && videoParticipant.equals(fullscreenParticipant))) {
             return;
         }
-
-
         long peerId = videoParticipant == null ? 0 : MessageObject.getPeerId(videoParticipant.participant.peer);
         if (fullscreenTextureView != null) {
             fullscreenTextureView.runDelayedAnimations();
@@ -841,7 +831,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
                         fullscreenTextureView.forceDetach(true);
                     }
 
-
                     GroupCallMiniTextureView newFullscreenTextureView = new GroupCallMiniTextureView(this, attachedRenderers, call, groupCallActivity);
                     newFullscreenTextureView.participant = videoParticipant;
                     newFullscreenTextureView.setFullscreenMode(inFullscreenMode, false);
@@ -883,7 +872,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
                     fullscreenTextureView.participant = videoParticipant;
                     fullscreenTextureView.setFullscreenMode(inFullscreenMode, false);
                     fullscreenTextureView.setShowingInFullscreen(true, false);
-
                     fullscreenTextureView.setShowingInFullscreen(true, false);
 
                     replaceFullscreenViewAnimator = ObjectAnimator.ofFloat(fullscreenTextureView, View.ALPHA, 0f, 1f);
@@ -908,7 +896,6 @@ public class GroupCallRenderersContainer extends FrameLayout {
             }
             backButton.setEnabled(true);
         }
-
 
         if (oldInFullscreen != inFullscreenMode) {
             if (!inFullscreenMode) {
@@ -1098,7 +1085,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
                         }
                     }
                     if (!found) {
-                        TLRPC.GroupCallParticipant participant = call.participants.get(speakingToastPeerId);
+                        TLGen_GroupCallParticipant participant = call.participants.get(speakingToastPeerId);
                         groupCallActivity.fullscreenFor(new ChatObject.VideoParticipant(participant, false, false));
                         confirmAction = true;
                     }
@@ -1302,7 +1289,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
         }
     }
 
-    public void setAmplitude(TLRPC.GroupCallParticipant participant, float v) {
+    public void setAmplitude(TLGen_GroupCallParticipant participant, float v) {
         for (int i = 0; i < attachedRenderers.size(); i++) {
             if (MessageObject.getPeerId(attachedRenderers.get(i).participant.participant.peer) == MessageObject.getPeerId(participant.peer)) {
                 attachedRenderers.get(i).setAmplitude(v);
@@ -1373,7 +1360,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
         SpannableStringBuilder spannableStringBuilder = null;
         for (int i = 0; i < call.currentSpeakingPeers.size(); i++) {
             long key = call.currentSpeakingPeers.keyAt(i);
-            TLRPC.GroupCallParticipant participant = call.currentSpeakingPeers.get(key);
+            TLGen_GroupCallParticipant participant = call.currentSpeakingPeers.get(key);
             if (participant.self || participant.muted_by_you || MessageObject.getPeerId(fullscreenParticipant.participant.peer) == MessageObject.getPeerId(participant.peer)) {
                 continue;
             }
@@ -1388,8 +1375,8 @@ public class GroupCallRenderersContainer extends FrameLayout {
                     speakingToastPeerId = MessageObject.getPeerId(participant.peer);
                 }
                 if (speakingIndex < 3) {
-                    TLRPC.User user = peerId > 0 ? MessagesController.getInstance(currenAccount).getUser(peerId) : null;
-                    TLRPC.Chat chat = peerId <= 0 ? MessagesController.getInstance(currenAccount).getChat(peerId) : null;
+                    TLGen_User user = peerId > 0 ? MessagesController.getInstance(currenAccount).getUser(peerId) : null;
+                    TLGen_Chat chat = peerId <= 0 ? MessagesController.getInstance(currenAccount).getChat(peerId) : null;
                     if (user == null && chat == null) {
                         continue;
                     }
@@ -1484,7 +1471,7 @@ public class GroupCallRenderersContainer extends FrameLayout {
         return undoView[0];
     }
 
-    public boolean isVisible(TLRPC.GroupCallParticipant participant) {
+    public boolean isVisible(TLGen_GroupCallParticipant participant) {
         long peerId = MessageObject.getPeerId(participant.peer);
         return attachedPeerIds.get(peerId) > 0;
     }

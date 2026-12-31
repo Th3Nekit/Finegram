@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -34,6 +35,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -146,7 +148,7 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                     boolean openInPhotoViewer = message.canPreviewDocument();
                     if (!openInPhotoViewer) {
                         boolean noforwards = message.messageOwner != null && message.messageOwner.noforwards;
-                        TLRPC.Chat chatTo = messageObject.messageOwner.peer_id.channel_id != 0 ? MessagesController.getInstance(UserConfig.selectedAccount).getChat(messageObject.messageOwner.peer_id.channel_id) : null;
+                        TLGen_Chat chatTo = messageObject.messageOwner.peer_id.channel_id != 0 ? MessagesController.getInstance(UserConfig.selectedAccount).getChat(messageObject.messageOwner.peer_id.channel_id) : null;
                         if (chatTo == null) {
                             chatTo = messageObject.messageOwner.peer_id.chat_id != 0 ? MessagesController.getInstance(UserConfig.selectedAccount).getChat(messageObject.messageOwner.peer_id.chat_id) : null;
                         }
@@ -200,7 +202,6 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
             return false;
         });
         itemsEnterAnimator = new RecyclerItemsEnterAnimator(recyclerListView, true);
-
 
         addView(loadingView = new FlickerLoadingView(getContext()));
         loadingView.setUseHeaderOffset(true);
@@ -647,7 +648,6 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.premiumFloodWaitReceived);
     }
 
-
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.onDownloadingFilesChanged) {
@@ -685,7 +685,6 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
     public void setKeyboardHeight(int keyboardSize, boolean animated) {
         emptyView.setKeyboardHeight(keyboardSize, animated);
     }
-
 
     public class TouchHelperCallback extends ItemTouchHelper.Callback {
 
@@ -763,11 +762,12 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
                 if (!(child instanceof Cell)) continue;
                 MessageObject messageObject = ((Cell) child).sharedDocumentCell.getMessage();
                 if (messageObject == null) continue;
-                if (FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(messageObject.getFileName())) {
-                    showPremiumFloodWaitBulletin(false);
+                int caught;
+                if ((caught = FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(messageObject.getFileName())) != FileLoader.PREMIUM_FLOOD_WAIT_NONE) {
+                    showPremiumFloodWaitBulletin(false, caught == FileLoader.PREMIUM_FLOOD_WAIT_FORCED);
                     return;
-                } else if (FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(messageObject.getFileName())) {
-                    showPremiumFloodWaitBulletin(true);
+                } else if ((caught = FileLoader.getInstance(currentAccount).checkUploadCaughtPremiumFloodWait(messageObject.getFileName())) != FileLoader.PREMIUM_FLOOD_WAIT_NONE) {
+                    showPremiumFloodWaitBulletin(true, caught == FileLoader.PREMIUM_FLOOD_WAIT_FORCED);
                     return;
                 }
             } catch (Exception e) {
@@ -775,7 +775,6 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
             }
         }
     }
-
-    public void showPremiumFloodWaitBulletin(final boolean isUpload) {
+    public void showPremiumFloodWaitBulletin(final boolean isUpload, final boolean force) {
     }
 }

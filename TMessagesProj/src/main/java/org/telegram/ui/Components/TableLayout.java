@@ -21,7 +21,7 @@ import androidx.customview.widget.ExploreByTouchHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ArticleViewer;
 import org.telegram.ui.Cells.TextSelectionHelper;
 
@@ -113,7 +113,7 @@ public class TableLayout extends View {
     public class Child {
         private LayoutParams layoutParams;
         public CellText textLayout;
-        private TL_iv.pageTableCell cell;
+        private TLGen_PageTableCell cell;
         private int index;
 
         public int textWidth;
@@ -401,7 +401,7 @@ public class TableLayout extends View {
     }
 
     public interface TableLayoutDelegate {
-        CellText createTextLayout(TL_iv.pageTableCell cell, int maxWidth);
+        CellText createTextLayout(TLGen_PageTableCell cell, int maxWidth);
         Paint getLinePaint();
         Paint getHalfLinePaint();
         Paint getHeaderPaint();
@@ -424,7 +424,7 @@ public class TableLayout extends View {
         invalidateStructure();
     }
 
-    public void addChild(TL_iv.pageTableCell cell, int x, int y, int colspan) {
+    public void addChild(TLGen_PageTableCell cell, int x, int y, int colspan) {
         if (colspan == 0) {
             colspan = 1;
         }
@@ -476,7 +476,6 @@ public class TableLayout extends View {
     }
 
     private boolean balancedColumns;
-
 
     public void setBalancedColumns(boolean balanced) {
         if (balancedColumns == balanced) {
@@ -992,7 +991,6 @@ public class TableLayout extends View {
         final int N = getChildCount();
         final int width = MeasureSpec.getSize(widthSpec);
         final int padding = itemPaddingLeft * 2;
-
         final int maxColumnWidth = colCount > 1 ? Math.round(width * 0.8f) : width;
         final int maxContentWidth = Math.max(1, maxColumnWidth - padding);
 
@@ -1058,7 +1056,6 @@ public class TableLayout extends View {
             return;
         }
         int N = getChildCount();
-
         for (int i = 0; i < N; i++) {
             Child c = getChildAt(i);
             LayoutParams lp = c.getLayoutParams();
@@ -1080,7 +1077,6 @@ public class TableLayout extends View {
                     lp.height = 0;
                 }
                 measureChildWithMargins2(c, widthSpec, heightSpec, lp.width, lp.height, true);
-
             } else {
                 boolean horizontal = (mOrientation == HORIZONTAL);
                 Spec spec = horizontal ? lp.columnSpec : lp.rowSpec;
@@ -1103,7 +1099,6 @@ public class TableLayout extends View {
                 }
             }
         }
-
     }
 
     static int adjust(int measureSpec, int delta) {

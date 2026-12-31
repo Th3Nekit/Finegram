@@ -16,6 +16,7 @@ import org.telegram.messenger.MessageObject
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import com.th3nekit.finegram.core.FinegramLogger
 import com.th3nekit.finegram.helpers.FGNetwork
 import com.th3nekit.finegram.helpers.network.NetworkHelper
@@ -312,15 +313,15 @@ object FGPluginUpdates {
             return
         }
 
-        val request = TLRPC.TL_messages_search()
+        val request = TLMethod_messages_search()
         request.peer = peer
         request.q = ""
-        request.filter = TLRPC.TL_inputMessagesFilterDocument()
+        request.filter = TLGen_MessagesFilter_inputMessagesFilterDocument()
         request.limit = CHANNEL_LOOKUP_LIMIT
         request.offset_id = 0
 
         ConnectionsManager.getInstance(account).sendRequest(request) { response, _ ->
-            val messages = (response as? TLRPC.messages_Messages)?.messages
+            val messages = (response as? TLGen_messages_Messages)?.messages
             if (messages.isNullOrEmpty()) {
                 done(null)
                 return@sendRequest

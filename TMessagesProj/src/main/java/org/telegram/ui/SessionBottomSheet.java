@@ -28,8 +28,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -42,11 +41,11 @@ import org.telegram.ui.Components.Switch;
 
 public class SessionBottomSheet extends BottomSheet {
 
-    TLRPC.TL_authorization session;
+    TLGen_Authorization session;
     BaseFragment parentFragment;
     RLottieImageView imageView;
 
-    public SessionBottomSheet(BaseFragment fragment, TLRPC.TL_authorization session, boolean isCurrentSession, Callback callback) {
+    public SessionBottomSheet(BaseFragment fragment, TLGen_Authorization session, boolean isCurrentSession, Callback callback) {
         super(fragment.getParentActivity(), false);
         setOpenNoDelay(true);
         Context context = fragment.getParentActivity();
@@ -83,7 +82,6 @@ public class SessionBottomSheet extends BottomSheet {
         timeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         timeView.setGravity(Gravity.CENTER);
         linearLayout.addView(timeView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 21, 4, 21, 21));
-
 
         String timeText;
         if ((session.flags & 1) != 0) {
@@ -124,6 +122,17 @@ public class SessionBottomSheet extends BottomSheet {
         linearLayout.addView(applicationItemView);
 
         ItemView prevItem = applicationItemView;
+        if (session.sim_bind_primary) {
+            ItemView simItemView = new ItemView(context, false);
+            simItemView.valueText.setText(LocaleController.getString(R.string.SimBindSessionPrimary));
+            drawable = ContextCompat.getDrawable(context, R.drawable.msg_policy).mutate();
+            ThemeBind.drawableColorFilter(simItemView.iconView, drawable, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.SRC_IN);
+            simItemView.iconView.setImageDrawable(drawable);
+            simItemView.descriptionText.setText(LocaleController.getString(R.string.SimBindSessionPrimaryInfo));
+            linearLayout.addView(simItemView);
+            prevItem.needDivider = true;
+            prevItem = simItemView;
+        }
         if (session.country.length() != 0) {
             ItemView locationItemView = new ItemView(context, false);
             locationItemView.valueText.setText(session.country);
@@ -161,7 +170,6 @@ public class SessionBottomSheet extends BottomSheet {
             ThemeBind.drawableColorFilter(locationItemView.iconView, drawable, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.SRC_IN);
             locationItemView.iconView.setImageDrawable(drawable);
             locationItemView.descriptionText.setText(LocaleController.getString(R.string.IpAddress));
-
 
             locationItemView.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -279,16 +287,16 @@ public class SessionBottomSheet extends BottomSheet {
         setCustomView(scrollView);
     }
 
-    private boolean acceptCallsEnabled(TLRPC.TL_authorization session) {
+    private boolean acceptCallsEnabled(TLGen_Authorization session) {
         return session.api_id != 22;
     }
 
-    private boolean secretChatsEnabled(TLRPC.TL_authorization session) {
+    private boolean secretChatsEnabled(TLGen_Authorization session) {
         return session.api_id != 2040 && session.api_id != 2496;
     }
 
     private void uploadSessionSettings() {
-        TL_account.changeAuthorizationSettings req = new TL_account.changeAuthorizationSettings();
+        TLMethod_account_changeAuthorizationSettings req = new TLMethod_account_changeAuthorizationSettings();
         req.encrypted_requests_disabled = session.encrypted_requests_disabled;
         req.call_requests_disabled = session.call_requests_disabled;
         req.flags = 1 | 2;
@@ -310,34 +318,34 @@ public class SessionBottomSheet extends BottomSheet {
 
     }
 
-    private void setAnimation(TLRPC.TL_authorization session, RLottieImageView imageView) {
+    private void setAnimation(TLGen_Authorization session, RLottieImageView imageView) {
         String platform = session.platform.toLowerCase();
         if (platform.isEmpty()) {
             platform = session.system_version.toLowerCase();
         }
         String deviceModel = session.device_model.toLowerCase();
+        final boolean web = (!platform.contains("android") && !platform.contains("ios")) || (session.app_name != null && session.app_name.toLowerCase().contains("web"));
         int iconId;
         int colorKey, colorKey2;
         boolean animation = true;
 
-
-        if (deviceModel.contains("safari")) {
+        if (web && deviceModel.contains("safari")) {
             iconId = R.raw.safari_30;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("edge")) {
+        } else if (web && deviceModel.contains("edge")) {
             iconId = R.raw.edge_30;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("chrome")) {
+        } else if (web && deviceModel.contains("chrome")) {
             iconId = R.raw.chrome_30;
             colorKey = Theme.key_avatar_backgroundPink;
             colorKey2 = Theme.key_avatar_background2Pink;
-        } else if (deviceModel.contains("firefox")) {
+        } else if (web && deviceModel.contains("firefox")) {
             iconId = R.raw.firefox_30;
             colorKey = Theme.key_avatar_backgroundRed;
             colorKey2 = Theme.key_avatar_background2Red;
-        } else if (deviceModel.contains("opera") || deviceModel.contains("firefox") || deviceModel.contains("vivaldi")) {
+        } else if (web && (deviceModel.contains("opera") || deviceModel.contains("firefox") || deviceModel.contains("vivaldi"))) {
             animation = false;
             if (deviceModel.contains("opera")) {
                 iconId = R.drawable.device_web_opera;
@@ -375,9 +383,9 @@ public class SessionBottomSheet extends BottomSheet {
                 colorKey = 0x00000000;
                 colorKey2 = 0x00000000;
             } else {
-                iconId = R.raw.android_30;
-                colorKey = Theme.key_avatar_backgroundGreen;
-                colorKey2 = Theme.key_avatar_background2Green;
+            iconId = R.raw.android_30;
+            colorKey = Theme.key_avatar_backgroundGreen;
+            colorKey2 = Theme.key_avatar_background2Green;
             }
         } else {
             if (session.app_name.toLowerCase().contains("desktop")) {
@@ -392,6 +400,7 @@ public class SessionBottomSheet extends BottomSheet {
         }
 
         if (!session.app_name.contains("Finegram")) {
+
         ThemeBind.fillBackground(imageView, Theme.createCircleDrawable(dp(42), Theme.getColor(colorKey)), ThemeBind.of(colorKey));
         }
         if (animation) {
@@ -408,9 +417,9 @@ public class SessionBottomSheet extends BottomSheet {
                 imageView.setScaleType(ImageView.ScaleType.FIT_XY);
                 imageView.setLayoutParams(params);
             } else {
-                imageView.setImageDrawable(ContextCompat.getDrawable(getContext(), iconId));
-            }
+            imageView.setImageDrawable(ContextCompat.getDrawable(getContext(), iconId));
         }
+    }
     }
 
     private static class ItemView extends FrameLayout {
@@ -472,7 +481,7 @@ public class SessionBottomSheet extends BottomSheet {
     }
 
     public interface Callback {
-        void onSessionTerminated(TLRPC.TL_authorization session);
+        void onSessionTerminated(TLGen_Authorization session);
     }
 
     @Override

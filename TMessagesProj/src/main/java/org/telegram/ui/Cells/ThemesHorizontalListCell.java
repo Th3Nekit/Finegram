@@ -49,8 +49,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
@@ -204,9 +203,9 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                         pressed = true;
                     } else {
                         if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                            try {
-                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                            } catch (Exception ignored) {}
+                        try {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        } catch (Exception ignored) {}
                         }
                         showOptionsForTheme(themeInfo);
                     }
@@ -344,13 +343,13 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
                 if (!file.exists()) {
                     if (!loadingWallpapers.containsKey(themeInfo)) {
                         loadingWallpapers.put(themeInfo, themeInfo.slug);
-                        TL_account.getWallPaper req = new TL_account.getWallPaper();
-                        TLRPC.TL_inputWallPaperSlug inputWallPaperSlug = new TLRPC.TL_inputWallPaperSlug();
+                        TLMethod_account_getWallPaper req = new TLMethod_account_getWallPaper();
+                        TLGen_InputWallPaper_inputWallPaperSlug inputWallPaperSlug = new TLGen_InputWallPaper_inputWallPaperSlug();
                         inputWallPaperSlug.slug = themeInfo.slug;
                         req.wallpaper = inputWallPaperSlug;
                         ConnectionsManager.getInstance(themeInfo.account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (response instanceof TLRPC.TL_wallPaper) {
-                                TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) response;
+                            if (response instanceof TLGen_WallPaper_wallPaper) {
+                                TLGen_WallPaper wallPaper = (TLGen_WallPaper) response;
                                 String name = FileLoader.getAttachFileName(wallPaper.document);
                                 if (!loadingThemes.containsKey(name)) {
                                     loadingThemes.put(name, themeInfo);
@@ -735,7 +734,6 @@ public class ThemesHorizontalListCell extends RecyclerListView implements Notifi
     public void selectTheme(Theme.ThemeInfo themeInfo) {
         selectTheme(themeInfo, null);
     }
-
 
     public void selectTheme(Theme.ThemeInfo themeInfo, View from) {
         if (themeInfo.info != null) {

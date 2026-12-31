@@ -21,6 +21,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BottomSheetLayouted;
@@ -32,7 +33,6 @@ import org.telegram.ui.Components.TableView;
 import org.telegram.ui.Components.TextHelper;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.Wallet.GramWallet;
-
 
 public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
 
@@ -49,23 +49,19 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
     private Runnable cancelEmulation;
     private long fee;
     private boolean sending;
-
     private boolean queued;
-
     private boolean handedOver;
     private boolean broadcastRan;
-
     private boolean confirmWhenEstimated;
     private final Runnable estimateTimeout = this::onEstimateTimeout;
-
     private static final long ESTIMATE_TIMEOUT_MS = 5000;
-
 
     private int deadline;
     private Runnable onDeadline;
     private final Runnable deadlineCheck = this::checkDeadline;
 
     private int notEnoughResId = R.string.GiftOnchainNotEnoughForFee;
+    private Runnable onQueued;
     private Runnable onSent;
     private Utilities.Callback<Boolean> onCompleted;
     private Runnable onBroadcast;
@@ -79,7 +75,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         layout.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         topPadding = 0.1f;
         final float pad = (float) backgroundPaddingLeft / AndroidUtilities.density;
-
 
         final FrameLayout header = new FrameLayout(context);
         layout.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -100,7 +95,7 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
                     return false;
                 }
             };
-            final boolean hasBackdrop = org.telegram.ui.Stars.StarsController.findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class) != null;
+            final boolean hasBackdrop = org.telegram.ui.Stars.StarsController.findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class) != null;
             giftCell.setStarsGift(gift, false, false, false, hasBackdrop, false);
             giftCell.setImageSize(dp(90));
             giftCell.hidePrice();
@@ -119,6 +114,7 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         layout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 32, 8, 32, 0));
 
         tableView = new TableView(context, resourcesProvider);
+        tableView.setMaxTitleWidth(.4f);
         layout.addView(tableView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, pad + 14, 18, pad + 14, 0));
 
         noteView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider);
@@ -143,7 +139,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         cancelButton.setTextColorKey(Theme.key_windowBackgroundWhiteBlackText);
         cancelButton.setText(getString(R.string.Cancel), false);
         cancelButton.setOnClickListener(v -> {
-
             if (!sending) dismiss();
         });
         buttons.addView(cancelButton, LayoutHelper.createLinear(0, 48, 1f, 0, 0, 6, 0));
@@ -156,7 +151,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
 
         buttonContainer.addView(buttons, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.FILL, pad + 16, 8, pad + 16, 16));
         containerView.addView(buttonContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
-
         bulletinContainer = new FrameLayout(context);
         bulletinContainer.setPadding(backgroundPaddingLeft + dp(6), 0, backgroundPaddingLeft + dp(6), 0);
         containerView.addView(bulletinContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 200, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 0, 0, 0, 8 + 48 + 16));
@@ -166,12 +160,10 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
     private final ImageView closeButton;
     private final FrameLayout bulletinContainer;
 
-
     public OnchainGiftConfirmSheet showCloseButton() {
         closeButton.setVisibility(View.VISIBLE);
         return this;
     }
-
 
     public OnchainGiftConfirmSheet setNegativeAction(CharSequence text, Runnable action) {
         cancelButton.setText(text, false);
@@ -188,7 +180,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         textView.setVisibility(TextUtils.isEmpty(text) ? View.GONE : View.VISIBLE);
         return this;
     }
-
 
     public OnchainGiftConfirmSheet setDeadline(int unixTime, Runnable onPassed) {
         deadline = unixTime;
@@ -229,26 +220,27 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         return this;
     }
 
-
     public OnchainGiftConfirmSheet setNotEnoughText(int resId) {
         notEnoughResId = resId;
         return this;
     }
-
 
     public OnchainGiftConfirmSheet setOnBroadcast(Runnable onBroadcast) {
         this.onBroadcast = onBroadcast;
         return this;
     }
 
-
     public BulletinFactory getBulletinFactory() {
         return BulletinFactory.of(bulletinContainer, resourcesProvider);
     }
 
+    public OnchainGiftConfirmSheet setOnQueued(Runnable onQueued) {
+        this.onQueued = onQueued;
+        return this;
+    }
+
     private Utilities.Callback<Utilities.Callback<GramWallet.PreparedMessage>> beforeSend;
     private boolean checkedBeforeSend;
-
 
     public OnchainGiftConfirmSheet setBeforeSend(Utilities.Callback<Utilities.Callback<GramWallet.PreparedMessage>> beforeSend) {
         this.beforeSend = beforeSend;
@@ -261,7 +253,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         this.onError = onError;
         return this;
     }
-
 
     public OnchainGiftConfirmSheet setMessage(GramWallet.PreparedMessage message) {
         this.message = message;
@@ -292,7 +283,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
     private void confirm() {
         if (sending || confirmWhenEstimated || message == null) return;
         if (cancelEmulation != null) {
-
             confirmWhenEstimated = true;
             confirmButton.setLoading(true);
             AndroidUtilities.runOnUIThread(estimateTimeout, ESTIMATE_TIMEOUT_MS);
@@ -300,7 +290,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         }
         doConfirm();
     }
-
 
     private void onEstimateTimeout() {
         if (!confirmWhenEstimated) return;
@@ -321,7 +310,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
             beforeSend.run(fresh -> {
                 sending = false;
                 confirmButton.setLoading(false);
-
                 if (fresh == null || handedOver || isDismissed()) return;
                 message = fresh;
                 checkedBeforeSend = true;
@@ -330,8 +318,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
             });
             return;
         }
-
-
         final boolean gasless = message.gasless != null && wallet.isGaslessAvailable();
         final long needed = gasless ? message.gasless.amount : message.amount + fee;
         if (wallet.getBalance() < needed) {
@@ -345,13 +331,11 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
             if (error != null) {
                 sending = false;
                 confirmButton.setLoading(false);
-
                 if (onError != null && !GramWallet.isCancelled(error)) onError.run(error);
                 return;
             }
-
-
             queued = true;
+            if (onQueued != null) onQueued.run();
         }, success -> {
             if (queued) {
                 if (!success) {
@@ -359,18 +343,14 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
                     sending = false;
                     confirmButton.setLoading(false);
                     if (message.handedToServer) {
-
-
                         handedOver = true;
                         dismiss();
                         if (onError != null) onError.run(GramWallet.ERROR_SEND_UNCERTAIN);
                         return;
                     }
-
                     if (onError != null) onError.run(GramWallet.ERROR_SEND_FAILED);
                     return;
                 }
-
                 finishSent();
                 runBroadcast();
             }
@@ -380,7 +360,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
             runBroadcast();
         });
     }
-
 
     private void finishSent() {
         if (handedOver) return;
@@ -400,7 +379,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
     @Override
     public void dismiss() {
         if (queued && !handedOver) {
-
             handedOver = true;
             queued = false;
             if (onSent != null) onSent.run();
@@ -414,7 +392,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
         }
         super.dismiss();
     }
-
 
     public static void estimateFee(int currentAccount, GramWallet.PreparedMessage message, Utilities.Callback<Long> done) {
         final boolean[] finished = new boolean[1];
@@ -433,7 +410,6 @@ public class OnchainGiftConfirmSheet extends BottomSheetLayouted {
             done.run(transaction != null && transaction.fee > 0 ? transaction.fee : 0L);
         });
     }
-
 
     public static boolean checkBalance(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider, BulletinFactory bulletins, long amount, int notEnoughResId) {
         if (GramWallet.getInstance(currentAccount).getBalance() >= amount) return true;

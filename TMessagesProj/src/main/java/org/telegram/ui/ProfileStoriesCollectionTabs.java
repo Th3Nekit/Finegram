@@ -132,7 +132,6 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
 
     }
 
-
     int initialAlbumId;
     public void setInitialTabId(int albumId) {
         final int position = adapter.getItemPosition(albumId);
@@ -160,7 +159,6 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
         super.onAttachedToWindow();
         NotificationCenter.getInstance(collections.currentAccount)
             .addWeakObserver(this, NotificationCenter.storyAlbumsCollectionsUpdate);
-
         if (visibilityValue == collections.collections.isEmpty() || adapter.canCreateNewAlbum != collections.canCreateNewAlbum()) {
             onCollectionsUpdate();
         }
@@ -216,7 +214,6 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
         checkUi_clipRect();
     }
 
-
     private boolean reorderingCollections;
 
     public boolean isReordering() {
@@ -226,7 +223,6 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
     public void resetReordering() {
         setReorderingAlbums(false);
     }
-
 
     public void discardReordering() {
         setReorderingAlbums(false, false);
@@ -271,7 +267,6 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
                 collections.reorderComplete(false);
             }
             albumsSnapshot = null;
-
 
             viewPager.fillTabs(save || !changed);
 
@@ -380,7 +375,6 @@ public class ProfileStoriesCollectionTabs extends FrameLayout implements Notific
                 final int position = getItemPosition(albumId);
                 tabsView.selectTab(position, position, 0.0f);
             }
-
         }
 
         public int getItemPosition(int albumId) {

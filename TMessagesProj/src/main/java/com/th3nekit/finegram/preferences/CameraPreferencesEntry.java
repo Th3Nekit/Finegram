@@ -84,6 +84,7 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
     private final int roundLightRow = 1412;
     private final int roundBlurStrengthRow = 1413;
     private final int roundFxFaceOnlyRow = 1414;
+    private final int roundTelegramCameraRow = 1415;
 
     private boolean expandedCameraEnhancementsSection = false;
 
@@ -131,6 +132,10 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
                     .setChecked(FinegramCameraConfig.INSTANCE.getUseDualCamera())
             .slug("dualCamera"));
         }
+        items.add(SettingsHelper.asSwitchCG(roundTelegramCameraRow, applyNewSpan(getString(R.string.FG_RoundTelegramCamera)),
+                        getString(R.string.FG_RoundTelegramCamera_Desc))
+                .setChecked(FinegramCameraConfig.INSTANCE.getRoundTelegramCamera())
+                .slug("telegramRoundCamera"));
         items.add(UItem.asButton(rearCamRow, getString(R.string.FG_RoundCamera), roundCameraName(
                 FinegramCameraConfig.INSTANCE.getRoundStartCamera())).slug("rearCamera"));
         items.add(UItem.asButton(cameraAudioRow, getString(R.string.FG_CameraAudioMode),
@@ -486,6 +491,9 @@ public class CameraPreferencesEntry extends BaseCGPreferencesEntry {
             boolean enabled = !MessagesController.getGlobalMainSettings().getBoolean("FG_RoundDoubleTapSwitch", true);
             MessagesController.getGlobalMainSettings().edit().putBoolean("FG_RoundDoubleTapSwitch", enabled).apply();
             SettingsHelper.updateCheckState(view, enabled);
+        } else if (item.id == roundTelegramCameraRow) {
+            FinegramCameraConfig.INSTANCE.setRoundTelegramCamera(!FinegramCameraConfig.INSTANCE.getRoundTelegramCamera());
+            SettingsHelper.updateCheckState(view, FinegramCameraConfig.INSTANCE.getRoundTelegramCamera());
         } else if (item.id == roundZoomScaleRow) {
             FinegramCameraConfig.INSTANCE.setRoundZoomScale(!FinegramCameraConfig.INSTANCE.getRoundZoomScale());
             SettingsHelper.updateCheckState(view, FinegramCameraConfig.INSTANCE.getRoundZoomScale());

@@ -10,7 +10,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -28,7 +28,6 @@ public final class DictationLid {
     private static final int MAX_SPEECH_BYTES = 30_000 * 32;
 
     public interface Result {
-
         void done(float[] probs, long ms, int speechMs);
     }
 
@@ -40,6 +39,7 @@ public final class DictationLid {
     private static volatile boolean downloading, loading;
     private static volatile boolean updating;
     private static final Object loadLock = new Object();
+    private static long vadModel, vadFailedModel, vadFailedStamp;
 
     private DictationLid() {}
 
@@ -47,22 +47,18 @@ public final class DictationLid {
         return new File(context.getFilesDir(), FILE_NAME);
     }
 
-
     public static void ensureForAsr(Context context) {
-        if (DictationAsr.isAutoDetect()) ensure(context);
+        if (DictationAsr.isLidPicking()) ensure(context);
     }
-
 
     public static void ensureForFile(Context context) {
         ensure(context);
     }
 
-
     public static void ensureManual(Context context) {
         if (context == null) return;
         ensure(context, true, true);
     }
-
 
     public static void ensureOnStartup(Context context) {
         if (context == null || !DictationAsr.anyManualDownloaded()) return;
@@ -80,12 +76,9 @@ public final class DictationLid {
         final boolean due = System.currentTimeMillis() - prefs.getLong("tinylid_checked", 0) > UPDATE_CHECK_PERIOD;
         if (preload && f.exists()) preload(app);
         if (!f.exists() && !force && !DictationModels.canAutoDownload()) return;
-
-
         final boolean updated = DictationModels.hasUpdate(DictationModels.find(DictationModels.cachedList(), DictationModels.LID), f);
         if (!f.exists() || due || updated) download(app, updated && org.telegram.messenger.ApplicationLoader.isNetworkOnline());
     }
-
 
     public static void preload(Context context) {
         if (loadStarted) return;
@@ -95,7 +88,6 @@ public final class DictationLid {
         loading = true;
         executor.execute(() -> load(f));
     }
-
 
     private static void load(File f) {
         final long t0 = SystemClock.elapsedRealtime();
@@ -127,7 +119,6 @@ public final class DictationLid {
         }
     }
 
-
     public static boolean awaitLoad(long timeoutMs) {
         final long end = SystemClock.elapsedRealtime() + timeoutMs;
         synchronized (loadLock) {
@@ -143,7 +134,6 @@ public final class DictationLid {
         return model != 0;
     }
 
-
     private static void download(Context app, boolean known) {
         if (downloading) return;
         downloading = true;
@@ -155,7 +145,7 @@ public final class DictationLid {
             final long[] lastNotify = {0};
             boolean reloading = false;
             try {
-                final TLRPC.TL_transcriptionModel entry = DictationModels.find(DictationModels.fresh(), DictationModels.LID);
+                final TLGen_TranscriptionModel entry = DictationModels.find(DictationModels.fresh(), DictationModels.LID);
                 if (entry == null && !f.exists()) FileLog.d("Dictation: tinylid: not on the server");
                 if (DictationModels.hasUpdate(entry, f)) FileLog.d("Dictation: tinylid: a newer model on the server, updating");
                 final int r = DictationModels.download(entry, f, true, (read, total) -> {
@@ -188,7 +178,6 @@ public final class DictationLid {
         });
     }
 
-
     static void delete(Context context) {
         final File f = file(context.getApplicationContext());
         f.delete();
@@ -210,11 +199,9 @@ public final class DictationLid {
         return languages;
     }
 
-
     public static void predict(byte[] pcm, int minSpeechMs, Result result) {
         predict(pcm, minSpeechMs, null, result);
     }
-
 
     public static void predict(byte[] pcm, int minSpeechMs, String allowed, Result result) {
         if (model == 0) return;
@@ -222,7 +209,7 @@ public final class DictationLid {
             final long m = model;
             if (m == 0) return;
             final long t0 = SystemClock.elapsedRealtime();
-            final byte[] speech = speechOnly(pcm);
+            final byte[] speech = speech(m, pcm, false);
             final int len = Math.min(speech.length, MAX_SPEECH_BYTES);
             final int speechMs = len / 32;
             if (speechMs < minSpeechMs) {
@@ -230,24 +217,31 @@ public final class DictationLid {
                 return;
             }
             final float[] probs = new float[languages.length];
-            final boolean ok = nativePredict(m, speech, 0, len, false, probs);
+            final boolean ok = nativePredict(m, speech, 0, len, false, false, probs);
             if (ok && allowed != null && !allowed.isEmpty()) nativeRestrict(m, probs, allowed);
             final long ms = SystemClock.elapsedRealtime() - t0;
+            FileLog.d("Dictation: tinylid: " + speechMs + " ms of speech heard in " + ms + " ms");
             AndroidUtilities.runOnUIThread(() -> result.done(ok ? probs : null, ms, speechMs));
         });
     }
 
-
     public static float[] predictNow(byte[] pcm, int minSpeechMs, int[] speechMsOut) {
+        return predictNow(pcm, minSpeechMs, speechMsOut, 0, null);
+    }
+
+    public static float[] predictNow(byte[] pcm, int minSpeechMs, int[] speechMsOut, int shortMs, String allowed) {
         if (model == 0) return null;
         final Future<float[]> f = executor.submit(() -> {
-            final byte[] speech = speechOnly(pcm);
+            final long m = model;
+            if (m == 0) return null;
+            final byte[] speech = speech(m, pcm, true);
             final int len = Math.min(speech.length, MAX_SPEECH_BYTES);
             speechMsOut[0] = len / 32;
-            final long m = model;
-            if (speechMsOut[0] < minSpeechMs || m == 0) return null;
+            if (speechMsOut[0] < minSpeechMs) return null;
             final float[] probs = new float[languages.length];
-            return nativePredict(m, speech, 0, len, false, probs) ? probs : null;
+            if (!nativePredict(m, speech, 0, len, false, true, probs)) return null;
+            if (speechMsOut[0] < shortMs && allowed != null && !allowed.isEmpty()) nativeRestrict(m, probs, allowed);
+            return probs;
         });
         try {
             return f.get();
@@ -255,7 +249,6 @@ public final class DictationLid {
             return null;
         }
     }
-
 
     public static final class Verdict {
         public final String lang;
@@ -274,9 +267,7 @@ public final class DictationLid {
         }
     }
 
-
     public static final int[] STEPS = {1000, 2000, 5000, 10000, 20000};
-
 
     public static int nextStep(int speechMs) {
         for (int i = 0; i < STEPS.length; i++) {
@@ -285,9 +276,7 @@ public final class DictationLid {
         return -1;
     }
 
-
     public static final float SWITCH_CONFIRMED = .8f;
-
 
     public static float minConfidence(int speechMs) {
         if (speechMs < 1000) return 2;
@@ -296,7 +285,6 @@ public final class DictationLid {
         if (speechMs < 10000) return .6f;
         return .5f;
     }
-
 
     public static Verdict verdict(float[] probs, float minP) {
         final String[] langs = languages;
@@ -308,11 +296,9 @@ public final class DictationLid {
         return new Verdict(lang, probs[top], speech && probs[top] >= minP);
     }
 
-
     public static String lastLanguage() {
         return MessagesController.getGlobalMainSettings().getString("tinylid_lang", null);
     }
-
 
     public static void forgetLanguage() {
         MessagesController.getGlobalMainSettings().edit().remove("tinylid_lang").apply();
@@ -324,16 +310,63 @@ public final class DictationLid {
         }
     }
 
+    public static int speechMs(float[] audio, int from, int to) {
+        if (model == 0) return -1;
+        try {
+            return executor.submit(() -> {
+                final long m = model;
+                return m != 0 && vad(m) ? nativeSpeechMs(m, audio, from, to - from, true) : -1;
+            }).get();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private static boolean vad(long m) {
+        if (m == vadModel) return true;
+        final File f = DictationAsr.vadFile();
+        final long stamp = f.lastModified() ^ f.length();
+        if (!f.exists() || m == vadFailedModel && stamp == vadFailedStamp) return false;
+        final long t0 = SystemClock.elapsedRealtime();
+        boolean ok = false;
+        try (InputStream in = new FileInputStream(f)) {
+            final byte[] bytes = new byte[(int) f.length()];
+            int o = 0, n;
+            while (o < bytes.length && (n = in.read(bytes, o, bytes.length - o)) > 0) o += n;
+            ok = o == bytes.length && nativeSetVad(m, bytes);
+        } catch (Throwable e) {
+            FileLog.e("Dictation: tinylid: can't read Silero VAD", e);
+        }
+        if (ok) {
+            vadModel = m;
+        } else {
+            vadFailedModel = m;
+            vadFailedStamp = stamp;
+        }
+        FileLog.d("Dictation: tinylid: Silero VAD " + (ok ? "set" : "rejected") + " in " + (SystemClock.elapsedRealtime() - t0) + " ms");
+        return ok;
+    }
+
+    private static byte[] speech(long m, byte[] pcm, boolean fast) {
+        final byte[] out = m != 0 && vad(m) ? nativeSpeech(m, pcm, 0, pcm.length, fast) : null;
+        return out != null ? out : speechOnly(pcm);
+    }
 
     public static void measureSpeech(byte[] pcm, Utilities.Callback<Integer> result) {
         executor.execute(() -> {
-            final int ms = Math.min(speechOnly(pcm).length, MAX_SPEECH_BYTES) / 32;
+            final int ms = Math.min(speech(model, pcm, false).length, MAX_SPEECH_BYTES) / 32;
             AndroidUtilities.runOnUIThread(() -> result.run(ms));
         });
     }
 
-
     static byte[] speechOnly(byte[] pcm) {
+        final byte[] out = speechOnly(pcm, -55);
+        if (out.length >= 500 * 32 || pcm.length < 2000 * 32) return out;
+        final byte[] quiet = speechOnly(pcm, -65);
+        return quiet.length > out.length ? quiet : out;
+    }
+
+    private static byte[] speechOnly(byte[] pcm, float floorDb) {
         final int hop = 480 * 2;
         final int nf = pcm.length / hop;
         if (nf == 0) return new byte[0];
@@ -348,7 +381,7 @@ public final class DictationLid {
         }
         final float[] sorted = db.clone();
         java.util.Arrays.sort(sorted);
-        final float thr = Math.max(sorted[(int) (nf * .1f)] + 12, -55);
+        final float thr = Math.max(sorted[(int) (nf * .1f)] + 12, floorDb);
         final int pad = Math.round(.2f / .03f);
         final boolean[] keep = new boolean[nf];
         int kept = 0;
@@ -370,6 +403,9 @@ public final class DictationLid {
     private static native long nativeLoad(byte[] model);
     private static native void nativeFree(long model);
     private static native String[] nativeLanguages(long model);
-    private static native boolean nativePredict(long model, byte[] pcm, int offset, int length, boolean exact, float[] probs);
+    private static native boolean nativePredict(long model, byte[] pcm, int offset, int length, boolean exact, boolean fast, float[] probs);
     private static native boolean nativeRestrict(long model, float[] probs, String langs);
+    private static native boolean nativeSetVad(long model, byte[] vad);
+    private static native byte[] nativeSpeech(long model, byte[] pcm, int offset, int length, boolean fast);
+    private static native int nativeSpeechMs(long model, float[] audio, int offset, int length, boolean fast);
 }

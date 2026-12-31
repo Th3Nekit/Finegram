@@ -20,12 +20,11 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.voip.Instance;
 import org.telegram.messenger.voip.VideoCapturerDevice;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.LayoutHelper;
 import org.webrtc.RendererCommon;
 
 import static org.telegram.messenger.LocaleController.getString;
-
 
 @SuppressLint("ViewConstructor")
 final class CallSystemPipView extends FrameLayout {
@@ -36,11 +35,9 @@ final class CallSystemPipView extends FrameLayout {
     private final ImageView micView;
     private final CallPipSelfView selfView;
 
-
     private static final long FIRST_FRAME_WAIT_MS = 1200;
 
-    private @Nullable TLRPC.User shownUser;
-
+    private @Nullable TLGen_User shownUser;
     private boolean videoShown = false;
     private long createdAt = android.os.SystemClock.elapsedRealtime();
 
@@ -57,7 +54,6 @@ final class CallSystemPipView extends FrameLayout {
         if (textureView.backgroundView != null) {
             textureView.backgroundView.setVisibility(View.GONE);
         }
-
         addView(textureView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarView = new CallPipAvatarView(context);
@@ -88,11 +84,9 @@ final class CallSystemPipView extends FrameLayout {
         micView = new ImageView(context);
         micView.setScaleType(ImageView.ScaleType.CENTER);
         micView.setColorFilter(Color.WHITE);
-
         micView.setBackground(org.telegram.ui.ActionBar.Theme.createCircleDrawable(AndroidUtilities.dp(28), 0x66000000));
         addView(micView, LayoutHelper.createFrame(28, 28, Gravity.TOP | Gravity.LEFT, 6, 6, 0, 0));
     }
-
 
     static boolean hasRemoteVideo(@Nullable VoIPService service) {
         return service != null && service.getRemoteVideoState() == Instance.VIDEO_STATE_ACTIVE;
@@ -103,13 +97,12 @@ final class CallSystemPipView extends FrameLayout {
         if (service == null) {
             return;
         }
-        final TLRPC.User user = service.getUser();
+        final TLGen_User user = service.getUser();
         if (user != null && user != shownUser) {
             shownUser = user;
             avatarView.setPeer(service.getAccount(), user);
             nameView.setText(UserObject.getUserName(user));
         }
-
         final boolean remoteVideo = hasRemoteVideo(service);
         final boolean waitingForFrame = remoteVideo && !textureView.renderer.isFirstFrameRendered() && android.os.SystemClock.elapsedRealtime() - createdAt < FIRST_FRAME_WAIT_MS;
         setVideoShown(remoteVideo && (textureView.renderer.isFirstFrameRendered() || waitingForFrame));
@@ -137,7 +130,6 @@ final class CallSystemPipView extends FrameLayout {
         avatarView.setVisibility(shown ? View.GONE : View.VISIBLE);
         nameView.setVisibility(shown ? View.GONE : View.VISIBLE);
     }
-
 
     void restartFrameWait() {
         createdAt = android.os.SystemClock.elapsedRealtime();

@@ -12,6 +12,7 @@ import android.util.Base64;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.WeakHashMap;
@@ -23,7 +24,7 @@ public final class LocalPremiumPeerColors {
     private static final int COLOR_FLAGS = 256 | 512;
 
     private final SharedPreferences preferences;
-    private final WeakHashMap<TLRPC.User, ServerColors> serverColors = new WeakHashMap<>();
+    private final WeakHashMap<TLGen_User, ServerColors> serverColors = new WeakHashMap<>();
     private String name;
     private String profile;
     private long userId;
@@ -100,7 +101,7 @@ public final class LocalPremiumPeerColors {
         }
     }
 
-    public synchronized void apply(TLRPC.User user, long accountUserId, boolean enabled) {
+    public synchronized void apply(TLGen_User user, long accountUserId, boolean enabled) {
         if (user == null) return;
         ServerColors previous = serverColors.get(user);
         boolean active = enabled && !user.premium && user.id == accountUserId && user.id == userId
@@ -118,8 +119,8 @@ public final class LocalPremiumPeerColors {
             TLRPC.PeerColor localProfile = profile == null ? user.profile_color : decode(profile);
             user.color = localName;
             user.profile_color = localProfile;
-            if (name != null) user.flags2 = TLRPC.User.setFlag(user.flags2, 256, localName != null);
-            if (profile != null) user.flags2 = TLRPC.User.setFlag(user.flags2, 512, localProfile != null);
+            if (name != null) user.flags2 = TLGen_User.setFlag(user.flags2, 256, localName != null);
+            if (profile != null) user.flags2 = TLGen_User.setFlag(user.flags2, 512, localProfile != null);
             saved.nameOverridden = name != null;
             saved.profileOverridden = profile != null;
             saved.appliedName = localName;
@@ -132,12 +133,12 @@ public final class LocalPremiumPeerColors {
     }
 
     public synchronized void refresh(long accountUserId, boolean enabled) {
-        for (TLRPC.User user : new ArrayList<>(serverColors.keySet())) {
+        for (TLGen_User user : new ArrayList<>(serverColors.keySet())) {
             apply(user, accountUserId, enabled);
         }
     }
 
-    public synchronized void serializeUser(TLRPC.User user, SerializedData data) {
+    public synchronized void serializeUser(TLGen_User user, SerializedData data) {
         ServerColors saved = serverColors.get(user);
         if (saved == null) {
             user.serializeToStream(data);
@@ -148,7 +149,7 @@ public final class LocalPremiumPeerColors {
         try {
             user.serializeToStream(serialized);
             input = new SerializedData(serialized.toByteArray());
-            TLRPC.User copy = TLRPC.User.TLdeserialize(input, input.readInt32(true), true);
+            TLGen_User copy = TLGen_User.TLdeserialize(input, input.readInt32(true), true);
             saved.restore(copy, user);
             copy.serializeToStream(data);
         } finally {
@@ -158,7 +159,7 @@ public final class LocalPremiumPeerColors {
     }
 
     public synchronized void clear() {
-        for (TLRPC.User user : new ArrayList<>(serverColors.keySet())) {
+        for (TLGen_User user : new ArrayList<>(serverColors.keySet())) {
             serverColors.get(user).restore(user);
         }
         serverColors.clear();
@@ -178,17 +179,17 @@ public final class LocalPremiumPeerColors {
         private boolean nameOverridden;
         private boolean profileOverridden;
 
-        private ServerColors(TLRPC.User user) {
+        private ServerColors(TLGen_User user) {
             name = copy(user.color);
             profile = copy(user.profile_color);
             flags = user.flags2 & COLOR_FLAGS;
         }
 
-        private void restore(TLRPC.User user) {
+        private void restore(TLGen_User user) {
             restore(user, user);
         }
 
-        private void restore(TLRPC.User target, TLRPC.User displayed) {
+        private void restore(TLGen_User target, TLGen_User displayed) {
             if (nameOverridden && displayed.color == appliedName) {
                 target.color = name;
                 target.flags2 = target.flags2 & ~256 | flags & 256;

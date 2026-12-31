@@ -4,11 +4,10 @@ import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Collection;
 import java.util.concurrent.CopyOnWriteArrayList;
-
 
 abstract class ConfigEntry implements Config {
     private final String key;
@@ -25,12 +24,10 @@ abstract class ConfigEntry implements Config {
         return key;
     }
 
-
     @NonNull
     final String storageKey() {
         return storageKey != null ? storageKey : key;
     }
-
 
     final void setStorageKey(@NonNull String storageKey) {
         this.storageKey = storageKey;
@@ -46,15 +43,11 @@ abstract class ConfigEntry implements Config {
         listeners.remove(listener);
     }
 
-
-    abstract boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.JSONValue value);
-
+    abstract boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue value);
 
     abstract boolean applyAbsent(@NonNull SharedPreferences.Editor editor);
 
-
     abstract void load(@NonNull SharedPreferences preferences);
-
 
     final void collectListeners(@NonNull Collection<Runnable> out) {
         out.addAll(listeners);

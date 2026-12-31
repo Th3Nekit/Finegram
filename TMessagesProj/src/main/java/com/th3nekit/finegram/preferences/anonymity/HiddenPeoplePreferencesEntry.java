@@ -12,7 +12,7 @@ import android.view.View;
 
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 
@@ -41,7 +41,7 @@ public class HiddenPeoplePreferencesEntry extends BaseCGPreferencesEntry {
         }
         for (int a = 0; a < hidden.size(); a++) {
             final FGShadowbanStore.Entry entry = hidden.get(a);
-            final TLRPC.User user = getMessagesController().getUser(entry.userId);
+            final TLGen_User user = getMessagesController().getUser(entry.userId);
             final CharSequence name = user != null
                     ? ContactsController.formatName(user.first_name, user.last_name)
                     : String.valueOf(entry.userId);

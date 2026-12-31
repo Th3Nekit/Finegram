@@ -49,6 +49,7 @@ import org.telegram.utils.wallpaper.WallpaperGiftBitmapDrawable;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
@@ -58,6 +59,7 @@ import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.SlotsDrawable;
 import org.telegram.ui.Components.ThemePreviewDrawable;
 import org.telegram.ui.web.WebInstantView;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -433,7 +435,6 @@ public class ImageLoader {
                 String location = cacheImage.imageLocation.path;
                 URL downloadUrl = new URL(location.replace("athumb://", "https://"));
                 httpConnection = (HttpURLConnection) downloadUrl.openConnection();
-
                 httpConnection.setConnectTimeout(5000);
                 httpConnection.setReadTimeout(5000);
                 httpConnection.connect();
@@ -466,7 +467,7 @@ public class ImageLoader {
                     }
                 }
                 canRetry = false;
-                JSONObject object = new JSONObject(new String(outbuf.toByteArray()));
+                JSONObject object = SafeJson.parseObject(new String(outbuf.toByteArray()));
                 JSONArray array = object.getJSONArray("results");
                 if (array.length() > 0) {
                     JSONObject media = array.getJSONObject(0);
@@ -582,7 +583,7 @@ public class ImageLoader {
                         if (provider == 3 || provider == 4) {
                             WebFile webFile = testWebFile.get(location);
                             if (webFile != null) {
-                                TLRPC.TL_upload_getWebFile req = new TLRPC.TL_upload_getWebFile();
+                                TLMethod_upload_getWebFile req = new TLMethod_upload_getWebFile();
                                 req.location = webFile.location;
                                 req.offset = 0;
                                 req.limit = 0;
@@ -825,7 +826,7 @@ public class ImageLoader {
                 }
 
                 try (FileOutputStream stream = new FileOutputStream(thumbFile)) {
-                    originalBitmap.compress(Bitmap.CompressFormat.JPEG, info.big ? 83 : 60, stream);
+                originalBitmap.compress(Bitmap.CompressFormat.JPEG, info.big ? 83 : 60, stream);
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -936,8 +937,8 @@ public class ImageLoader {
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
-                if (bitmap != null && !TextUtils.isEmpty(cacheImage.filter) && cacheImage.filter.contains("wallpaper") && cacheImage.parentObject instanceof TLRPC.WallPaper) {
-                    bitmap = applyWallpaperSetting(bitmap, (TLRPC.WallPaper) cacheImage.parentObject);
+                if (bitmap != null && !TextUtils.isEmpty(cacheImage.filter) && cacheImage.filter.contains("wallpaper") && cacheImage.parentObject instanceof TLGen_WallPaper) {
+                    bitmap = applyWallpaperSetting(bitmap, (TLGen_WallPaper) cacheImage.parentObject);
                 }
                 onPostExecute(WallpaperGiftBitmapDrawable.create(bitmap, svgResult != null ? svgResult.getGiftPatternPositions(): null));
             } else if (cacheImage.imageType == FileLoader.IMAGE_TYPE_LOTTIE) {
@@ -1463,7 +1464,6 @@ public class ImageLoader {
                     }
                 } else {
                     try {
-
                         lastCacheOutTime = SystemClock.elapsedRealtime();
                         synchronized (sync) {
                             if (isCancelled) {
@@ -1619,8 +1619,8 @@ public class ImageLoader {
                 if (BuildVars.LOGS_ENABLED && inEncryptedFile) {
                     FileLog.e("Image Loader image is empty = " + (image == null) + " " + cacheFileFinal);
                 }
-                if (image != null && !TextUtils.isEmpty(cacheImage.filter) && cacheImage.filter.contains("wallpaper") && cacheImage.parentObject instanceof TLRPC.WallPaper) {
-                    image = applyWallpaperSetting(image, (TLRPC.WallPaper) cacheImage.parentObject);
+                if (image != null && !TextUtils.isEmpty(cacheImage.filter) && cacheImage.filter.contains("wallpaper") && cacheImage.parentObject instanceof TLGen_WallPaper) {
+                    image = applyWallpaperSetting(image, (TLGen_WallPaper) cacheImage.parentObject);
                 }
                 if ((cacheImage == null || cacheImage.filter == null || !cacheImage.filter.contains("ignoreOrientation")) && (needInvert || orientation != 0 || invert != 0)) {
                     onPostExecute(image != null ? new ExtendedBitmapDrawable(image, orientation, invert) : null);
@@ -1630,7 +1630,7 @@ public class ImageLoader {
             }
         }
 
-        private Bitmap applyWallpaperSetting(Bitmap bitmap, TLRPC.WallPaper wallPaper) {
+        private Bitmap applyWallpaperSetting(Bitmap bitmap, TLGen_WallPaper wallPaper) {
             if (!wallPaper.pattern || wallPaper.settings == null) {
                 if (wallPaper.settings != null && wallPaper.settings.blur) {
                     return Utilities.blurWallpaper(bitmap);
@@ -1781,7 +1781,6 @@ public class ImageLoader {
                         runningThread.interrupt();
                     }
                 } catch (Exception e) {
-
                 }
             }
         }
@@ -2222,7 +2221,7 @@ public class ImageLoader {
                 }
 
                 @Override
-                public void fileDidUploaded(final String location, final TLRPC.InputFile inputFile, final TLRPC.InputEncryptedFile inputEncryptedFile, final byte[] key, final byte[] iv, final long totalFileSize) {
+                public void fileDidUploaded(final String location, final TLGen_InputFile inputFile, final TLGen_InputEncryptedFile inputEncryptedFile, final byte[] key, final byte[] iv, final long totalFileSize) {
                     Utilities.stageQueue.postRunnable(() -> {
                         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.fileUploaded, location, inputFile, inputEncryptedFile, key, iv, totalFileSize));
                         fileProgresses.remove(location);
@@ -4210,10 +4209,10 @@ public class ImageLoader {
 
     public static class PhotoSizeFromPhoto extends TLRPC.PhotoSize {
         public final TLRPC.Photo photo;
-        public final TLRPC.InputPhoto inputPhoto;
+        public final TLGen_InputPhoto inputPhoto;
         public PhotoSizeFromPhoto(TLRPC.Photo photo) {
             this.photo = photo;
-            final TLRPC.TL_inputPhoto i = new TLRPC.TL_inputPhoto();
+            final TLGen_InputPhoto_inputPhoto i = new TLGen_InputPhoto_inputPhoto();
             i.id = photo.id;
             i.file_reference = photo.file_reference;
             i.access_hash = photo.access_hash;
@@ -4275,17 +4274,16 @@ public class ImageLoader {
         }
         final File cacheFile = new File(fileDir, fileName);
         try (FileOutputStream stream = new FileOutputStream(cacheFile)) {
-            scaledBitmap.compress(compressFormat, quality, stream);
-            if (!cache) {
-                photoSize.size = (int) stream.getChannel().size();
-            }
+        scaledBitmap.compress(compressFormat, quality, stream);
+        if (!cache) {
+            photoSize.size = (int) stream.getChannel().size();
         }
-
+        }
         if (cache) {
             try (ByteArrayOutputStream stream2 = new ByteArrayOutputStream()) {
-                scaledBitmap.compress(compressFormat, quality, stream2);
-                photoSize.bytes = stream2.toByteArray();
-                photoSize.size = photoSize.bytes.length;
+            scaledBitmap.compress(compressFormat, quality, stream2);
+            photoSize.bytes = stream2.toByteArray();
+            photoSize.size = photoSize.bytes.length;
             }
         }
         if (scaledBitmap != bitmap) {
@@ -4375,13 +4373,11 @@ public class ImageLoader {
         return ext;
     }
 
-
     private static String lastPathSegmentFast(String url) {
         if (url == null || url.isEmpty() || url.charAt(url.length() - 1) == '/'
                 || url.indexOf('%') >= 0 || url.indexOf('?') >= 0 || url.indexOf('#') >= 0) {
             return null;
         }
-
         final int schemeEnd = url.indexOf(':');
         final int pathStart;
         if (schemeEnd >= 0) {
@@ -4408,9 +4404,9 @@ public class ImageLoader {
         if (message.media instanceof TLRPC.TL_messageMediaPaidMedia) {
             TLRPC.TL_messageMediaPaidMedia paidMedia = (TLRPC.TL_messageMediaPaidMedia) message.media;
             for (int i = 0; i < paidMedia.extended_media.size(); ++i) {
-                TLRPC.MessageExtendedMedia emedia = paidMedia.extended_media.get(i);
-                if (emedia instanceof TLRPC.TL_messageExtendedMedia) {
-                    saveMessageThumbs(message, ((TLRPC.TL_messageExtendedMedia) emedia).media);
+                TLGen_MessageExtendedMedia emedia = paidMedia.extended_media.get(i);
+                if (emedia instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
+                    saveMessageThumbs(message, ((TLGen_MessageExtendedMedia_messageExtendedMedia) emedia).media);
                 }
             }
             return;
@@ -4622,8 +4618,8 @@ public class ImageLoader {
                     }
                 }
             }
-        } else if (message.media instanceof TLRPC.TL_messageMediaInvoice && !message.media.extended_media.isEmpty() && message.media.extended_media.get(0) instanceof TLRPC.TL_messageExtendedMediaPreview) {
-            photoSize = ((TLRPC.TL_messageExtendedMediaPreview) message.media.extended_media.get(0)).thumb;
+        } else if (message.media instanceof TLRPC.TL_messageMediaInvoice && !message.media.extended_media.isEmpty() && message.media.extended_media.get(0) instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
+            photoSize = ((TLGen_MessageExtendedMedia_messageExtendedMediaPreview) message.media.extended_media.get(0)).thumb;
         }
         return photoSize;
     }
@@ -4658,8 +4654,8 @@ public class ImageLoader {
                     }
                 }
             }
-        } else if (media instanceof TLRPC.TL_messageMediaInvoice && !media.extended_media.isEmpty() && media.extended_media.get(0) instanceof TLRPC.TL_messageExtendedMediaPreview) {
-            photoSize = ((TLRPC.TL_messageExtendedMediaPreview) media.extended_media.get(0)).thumb;
+        } else if (media instanceof TLRPC.TL_messageMediaInvoice && !media.extended_media.isEmpty() && media.extended_media.get(0) instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
+            photoSize = ((TLGen_MessageExtendedMedia_messageExtendedMediaPreview) media.extended_media.get(0)).thumb;
         }
         return photoSize;
     }

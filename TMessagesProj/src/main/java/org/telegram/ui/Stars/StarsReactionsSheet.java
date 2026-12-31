@@ -69,8 +69,8 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -125,9 +125,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
     private final FrameLayout dialogSelectorInnerLayout;
     private final BackupImageView dialogImageView;
     private final ImageView dialogSelectorIconView;
-
     private final TextView titleView;
-
     private final ImageView closeView;
     private final TextView statusView;
     private final ButtonWithCounterView buttonView;
@@ -150,7 +148,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
     private final GLIconTextureView icon3dView;
 
     private final MessageObject messageObject;
-    private final ArrayList<TLRPC.MessageReactor> reactors;
+    private final ArrayList<TLGen_MessageReactor> reactors;
 
     private final BalanceCloud balanceCloud;
 
@@ -192,7 +190,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         long dialogId,
         ChatActivity chatActivity,
         MessageObject messageObject,
-        ArrayList<TLRPC.MessageReactor> reactors,
+        ArrayList<TLGen_MessageReactor> reactors,
         boolean sendEnabled,
         boolean liveStories,
         long sendAs,
@@ -217,10 +215,10 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             new StarsIntroActivity.StarsOptionsSheet(context, resourcesProvider).show();
         });
 
-        TLRPC.MessageReactor me = null;
+        TLGen_MessageReactor me = null;
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         if (reactors != null) {
-            for (TLRPC.MessageReactor reactor : reactors) {
+            for (TLGen_MessageReactor reactor : reactors) {
                 long reactorDialogId = DialogObject.getPeerDialogId(reactor.peer_id);
                 if (reactor.anonymous && reactor.my) {
                     reactorDialogId = selfId;
@@ -232,7 +230,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         }
         final boolean withTopSenders = reactors != null && !reactors.isEmpty();
         if (liveStories) {
-            TLRPC.MessageReactor myReactor = null;
+            TLGen_MessageReactor myReactor = null;
             if (reactors != null) {
                 for (int i = 0; i < reactors.size(); ++i) {
                     if (reactors.get(i).my) {
@@ -314,7 +312,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             topLayout.addView(toptopLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, 0, 0, 0));
         }
 
-
         dialogSelectorLayout = new FrameLayout(context);
         dialogSelectorInnerLayout = new FrameLayout(context);
         ThemeBind.fillBackground(dialogSelectorInnerLayout, Theme.createRoundRectDrawable(dp(14), Theme.getColor(Theme.key_dialogBackgroundGray, resourcesProvider)), ThemeBind.of(Theme.key_dialogBackgroundGray), resourcesProvider);
@@ -346,9 +343,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         titleView.setText(getString(R.string.StarsReactionTitle2));
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-
         toptopLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1, Gravity.FILL, 2, 0, 2, 0));
-
         updateCanSwitchPeer(false);
 
         closeView = new ImageView(context);
@@ -358,14 +353,13 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         ScaleStateListAnimator.apply(closeView);
         closeView.setOnClickListener(v -> dismiss());
 
-
         toptopLayout.addView(closeView, LayoutHelper.createLinear(48, 48, 0, Gravity.TOP | Gravity.RIGHT, 0, 6, 6, 0));
 
         LinearLayout topLayoutTextLayout = new LinearLayout(context);
         topLayoutTextLayout.setOrientation(LinearLayout.VERTICAL);
         topLayout.addView(topLayoutTextLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 0, liveStories ? 0 : sendEnabled ? 135 + 44 : 45, 0, 15));
 
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         statusView = new TextView(context);
         ThemeBind.textColor(statusView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         statusView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -585,10 +579,10 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             ItemOptions i = ItemOptions.makeOptions(containerView, resourcesProvider, dialogSelectorInnerLayout);
             for (TLObject obj : chats) {
                 long did;
-                if (obj instanceof TLRPC.User) {
-                    did = ((TLRPC.User) obj).id;
-                } else if (obj instanceof TLRPC.Chat) {
-                    TLRPC.Chat lchat = (TLRPC.Chat) obj;
+                if (obj instanceof TLGen_User) {
+                    did = ((TLGen_User) obj).id;
+                } else if (obj instanceof TLGen_Chat) {
+                    TLGen_Chat lchat = (TLGen_Chat) obj;
                     if (!ChatObject.isChannelAndNotMegaGroup(lchat))
                         continue;
                     did = -lchat.id;
@@ -649,7 +643,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         if (reactors != null) {
             long top = 0;
             for (int i = 0; i < reactors.size(); ++i) {
-                final TLRPC.MessageReactor reactor = reactors.get(i);
+                final TLGen_MessageReactor reactor = reactors.get(i);
                 long count = reactor.count;
                 if (count > top) top = count;
             }
@@ -683,11 +677,11 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             avatarDrawable.setColor(Theme.getColor(Theme.key_avatar_backgroundGray, resourcesProvider), Theme.getColor(Theme.key_avatar_backgroundGray, resourcesProvider));
             dialogImageView.setForUserOrChat(null, avatarDrawable);
         } else if (peer >= 0) {
-            TLRPC.User _user = MessagesController.getInstance(currentAccount).getUser(peer);
+            TLGen_User _user = MessagesController.getInstance(currentAccount).getUser(peer);
             avatarDrawable.setInfo(_user);
             dialogImageView.setForUserOrChat(_user, avatarDrawable);
         } else {
-            TLRPC.Chat _chat = MessagesController.getInstance(currentAccount).getChat(-peer);
+            TLGen_Chat _chat = MessagesController.getInstance(currentAccount).getChat(-peer);
             avatarDrawable.setInfo(_chat);
             dialogImageView.setForUserOrChat(_chat, avatarDrawable);
         }
@@ -716,7 +710,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         if (liveStories) return false;
         final ArrayList<TLObject> objects = BotStarsController.getInstance(currentAccount).getAdminedChannels();
         for (Object o : objects) {
-            if (o instanceof TLRPC.Chat && ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) o)) {
+            if (o instanceof TLGen_Chat && ChatObject.isChannelAndNotMegaGroup((TLGen_Chat) o)) {
                 return true;
             }
         }
@@ -725,7 +719,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
 
     private void updateCanSwitchPeer(boolean animated) {
         if ((dialogSelectorLayout.getVisibility() == View.VISIBLE) != canSwitchPeer()) {
-
             dialogSelectorLayout.setVisibility(canSwitchPeer() ? View.VISIBLE : View.GONE);
             if (animated) {
                 if (canSwitchPeer()) {
@@ -750,7 +743,7 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             long existingStars = 0;
             if (reactors != null) {
                 for (int i = 0; i < reactors.size(); ++i) {
-                    final TLRPC.MessageReactor reactor = reactors.get(i);
+                    final TLGen_MessageReactor reactor = reactors.get(i);
                     long dialogId = DialogObject.getPeerDialogId(reactor.peer_id);
                     if (reactor.anonymous) {
                         if (reactor.my) {
@@ -785,21 +778,21 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             messageObject.setMyPaidReactionDialogId(peer);
 
             final StarsController.MessageId key = StarsController.MessageId.from(messageObject);
-            TLRPC.TL_messages_togglePaidReactionPrivacy req = new TLRPC.TL_messages_togglePaidReactionPrivacy();
+            TLMethod_messages_togglePaidReactionPrivacy req = new TLMethod_messages_togglePaidReactionPrivacy();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(key.did);
             req.msg_id = key.mid;
             if (peer == 0) {
-                req.privacy = new TL_stars.paidReactionPrivacyDefault();
+                req.isPrivate = new TL_stars.paidReactionPrivacyDefault();
             } else if (peer == UserObject.ANONYMOUS) {
-                req.privacy = new TL_stars.paidReactionPrivacyAnonymous();
+                req.isPrivate = new TL_stars.paidReactionPrivacyAnonymous();
             } else {
-                req.privacy = new TL_stars.paidReactionPrivacyPeer();
-                req.privacy.peer = MessagesController.getInstance(currentAccount).getInputPeer(peer);
+                req.isPrivate = new TL_stars.paidReactionPrivacyPeer();
+                req.isPrivate.peer = MessagesController.getInstance(currentAccount).getInputPeer(peer);
             }
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.starReactionAnonymousUpdate, key.did, key.mid, peer);
 
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                if (res instanceof TLRPC.TL_boolTrue) {
+                if (TLGen_Bool.boolTrue.is(res)) {
                     MessagesStorage.getInstance(currentAccount).putMessages(new ArrayList<>(Arrays.asList(messageObject.messageOwner)), true, true, true, 0, 0, 0);
                 }
             });
@@ -1321,7 +1314,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             final float lpx = Utilities.clamp(px - dp(9), textRect.right, textRect.left);
             final float rpx = Utilities.clamp(px + dp(9), textRect.right, textRect.left);
 
-
             final float rotate = Utilities.clamp(progress - aprogress, 1, -1) * 60;
             final float rotateCx = px, rotateCy = textRect.bottom + dp(8);
 
@@ -1356,7 +1348,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             textParticles.setSpeed(1f + progress * 15f);
             textParticles.process();
             canvas.save();
-
             textParticles.draw(canvas, particlesColor);
             canvas.restore();
 
@@ -1373,7 +1364,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             canvas.save();
             canvas.clipPath(textPath);
             canvas.rotate(-rotate, rotateCx, rotateCy);
-
             textParticles.draw(canvas, Color.WHITE);
             canvas.restore();
 
@@ -1448,7 +1438,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             } else if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
                 if (!tracking && event.getPointerId(0) == pointerId && MathUtils.distance(lastX, lastY, event.getX(), event.getY()) < AndroidUtilities.touchSlop && System.currentTimeMillis() - pressTime <= ViewConfiguration.getTapTimeout() * 1.5f) {
                     if (!onTapCustom(event.getX(), event.getY())) {
-
                         float newProgress = Utilities.clamp01((event.getX() - sliderInnerRect.left) / (float) sliderInnerRect.width());
                         if (currentTop > 0 && Math.abs(getProgress((int) currentTop) - newProgress) < 0.035f) {
                             newProgress = Utilities.clamp01(getProgress((int) currentTop));
@@ -1664,11 +1653,9 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         static boolean isValidPoint(PointF[][] grid, int width, int height, float cellsize,
                                     int gwidth, int gheight,
                                     PointF p, float radius) {
-
             final int gp = dp(15) / 2;
             if ((p.x < gp) || (p.x >= (width - gp)) || (p.y < gp) || (p.y >= (height - gp)))
                 return false;
-
 
             int xindex = (int)Math.floor(p.x / cellsize);
             int yindex = (int)Math.floor(p.y / cellsize);
@@ -1683,7 +1670,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                         if (MathUtils.distance(grid[i][j].x, grid[i][j].y, p.x, p.y) < radius)
                             return false;
 
-
             return true;
         }
 
@@ -1693,14 +1679,10 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             grid[xindex][yindex] = point;
         }
 
-
         private static ArrayList<PointF> poissonDiskSampling(float radius, int width, int height, int k) {
             int N = 2;
-
             ArrayList<PointF> points = new ArrayList<PointF>();
-
             ArrayList<PointF> active = new ArrayList<PointF>();
-
             PointF p0 = new PointF(
                 lerp(0, width, Utilities.fastRandom.nextFloat()),
                 lerp(0, height, Utilities.fastRandom.nextFloat())
@@ -1708,10 +1690,8 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
             PointF[][] grid;
             float cellsize = (float) Math.floor(radius/Math.sqrt(N));
 
-
             int ncells_width = (int)Math.ceil(width/cellsize) + 1;
             int ncells_height = (int)Math.ceil(height/cellsize) + 1;
-
 
             grid = new PointF[ncells_width][ncells_height];
             for (int i = 0; i < ncells_width; i++)
@@ -1745,7 +1725,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                     found = true;
                     break;
                 }
-
 
                 if (!found)
                     active.remove(random_index);
@@ -1962,7 +1941,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
         }
 
         public void setSenders(ArrayList<SenderData> senders) {
-
             for (int i = 0; i < this.senders.size(); ++i) {
                 Sender sender = this.senders.get(i);
                 SenderData senderData = null;
@@ -1981,7 +1959,6 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                     this.oldSenders.add(sender);
                 }
             }
-
 
             for (int i = 0; i < senders.size(); ++i) {
                 SenderData senderData = senders.get(i);
@@ -2062,13 +2039,13 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
 
                 String name;
                 if (did >= 0) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                     name = UserObject.getForcedFirstName(user);
 
                     avatarDrawable.setInfo(user);
                     imageReceiver.setForUserOrChat(user, avatarDrawable);
                 } else {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                     name = chat == null ? "" : chat.title;
 
                     avatarDrawable.setInfo(chat);
@@ -2123,13 +2100,13 @@ public class StarsReactionsSheet extends BottomSheet implements NotificationCent
                     if (anonymous) {
                         name = LocaleController.getString(R.string.StarsReactionAnonymous);
                     } else if (did >= 0) {
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                         name = UserObject.getForcedFirstName(user);
 
                         avatarDrawable.setInfo(user);
                         imageReceiver.setForUserOrChat(user, avatarDrawable);
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                         name = chat == null ? "" : chat.title;
 
                         avatarDrawable.setInfo(chat);

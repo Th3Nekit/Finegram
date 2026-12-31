@@ -37,7 +37,7 @@ import org.telegram.messenger.SaveToGallerySettingsHelper;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.StatsController;
 import org.telegram.messenger.voip.Instance;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -178,8 +178,8 @@ public class DataSettingsActivity extends BaseFragment {
 
         streamSectionRow = rowCount++;
         enableStreamRow = rowCount++;
-        enableMkvRow = rowCount++;
-        enableAllStreamRow = rowCount++;
+            enableMkvRow = rowCount++;
+            enableAllStreamRow = rowCount++;
         enableAllStreamInfoRow = rowCount++;
 
         enableCacheStreamRow = -1;
@@ -577,7 +577,7 @@ public class DataSettingsActivity extends BaseFragment {
                 builder.setTitle(LocaleController.getString(R.string.AreYouSureClearDraftsTitle));
                 builder.setMessage(LocaleController.getString(R.string.AreYouSureClearDrafts));
                 builder.setPositiveButton(LocaleController.getString(R.string.Delete), (dialogInterface, i) -> {
-                    TLRPC.TL_messages_clearAllDrafts req = new TLRPC.TL_messages_clearAllDrafts();
+                    TLMethod_messages_clearAllDrafts req = new TLMethod_messages_clearAllDrafts();
                     getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> getMediaDataController().clearAllDrafts(true)));
                 });
                 builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
@@ -949,13 +949,8 @@ public class DataSettingsActivity extends BaseFragment {
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{NotificationsCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{NotificationsCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
 
-
-
-
-
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
-
 
         return themeDescriptions;
     }
@@ -964,7 +959,6 @@ public class DataSettingsActivity extends BaseFragment {
     public boolean isSupportEdgeToEdge() {
         return true;
     }
-
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

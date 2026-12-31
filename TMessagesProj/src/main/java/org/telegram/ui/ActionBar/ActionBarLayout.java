@@ -86,6 +86,7 @@ import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.BackButtonMenu;
 import org.telegram.ui.EmptyBaseFragment;
 import org.telegram.ui.MainTabsActivity;
+import org.telegram.ui.SecurityCodeChatHiddenActivity;
 import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.AttachSheetDialog;
@@ -335,54 +336,54 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             int width = MeasureSpec.getSize(widthMeasureSpec);
             int height = MeasureSpec.getSize(heightMeasureSpec);
             try {
-                boolean isPortrait = height > width;
-                if (wasPortrait != isPortrait && isInPreviewMode()) {
-                    finishPreviewFragment();
-                }
-                wasPortrait = isPortrait;
+            boolean isPortrait = height > width;
+            if (wasPortrait != isPortrait && isInPreviewMode()) {
+                finishPreviewFragment();
+            }
+            wasPortrait = isPortrait;
 
-                int count = getChildCount();
-                int actionBarHeight = 0;
+            int count = getChildCount();
+            int actionBarHeight = 0;
 
                 if (rect != null) {
-                    getWindowVisibleDisplayFrame(rect);
+
+            getWindowVisibleDisplayFrame(rect);
                 }
 
-                if (bottomSheetTabs != null) {
-                    bottomSheetTabs.updateCurrentAccount();
-                }
+            if (bottomSheetTabs != null) {
+                bottomSheetTabs.updateCurrentAccount();
+            }
 
-                for (int a = 0; a < count; a++) {
-                    View child = getChildAt(a);
-                    if (child instanceof ActionBar) {
-                        child.measure(
-                            MeasureSpec.makeMeasureSpec(width - getPaddingLeft() - getPaddingRight(), MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(height, MeasureSpec.UNSPECIFIED));
-                        actionBarHeight = child.getMeasuredHeight();
-                        break;
-                    }
+            for (int a = 0; a < count; a++) {
+                View child = getChildAt(a);
+                if (child instanceof ActionBar) {
+                    child.measure(
+                        MeasureSpec.makeMeasureSpec(width - getPaddingLeft() - getPaddingRight(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.UNSPECIFIED));
+                    actionBarHeight = child.getMeasuredHeight();
+                    break;
                 }
+            }
 
                 int insetsBottom = (systemAndDisplayInsets != null) ? systemAndDisplayInsets.bottom : 0;
-
-                for (int a = 0; a < count; a++) {
-                    View child = getChildAt(a);
+            for (int a = 0; a < count; a++) {
+                View child = getChildAt(a);
                     if (child != null && !(child instanceof ActionBar)) {
-                        if (child instanceof BaseFragment.AttachedSheetWindow) {
+                    if (child instanceof BaseFragment.AttachedSheetWindow) {
                             measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, getBottomTabsHeight(false) > 0 || !isSupportEdgeToEdge ? 0 : insetsBottom);
-                        } else if (child.getTag(R.id.sheet_attached_to_fragment_tag) != null || child.getFitsSystemWindows()) {
+                    } else if (child.getTag(R.id.sheet_attached_to_fragment_tag) != null || child.getFitsSystemWindows()) {
                             int addHeight = isSupportEdgeToEdge ? insetsBottom : 0;
-                            measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, addHeight);
-                        } else {
-                            measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, actionBarHeight);
-                        }
+                        measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, addHeight);
+                    } else {
+                        measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, actionBarHeight);
                     }
                 }
+            }
             } catch (Exception e) {
                 FileLog.e(e);
             } finally {
-                setMeasuredDimension(width, height);
-            }
+            setMeasuredDimension(width, height);
+        }
         }
 
         @Override
@@ -446,8 +447,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
 
             try {
-                super.addView(child, index, params);
-                applyInsets(this);
+            super.addView(child, index, params);
+            applyInsets(this);
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -466,7 +467,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             if ((inPreviewMode || transitionAnimationPreviewMode) && this == containerViewBack) {
                 return false;
             }
-
             boolean passivePreview = inPreviewMode && previewMenu == null;
             if ((passivePreview || transitionAnimationPreviewMode) && (ev.getActionMasked() == MotionEvent.ACTION_DOWN || ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN)) {
                 return false;
@@ -515,7 +515,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
 
         float lastY, startY;
-
         private float pressX, pressY;
         private boolean allowToPressByHover;
         public void processMenuButtonsTouch(MotionEvent event) {
@@ -541,7 +540,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 allowToPressByHover = false;
             } else if (event.getAction() == MotionEvent.ACTION_MOVE || event.getAction() == MotionEvent.ACTION_UP) {
                 if (previewMenu != null && highlightActionButtons) {
-
                     if (!allowToPressByHover && Math.sqrt(Math.pow(pressX - event.getX(), 2) + Math.pow(pressY - event.getY(), 2)) > dp(30)) {
                         allowToPressByHover = true;
                     }
@@ -558,9 +556,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                                         ripple.setState(shouldBeEnabled ? new int[]{android.R.attr.state_pressed, android.R.attr.state_enabled} : new int[]{});
                                         if (shouldBeEnabled) {
                                             if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                                                AndroidUtilities.vibrateCursor(button);
-                                            }
+                                            AndroidUtilities.vibrateCursor(button);
                                         }
+                                    }
                                     }
                                 } else if (event.getAction() == MotionEvent.ACTION_UP) {
                                     if (shouldBeEnabled) {
@@ -760,13 +758,23 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void applyAnimatedThemeKeys(float value) {
         for (int i = 0; i < animatedThemeKeysCount; ++i) {
-            final int color = ColorUtils.blendARGB(animatedThemeKeysStart[i], animatedThemeKeysEnd[i], value);
+            final int color = blendThemeColor(animatedThemeKeysStart[i], animatedThemeKeysEnd[i], value);
             if (animatedThemeKeysProvider != null) {
                 animatedThemeKeysProvider.setAnimatedColor(animatedThemeKeys[i], color);
             } else {
                 Theme.setAnimatedColor(animatedThemeKeys[i], color);
             }
         }
+    }
+
+    private static int blendThemeColor(int from, int to, float value) {
+        final int fromAlpha = Color.alpha(from), toAlpha = Color.alpha(to);
+        final float alpha = fromAlpha + (toAlpha - fromAlpha) * value;
+        if (fromAlpha == toAlpha || alpha <= 0) {
+            return ColorUtils.blendARGB(from, to, value);
+        }
+        final float w = toAlpha * value / alpha;
+        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(from, to, Utilities.clamp(w, 1f, 0f)), Utilities.clamp(Math.round(alpha), 255, 0));
     }
 
     private void clearAnimatedThemeKeys() {
@@ -974,7 +982,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             lastFragment = fragmentsStack.get(fragmentsStack.size() - 1);
         }
         if (lastFragment != null && !lastFragment.isSupportEdgeToEdge() && storyViewerAttached()) {
-
             int keyboardHeight = measureKeyboardHeight();
             lastFragment.setKeyboardHeightFromParent(keyboardHeight);
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) + keyboardHeight, MeasureSpec.EXACTLY));
@@ -1126,7 +1133,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public void onResume() {
-
         if (!fragmentsStack.isEmpty()) {
             BaseFragment lastFragment = fragmentsStack.get(fragmentsStack.size() - 1);
             lastFragment.onResume();
@@ -1807,8 +1813,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
             updateTransitionProgress(dx, t, false);
         } else {
-            containerView.setTranslationX(dx);
-            setInnerTranslationX(dx);
+        containerView.setTranslationX(dx);
+        setInnerTranslationX(dx);
             BaseFragment current = getLastFragment();
             if (current != null && containerView.getMeasuredWidth() > 0) {
                 current.onTransitionAnimationProgress(false,
@@ -2510,6 +2516,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public boolean presentFragment(NavigationParams params) {
+        params.fragment = SecurityCodeChatHiddenActivity.redirect(params.fragment);
         BaseFragment fragment = params.fragment;
         boolean removeLast = params.removeLast;
         boolean forceWithoutAnimation = params.noAnimation;
@@ -2625,7 +2632,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
             if (menu != null) {
                 layoutParams.bottomMargin += menuHeight + dp(8);
-
             }
             layoutParams.rightMargin = layoutParams.leftMargin = dp(8);
         } else {
@@ -2804,16 +2810,16 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                             containerView.setTranslationX(getWidth() - getPaddingLeft() - getPaddingRight());
                         }
                     } else {
-                        containerView.setAlpha(0.0f);
-                        if (preview) {
-                            containerView.setTranslationX(0.0f);
-                            containerView.setScaleX(0.9f);
-                            containerView.setScaleY(0.9f);
-                        } else {
-                            containerView.setTranslationX(48.0f);
-                            containerView.setScaleX(1.0f);
-                            containerView.setScaleY(1.0f);
-                        }
+                    containerView.setAlpha(0.0f);
+                    if (preview) {
+                        containerView.setTranslationX(0.0f);
+                        containerView.setScaleX(0.9f);
+                        containerView.setScaleY(0.9f);
+                    } else {
+                        containerView.setTranslationX(48.0f);
+                        containerView.setScaleX(1.0f);
+                        containerView.setScaleY(1.0f);
+                    }
                     }
                     if (containerView.isKeyboardVisible || containerViewBack.isKeyboardVisible) {
                         if (currentFragment != null && !preview && getOpenDelay() != 100) {
@@ -2925,6 +2931,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public boolean addFragmentToStack(BaseFragment fragment, int position) {
+        fragment = SecurityCodeChatHiddenActivity.redirect(fragment);
         if (delegate != null && !delegate.needAddFragmentToStack(fragment, this) || !fragment.onFragmentCreate()) {
             return false;
         }
@@ -3000,8 +3007,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             if (Color.alpha(bg) < 255) {
                 fragmentView.setBackgroundColor(ColorUtils.setAlphaComponent(bg, 255));
             } else {
-                ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
-            }
+            ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
+        }
         }
         containerView.addView(fragmentView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         containerView.setShouldHandleBottomInsets(fragment.getEdgeToEdgeSupportMode());
@@ -3043,8 +3050,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             if (Color.alpha(bg) < 255) {
                 fragmentView.setBackgroundColor(ColorUtils.setAlphaComponent(bg, 255));
             } else {
-                ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
-            }
+            ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite);
+        }
         }
         containerView.addView(fragmentView, Utilities.clamp(position, containerView.getChildCount(), 0), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         containerView.setShouldHandleBottomInsets(fragment.getEdgeToEdgeSupportMode());
@@ -3169,9 +3176,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         });
         animatorSet.start();
         if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-            try {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            } catch (Exception ignore) {}
+        try {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        } catch (Exception ignore) {}
         }
 
         containerView.setShouldHandleBottomInsets(fragment.getEdgeToEdgeSupportMode());
@@ -3296,9 +3303,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     if (previewMenu != null) {
                         ViewGroup parent = (ViewGroup) previewMenu.getParent();
                         if (parent != null) {
-
                             parent.removeView(previewMenu);
-
                         }
                     }
                     if (inPreviewMode || transitionAnimationPreviewMode) {
@@ -3526,23 +3531,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             ArrayList<ThemeDescription> descriptions = themeAnimatorDescriptions.get(j);
             int[] startColors = animateStartColors.get(j);
             int[] endColors = animateEndColors.get(j);
-            int rE, gE, bE, aE, rS, gS, bS, aS, a, r, g, b;
             for (int i = 0, N2 = descriptions.size(); i < N2; i++) {
-                rE = Color.red(endColors[i]);
-                gE = Color.green(endColors[i]);
-                bE = Color.blue(endColors[i]);
-                aE = Color.alpha(endColors[i]);
-
-                rS = Color.red(startColors[i]);
-                gS = Color.green(startColors[i]);
-                bS = Color.blue(startColors[i]);
-                aS = Color.alpha(startColors[i]);
-
-                a = Math.min(255, (int) (aS + (aE - aS) * value));
-                r = Math.min(255, (int) (rS + (rE - rS) * value));
-                g = Math.min(255, (int) (gS + (gE - gS) * value));
-                b = Math.min(255, (int) (bS + (bE - bS) * value));
-                int color = Color.argb(a, r, g, b);
+                final int color = blendThemeColor(startColors[i], endColors[i], value);
                 ThemeDescription description = descriptions.get(i);
                 description.setAnimatedColor(color);
                 description.setColor(color, false, false);
@@ -4069,7 +4059,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     };
 
     public void checkBlackScreen(String action) {
-
         if (BuildVars.DEBUG_VERSION) {
             lastActions.add(0, action + " " + fragmentsStack.size());
             if (lastActions.size() > 20) {
@@ -4205,7 +4194,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (lastWindowInsetsCompat != null) {
             dispatchApplyWindowInsetsInternal(child, lastWindowInsetsCompat);
         }
-
     }
 
     private @Nullable WindowInsetsCompat lastWindowInsetsCompat;
@@ -4401,5 +4389,4 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         }
         return backgroundFragment;
     }
-
 }

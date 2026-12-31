@@ -7,15 +7,13 @@ import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.utils.twidget.WidgetMedia;
 import org.telegram.utils.twidget.WidgetSandboxMessage;
 import org.telegram.utils.twidget.WidgetSandboxTheme;
 
-
 public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
-
     private static final int MAX_HEIGHT_DP = 320;
 
     private final View view;
@@ -28,23 +26,21 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
     private int widthPx;
     private boolean shown;
 
-    public static boolean supports(TLRPC.BotInlineResult result) {
-        return result != null && result.send_message instanceof TLRPC.TL_botInlineMessageWidget;
+    public static boolean supports(TLGen_BotInlineResult result) {
+        return result != null && result.send_message instanceof TLGen_BotInlineMessage_botInlineMessageWidget;
     }
 
-    public WidgetInlinePreview(View view, int account, TLRPC.BotInlineResult result, Theme.ResourcesProvider resourcesProvider) {
+    public WidgetInlinePreview(View view, int account, TLGen_BotInlineResult result, Theme.ResourcesProvider resourcesProvider) {
         this.view = view;
         this.resourcesProvider = resourcesProvider;
         url = WidgetMedia.previewUrl(account, result);
         message = WidgetMedia.find(url);
     }
 
-
     public int heightPx(int widthPx) {
         int height = WidgetMedia.contentHeightPx(url, message, widthPx);
         return Math.min(height, AndroidUtilities.dp(MAX_HEIGHT_DP));
     }
-
 
     public void show(int widthPx) {
         if (message == null || widthPx <= 0) return;
@@ -59,7 +55,6 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
         WidgetMedia.onShown(message);
     }
 
-
     public void hide() {
         if (!shown) return;
         shown = false;
@@ -71,7 +66,6 @@ public final class WidgetInlinePreview implements WidgetSandboxPlayer.Host {
     public void draw(Canvas canvas, float x, float y) {
         if (message == null || widthPx <= 0) return;
         int height = heightPx(widthPx);
-
         float radius = AndroidUtilities.dp(SharedConfig.bubbleRadius);
         canvas.save();
         canvas.translate(x, y);

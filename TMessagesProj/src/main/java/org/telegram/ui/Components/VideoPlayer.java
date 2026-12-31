@@ -37,6 +37,7 @@ import androidx.annotation.Nullable;
 
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
+import androidx.media3.common.Effect;
 import androidx.media3.common.VideoListener;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.UnstableApi;
@@ -66,6 +67,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.LoopingMediaSource;
+import androidx.media3.exoplayer.source.MediaLoadData;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.common.TrackGroup;
@@ -100,6 +102,7 @@ import org.telegram.messenger.chromecast.ChromecastMediaVariations;
 import org.telegram.messenger.secretmedia.ExtendedDefaultDataSourceFactory;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Stories.recorder.StoryEntry;
+import org.telegram.utils.roundvideo.ShownFrameClock;
 
 import java.io.File;
 import java.io.IOException;
@@ -119,11 +122,9 @@ import java.util.Objects;
 @OptIn(markerClass = UnstableApi.class)
 public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsListener, NotificationCenter.NotificationCenterDelegate {
 
-
     public static ExoPlayer.Builder withSteadyPositionUpdates(ExoPlayer.Builder builder) {
         return builder.experimentalSetDynamicSchedulingEnabled(false);
     }
-
 
     private static int lastPlayerId = 0;
     public final int playerId = lastPlayerId++;
@@ -163,6 +164,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         boolean needUpdate();
     }
 
+    public interface AudioPcmListener {
+        void onPcmFlush(int sampleRate, int channelCount, int encoding);
+        void onPcm(ByteBuffer buffer);
+    }
+
     public ExoPlayer player;
     private ExoPlayer audioPlayer;
     private DefaultBandwidthMeter bandwidthMeter;
@@ -192,6 +198,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     public float getMusicBeat() {
         return player != null ? musicBeat.at(getCurrentPosition()) : 0f;
     }
+    private AudioPcmListener audioPcmListener;
     private int lastReportedPlaybackState;
     private boolean lastReportedPlayWhenReady;
 
@@ -249,6 +256,31 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         this.looper = looper;
     }
 
+    private List<Effect> videoEffects;
+    private ShownFrameClock shownFrameClock;
+
+    public void setVideoEffects(List<Effect> effects) {
+        videoEffects = effects;
+        if (shownFrameClock == null && effects != null && !effects.isEmpty()) {
+            shownFrameClock = new ShownFrameClock();
+        }
+        if (player != null) {
+            player.setVideoEffects(effects);
+            if (shownFrameClock != null) {
+                player.setVideoFrameMetadataListener(shownFrameClock);
+            }
+        }
+    }
+
+    public long getShownFrameTimeMs() {
+        final long position = getCurrentPosition();
+        if (shownFrameClock == null) {
+            return position;
+        }
+        final long shown = shownFrameClock.getShownFrameMs(System.nanoTime());
+        return shown < 0 || Math.abs(shown - position) > 500 ? position : shown;
+    }
+
     private void ensurePlayerCreated() {
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
             .setAllocator(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
@@ -275,7 +307,6 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             }
             factory.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
             factory.setEnableDecoderFallback(true);
-
             ExoPlayer.Builder builder = new ExoPlayer.Builder(ApplicationLoader.applicationContext).setRenderersFactory(factory)
                     .setTrackSelector(trackSelector)
                     .setAudioAttributes(AudioAttributes.DEFAULT, handleAudioFocus)
@@ -285,6 +316,12 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 builder.setLooper(looper);
             }
             player = builder.build();
+            if (videoEffects != null) {
+                player.setVideoEffects(videoEffects);
+            }
+            if (shownFrameClock != null) {
+                player.setVideoFrameMetadataListener(shownFrameClock);
+            }
             player.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
@@ -331,6 +368,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         this.videoQualities = null;
         this.videoQualityToSelect = null;
         this.currentQualityUri = null;
+        this.hlsDownstreamDocumentId = 0;
         this.videoUri = videoUri;
         this.audioUri = audioUri;
         this.videoType = videoType;
@@ -408,6 +446,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         this.videoQualities = null;
         this.videoQualityToSelect = null;
         this.currentQualityUri = null;
+        this.hlsDownstreamDocumentId = 0;
         this.videoUri = uri;
         this.videoType = type;
         this.audioUri = null;
@@ -431,6 +470,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         this.videoQualities = qualities;
         this.videoQualityToSelect = select;
         this.currentQualityUri = null;
+        this.hlsDownstreamDocumentId = 0;
         this.videoUri = null;
         this.videoType = "hls";
         this.audioUri = null;
@@ -606,17 +646,34 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             return currentQualityUri.document;
         }
         final Format format = player.getVideoFormat();
-        if (format == null || format.documentId == 0)
+        long documentId = format == null ? 0 : format.documentId;
+        if (documentId == 0 && currentStreamIsHls) {
+            documentId = hlsDownstreamDocumentId;
+        }
+        if (documentId == 0)
             return null;
         if (videoQualities != null) {
             for (Quality q : videoQualities) {
                 for (VideoUri u : q.uris) {
-                    if (u.docId == format.documentId)
+                    if (u.docId == documentId)
                         return u.document;
                 }
             }
         }
         return null;
+    }
+
+    private long hlsDownstreamDocumentId;
+
+    @Override
+    public void onDownstreamFormatChanged(@NonNull EventTime eventTime, @NonNull MediaLoadData mediaLoadData) {
+        if (mediaLoadData.trackType != C.TRACK_TYPE_DEFAULT && mediaLoadData.trackType != C.TRACK_TYPE_VIDEO) return;
+        final Format trackFormat = mediaLoadData.trackFormat;
+        if (trackFormat == null || trackFormat.documentId == 0 || trackFormat.documentId == hlsDownstreamDocumentId) return;
+        hlsDownstreamDocumentId = trackFormat.documentId;
+        if (onQualityChangeListener != null) {
+            AndroidUtilities.runOnUIThread(onQualityChangeListener);
+        }
     }
 
     public int getCurrentQualityIndex() {
@@ -632,6 +689,17 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 }
 
                 if (player == null) return -1;
+                final TLRPC.Document document = currentStreamIsHls ? getCurrentDocument() : null;
+                if (document != null) {
+                    for (int j = 0; j < getQualitiesCount(); ++j) {
+                        final Quality q = getQuality(j);
+                        for (VideoUri u : q.uris) {
+                            if (u.docId == document.id) {
+                                return j;
+                            }
+                        }
+                    }
+                }
                 final Format format = player.getVideoFormat();
                 if (format == null) return -1;
                 for (int j = 0; j < getQualitiesCount(); ++j) {
@@ -733,6 +801,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 if (!currentStreamIsHls) {
                     currentStreamIsHls = true;
                     currentQualityUri = null;
+                    hlsDownstreamDocumentId = 0;
                     player.setMediaSource(mediaSourceFromUri(hlsManifest, 0, "hls"), false);
                     reset = true;
                 }
@@ -761,6 +830,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 if (!currentStreamIsHls) {
                     currentStreamIsHls = true;
                     currentQualityUri = null;
+                    hlsDownstreamDocumentId = 0;
                     player.setMediaSource(mediaSourceFromUri(hlsManifest, 0, "hls"), false);
                     reset = true;
                 }
@@ -1538,7 +1608,6 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         seekTo(positionMs, false);
     }
 
-
     public boolean isSeekable() {
         return player != null && player.isCurrentMediaItemSeekable();
     }
@@ -1590,6 +1659,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     public void setAudioVisualizerDelegate(AudioVisualizerDelegate audioVisualizerDelegate) {
         this.audioVisualizerDelegate = audioVisualizerDelegate;
+    }
+
+    public void setAudioPcmListener(AudioPcmListener audioPcmListener) {
+        this.audioPcmListener = audioPcmListener;
     }
 
     public int getBufferedPercentage() {
@@ -1702,11 +1775,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                     if (videoQualities != null && !videoQualities.isEmpty()) {
                         if (!videoQualities.contains(videoQualityToSelect)) {
                             videoQualityToSelect = null;
-                        }
-                        recoverPlayer(failedPlayer, null);
-                        return;
                     }
+                        recoverPlayer(failedPlayer, null);
+                    return;
                 }
+            }
             }
             TextureView currentTextureView = textureView;
             if (!preferSoftwareVideoDecoder
@@ -1721,7 +1794,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                     int i = parent.indexOfChild(currentTextureView);
                     parent.removeView(currentTextureView);
                     parent.addView(currentTextureView, i);
-                }
+                    }
                 recoverPlayer(failedPlayer, currentTextureView);
             } else {
                 VideoPlayerDelegate currentDelegate = delegate;
@@ -1743,18 +1816,18 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 failedPlayer.setVideoTextureView(failedTextureView);
             }
             if (videoQualities != null && !videoQualities.isEmpty()) {
-                preparePlayer(videoQualities, videoQualityToSelect);
-            } else if (loopingMediaSource) {
-                preparePlayerLoop(videoUri, videoType, audioUri, audioType);
-            } else {
-                preparePlayer(videoUri, videoType);
-            }
+                                    preparePlayer(videoQualities, videoQualityToSelect);
+                                } else if (loopingMediaSource) {
+                                    preparePlayerLoop(videoUri, videoType, audioUri, audioType);
+                                } else {
+                                    preparePlayer(videoUri, videoType);
+                                }
             setPlayWhenReady(playWhenReady);
         };
         Looper applicationLooper = failedPlayer.getApplicationLooper();
         if (Looper.myLooper() == applicationLooper) {
             recover.run();
-        } else {
+                    } else {
             new Handler(applicationLooper).post(recover);
         }
     }
@@ -1784,24 +1857,24 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
             player.setRepeatMode(repeatMode);
             player.setAudioAttributes(audioAttributes, handleAudioFocus);
             if (videoQualities != null && !videoQualities.isEmpty()) {
-                preparePlayer(videoQualities, videoQualityToSelect);
-            } else if (loopingMediaSource) {
-                preparePlayerLoop(videoUri, videoType, audioUri, audioType);
-            } else {
-                preparePlayer(videoUri, videoType);
-            }
+                            preparePlayer(videoQualities, videoQualityToSelect);
+                        } else if (loopingMediaSource) {
+                            preparePlayerLoop(videoUri, videoType, audioUri, audioType);
+                        } else {
+                            preparePlayer(videoUri, videoType);
+                        }
             if (position > 0) {
                 musicBeat.onMoved();
                 player.seekTo(position);
-            }
+                }
             setPlayWhenReady(playWhenReady);
         };
         Looper applicationLooper = failedPlayer.getApplicationLooper();
         if (Looper.myLooper() == applicationLooper) {
             rebuild.run();
-        } else {
+            } else {
             new Handler(applicationLooper).post(rebuild);
-        }
+            }
     }
 
     public VideoSize getVideoSize() {
@@ -1967,12 +2040,20 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         @Override
         public void flush(int sampleRateHz, int channelCount, int encoding) {
             musicBeat.onFlush(sampleRateHz, channelCount, encoding);
+            final AudioPcmListener listener = audioPcmListener;
+            if (listener != null) {
+                listener.onPcmFlush(sampleRateHz, channelCount, encoding);
+            }
         }
 
         long lastUpdateTime;
 
         @Override
         public void handleBuffer(ByteBuffer buffer) {
+            final AudioPcmListener listener = audioPcmListener;
+            if (listener != null && buffer != AudioProcessor.EMPTY_BUFFER) {
+                listener.onPcm(buffer);
+            }
             if (audioVisualizerDelegate == null) {
                 return;
             }
@@ -1999,7 +2080,6 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 audioUpdateHandler.removeCallbacksAndMessages(null);
                 audioVisualizerDelegate.onVisualizerUpdate(false, true, null);
                 return;
-
             } else {
                 byteBuffer.put(buffer);
             }

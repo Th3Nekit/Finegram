@@ -6,8 +6,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
-import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
@@ -15,13 +15,10 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 import org.telegram.ui.Gifts.GiftSheet;
 
-
 class WalletGiftCell extends GiftSheet.GiftCell {
 
     TL_wallet.nftItem nft;
     WalletGiftStickers board;
-
-
     private float drawnScale = 1;
     private boolean wasPressed;
     private ValueAnimator drawnScaleAnimator;
@@ -29,7 +26,6 @@ class WalletGiftCell extends GiftSheet.GiftCell {
     WalletGiftCell(Context context, int account, Theme.ResourcesProvider provider) {
         super(context, account, provider);
         setStateListAnimator(null);
-
         setWillNotDraw(false);
     }
 
@@ -47,14 +43,12 @@ class WalletGiftCell extends GiftSheet.GiftCell {
         animateDrawnScale(wasPressed ? .96f : 1, wasPressed ? 80 : 350, wasPressed ? null : new OvershootInterpolator(1.5f));
     }
 
-
     void releaseIntoDrawnScale(long duration) {
         animate().cancel();
         setDrawnScale(getScaleX() * drawnScale);
         setScaleX(1); setScaleY(1);
         animateDrawnScale(1, duration, null);
     }
-
 
     void takeDrawnScale() {
         if (drawnScaleAnimator != null) drawnScaleAnimator.cancel();
@@ -75,7 +69,6 @@ class WalletGiftCell extends GiftSheet.GiftCell {
     private void setDrawnScale(float scale) {
         drawnScale = scale;
         invalidate();
-
         if (getParent() instanceof View) ((View) getParent()).invalidate();
     }
 
@@ -96,7 +89,6 @@ class WalletGiftCell extends GiftSheet.GiftCell {
         super.customDraw(view, canvas, width, height, progress);
         canvas.restore();
     }
-
 
     void setHintDemo(boolean on) {
         final float alpha = on ? 0 : 1;
@@ -138,7 +130,7 @@ class WalletGiftCell extends GiftSheet.GiftCell {
             cell.imageView.setAlpha(1);
             cell.nft = (TL_wallet.nftItem) item.object;
             cell.board = (WalletGiftStickers) item.object2;
-            TL_stars.SavedStarGift gift = new TL_stars.SavedStarGift();
+            TLGen_SavedStarGift gift = new TLGen_SavedStarGift_savedStarGift();
             gift.gift = cell.nft.gift;
             cell.setWalletStickerState(0, false);
             cell.setStarsGift(gift, true, false);

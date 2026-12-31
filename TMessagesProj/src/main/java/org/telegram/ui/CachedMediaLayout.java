@@ -3,6 +3,7 @@
 package org.telegram.ui;
 
 import com.th3nekit.finegram.core.ui.FGAvatars;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.find;
 import static org.telegram.ui.CacheControlActivity.TYPE_DOCUMENTS;
@@ -48,6 +49,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -588,7 +590,6 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     private abstract class BaseAdapter extends AdapterWithDiffUtils {
 
-
         final int type;
 
         ArrayList<ItemInner> itemInners = new ArrayList<>();
@@ -665,13 +666,12 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         title = DialogObject.setDialogPhotoTitle(userCell.getImageView(), object);
                     }
                     userCell.dialogFileEntities = dialogFileEntities;
-                    userCell.getImageView().setRoundRadius(FGAvatars.cornersForChat(38, object instanceof TLRPC.Chat && ((TLRPC.Chat) object).forum));
+                    userCell.getImageView().setRoundRadius(FGAvatars.cornersForChat(38, object instanceof TLGen_Chat && ((TLGen_Chat) object).forum));
                     userCell.setTextAndValue(title, AndroidUtilities.formatFileSize(dialogFileEntities.totalSize), position < getItemCount() - 1);
                     userCell.setChecked(cacheModel.isSelected(dialogFileEntities.dialogId), animated);
                     break;
             }
         }
-
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
@@ -956,8 +956,8 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
             TLRPC.TL_message message = new TLRPC.TL_message();
             message.out = true;
             message.id = position;
-            message.peer_id = new TLRPC.TL_peerUser();
-            message.from_id = new TLRPC.TL_peerUser();
+            message.peer_id = new TLGen_Peer_peerUser();
+            message.from_id = new TLGen_Peer_peerUser();
             message.peer_id.user_id = message.from_id.user_id = UserConfig.getInstance(parentFragment.getCurrentAccount()).getClientUserId();
             message.date = (int) (System.currentTimeMillis() / 1000);
             message.message = "";
@@ -1018,7 +1018,6 @@ public class CachedMediaLayout extends FrameLayout implements Theme.Colorable, N
             }
             attributeAudio.flags |= 3;
             message.media.document.attributes.add(attributeAudio);
-
 
             TLRPC.TL_documentAttributeFilename fileName = new TLRPC.TL_documentAttributeFilename();
             fileName.file_name = fileInfo.file.getName();

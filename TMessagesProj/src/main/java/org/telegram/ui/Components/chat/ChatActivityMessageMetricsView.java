@@ -27,6 +27,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
@@ -36,7 +37,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-
 
 public class ChatActivityMessageMetricsView extends View implements ViewTreeObserver.OnPreDrawListener,
         ViewTreeObserver.OnScrollChangedListener, ViewTreeObserver.OnGlobalLayoutListener {
@@ -80,12 +80,10 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
         invalidateViewPort();
     }
 
-
     public void setIsUserActive() {
         if (reads != null) reads.tracker.userActivity();
         timed.touch(SystemClock.uptimeMillis());
     }
-
 
     public void feedLink(MessageObject message, String url) {
         String kind = FeedTelemetry.linkKind(url, url != null && Browser.isInternalUrl(url, null));
@@ -97,26 +95,22 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
         else feedAction(message, "open_link", kind, null);
     }
 
-
     public void feedInstantView(MessageObject message, String url) {
         if (!sameLink.repeat(url, SystemClock.uptimeMillis())) feedAction(message, "open_iv", null, null);
     }
-
 
     public void feedAction(MessageObject message, String action, String kind, String ivUrl) {
         action(message, action, kind, ivUrl, false);
     }
 
-
-    public void feedForwardHeader(MessageObject message, TLRPC.Chat source, android.os.Bundle args) {
-        TLRPC.MessageFwdHeader fwd = message != null && message.getId() > 0 ? message.messageOwner.fwd_from : null;
-        if (fwd == null || !(fwd.from_id instanceof TLRPC.TL_peerChannel) || fwd.from_id.channel_id != source.id) return;
+    public void feedForwardHeader(MessageObject message, TLGen_Chat source, android.os.Bundle args) {
+        TLGen_MessageFwdHeader fwd = message != null && message.getId() > 0 ? message.messageOwner.fwd_from : null;
+        if (fwd == null || !(fwd.from_id instanceof TLGen_Peer_peerChannel) || fwd.from_id.channel_id != source.id) return;
         int account = chat.getCurrentAccount();
         FeedTelemetry.Event event = FeedTelemetry.forwardHeader(surface, message.getDialogId(), message.getId(), source.id, fwd.channel_post,
             FeedReports.now(account), Utilities.random.nextLong());
         if (event != null) FeedReports.pendingLink.hold(args, () -> FeedReports.event(account, event));
     }
-
 
     public void feedPlay(MessageObject message) {
         action(message, "open_media", FeedReports.mediaKind(message), null, true);
@@ -132,7 +126,7 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
             MessageObject.GroupedMessages part = map.valueAt(i);
             if (!part.messages.isEmpty() && part.messages.get(0).messageOwner.grouped_id == groupId) id = Math.min(id, lowestId(part));
         }
-        TLRPC.Chat from = MessagesController.getInstance(chat.getCurrentAccount()).getChat(-source[0]);
+        TLGen_Chat from = MessagesController.getInstance(chat.getCurrentAccount()).getChat(-source[0]);
         FeedTelemetry.Event event = new FeedTelemetry.Event(source[0], from != null && !from.min ? from.access_hash : 0, id, action, kind, surface,
             chat.feedVisit != null ? chat.feedVisit.of(id, groupId) : null, FeedReports.now(chat.getCurrentAccount()), Utilities.random.nextLong());
         if (!channel) {
@@ -168,8 +162,6 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
 
     private void tick() {
         ticking = false;
-
-
         boolean visible = FeedReports.isVisible(chat), active = visible && !chat.isSearchListShown() && FeedReports.isHalfOnScreen(list) && !chat.isNewsPreviewPending();
         MediaController player = MediaController.getInstance();
         if (timed.event == null) playing = null;
@@ -180,17 +172,14 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
             reads.tracker.setActive(active);
             reads.tracker.tick();
         }
-
         if (channel || rows.size() > 0 || timed.event != null || reads != null && !reads.tracker.idle()) startTick(active ? 100 : 400);
     }
 
-
     private long[] source(MessageObject m) {
-        TLRPC.MessageFwdHeader fwd = m.messageOwner.fwd_from;
-        long from = fwd != null && fwd.from_id instanceof TLRPC.TL_peerChannel ? fwd.from_id.channel_id : 0;
+        TLGen_MessageFwdHeader fwd = m.messageOwner.fwd_from;
+        long from = fwd != null && fwd.from_id instanceof TLGen_Peer_peerChannel ? fwd.from_id.channel_id : 0;
         return m.getId() > 0 ? FeedTelemetry.source(channel, dialogId, m.getId(), from, fwd != null ? fwd.channel_post : 0) : null;
     }
-
 
     private static final class Row {
         final RectF rect = new RectF(), photo = new RectF();
@@ -201,13 +190,11 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
         final HashMap<MessageObject.GroupedMessages, Integer> offsets = new HashMap<>();
     }
 
-
     private void albumLayout(Row row, MessageObject.GroupedMessages group) {
         ArrayList<MessageObject.GroupedMessages> parts = new ArrayList<>();
         androidx.collection.LongSparseArray<MessageObject.GroupedMessages> map = chat.getGroupedMessagesMap();
         for (int i = 0; i < map.size(); i++) {
             MessageObject.GroupedMessages part = map.valueAt(i);
-
             if (!parts.contains(part) && !part.messages.isEmpty() && part.messages.get(0).messageOwner.grouped_id == row.groupId) parts.add(part);
         }
         if (group != null && !group.messages.isEmpty() && !parts.contains(group)) parts.add(group);
@@ -222,11 +209,9 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
             row.offsets.put(part, base);
             if (part.posArray.isEmpty()) (row.layout = Arrays.copyOf(row.layout, base + 1))[base] = loneRow(part.messages.get(0), unit);
             for (MessageObject.GroupedMessagePosition p : part.posArray) if (base + p.maxY >= row.layout.length) row.layout = Arrays.copyOf(row.layout, base + p.maxY + 1);
-
             for (MessageObject.GroupedMessagePosition p : part.posArray) for (int y = p.minY; y <= p.maxY; y++) row.layout[base + y] = Math.max(row.layout[base + y], p.ph * (p.compactUnit > 0 ? p.compactUnit : 1) / (p.maxY - p.minY + 1));
         }
     }
-
 
     private static float loneRow(MessageObject m, float unit) {
         if (m.isDocument() || m.isMusic()) return 100;
@@ -273,12 +258,9 @@ public class ChatActivityMessageMetricsView extends View implements ViewTreeObse
             MessageObject.GroupedMessagePosition position = cell.getCurrentPosition();
             if (groupId == 0) continue;
             if (row.layout == null) albumLayout(row, group);
-
             MessageObject.GroupedMessages part = group != null ? group : partOf(row, message.getId());
             Integer offset = part != null ? row.offsets.get(part) : null;
             if (offset == null || position == null && !part.posArray.isEmpty()) continue;
-
-
             ImageReceiver image = cell.getPhotoImage();
             boolean photo = !(part.isDocuments || message.isDocument() || message.isMusic()) && image.getImageHeight() > 0 && image.getImageY() >= 0 && image.getImageY2() <= child.getHeight();
             float photoTop = photo ? tmpRect.top + image.getImageY() : tmpRect.top;

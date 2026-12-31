@@ -45,7 +45,6 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.utils.wallpaper.WallpaperGiftPatternPosition;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.DrawingInBackgroundThreadDrawable;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLReader;
@@ -110,22 +109,21 @@ public class SvgHelper {
         protected ArrayList<Object> commands = new ArrayList<>();
         protected HashMap<Object, Paint> paints = new HashMap<>();
         private Paint overridePaint;
-        private Paint backgroundPaint;
         protected int width;
         protected int height;
         private static final int[] parentPosition = new int[2];
 
-        private final Bitmap[] backgroundBitmap = new Bitmap[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
-        private final Canvas[] backgroundCanvas = new Canvas[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
-        private final LinearGradient[] placeholderGradient = new LinearGradient[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
-        private final Matrix[] placeholderMatrix = new Matrix[1 + DrawingInBackgroundThreadDrawable.THREAD_COUNT];
+        private Bitmap backgroundBitmap;
+        private Canvas backgroundCanvas;
+        private LinearGradient placeholderGradient;
+        private Matrix placeholderMatrix;
         private static float totalTranslation;
         private static float gradientWidth;
         private static long lastUpdateTime;
         private static Runnable shiftRunnable;
         private static WeakReference<Drawable> shiftDrawable;
         private ImageReceiver parentImageReceiver;
-        private final int[] currentColor = new int[2];
+        private int currentColor;
         private int currentColorKey;
         private Integer overrideColor;
         private Theme.ResourcesProvider currentResourcesProvider;
@@ -166,70 +164,50 @@ public class SvgHelper {
 
         @Override
         public void draw(Canvas canvas) {
-            drawInternal(canvas, false, 0, System.currentTimeMillis(), getBounds().left, getBounds().top, getBounds().width(), getBounds().height());
+            drawInternal(canvas, System.currentTimeMillis(), getBounds().left, getBounds().top, getBounds().width(), getBounds().height());
         }
 
-        public void drawInternal(Canvas canvas, boolean drawInBackground, int threadIndex, long time, float x, float y, float w, float h) {
+        private void drawInternal(Canvas canvas, long time, float x, float y, float w, float h) {
             if (currentColorKey >= 0) {
-                setupGradient(currentColorKey, currentResourcesProvider, colorAlpha, drawInBackground);
+                setupGradient(currentColorKey, currentResourcesProvider, colorAlpha);
             }
 
             float scale = getScale((int) w, (int) h);
-            if (placeholderGradient[threadIndex] != null && gradientWidth > 0 && lite) {
-                if (drawInBackground) {
+            if (placeholderGradient != null && gradientWidth > 0 && lite) {
+                if (shiftRunnable == null || shiftDrawable.get() == this) {
                     long dt = time - lastUpdateTime;
                     if (dt > 64) {
                         dt = 64;
                     }
-                    if (dt > 0) {
-                        lastUpdateTime = time;
-                        totalTranslation += dt * gradientWidth / 1800.0f;
-                        while (totalTranslation >= gradientWidth * 2) {
-                            totalTranslation -= gradientWidth * 2;
-                        }
+                    if (dt < 0) {
+                        dt = 0;
                     }
-                } else {
-                    if (shiftRunnable == null || shiftDrawable.get() == this) {
-                        long dt = time - lastUpdateTime;
-                        if (dt > 64) {
-                            dt = 64;
-                        }
-                        if (dt < 0) {
-                            dt = 0;
-                        }
-                        lastUpdateTime = time;
-                        totalTranslation += dt * gradientWidth / 1800.0f;
-                        while (totalTranslation >= gradientWidth / 2) {
-                            totalTranslation -= gradientWidth;
-                        }
-                        shiftDrawable = new WeakReference<>(this);
-                        if (shiftRunnable != null) {
-                            AndroidUtilities.cancelRunOnUIThread(shiftRunnable);
-                        }
-                        AndroidUtilities.runOnUIThread(shiftRunnable = () -> shiftRunnable = null, (int) (1000 / AndroidUtilities.screenRefreshRate) - 1);
+                    lastUpdateTime = time;
+                    totalTranslation += dt * gradientWidth / 1800.0f;
+                    while (totalTranslation >= gradientWidth / 2) {
+                        totalTranslation -= gradientWidth;
                     }
+                    shiftDrawable = new WeakReference<>(this);
+                    if (shiftRunnable != null) {
+                        AndroidUtilities.cancelRunOnUIThread(shiftRunnable);
+                    }
+                    AndroidUtilities.runOnUIThread(shiftRunnable = () -> shiftRunnable = null, (int) (1000 / AndroidUtilities.screenRefreshRate) - 1);
                 }
                 int offset;
-                if (parentImageReceiver != null && !drawInBackground) {
+                if (parentImageReceiver != null) {
                     parentImageReceiver.getParentPosition(parentPosition);
                     offset = parentPosition[0];
                 } else {
                     offset = 0;
                 }
 
-                int index = drawInBackground ? 1 + threadIndex : 0;
-                if (placeholderMatrix[index] != null) {
-                    placeholderMatrix[index].reset();
-                    if (drawInBackground) {
-                        placeholderMatrix[index].postTranslate(-offset + totalTranslation - x, 0);
-                    } else {
-                        placeholderMatrix[index].postTranslate(-offset + totalTranslation - x, 0);
-                    }
+                if (placeholderMatrix != null) {
+                    placeholderMatrix.reset();
+                    placeholderMatrix.postTranslate(-offset + totalTranslation - x, 0);
+                    placeholderMatrix.postScale(1.0f / scale, 1.0f / scale);
+                    placeholderGradient.setLocalMatrix(placeholderMatrix);
 
-                    placeholderMatrix[index].postScale(1.0f / scale, 1.0f / scale);
-                    placeholderGradient[index].setLocalMatrix(placeholderMatrix[index]);
-
-                    if (parentImageReceiver != null && !drawInBackground) {
+                    if (parentImageReceiver != null) {
                         parentImageReceiver.invalidate();
                     }
                 }
@@ -254,9 +232,7 @@ public class SvgHelper {
                     if (overridePaint == null) {
                         overridePaint = this.overridePaint;
                     }
-                    if (drawInBackground) {
-                        paint = backgroundPaint;
-                    } else if (overridePaint != null) {
+                    if (overridePaint != null) {
                         paint = overridePaint;
                     } else {
                         paint = paints.get(object);
@@ -322,68 +298,48 @@ public class SvgHelper {
             parentImageReceiver = imageReceiver;
         }
 
-        public void setupGradient(int colorKey, float alpha, boolean drawInBackground) {
-            setupGradient(colorKey, null, alpha, drawInBackground);
+        public void setupGradient(int colorKey, float alpha) {
+            setupGradient(colorKey, null, alpha);
         }
 
-        public void setupGradient(int colorKey, Theme.ResourcesProvider resourcesProvider, float alpha, boolean drawInBackground) {
+        public void setupGradient(int colorKey, Theme.ResourcesProvider resourcesProvider, float alpha) {
             int color = overrideColor == null ? Theme.getColor(colorKey, resourcesProvider) : overrideColor;
-            int index = drawInBackground ? 1 : 0;
             currentResourcesProvider = resourcesProvider;
-            if (currentColor[index] != color) {
+            if (currentColor != color) {
                 colorAlpha = alpha;
                 currentColorKey = colorKey;
-                currentColor[index] = color;
+                currentColor = color;
                 gradientWidth = AndroidUtilities.displaySize.x * 2;
                 if (!lite) {
-                    int color2 = ColorUtils.setAlphaComponent(currentColor[index], 70);
-                    if (drawInBackground) {
-                        if (backgroundPaint == null) {
-                            backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        }
-                        backgroundPaint.setShader(null);
-                        backgroundPaint.setColor(color2);
-                    } else {
-                        for (Paint paint : paints.values()) {
-                            paint.setShader(null);
-                            paint.setColor(color2);
-                        }
+                    int color2 = ColorUtils.setAlphaComponent(currentColor, 70);
+                    for (Paint paint : paints.values()) {
+                        paint.setShader(null);
+                        paint.setColor(color2);
                     }
                     return;
                 }
                 float w = AndroidUtilities.dp(180) / gradientWidth;
                 color = Color.argb((int) (Color.alpha(color) / 2 * colorAlpha), Color.red(color), Color.green(color), Color.blue(color));
                 float centerX = (1.0f - w) / 2;
-                placeholderGradient[index] = new LinearGradient(0, 0, gradientWidth, 0, new int[]{0x00000000, 0x00000000, color, 0x00000000, 0x00000000}, new float[]{0.0f, centerX - w / 2.0f, centerX, centerX + w / 2.0f, 1.0f}, Shader.TileMode.REPEAT);
+                placeholderGradient = new LinearGradient(0, 0, gradientWidth, 0, new int[]{0x00000000, 0x00000000, color, 0x00000000, 0x00000000}, new float[]{0.0f, centerX - w / 2.0f, centerX, centerX + w / 2.0f, 1.0f}, Shader.TileMode.REPEAT);
                 Shader backgroundGradient;
                 if (Build.VERSION.SDK_INT >= 28) {
                     backgroundGradient = new LinearGradient(0, 0, gradientWidth, 0, new int[]{color, color}, null, Shader.TileMode.REPEAT);
                 } else {
-                    if (backgroundBitmap[index] == null) {
-                        backgroundBitmap[index] = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
-                        backgroundCanvas[index] = new Canvas(backgroundBitmap[index]);
+                    if (backgroundBitmap == null) {
+                        backgroundBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                        backgroundCanvas = new Canvas(backgroundBitmap);
                     }
-                    backgroundCanvas[index].drawColor(color);
-                    backgroundGradient = new BitmapShader(backgroundBitmap[index], Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+                    backgroundCanvas.drawColor(color);
+                    backgroundGradient = new BitmapShader(backgroundBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
                 }
-                placeholderMatrix[index] = new Matrix();
-                placeholderGradient[index].setLocalMatrix(placeholderMatrix[index]);
-                if (drawInBackground) {
-                    if (backgroundPaint == null) {
-                        backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    }
+                placeholderMatrix = new Matrix();
+                placeholderGradient.setLocalMatrix(placeholderMatrix);
+                for (Paint paint : paints.values()) {
                     if (Build.VERSION.SDK_INT <= 22) {
-                        backgroundPaint.setShader(backgroundGradient);
+                        paint.setShader(backgroundGradient);
                     } else {
-                        backgroundPaint.setShader(new ComposeShader(placeholderGradient[index], backgroundGradient, PorterDuff.Mode.ADD));
-                    }
-                } else {
-                    for (Paint paint : paints.values()) {
-                        if (Build.VERSION.SDK_INT <= 22) {
-                            paint.setShader(backgroundGradient);
-                        } else {
-                            paint.setShader(new ComposeShader(placeholderGradient[index], backgroundGradient, PorterDuff.Mode.ADD));
-                        }
+                        paint.setShader(new ComposeShader(placeholderGradient, backgroundGradient, PorterDuff.Mode.ADD));
                     }
                 }
             }
@@ -457,7 +413,6 @@ public class SvgHelper {
             return null;
         }
     }
-
 
     public static SvgResult getMask(InputStream stream, int width, int height, ScaleMode scaleMode) {
         try {
@@ -1017,33 +972,25 @@ public class SvgHelper {
         return p;
     }
 
-
     private static void drawArc(Path path, float lastX, float lastY, float x, float y, float rx, float ry, float angle, boolean largeArcFlag, boolean sweepFlag) {
         if (lastX == x && lastY == y) {
-
-
             return;
         }
-
 
         if (rx == 0 || ry == 0) {
             path.lineTo(x, y);
             return;
         }
 
-
         rx = Math.abs(rx);
         ry = Math.abs(ry);
-
 
         double angleRad = Math.toRadians(angle % 360.0);
         double cosAngle = Math.cos(angleRad);
         double sinAngle = Math.sin(angleRad);
 
-
         double dx2 = (lastX - x) / 2.0;
         double dy2 = (lastY - y) / 2.0;
-
 
         double x1 = (cosAngle * dx2 + sinAngle * dy2);
         double y1 = (-sinAngle * dx2 + cosAngle * dy2);
@@ -1052,7 +999,6 @@ public class SvgHelper {
         double ry_sq = ry * ry;
         double x1_sq = x1 * x1;
         double y1_sq = y1 * y1;
-
 
         double radiiCheck = x1_sq / rx_sq + y1_sq / ry_sq;
         if (radiiCheck > 0.99999) {
@@ -1063,7 +1009,6 @@ public class SvgHelper {
             ry_sq = ry * ry;
         }
 
-
         double sign = (largeArcFlag == sweepFlag) ? -1 : 1;
         double sq = ((rx_sq * ry_sq) - (rx_sq * y1_sq) - (ry_sq * x1_sq)) / ((rx_sq * y1_sq) + (ry_sq * x1_sq));
         sq = (sq < 0) ? 0 : sq;
@@ -1071,12 +1016,10 @@ public class SvgHelper {
         double cx1 = coef * ((rx * y1) / ry);
         double cy1 = coef * -((ry * x1) / rx);
 
-
         double sx2 = (lastX + x) / 2.0;
         double sy2 = (lastY + y) / 2.0;
         double cx = sx2 + (cosAngle * cx1 - sinAngle * cy1);
         double cy = sy2 + (sinAngle * cx1 + cosAngle * cy1);
-
 
         double ux = (x1 - cx1) / rx;
         double uy = (y1 - cy1) / ry;
@@ -1084,21 +1027,17 @@ public class SvgHelper {
         double vy = (-y1 - cy1) / ry;
         double p, n;
 
-
         final double  TWO_PI = Math.PI * 2.0;
-
 
         n = Math.sqrt((ux * ux) + (uy * uy));
         p = ux;
         sign = (uy < 0) ? -1.0 : 1.0;
         double angleStart = sign * Math.acos(p / n);
 
-
         n = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
         p = ux * vx + uy * vy;
         sign = (ux * vy - uy * vx < 0) ? -1.0f : 1.0f;
         double angleExtent = sign * checkedArcCos(p / n);
-
 
         if (angleExtent == 0f) {
             path.lineTo(x, y);
@@ -1113,9 +1052,7 @@ public class SvgHelper {
         angleExtent %= TWO_PI;
         angleStart %= TWO_PI;
 
-
         float[]  bezierPoints = arcToBeziers(angleStart, angleExtent);
-
 
         Matrix m = new Matrix();
         m.postScale(rx, ry);
@@ -1123,10 +1060,8 @@ public class SvgHelper {
         m.postTranslate((float) cx, (float) cy);
         m.mapPoints(bezierPoints);
 
-
         bezierPoints[bezierPoints.length-2] = x;
         bezierPoints[bezierPoints.length-1] = y;
-
 
         for (int i=0; i<bezierPoints.length; i+=6)
         {
@@ -1140,7 +1075,6 @@ public class SvgHelper {
 
         double  angleIncrement = angleExtent / numSegments;
 
-
         double  controlLength = 4.0 / 3.0 * Math.sin(angleIncrement / 2.0) / (1.0 + Math.cos(angleIncrement / 2.0));
 
         float[] coords = new float[numSegments * 6];
@@ -1149,19 +1083,15 @@ public class SvgHelper {
         for (int i=0; i<numSegments; i++)
         {
             double  angle = angleStart + i * angleIncrement;
-
             double  dx = Math.cos(angle);
             double  dy = Math.sin(angle);
-
             coords[pos++] = (float) (dx - controlLength * dy);
             coords[pos++] = (float) (dy + controlLength * dx);
-
             angle += angleIncrement;
             dx = Math.cos(angle);
             dy = Math.sin(angle);
             coords[pos++] = (float) (dx + controlLength * dy);
             coords[pos++] = (float) (dy - controlLength * dx);
-
             coords[pos++] = (float) dx;
             coords[pos++] = (float) dy;
         }
@@ -1528,7 +1458,6 @@ public class SvgHelper {
         private int insideGiftRectDepth = 0;
         private List<WallpaperGiftPatternPosition> insideGiftRectPositions;
 
-
         @Override
         public void startElement(String namespaceURI, String localName, String qName, Attributes atts) {
             if ("g".equals(qName) && !insideGiftRect) {
@@ -1551,7 +1480,6 @@ public class SvgHelper {
                 }
                 return;
             }
-
 
             if (boundsMode && !localName.equals("style")) {
                 return;
@@ -1930,7 +1858,6 @@ public class SvgHelper {
             switch (current) {
                 case '-':
                     mantPos = false;
-                    // fallthrough
                 case '+':
                     current = read();
             }
@@ -2244,7 +2171,6 @@ public class SvgHelper {
         }
         return "";
     }
-
 
     private static final Pattern SPLIT_BOUNDARY =
         Pattern.compile("(?<=\\))\\s*(?=[A-Za-z])");

@@ -28,7 +28,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.LayoutHelper;
@@ -50,7 +50,7 @@ public class PreviewHighlightView extends FrameLayout {
 
         this.currentAccount = currentAccount;
 
-        TLRPC.User me = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User me = UserConfig.getInstance(currentAccount).getCurrentUser();
 
         top = new FrameLayout(getContext()) {
             private RectF rectF = new RectF();
@@ -92,7 +92,6 @@ public class PreviewHighlightView extends FrameLayout {
         storyCaptionView.setTranslationY(dp(8));
         bottom.addView(storyCaptionView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 0, 0, 0, 64));
 
-
         ImageView shareButton = new ImageView(context);
         shareButton.setImageResource(R.drawable.msg_share);
         shareButton.setColorFilter(new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.MULTIPLY));
@@ -107,12 +106,10 @@ public class PreviewHighlightView extends FrameLayout {
         editText.setText(LocaleController.getString(R.string.ReplyPrivately));
         editLayout.addView(editText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 24, 0, 24, 0));
 
-
         ImageView attachButton = new ImageView(context);
         attachButton.setImageResource(R.drawable.input_attach);
         attachButton.setColorFilter(new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.MULTIPLY));
         editLayout.addView(attachButton, LayoutHelper.createFrame(28, 28, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, 9, 0));
-
 
         bottom.addView(editLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 9, 8, 55, 8));
 

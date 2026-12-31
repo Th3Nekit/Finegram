@@ -1,6 +1,5 @@
 package org.telegram.ui;
 
-
 import android.graphics.Bitmap;
 import android.net.Uri;
 
@@ -10,46 +9,38 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 
 public class NewsAds {
-
 
     public static final boolean CONSTRUCTOR = false;
 
     public static final int DESIGN_OFF = 0, DESIGN_POST = 1, DESIGN_CARD = 2, DESIGN_BANNER = 3;
     public static final String[] DESIGN_NAMES = {"No ads", "Post", "Card", "Banner"};
     public static final String[] LABELS = {"Ad", "what's this?", "Ad · what's this?", "Sponsored"};
-
     public static final int BUTTON_BELOW = 0, BUTTON_PHOTO_PILL = 1, BUTTON_PHOTO_BAR = 2, BUTTON_PHOTO_ISLANDS = 3, BUTTON_NONE = 4;
     public static final String[] BUTTON_NAMES = {"Under the photo", "On the photo · pill", "On the photo · bar", "On the photo · islands", "No button"};
 
     private static final String DESIGN_KEY = "news_ads_design", LABEL_KEY = "news_ads_label", LABEL_BOLD_KEY = "news_ads_label_bold", LABEL_DOTS_KEY = "news_ads_label_dots", BUTTON_KEY = "news_ads_button";
 
-
     private static final int DEFAULT_POSTS_BETWEEN = 10;
 
     private static long nextId = 1;
 
-
     public static class Ad {
-
         public final long id;
-        public final TLRPC.TL_sponsoredMessage message;
+        public final TLGen_SponsoredMessage message;
         public final String name, text, button, url, sponsorInfo, additionalInfo;
-
         public final String[] inline = null;
 
-
         public String afterKey;
-
         public boolean hidden;
         boolean viewed;
 
-        Ad(TLRPC.TL_sponsoredMessage message) {
+        Ad(TLGen_SponsoredMessage message) {
             this.id = nextId++;
             this.message = message;
             this.name = message.title != null ? message.title : "";
@@ -59,7 +50,6 @@ public class NewsAds {
             this.sponsorInfo = message.sponsor_info;
             this.additionalInfo = message.additional_info;
         }
-
 
         public String displayUrl() {
             if (url == null) return "";
@@ -79,13 +69,11 @@ public class NewsAds {
         }
     }
 
-
     public static class Queue {
         private final int account;
         private final boolean forYou;
         public final ArrayList<Ad> pending = new ArrayList<>();
         public final ArrayList<Ad> placed = new ArrayList<>();
-
         public int firstAfterPosts = 1, postsBetween = DEFAULT_POSTS_BETWEEN;
         private boolean loading, exhausted, spacingSet;
         private int requestId = -1;
@@ -103,18 +91,16 @@ public class NewsAds {
             return placed.isEmpty() ? null : placed.get(placed.size() - 1);
         }
 
-
         public void load(int classGuid, Runnable onLoaded) {
             if (loading || exhausted || !pending.isEmpty()) return;
             loading = true;
-            TL_feed.TL_feed_getSponsoredMessages req = new TL_feed.TL_feed_getSponsoredMessages();
+            TLMethod_feed_getSponsoredMessages req = new TLMethod_feed_getSponsoredMessages();
             req.for_you = forYou;
             ConnectionsManager connections = ConnectionsManager.getInstance(account);
             requestId = connections.sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, error) -> {
                 requestId = -1;
                 loading = false;
-                if (!(res instanceof TLRPC.TL_messages_sponsoredMessages) || res.messages.isEmpty()) {
-
+                if (!(res instanceof TLGen_messages_SponsoredMessages_sponsoredMessages) || res.messages.isEmpty()) {
                     exhausted = true;
                     return;
                 }
@@ -122,12 +108,11 @@ public class NewsAds {
                 MessagesController.getInstance(account).putChats(res.chats, false);
                 int between = TLObject.hasFlag(res.flags, TLObject.FLAG_0) && res.posts_between > 0 ? res.posts_between : DEFAULT_POSTS_BETWEEN;
                 postsBetween = between;
-
                 if (!spacingSet) {
                     spacingSet = true;
                     firstAfterPosts = Math.max(1, TLObject.hasFlag(res.flags, TLObject.FLAG_3) ? res.first_after_posts : between);
                 }
-                for (TLRPC.TL_sponsoredMessage message : res.messages) {
+                for (TLGen_SponsoredMessage message : res.messages) {
                     if (message != null) pending.add(new Ad(message));
                 }
                 if (onLoaded != null) onLoaded.run();
@@ -135,36 +120,43 @@ public class NewsAds {
             if (classGuid != 0) connections.bindRequestToGuid(requestId, classGuid);
         }
 
-
         public void newSession() {
             exhausted = false;
         }
-
 
         public void clearPlacements() {
             placed.clear();
         }
 
+        public void unplace(HashSet<String> keys) {
+            int at = 0;
+            for (int i = 0; i < placed.size(); i++) {
+                Ad ad = placed.get(i);
+                if (!keys.contains(ad.afterKey)) continue;
+                placed.remove(i--);
+                ad.afterKey = null;
+                if (!ad.viewed && !ad.hidden) pending.add(at++, ad);
+            }
+        }
+
         public void markViewed(Ad ad) {
             if (ad == null || ad.viewed) return;
             ad.viewed = true;
-            TLRPC.TL_messages_viewSponsoredMessage req = new TLRPC.TL_messages_viewSponsoredMessage();
+            TLMethod_messages_viewSponsoredMessage req = new TLMethod_messages_viewSponsoredMessage();
             req.random_id = ad.message.random_id;
             ConnectionsManager.getInstance(account).sendRequest(req, null);
         }
 
         public void markClicked(Ad ad, boolean media) {
             if (ad == null) return;
-            TLRPC.TL_messages_clickSponsoredMessage req = new TLRPC.TL_messages_clickSponsoredMessage();
+            TLMethod_messages_clickSponsoredMessage req = new TLMethod_messages_clickSponsoredMessage();
             req.random_id = ad.message.random_id;
             req.media = media;
             ConnectionsManager.getInstance(account).sendRequest(req, null);
         }
     }
 
-
     public static int getDesign() {
-
         return DESIGN_POST;
     }
 
@@ -207,7 +199,6 @@ public class NewsAds {
     public static void setButton(int button) {
         MessagesController.getGlobalMainSettings().edit().putInt(BUTTON_KEY, button).apply();
     }
-
 
     public static Bitmap blurred(Bitmap source) {
         if (source == null || source.isRecycled()) return null;

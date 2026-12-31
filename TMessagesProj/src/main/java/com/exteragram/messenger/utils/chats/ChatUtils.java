@@ -14,6 +14,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public final class ChatUtils {
 
@@ -31,7 +32,7 @@ public final class ChatUtils {
         return new ChatUtils(account);
     }
 
-    public void resolveChannel(String username, Utilities.Callback<TLRPC.Chat> callback) {
+    public void resolveChannel(String username, Utilities.Callback<TLGen_Chat> callback) {
         if (callback == null) {
             return;
         }
@@ -41,12 +42,12 @@ public final class ChatUtils {
         }
         String name = username.startsWith("@") ? username.substring(1) : username;
 
-        TLRPC.TL_contacts_resolveUsername request = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername request = new TLMethod_contacts_resolveUsername();
         request.username = name;
         ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> {
-            TLRPC.Chat chat = null;
-            if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
-                TLRPC.TL_contacts_resolvedPeer resolved = (TLRPC.TL_contacts_resolvedPeer) response;
+            TLGen_Chat chat = null;
+            if (response instanceof TLGen_contacts_ResolvedPeer) {
+                TLGen_contacts_ResolvedPeer resolved = (TLGen_contacts_ResolvedPeer) response;
                 MessagesController.getInstance(account).putChats(resolved.chats, false);
                 MessagesController.getInstance(account).putUsers(resolved.users, false);
                 MessagesStorage.getInstance(account).putUsersAndChats(resolved.users, resolved.chats, false, true);
@@ -54,7 +55,7 @@ public final class ChatUtils {
                     chat = resolved.chats.get(0);
                 }
             }
-            final TLRPC.Chat found = chat;
+            final TLGen_Chat found = chat;
             AndroidUtilities.runOnUIThread(() -> callback.run(found));
         });
     }
@@ -101,10 +102,10 @@ public final class ChatUtils {
 
     public String getName(long dialogId) {
         if (dialogId > 0) {
-            final TLRPC.User user = getMessagesController().getUser(dialogId);
+            final TLGen_User user = getMessagesController().getUser(dialogId);
             return user == null ? null : org.telegram.messenger.UserObject.getUserName(user);
         }
-        final TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+        final TLGen_Chat chat = getMessagesController().getChat(-dialogId);
         return chat == null ? null : chat.title;
     }
 

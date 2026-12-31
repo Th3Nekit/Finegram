@@ -48,6 +48,7 @@ import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -219,7 +220,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
             thisHintView.show();
         };
 
-
         auctionRowAveragePrice = tableView.addRow(getString(R.string.GiftValueAveragePrice), "", ref);
         auctionRowAveragePrice.setOnClickListener(v -> showAveragePriceHint());
         auctionRowAveragePriceText = ref[0];
@@ -290,8 +290,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
 
         auction = GiftAuctionController.getInstance(currentAccount).subscribeToGiftAuction(giftId, this);
 
-
-
         if (auction != null && auction.auctionStateActive != null) {
             if (auction.auctionStateActive.start_date > ConnectionsManager.getInstance(currentAccount).getCurrentTime()) {
                 tableView.addRow(getString(R.string.Gift2AuctionTableCurrentRounds), formatNumber(auction.auctionStateActive.total_rounds, ','));
@@ -305,7 +303,7 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
         if (auction != null && auction.auctionStateActive != null && auction.auctionStateActive.rounds != null) {
             final int N = auction.auctionStateActive.rounds.size();
             for (int a = 0; a < N; a++) {
-                final TL_stars.StarGiftAuctionRound round = auction.auctionStateActive.rounds.get(a);
+                final TLGen_StarGiftAuctionRound round = auction.auctionStateActive.rounds.get(a);
                 final int nextRound = (a < N - 1) ?
                     (auction.auctionStateActive.rounds.get(a + 1).num - 1) :
                     (auction.auctionStateActive.total_rounds);
@@ -398,7 +396,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
             giftNameTextView.setTextColor(Color.WHITE);
             headerContainer.addView(giftNameTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 40));
 
-
             TextView giftStatusTextView = new TextView(context);
             giftStatusTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             giftStatusTextView.setText(replaceArrows(getString(R.string.Gift2AuctionLearnMore2), false, dp(8f / 3f), dp(1)));
@@ -427,11 +424,11 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
             ScaleStateListAnimator.apply(itemsVariants, 0.02f, 1.5f);
             linearLayout.addView(itemsVariants, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 14, 18));
 
-            BagRandomizer<TL_stars.starGiftAttributeModel> r = new BagRandomizer<>(TlUtils.findAllInstances(auction.previewAttributes, TL_stars.starGiftAttributeModel.class));
+            BagRandomizer<TLGen_StarGiftAttribute_starGiftAttributeModel> r = new BagRandomizer<>(TlUtils.findAllInstances(auction.previewAttributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class));
             final long variantsCount = starGift.upgrade_variants;
             SpannableStringBuilder ssb = new SpannableStringBuilder();
             for (int i = 0; i < 3; i++) {
-                TL_stars.starGiftAttributeModel m = r.next();
+                TLGen_StarGiftAttribute_starGiftAttributeModel m = r.next();
                 if (m == null) continue;
                 ssb.append('*');
                 ssb.setSpan(new AnimatedEmojiSpan(m.document, itemsVariants.getPaint().getFontMetricsInt()), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -439,7 +436,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
             itemsVariants.setText(AndroidUtilities.replaceArrows(formatSpannable(R.string.Gift2AuctionVariants, ssb, formatNumber(variantsCount, ',')), true, dp(8f / 3f), dp(1)));
         }
         linearLayout.addView(itemsBought, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 14, 18));
-
 
         updateTable(false);
     }
@@ -485,9 +481,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
             }
         }
 
-
-
-
         final int boughtCount = auction.auctionUserState.acquired_count;
         if (boughtCount > 0) {
             itemsBought.setVisibility(View.VISIBLE);
@@ -524,9 +517,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
         GiftAuctionController.getInstance(currentAccount).unsubscribeFromGiftAuction(giftId, this);
         super.dismiss();
     }
-
-
-
 
     @Override
     protected CharSequence getTitle() {
@@ -621,8 +611,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
         b.show();
     }
 
-
-
     public static void show(Context context,
                             Theme.ResourcesProvider resourcesProvider,
                             int currentAccount,
@@ -690,9 +678,6 @@ public class AuctionJoinSheet extends BottomSheetWithRecyclerListView implements
         menuItem.addSubItem(copy_link, R.drawable.menu_feature_links, getString(R.string.CopyLink));
         menuItem.addSubItem(share_link, R.drawable.msg_share, getString(R.string.ShareLink));
     }
-
-
-
 
     private static void openAuctionTransferAlert(final Context context,
                                                  final Theme.ResourcesProvider resourcesProvider,

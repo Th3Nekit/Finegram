@@ -41,32 +41,24 @@ import androidx.media3.extractor.mp4.Mp4Extractor;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-
 public final class RtmpStreamPlayer implements BroadcastController.Host {
 
     public interface Listener {
-
-        void onStreamChannels(ArrayList<TL_phone.TL_groupCallStreamChannel> channels);
-
+        void onStreamChannels(ArrayList<TLGen_GroupCallStreamChannel> channels);
 
         void onRejoinRequested();
     }
 
-
     public interface VideoOutput {
-
         Surface getSurface();
 
-
         boolean isWatched();
-
 
         void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees);
     }
@@ -74,9 +66,7 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
     private static final String TAG = "[RtmpStream] ";
     private static final int BUFFER_FOR_PLAYBACK_MS = 200;
     private static final int AUDIO_MAX_INPUT_SIZE = 8192;
-
     private static final long VIDEO_OFF_DELAY_MS = 1500;
-
     private static final long VIDEO_TOGGLE_GRACE_MS = 500;
 
     private final HandlerThread thread;
@@ -91,7 +81,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
     private boolean released;
     private float volume = 1f;
 
-
     private final ArrayDeque<Long> itemTimestamps = new ArrayDeque<>();
     private long pendingSeekOffsetMs = -1;
     private boolean ended;
@@ -101,8 +90,7 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
     private long unwatchedSinceMs = -1;
     private long videoToggledAtMs = -1;
 
-
-    public RtmpStreamPlayer(int currentAccount, TLRPC.InputGroupCall inputCall, int datacenterId, boolean callAudio, Listener listener) {
+    public RtmpStreamPlayer(int currentAccount, TLGen_InputGroupCall inputCall, int datacenterId, boolean callAudio, Listener listener) {
         this.callAudio = callAudio;
         this.listener = listener;
         thread = new HandlerThread("RtmpStreamPlayer");
@@ -115,7 +103,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
         });
         controller = new BroadcastController(this);
     }
-
 
     public void start() {
         post(() -> {
@@ -145,13 +132,11 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
         });
     }
 
-
     public void setVideoOutput(VideoOutput output, Runnable onDetached) {
         postOrRun(onDetached, () -> {
             if (videoOutput != output) {
                 videoOutput = output;
                 if (player != null) {
-
                     player.setVideoSurface(videoEnabled && output != null ? output.getSurface() : null);
                     if (output != null) {
                         final VideoSize size = player.getVideoSize();
@@ -166,7 +151,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
             }
         });
     }
-
 
     public void release(Runnable onReleased) {
         postOrRun(onReleased, () -> {
@@ -187,11 +171,9 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
         });
     }
 
-
     private void post(Runnable runnable) {
         handler.post(runnable);
     }
-
 
     private void postOrRun(Runnable fallback, Runnable runnable) {
         if (!handler.post(runnable) && fallback != null) {
@@ -232,7 +214,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
             @Override
             public void onPlayerError(PlaybackException error) {
                 FileLog.e(TAG + "player error", error);
-
                 itemTimestamps.clear();
                 if (player != null) {
                     player.clearMediaItems();
@@ -256,7 +237,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
         }
         return String.valueOf(state);
     }
-
 
     private void updateVideoEnabled(long now) {
         final boolean watched = videoOutput != null && videoOutput.isWatched();
@@ -284,7 +264,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
         updateVideoEnabled(now);
         final int index = player.getCurrentMediaItemIndex();
         if (index > 1) {
-
             player.removeMediaItems(0, index - 1);
             for (int i = 0; i < index - 1 && !itemTimestamps.isEmpty(); i++) {
                 itemTimestamps.pollFirst();
@@ -306,7 +285,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
         }
         handler.postDelayed(playbackPoll, BroadcastController.PLAYBACK_POLL_MS);
     }
-
 
     private static final class StreamRenderersFactory extends DefaultRenderersFactory {
         StreamRenderersFactory(Context context) {
@@ -340,7 +318,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
         }
     }
 
-
     private static final class StreamVideoRenderer extends MediaCodecVideoRenderer {
         StreamVideoRenderer(Builder builder) {
             super(builder);
@@ -356,7 +333,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
             return false;
         }
     }
-
 
     private static final class PartExtractor extends ForwardingExtractor {
         PartExtractor() {
@@ -375,7 +351,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
                     return new ForwardingTrackOutput(track) {
                         @Override
                         public void format(Format format) {
-
                             super.format(format.buildUpon()
                                 .setEncoderDelay(0)
                                 .setEncoderPadding(0)
@@ -387,7 +362,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
             });
         }
     }
-
 
     @Override
     public long nowMs() {
@@ -451,7 +425,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
             player.seekTo(0, offset);
             player.prepare();
         } else if (ended) {
-
             ended = false;
             player.seekTo(itemTimestamps.size() - 1, 0);
         }
@@ -460,7 +433,6 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
     @Override
     public void setPlaybackRate(float rate) {
         if (player != null) {
-
             player.setPlaybackParameters(new PlaybackParameters(rate));
         }
     }
@@ -478,6 +450,5 @@ public final class RtmpStreamPlayer implements BroadcastController.Host {
             FileLog.d(TAG + message);
         }
     }
-
 
 }

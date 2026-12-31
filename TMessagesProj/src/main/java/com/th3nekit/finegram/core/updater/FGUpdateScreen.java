@@ -41,7 +41,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -61,7 +61,7 @@ import java.util.ArrayList;
 
 public class FGUpdateScreen extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
-    private final TLRPC.TL_help_appUpdate update;
+    private final TLGen_help_AppUpdate_appUpdate update;
     private final FGClientUpdates.Update directUpdate;
     private final boolean preview;
 
@@ -76,11 +76,11 @@ public class FGUpdateScreen extends BaseFragment implements NotificationCenter.N
     private Runnable checkTimeout;
     private final FGUpdateDownload.Listener downloadListener = this::renderDownload;
 
-    public FGUpdateScreen(TLRPC.TL_help_appUpdate update) {
+    public FGUpdateScreen(TLGen_help_AppUpdate_appUpdate update) {
         this(update, false);
     }
 
-    public FGUpdateScreen(TLRPC.TL_help_appUpdate update, boolean preview) {
+    public FGUpdateScreen(TLGen_help_AppUpdate_appUpdate update, boolean preview) {
         FGClientUpdates.Update pending = FGClientUpdates.getPending();
         FGUpdateDownload.State saved = FGUpdateDownload.getState();
         final boolean hasSavedDownload = saved.update != null && saved.phase != FGUpdateDownload.Phase.IDLE;

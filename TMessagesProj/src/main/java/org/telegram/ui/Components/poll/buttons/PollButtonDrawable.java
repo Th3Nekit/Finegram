@@ -36,6 +36,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.WebFile;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AvatarsListDrawable;
@@ -137,7 +138,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
                 Theme.getColor(Theme.key_chat_mediaLoaderPhotoIcon),
                 Theme.getColor(Theme.key_chat_mediaLoaderPhotoIconSelected));
         } else {
-
             radialProgress.setColors(
                 Theme.getColor(Theme.key_chat_mediaLoaderPhoto),
                 Theme.getColor(Theme.key_chat_mediaLoaderPhotoSelected),
@@ -194,7 +194,7 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
 
         if (media instanceof TLRPC.TL_messageMediaWebPage) {
             final TLRPC.TL_messageMediaWebPage messageMediaWebPage = (TLRPC.TL_messageMediaWebPage) media;
-            final TLRPC.WebPage webPage = messageMediaWebPage.webpage;
+            final TLGen_WebPage webPage = messageMediaWebPage.webpage;
 
             isWebPage = true;
             if (webPage.photo != null) {
@@ -241,7 +241,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
                 return true;
             }
 
-
             final boolean isWebpSticker = MessageObject.isStickerDocument(document) || MessageObject.isVideoSticker(document);
             final boolean isAnimatedSticker = MessageObject.isAnimatedStickerDocument(document, true);
 
@@ -264,14 +263,13 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
         return false;
     }
 
-
     public void setVotersCount(int count, boolean animated) {
         votersCountDrawable.setText(count > 0 ? LocaleController.formatShortNumber(count, null) : null, animated);
     }
 
     private int recentVotersCount;
 
-    public void setRecentVoters(List<TLRPC.Peer> recentVoters, boolean animated) {
+    public void setRecentVoters(List<TLGen_Peer> recentVoters, boolean animated) {
         recentVotersCount = recentVoters != null ? recentVoters.size() : 0;
         lastVotersDrawable.set(recentVoters, animated);
     }
@@ -297,7 +295,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
 
         final int rightPadding = dp(hasMediaPadding ? 56.33f : 19);
 
-
         if (animatorShowVoters.getFloatValue() > 0) {
             final float lastVotersVisibility = lastVotersDrawable.getTotalVisibility();
             final float lastVotersWidth = lastVotersDrawable.getAnimatedWidth();
@@ -320,7 +317,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
             votersCountDrawable.setBounds(bounds.left, cy + dp(15), votersCountRight, cy - dp(15));
             votersCountDrawable.draw(canvas);
         }
-
 
         if (hasMedia) {
             final int mediaSize = dp(36);
@@ -383,7 +379,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
         return who == this || who == votersCountDrawable || who == lastVotersDrawable;
     }
 
-
     @Override
     public void setAlpha(int alpha) {
 
@@ -399,7 +394,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
         return PixelFormat.UNKNOWN;
     }
 
-
     private int getDefaultIcon() {
         return isVideo ? MediaActionDrawable.ICON_PLAY : MediaActionDrawable.ICON_NONE;
     }
@@ -411,7 +405,6 @@ public class PollButtonDrawable extends Drawable implements DownloadController.F
             radialProgress.setIcon(icon, true, animated);
         }
     }
-
 
     @Override
     public void onFailedDownload(String fileName, boolean canceled) {

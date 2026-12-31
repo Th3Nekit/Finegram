@@ -19,7 +19,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -66,12 +66,12 @@ final class FGBadgePreview extends FrameLayout {
     void bind(int account, TLObject peer, String title, List<FGBadge> badges, String nick) {
         updateColors();
         String text = title;
-        if (peer instanceof TLRPC.User) {
-            placeholder.setInfo(account, (TLRPC.User) peer);
-            text = UserObject.getUserName((TLRPC.User) peer);
-        } else if (peer instanceof TLRPC.Chat) {
-            placeholder.setInfo(account, (TLRPC.Chat) peer);
-            text = ((TLRPC.Chat) peer).title;
+        if (peer instanceof TLGen_User) {
+            placeholder.setInfo(account, (TLGen_User) peer);
+            text = UserObject.getUserName((TLGen_User) peer);
+        } else if (peer instanceof TLGen_Chat) {
+            placeholder.setInfo(account, (TLGen_Chat) peer);
+            text = ((TLGen_Chat) peer).title;
         } else {
             placeholder.setInfo(0, TextUtils.isEmpty(title) ? "?" : title, null);
         }

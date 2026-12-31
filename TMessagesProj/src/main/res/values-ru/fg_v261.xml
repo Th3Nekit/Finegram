@@ -154,4 +154,6 @@
     <string name="FG_OwnMessages_Waiting">Найдено сообщений: %1$d. Telegram просит подождать %2$d с, потом поиск продолжится.</string>
     <string name="FG_RoundFxFaceOnly">Только когда видно лицо</string>
     <string name="FG_RoundFxFaceOnly_Desc">Размытие и свет включаются, когда в кадре есть лицо, и не цепляются за вещи и мебель. Выключите, если снимаете человека со спины.</string>
+    <string name="FG_RoundTelegramCamera">Камера кружков Telegram</string>
+    <string name="FG_RoundTelegramCamera_Desc">Формы, две камеры сразу и новый зум из Telegram 13.5. Если выключено, работает камера Finegram с фокусом, эффектами и размытием. Применяется к чатам, открытым после переключения.</string>
 </resources>

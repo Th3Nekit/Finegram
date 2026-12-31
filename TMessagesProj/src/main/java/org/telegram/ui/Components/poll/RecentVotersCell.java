@@ -25,7 +25,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -69,7 +69,7 @@ public class RecentVotersCell extends FrameLayout {
         textView.setText(text);
     }
 
-    public void setRecentVoters(List<TLRPC.Peer> peers, boolean animated) {
+    public void setRecentVoters(List<TLGen_Peer> peers, boolean animated) {
         avatarsListDrawable.set(peers, animated);
     }
 
@@ -93,8 +93,6 @@ public class RecentVotersCell extends FrameLayout {
             dp(12), getWidth() - dp(11), dp(12) + dp(24));
         avatarsListDrawable.draw(canvas);
     }
-
-
 
     private UniversalRecyclerView listView;
 
@@ -140,7 +138,7 @@ public class RecentVotersCell extends FrameLayout {
 
     private static class VotesList {
         public final int currentAccount;
-        public final TLRPC.InputPeer peer;
+        public final TLGen_InputPeer peer;
         public final int msgId;
         public final byte[] option;
 
@@ -151,9 +149,9 @@ public class RecentVotersCell extends FrameLayout {
         private boolean completed;
         private boolean loading;
 
-        private ArrayList<TLRPC.MessagePeerVote> votes = new ArrayList<>();
+        private ArrayList<TLGen_MessagePeerVote> votes = new ArrayList<>();
 
-        private VotesList(int currentAccount, TLRPC.InputPeer peer, int msgId, byte[] option, Runnable onUpdate, Utilities.Callback<Long> onClick) {
+        private VotesList(int currentAccount, TLGen_InputPeer peer, int msgId, byte[] option, Runnable onUpdate, Utilities.Callback<Long> onClick) {
             this.currentAccount = currentAccount;
             this.peer = peer;
             this.msgId = msgId;
@@ -169,7 +167,7 @@ public class RecentVotersCell extends FrameLayout {
 
             loading = true;
 
-            TLRPC.TL_messages_getPollVotes req = new TLRPC.TL_messages_getPollVotes();
+            TLMethod_messages_getPollVotes req = new TLMethod_messages_getPollVotes();
             req.limit = nextOffset != null ? 10 : 15;
             req.peer = peer;
             req.id = msgId;
@@ -201,7 +199,7 @@ public class RecentVotersCell extends FrameLayout {
         public void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
             items.clear();
 
-            for (TLRPC.MessagePeerVote vote : votes) {
+            for (TLGen_MessagePeerVote vote : votes) {
                 final long dialogId = DialogObject.getPeerDialogId(vote.peer);
                 items.add(Factory.of(
                     MessagesController.getInstance(currentAccount).getUserOrChat(dialogId),

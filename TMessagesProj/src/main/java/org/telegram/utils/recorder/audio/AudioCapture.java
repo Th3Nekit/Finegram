@@ -1,3 +1,5 @@
+/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
+
 package org.telegram.utils.recorder.audio;
 
 import android.media.AudioFormat;
@@ -168,6 +170,7 @@ final class AudioCapture {
                 throw new IllegalStateException("AudioRecord read failed: " + bytesRead);
             }
             chunk.limit(bytesRead);
+            com.th3nekit.finegram.voice.FGDictation.capture(chunk, bytesRead, capturedSamples == 0, SAMPLE_RATE);
             org.telegram.messenger.VoiceLiveTap.feed(chunk, bytesRead, SAMPLE_RATE, org.telegram.messenger.VoiceLiveTap.SOURCE_V2);
             long sum = 0L;
             int sampleCount = bytesRead / 2;

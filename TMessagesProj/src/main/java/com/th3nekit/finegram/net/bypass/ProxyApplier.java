@@ -73,6 +73,12 @@ public final class ProxyApplier {
         }
     }
 
+    public static String nativeUser(String address, String user, String secret) {
+        if (!WsBypassCore.LOCAL_PROXY_HOST.equals(address) || user != null && !user.isEmpty() || secret == null || secret.isEmpty()) return user;
+        String own = MtprotoHandshake.validSecretHex(FGBypassConfig.mtprotoSecret);
+        return !own.isEmpty() && own.equals(MtprotoHandshake.validSecretHex(secret)) ? "fgkind" : user;
+    }
+
     public static boolean isOwnedProxy(ProxySettings settings) {
         if (settings == null || settings.getType() != ProxySettings.Type.MTPROTO
                 || !WsBypassCore.LOCAL_PROXY_HOST.equals(settings.getAddress()) || settings.getPort() <= 0

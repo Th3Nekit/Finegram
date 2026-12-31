@@ -100,6 +100,9 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                     }
                 }
             }
+            if (hasPendingAdditionInPlace()) {
+                runTranslationFromBottom = false;
+            }
         }
 
         onAnimationStart();
@@ -122,6 +125,23 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         valueAnimator.start();
     }
 
+    private static boolean isAddedInPlace(RecyclerView.ViewHolder holder) {
+        if (!(holder.itemView instanceof ChatMessageCell)) {
+            return false;
+        }
+        final ChatMessageCell cell = (ChatMessageCell) holder.itemView;
+        return cell.getAdditionalPaddingHeight() > 0 && cell.getMessageObject() != null && !cell.getMessageObject().isOutOwner();
+    }
+
+    private boolean hasPendingAdditionInPlace() {
+        for (int i = 0; i < mPendingAdditions.size(); i++) {
+            if (isAddedInPlace(mPendingAdditions.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     long alphaEnterDelay;
 
     private void runAlphaEnterTransition() {
@@ -130,10 +150,8 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         boolean changesPending = !mPendingChanges.isEmpty();
         boolean additionsPending = !mPendingAdditions.isEmpty();
         if (!removalsPending && !movesPending && !additionsPending && !changesPending) {
-
             return;
         }
-
         boolean hadThanos = false;
         final boolean supportsThanos = getThanosEffectContainer != null && supportsThanosEffectContainer != null && supportsThanosEffectContainer.run();
         if (supportsThanos) {
@@ -159,7 +177,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
             }
             if (groupsToRemoveWithThanos != null) {
                 for (int i = 0; i < groupsToRemoveWithThanos.size(); ++i) {
-
                     ArrayList<RecyclerView.ViewHolder> holders = groupsToRemoveWithThanos.valueAt(i);
                     if (holders.size() <= 0) continue;
                     boolean wholeGroup = true;
@@ -171,7 +188,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                         }
                     }
                     if (!wholeGroup) {
-
                         mPendingRemovals.addAll(holders);
                     } else {
                         animateRemoveGroupImpl(holders);
@@ -189,7 +205,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         }
         final boolean finalThanos = hadThanos;
         mPendingRemovals.clear();
-
         if (movesPending) {
             final ArrayList<MoveInfo> moves = new ArrayList<>();
             moves.addAll(mPendingMoves);
@@ -212,7 +227,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 mover.run();
             }
         }
-
         if (changesPending) {
             final ArrayList<ChangeInfo> changes = new ArrayList<>();
             changes.addAll(mPendingChanges);
@@ -235,7 +249,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 changer.run();
             }
         }
-
         if (additionsPending) {
             final ArrayList<RecyclerView.ViewHolder> additions = new ArrayList<>();
             additions.addAll(mPendingAdditions);
@@ -310,7 +323,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 }
             }
             int addedItemsHeight = 0;
-            if (runTranslationFromBottom) {
+            if (runTranslationFromBottom && !hasPendingAdditionInPlace()) {
                 for (int i = 0; i < mPendingAdditions.size(); i++) {
                     addedItemsHeight += mPendingAdditions.get(i).itemView.getHeight();
                 }
@@ -327,7 +340,10 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
     public boolean animateAdd(RecyclerView.ViewHolder holder) {
         resetAnimation(holder);
         holder.itemView.setAlpha(0);
-        if (!shouldAnimateEnterFromBottom) {
+        if (isAddedInPlace(holder)) {
+            holder.itemView.setScaleX(1f);
+            holder.itemView.setScaleY(1f);
+        } else if (!shouldAnimateEnterFromBottom) {
             holder.itemView.setScaleX(0.9f);
             holder.itemView.setScaleY(0.9f);
         } else {
@@ -667,7 +683,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 MessageObject.GroupedMessages.TransitionParams groupTransitionParams = removedGroup.transitionParams;
                 willRemovedGroup.remove(chatMessageCell.getMessageObject().getId());
                 if (params.wasDraw) {
-
                     int animateToLeft = chatMessageCell.getLeft() + chatMessageCell.getBackgroundDrawableLeft();
                     int animateToRight = chatMessageCell.getLeft() + chatMessageCell.getBackgroundDrawableRight();
                     int animateToTop = chatMessageCell.getTop() + chatMessageCell.getPaddingTop() + chatMessageCell.getBackgroundDrawableTop();
@@ -826,7 +841,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 chatMessageCell.setImageCoords(moveInfoExtended.imageX, moveInfoExtended.imageY, moveInfoExtended.imageWidth, moveInfoExtended.imageHeight);
                 ValueAnimator valueAnimator = ValueAnimator.ofFloat(0, 1f);
 
-
                 float captionEnterFrom = chatMessageCell.getCurrentMessagesGroup() == null ? params.captionEnterProgress : chatMessageCell.getCurrentMessagesGroup().transitionParams.captionEnterProgress;
                 float captionEnterTo = chatMessageCell.getCurrentMessagesGroup() == null ? (chatMessageCell.hasCaptionLayout()  ? 1 : 0) : (chatMessageCell.getCurrentMessagesGroup().hasCaption ? 1 : 0);
                 boolean animateCaption = captionEnterFrom != captionEnterTo;
@@ -855,7 +869,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                             chatMessageCell.getCurrentMessagesGroup().transitionParams.captionEnterProgress = captionP;
                         }
                     }
-
 
                     if (params.animateRadius) {
                         chatMessageCell.getPhotoImage().setRoundRadius(
@@ -1022,11 +1035,14 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
     }
 
     @Override
+    public boolean canReuseUpdatedViewHolder(@NonNull RecyclerView.ViewHolder viewHolder, @NonNull List<Object> payloads) {
+        return viewHolder.itemView instanceof BotHelpCell || super.canReuseUpdatedViewHolder(viewHolder, payloads);
+    }
+
+    @Override
     public boolean animateChange(RecyclerView.ViewHolder oldHolder, RecyclerView.ViewHolder newHolder, ItemHolderInfo info,
                                  int fromX, int fromY, int toX, int toY) {
         if (oldHolder == newHolder) {
-
-
             return animateMove(oldHolder, info, fromX, fromY, toX, toY);
         }
         final float prevTranslationX;
@@ -1040,7 +1056,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         resetAnimation(oldHolder);
         int deltaX = (int) (toX - fromX - prevTranslationX);
         int deltaY = (int) (toY - fromY - prevTranslationY);
-
         if (oldHolder.itemView instanceof ChatMessageCell) {
             ((ChatMessageCell) oldHolder.itemView).setAnimationOffsetX(prevTranslationX);
         } else {
@@ -1049,7 +1064,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         oldHolder.itemView.setTranslationY(prevTranslationY);
         oldHolder.itemView.setAlpha(prevAlpha);
         if (newHolder != null) {
-
             resetAnimation(newHolder);
             if (newHolder.itemView instanceof ChatMessageCell) {
                 ((ChatMessageCell) newHolder.itemView).setAnimationOffsetX(-deltaX);
@@ -1193,7 +1207,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 thanosEffect.cancel(item.itemView);
             }
         }
-
         if (mRemoveAnimations.remove(item)) {
             item.itemView.setVisibility(View.VISIBLE);
             dispatchRemoveFinished(item);
@@ -1323,7 +1336,6 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 }
             }
         }
-
         count = mRemoveAnimations.size();
         for (int i = count - 1; i >= 0; i--) {
             RecyclerView.ViewHolder item = mRemoveAnimations.remove(i);
@@ -1431,7 +1443,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
             view.animate().translationX(0).translationY(0).setDuration(getAddDuration()).start();
         }
 
-        boolean useScale = true;
+        boolean useScale = !isAddedInPlace(holder);
         long currentDelay = (long) ((1f - Math.max(0, Math.min(1f, view.getBottom() / (float) recyclerListView.getMeasuredHeight()))) * 100);
 
         if (view instanceof ChatMessageCell){
@@ -1752,4 +1764,3 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         this.getThanosEffectContainer = getThanosEffectContainer;
     }
 }
-

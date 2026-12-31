@@ -61,6 +61,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -108,7 +109,7 @@ public class JsonBottomSheet extends BottomSheet {
             .create();
     public static final Gson prettyGson = new GsonBuilder().setPrettyPrinting().create();
 
-    private JsonBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, MessageObject messageObject, TLRPC.Chat currentChat) {
+    private JsonBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, MessageObject messageObject, TLGen_Chat currentChat) {
         super(context, false, resourcesProvider);
         this.resourcesProvider = resourcesProvider;
 
@@ -638,7 +639,7 @@ public class JsonBottomSheet extends BottomSheet {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && FinegramMessagesConfig.INSTANCE.getJacksonJSON_Provider();
     }
 
-    public static JsonBottomSheet showAlert(Context context, Theme.ResourcesProvider resourcesProvider, BaseFragment fragment, MessageObject messageObject, TLRPC.Chat currentChat) {
+    public static JsonBottomSheet showAlert(Context context, Theme.ResourcesProvider resourcesProvider, BaseFragment fragment, MessageObject messageObject, TLGen_Chat currentChat) {
         JsonBottomSheet alert = new JsonBottomSheet(context, resourcesProvider, messageObject, currentChat);
         if (fragment.getParentActivity() != null) {
             fragment.showDialog(alert);
@@ -705,7 +706,7 @@ public class JsonBottomSheet extends BottomSheet {
         if ("parentRichText".equals(name) || "bitmap".equals(name) || "mChangingConfigurations".equals(name)) {
             return true;
         }
-        if (TL_iv.Page.class.isAssignableFrom(declaringClass)) {
+        if (TLGen_Page.class.isAssignableFrom(declaringClass)) {
             return "web".equals(name) || "local".equals(name);
         }
         if (TL_iv.textMath.class.isAssignableFrom(declaringClass)) {

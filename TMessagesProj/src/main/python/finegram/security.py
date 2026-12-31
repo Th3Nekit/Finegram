@@ -614,6 +614,9 @@ class ReviewRequired(ImportError):
 def require_reviewed(path, source=None):
     if not _enforce:
         return scan(path, source, check=False)
+    report = scan(path, source, check=False)
+    if report["approved"]:
+        return report
     report = scan(path, source)
     if report["requires_review"]:
         raise ReviewRequired(path)

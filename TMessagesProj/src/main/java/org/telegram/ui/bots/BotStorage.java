@@ -35,7 +35,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -485,7 +485,7 @@ public class BotStorage {
         linearLayout.setOrientation(LinearLayout.VERTICAL);
 
         final BackupImageView imageView = new BackupImageView(context);
-        final TLRPC.User bot = MessagesController.getInstance(account).getUser(bot_id);
+        final TLGen_User bot = MessagesController.getInstance(account).getUser(bot_id);
         final AvatarDrawable avatarDrawable = new AvatarDrawable();
         avatarDrawable.setInfo(bot);
         imageView.setForUserOrChat(bot, avatarDrawable);
@@ -502,7 +502,6 @@ public class BotStorage {
         linearLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL, 32, 0, 32, 19));
 
         TextInfoPrivacyCell separator = new TextInfoPrivacyCell(context, resourcesProvider);
-
         final ColorDrawable separatorFill = new ColorDrawable(0xFFFFFFFF);
         separator.setBackground(new CombinedDrawable(
             separatorFill,

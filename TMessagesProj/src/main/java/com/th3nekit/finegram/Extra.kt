@@ -18,6 +18,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.Bulletin
 import org.telegram.ui.Components.BulletinFactory
@@ -101,7 +102,7 @@ object Extra {
         UserHelper.addBirthdayEvent(parentActivity, userId)
     }
 
-    fun getProfileDC(user: TLRPC.User?, chat: TLRPC.Chat?): StringBuilder {
+    fun getProfileDC(user: TLGen_User?, chat: TLGen_Chat?): StringBuilder {
         val sb = StringBuilder()
 
         val dcId: Int = if (chat?.photo != null && chat.photo.dc_id > 0) {

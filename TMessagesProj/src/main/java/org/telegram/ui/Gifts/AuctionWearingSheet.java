@@ -42,8 +42,8 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -77,7 +77,7 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
 
     public AuctionWearingSheet(Context context, Theme.ResourcesProvider resourcesProvider,
                                 long dialogId, TL_stars.StarGift starGift,
-                                ArrayList<TL_stars.StarGiftAttribute> previewAttributes,
+                                ArrayList<TLGen_StarGiftAttribute> previewAttributes,
                                 Runnable closeParentSheet, boolean isInfo) {
         super(context, null, false, false, false, false, ActionBarType.FADING, resourcesProvider);
         this.starGift = starGift;
@@ -116,7 +116,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
             }
         };
         linearLayout.addView(headerContainer);
-
 
         buttonView = new ButtonWithCounterView(context, resourcesProvider);
         buttonView.setRound();
@@ -197,15 +196,15 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
         TLObject userOrChat;
         AvatarDrawable avatarDrawable;
         if (dialogId == 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
             userOrChat = user;
             avatarDrawable = new AvatarDrawable(user);
         } else if (dialogId > 0) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             userOrChat = user;
             avatarDrawable = new AvatarDrawable(user);
         } else {
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
             userOrChat = chat;
             avatarDrawable = new AvatarDrawable(chat);
         }
@@ -238,7 +237,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
             ScaleStateListAnimator.apply(giftStatusTextView, 0.02f, 1.5f);
         }
         headerContainer.addView(giftStatusTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.BOTTOM, 16, 0, 16, 12));
-
 
         LinearLayout horizontalLayout = new LinearLayout(context);
         horizontalLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -331,7 +329,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
         giftCell2.setRibbonText(getString(R.string.Gift2AuctionUpgradedShort));
         horizontalLayout.addView(giftCell2, LayoutHelper.createLinear(116, 116, 0f));
 
-
         TextView hint1 = new TextView(context);
         hint1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         hint1.setGravity(Gravity.CENTER);
@@ -380,7 +377,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
             };
             valueContainerView.setWillNotDraw(false);
             limitContainer.addView(valueContainerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
-
 
             TextView leftTextView2 = new TextView(context);
             leftTextView2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
@@ -461,7 +457,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
 
     }
 
-
     @Override
     public void onUpdate(GiftAuctionController.Auction auction) {
         this.auction = auction;
@@ -473,7 +468,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
         GiftAuctionController.getInstance(currentAccount).unsubscribeFromGiftAuction(giftId, this);
         super.dismiss();
     }
-
 
     @Override
     protected CharSequence getTitle() {
@@ -492,7 +486,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         items.add(UItem.asCustom(-1, linearLayout));
     }
-
 
     private int themedBackgroundColor;
 
@@ -515,7 +508,6 @@ public class AuctionWearingSheet extends BottomSheetWithRecyclerListView impleme
                 getThemedColor(Theme.key_dialogBackgroundGray),
                 getThemedColor(Theme.key_dialogBackground), 0.1f);
     }
-
 
     private static void showWearingMoreInfo(Context context, Theme.ResourcesProvider resourcesProvider, LinearLayout linearLayout, TL_stars.StarGift starGift) {
         if (context == null || starGift == null) {

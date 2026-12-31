@@ -8,7 +8,7 @@ package com.exteragram.messenger.utils;
 
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.Utilities;
 
 public final class ChatUtils {
@@ -31,7 +31,7 @@ public final class ChatUtils {
         return real.getPathToMessage(messageObject);
     }
 
-    public void resolveChannel(String username, Utilities.Callback<TLRPC.Chat> callback) {
+    public void resolveChannel(String username, Utilities.Callback<TLGen_Chat> callback) {
         real.resolveChannel(username, callback);
     }
 }

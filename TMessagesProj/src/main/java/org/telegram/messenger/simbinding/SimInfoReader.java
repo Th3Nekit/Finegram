@@ -13,27 +13,22 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.List;
-
 
 public final class SimInfoReader {
 
     public static final int STATUS_UNKNOWN = 0;
     public static final int STATUS_PRESENT = 1;
     public static final int STATUS_ABSENT = 2;
-
     public static final int STATUS_NO_TELEPHONY = 3;
 
     public static final class Snapshot {
         public final int status;
-
         public final int[] subIds;
-
         public final String[] carriers;
-
         public final String carrier;
 
         Snapshot(int status, int[] subIds, String[] carriers, String carrier) {
@@ -163,11 +158,10 @@ public final class SimInfoReader {
         return context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
     }
 
-
     @SuppressLint("MissingPermission")
-    public static ArrayList<TL_account.inputSimBindDiagnosticSubscription> readSubscriptions(Context context, int[] outReady) {
+    public static ArrayList<TLGen_InputSimBindDiagnosticSubscription> readSubscriptions(Context context, int[] outReady) {
         outReady[0] = 0;
-        final ArrayList<TL_account.inputSimBindDiagnosticSubscription> list = new ArrayList<>();
+        final ArrayList<TLGen_InputSimBindDiagnosticSubscription> list = new ArrayList<>();
         if (!hasTelephony(context)) {
             return list;
         }
@@ -224,8 +218,8 @@ public final class SimInfoReader {
         }
     }
 
-    private static TL_account.inputSimBindDiagnosticSubscription diagnosticSubscription(TelephonyManager tm, int subId, int slot, int state) {
-        final TL_account.inputSimBindDiagnosticSubscription s = new TL_account.inputSimBindDiagnosticSubscription();
+    private static TLGen_InputSimBindDiagnosticSubscription diagnosticSubscription(TelephonyManager tm, int subId, int slot, int state) {
+        final TLGen_InputSimBindDiagnosticSubscription s = new TLGen_InputSimBindDiagnosticSubscription();
         s.subscription_id = subId;
         if (slot >= 0 && slot <= 7) {
             s.slot_index = slot;
@@ -237,7 +231,6 @@ public final class SimInfoReader {
         }
         if (Build.VERSION.SDK_INT >= 24) {
             try {
-
                 final String mccMnc = tm.createForSubscriptionId(subId).getSimOperator();
                 if (mccMnc != null && mccMnc.matches("[0-9]{5,6}")) {
                     s.home_mcc_mnc = mccMnc;
@@ -248,7 +241,7 @@ public final class SimInfoReader {
         return s;
     }
 
-    private static int subscriptionIdOfSlot(Context context, int slot) {
+    static int subscriptionIdOfSlot(Context context, int slot) {
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 final int id = SubscriptionManager.getSubscriptionId(slot);

@@ -36,7 +36,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.voip.GroupCallPipContent;
 import org.telegram.ui.Components.voip.RtmpStreamPipContent;
 import org.telegram.ui.GroupCallActivity;
@@ -58,13 +58,11 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
     GroupCallPipAlertView pipAlertView;
     int currentAccount;
     WindowManager windowManager;
-
     boolean isOverlay;
     WindowManager.LayoutParams windowLayoutParams;
     AvatarsImageView avatarsImageView;
     RLottieDrawable deleteIcon;
     boolean showAlert;
-
 
     boolean animateToShowRemoveTooltip;
     boolean animateToPrepareRemove;
@@ -87,7 +85,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
     float windowY;
     float windowOffsetLeft;
     float windowOffsetTop;
-
 
     private ValueAnimator.AnimatorUpdateListener updateXlistener = new ValueAnimator.AnimatorUpdateListener() {
         @Override
@@ -132,15 +129,15 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
                     VoIPService voIPService = VoIPService.getSharedInstance();
                     if (voIPService != null && voIPService.isMicMute()) {
                         ChatObject.Call call = voIPService.groupCall;
-                        TLRPC.GroupCallParticipant participant = call.participants.get(voIPService.getSelfId());
+                        TLGen_GroupCallParticipant participant = call.participants.get(voIPService.getSelfId());
                         if (participant != null && !participant.can_self_unmute && participant.muted && !ChatObject.canManageCalls(voIPService.getChat())) {
                             return;
                         }
                         AndroidUtilities.runOnUIThread(micRunnable, 90);
                         if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                            try {
-                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                            } catch (Exception ignore) {}
+                        try {
+                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        } catch (Exception ignore) {}
                         }
                         pressed = true;
                     }
@@ -266,10 +263,10 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
                             if (VoIPService.getSharedInstance() != null) {
                                 VoIPService.getSharedInstance().setMicMute(true, false, false);
                                 if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                                    try {
-                                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                                    } catch (Exception ignored) {}
-                                }
+                                try {
+                                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                                } catch (Exception ignored) {}
+                            }
                             }
                             pressed = false;
                         } else if (event.getAction() == MotionEvent.ACTION_UP && !moving) {
@@ -428,7 +425,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
         iconView.setColorFilter(Color.WHITE);
         windowRemoveTooltipOverlayView.addView(iconView, LayoutHelper.createFrame(40, 40, Gravity.CENTER, 0, 0, 0, 25));
 
-
         alertContainer = new FrameLayout(context) {
             int lastSize = -1;
             @Override
@@ -464,7 +460,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
             return true;
         }
         if (!checkInlinePermissions()) {
-
             return false;
         }
         VoIPService service = VoIPService.getSharedInstance();
@@ -503,7 +498,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
 
                         float cx = windowLayoutParams.x + windowOffsetLeft + button.getMeasuredWidth() / 2f - location[0];
                         float cy = windowLayoutParams.y + windowOffsetTop + button.getMeasuredWidth() / 2f - location[1];
-
 
                         boolean canHorizontal = cy - AndroidUtilities.dp(45 + 16) > 0 && cy + AndroidUtilities.dp(45 + 16) < alertContainer.getMeasuredHeight();
                         if (cx + AndroidUtilities.dp(45 + 16) + pipAlertView.getMeasuredWidth() < alertContainer.getMeasuredWidth() - AndroidUtilities.dp(16) && canHorizontal) {
@@ -668,7 +662,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
         o.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         animatorSet.playTogether(o);
 
-
         animatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -702,7 +695,7 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
                 long selfId = voIPService.getSelfId();
                 for (int a = 0, N = call.sortedParticipants.size(), k = 0; k < 2; a++) {
                     if (a < N) {
-                        TLRPC.GroupCallParticipant participant = call.sortedParticipants.get(a);
+                        TLGen_GroupCallParticipant participant = call.sortedParticipants.get(a);
                         if (MessageObject.getPeerId(participant.peer) == selfId || (SystemClock.uptimeMillis() - participant.lastSpeakTime > 500)) {
                             continue;
                         }
@@ -737,10 +730,8 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
         }
         instance = new GroupCallPip(context, account);
         instance.isOverlay = overlay;
-
         WindowManager wm = overlay ? (WindowManager) ApplicationLoader.applicationContext.getSystemService(Context.WINDOW_SERVICE) : activity.getWindowManager();
         instance.windowManager = wm;
-
 
         WindowManager.LayoutParams windowLayoutParams = createWindowLayoutParams(context);
         windowLayoutParams.width = WindowManager.LayoutParams.MATCH_PARENT;
@@ -805,7 +796,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
         }
     }
 
-
     public static void finish() {
         if (instance != null) {
             instance.showAlert(false);
@@ -860,7 +850,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
 
         return windowLayoutParams;
     }
-
 
     AnimatorSet showRemoveAnimator;
 
@@ -918,11 +907,11 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
             }
             if (prepare) {
                 if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    try {
-                        button.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                    } catch (Exception ignored) {}
-                }
+                try {
+                    button.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                } catch (Exception ignored) {}
             }
+        }
         }
         button.prepareToRemove(prepare);
     }
@@ -1034,17 +1023,14 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
         final android.app.Activity activity = AndroidUtilities.findActivity(context);
         boolean visible;
         if (RtmpStreamPipContent.isFloating()) {
-
             visible = false;
         } else if (overlay) {
             visible = groupCall && !forceRemoved && (ApplicationLoader.mainInterfaceStopped || !GroupCallActivity.groupCallUiVisible);
         } else {
-
             visible = groupCall && !forceRemoved && activity != null && !ApplicationLoader.mainInterfaceStopped && !GroupCallActivity.groupCallUiVisible
                 && !AndroidUtilities.isInPictureInPictureMode(activity) && !GroupCallPipContent.isInSystemPip();
         }
         if (visible && instance != null && instance.isOverlay != overlay) {
-
             finish();
         }
         if (visible) {
@@ -1054,7 +1040,6 @@ public class GroupCallPip implements NotificationCenter.NotificationCenterDelega
             }
         } else {
             if (instance != null && !instance.isOverlay) {
-
                 instance.windowView.setVisibility(View.GONE);
             }
             finish();

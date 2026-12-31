@@ -18,7 +18,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.QuoteSpan;
 import org.telegram.ui.Components.TextStyleSpan;
 
@@ -87,7 +87,7 @@ public final class FGInk {
         if (dialogId <= 0 || dialogId == UserConfig.getInstance(account).getClientUserId()) {
             return false;
         }
-        TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
+        TLGen_User user = MessagesController.getInstance(account).getUser(dialogId);
         return user != null && !user.bot && !UserObject.isDeleted(user) && !UserObject.isReplyUser(user) && !UserObject.isService(user.id);
     }
 

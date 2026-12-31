@@ -41,6 +41,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.voip.GroupCallMessage;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -119,8 +120,6 @@ public class GroupCallMessageCell extends ViewGroup
         bgPaint.setColor(color);
     }
 
-
-
     private RenderNode renderNode;
     private float renderNodeScale;
     private View blurRoot;
@@ -166,7 +165,7 @@ public class GroupCallMessageCell extends ViewGroup
             messageText = concat(ssb, MessageObject.formatTextWithEntities(message.message, false, true, messageTextView.getPaint()));
         } else {
             if (message.visibleReaction.emojicon != null) {
-                final TLRPC.TL_availableReaction availableReaction = MediaDataController.getInstance(message.currentAccount)
+                final TLGen_AvailableReaction availableReaction = MediaDataController.getInstance(message.currentAccount)
                     .getReactionsMap().get(message.visibleReaction.emojicon);
 
                 if (availableReaction != null) {
@@ -451,7 +450,6 @@ public class GroupCallMessageCell extends ViewGroup
             final int bubbleHeight = Math.max(dp(Layout.MINIMAL_HEIGHT),
                 textView.getMeasuredHeight() + dp(Layout.TEXT_MARGIN_VERTICAL * 2));
 
-
             Layout layout = new Layout();
             layout.viewWidth = width;
             layout.viewHeight = bubbleHeight;
@@ -498,8 +496,6 @@ public class GroupCallMessageCell extends ViewGroup
             this.cell = itemView;
         }
     }
-
-
 
     private static final char LRI = '\u2066';
     private static final char RLI = '\u2067';

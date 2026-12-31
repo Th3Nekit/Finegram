@@ -29,7 +29,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -99,7 +99,7 @@ public class DialogOrContactPickerActivity extends BaseFragment {
             if (!DialogObject.isUserDialog(did)) {
                 return true;
             }
-            TLRPC.User user = getMessagesController().getUser(did);
+            TLGen_User user = getMessagesController().getUser(did);
             showBlockAlert(user);
             return true;
         });
@@ -257,7 +257,6 @@ public class DialogOrContactPickerActivity extends BaseFragment {
                         continue;
                     }
                     if (viewPages[a].listView != null) {
-
                         final int marginTop = ((MarginLayoutParams) viewPages[a].listView.getLayoutParams()).topMargin;
                         viewPages[a].listView.setPadding(0, actionBarHeight - marginTop, 0, 0);
                     }
@@ -483,7 +482,6 @@ public class DialogOrContactPickerActivity extends BaseFragment {
         dialogsActivity.setParentFragment(this);
         contactsActivity.setParentFragment(this);
 
-
         for (int a = 0; a < viewPages.length; a++) {
             viewPages[a] = new ViewPage(context) {
                 @Override
@@ -623,7 +621,7 @@ public class DialogOrContactPickerActivity extends BaseFragment {
         fragmentView.invalidate();
     }
 
-    private void showBlockAlert(TLRPC.User user) {
+    private void showBlockAlert(TLGen_User user) {
         if (user == null) {
             return;
         }
@@ -689,7 +687,6 @@ public class DialogOrContactPickerActivity extends BaseFragment {
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> arrayList = new ArrayList<>();
 
-
         arrayList.add(new ThemeDescription(scrollSlidingTextTabStrip.getTabsContainer(), ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG, new Class[]{TextView.class}, null, null, null, Theme.key_actionBarTabActiveText));
         arrayList.add(new ThemeDescription(scrollSlidingTextTabStrip.getTabsContainer(), ThemeDescription.FLAG_TEXTCOLOR | ThemeDescription.FLAG_CHECKTAG, new Class[]{TextView.class}, null, null, null, Theme.key_actionBarTabUnactiveText));
         arrayList.add(new ThemeDescription(scrollSlidingTextTabStrip.getTabsContainer(), ThemeDescription.FLAG_BACKGROUNDFILTER | ThemeDescription.FLAG_DRAWABLESELECTEDSTATE, new Class[]{TextView.class}, null, null, null, Theme.key_actionBarTabLine));
@@ -700,7 +697,6 @@ public class DialogOrContactPickerActivity extends BaseFragment {
 
         return arrayList;
     }
-
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {
@@ -717,7 +713,6 @@ public class DialogOrContactPickerActivity extends BaseFragment {
             contactsActivity.addThemeColorKeys(keys);
         }
     }
-
 
     @Override
     public void onThemeColorsChanged() {

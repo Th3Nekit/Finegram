@@ -10,6 +10,7 @@
 package org.telegram.ui.Cells;
 
 import com.th3nekit.finegram.core.ui.FGAvatars;
+
 import org.telegram.messenger.FileLog;
 import android.content.Context;
 import android.graphics.PorterDuff;
@@ -26,7 +27,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -43,7 +44,7 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
     private SimpleTextView statusTextView;
     private AvatarDrawable avatarDrawable;
     private ImageView deleteButton;
-    private TLRPC.Chat currentChannel;
+    private TLGen_Chat currentChannel;
     private boolean isLast;
     private int currentAccount = UserConfig.selectedAccount;
     CheckBox2 checkBox;
@@ -89,7 +90,7 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
         }
     }
 
-    public void setChannel(TLRPC.Chat channel, boolean last) {
+    public void setChannel(TLGen_Chat channel, boolean last) {
         final String url = MessagesController.getInstance(currentAccount).linkPrefix + "/";
         currentChannel = channel;
         avatarDrawable.setInfo(currentAccount, channel);
@@ -106,7 +107,7 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
         avatarImageView.invalidate();
     }
 
-    public TLRPC.Chat getCurrentChannel() {
+    public TLGen_Chat getCurrentChannel() {
         return currentChannel;
     }
 
@@ -141,7 +142,6 @@ public class AdminedChannelCell extends FrameLayout implements Theme.Colorable {
     @Override
     public void updateColors() {
         try {
-
             int hash = 0;
             for (int i = 0; i < Theme.keys_avatar_background.length; ++i) {
                 hash = hash * 31 + Theme.getColor(Theme.keys_avatar_background[i]);

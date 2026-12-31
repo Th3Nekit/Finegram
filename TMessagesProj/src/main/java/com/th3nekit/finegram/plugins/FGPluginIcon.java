@@ -17,6 +17,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
 
@@ -276,9 +277,9 @@ public final class FGPluginIcon {
                 finish(key, cached);
                 return;
             }
-            final TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+            final TLGen_InputStickerSet_inputStickerSetShortName input = new TLGen_InputStickerSet_inputStickerSetShortName();
             input.short_name = setName;
-            final TLRPC.TL_messages_getStickerSet request = new TLRPC.TL_messages_getStickerSet();
+            final TLMethod_messages_getStickerSet request = new TLMethod_messages_getStickerSet();
             request.stickerset = input;
             ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (response instanceof TLRPC.TL_messages_stickerSet) {

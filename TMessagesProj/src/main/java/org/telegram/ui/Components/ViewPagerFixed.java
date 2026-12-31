@@ -53,7 +53,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
@@ -281,6 +281,7 @@ public class ViewPagerFixed extends FrameLayout {
         final long duration = getManualScrollDuration();
         final float maxStep = MANUAL_SCROLL_FRAME_MS / getAnimatorDurationScale();
         final float[] clock = new float[2];
+
         manualScrolling = ValueAnimator.ofFloat(0, 1);
         manualScrolling.addUpdateListener(anm -> {
             if (viewPages[1] == null) {
@@ -904,7 +905,6 @@ public class ViewPagerFixed extends FrameLayout {
 
     }
 
-
     public boolean checkTabsAnimationInProgress() {
         if (tabsAnimationInProgress) {
             boolean cancel = false;
@@ -1039,7 +1039,6 @@ public class ViewPagerFixed extends FrameLayout {
         adapter.bindView(viewPages[0], currentPosition, viewTypes[0]);
         addView(viewPages[0]);
         viewPages[0].setVisibility(View.VISIBLE);
-
 
         int newId = viewPages[0].getTag() == null ? 0 : (int) viewPages[0].getTag();
         if (newId == oldId) {
@@ -1452,7 +1451,6 @@ public class ViewPagerFixed extends FrameLayout {
                     textPaint.setColor(Theme.getColor(key, resourcesProvider));
                 }
 
-
                 int counterWidth;
                 int countWidth;
                 String counterText;
@@ -1854,7 +1852,6 @@ public class ViewPagerFixed extends FrameLayout {
             animatingIndicator = true;
             setEnabled(false);
 
-
             if (delegate != null) {
                 delegate.onPageSelected(position, scrollingForward);
             }
@@ -2004,6 +2001,9 @@ public class ViewPagerFixed extends FrameLayout {
 
         public void finishAddingTabs() {
             adapter.notifyDataSetChanged();
+            if (wrapContent) {
+                requestLayout();
+            }
         }
 
         public int getCurrentTabId() {
@@ -2131,10 +2131,26 @@ public class ViewPagerFixed extends FrameLayout {
             return result;
         }
 
+        private boolean wrapContent;
+
+        public void setWrapContent(boolean wrapContent) {
+            if (this.wrapContent == wrapContent) return;
+            this.wrapContent = wrapContent;
+            requestLayout();
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            final int sides = getPaddingLeft() + getPaddingRight();
+            if (wrapContent) {
+                final int contentWidth = tabs.isEmpty() ? 0 : allTabsWidth + dp(7) + dp(7) + sides;
+                final int width = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                    ? contentWidth
+                    : Math.min(contentWidth, MeasureSpec.getSize(widthMeasureSpec));
+                widthMeasureSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+            }
             if (!tabs.isEmpty()) {
-                int width = MeasureSpec.getSize(widthMeasureSpec) - dp(7) - dp(7);
+                int width = MeasureSpec.getSize(widthMeasureSpec) - sides - dp(7) - dp(7);
                 int prevWidth = additionalTabWidth;
                 if (tabs.size() == 1 || selectorType == 9 || selectorType == 10) {
                     additionalTabWidth = 0;
@@ -2314,7 +2330,7 @@ public class ViewPagerFixed extends FrameLayout {
             invalidate();
             if (!isEditing && orderChanged) {
                 MessagesStorage.getInstance(UserConfig.selectedAccount).saveDialogFiltersOrder();
-                TLRPC.TL_messages_updateDialogFiltersOrder req = new TLRPC.TL_messages_updateDialogFiltersOrder();
+                TLMethod_messages_updateDialogFiltersOrder req = new TLMethod_messages_updateDialogFiltersOrder();
                 ArrayList<MessagesController.DialogFilter> filters = MessagesController.getInstance(UserConfig.selectedAccount).dialogFilters;
                 for (int a = 0, N = filters.size(); a < N; a++) {
                     MessagesController.DialogFilter filter = filters.get(a);
@@ -2416,7 +2432,6 @@ public class ViewPagerFixed extends FrameLayout {
         }
         return null;
     }
-
 
     public void setAllowDisallowInterceptTouch(boolean allowDisallowInterceptTouch) {
         this.allowDisallowInterceptTouch = allowDisallowInterceptTouch;

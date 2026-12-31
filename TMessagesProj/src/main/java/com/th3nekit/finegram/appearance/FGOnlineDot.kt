@@ -19,6 +19,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserObject
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme
 
 object FGOnlineDot {
@@ -73,7 +74,7 @@ object FGOnlineDot {
             return false
         }
         val status = user.status ?: return false
-        if (status is TLRPC.TL_userStatusOnline) {
+        if (status is TLGen_UserStatus_userStatusOnline) {
             return status.expires > ConnectionsManager.getInstance(account).currentTime
         }
         return false

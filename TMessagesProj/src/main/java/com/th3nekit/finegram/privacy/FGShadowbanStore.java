@@ -22,6 +22,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -153,19 +154,19 @@ public final class FGShadowbanStore {
     }
 
     public static boolean hidesSearchResult(Object object) {
-        if (object instanceof TLRPC.User) {
-            return hidesDialog(((TLRPC.User) object).id);
+        if (object instanceof TLGen_User) {
+            return hidesDialog(((TLGen_User) object).id);
         }
         if (object instanceof TLRPC.EncryptedChat) {
             return hidesDialog(((TLRPC.EncryptedChat) object).user_id);
         }
-        if (object instanceof TLRPC.Peer) {
-            return hidesDialog(((TLRPC.Peer) object).user_id);
+        if (object instanceof TLGen_Peer) {
+            return hidesDialog(((TLGen_Peer) object).user_id);
         }
         return false;
     }
 
-    public static ArrayList<TLRPC.Dialog> visibleDialogs(int account, ArrayList<TLRPC.Dialog> dialogs) {
+    public static ArrayList<TLGen_Dialog> visibleDialogs(int account, ArrayList<TLGen_Dialog> dialogs) {
         if (dialogs == null) {
             return new ArrayList<>();
         }
@@ -173,9 +174,9 @@ public final class FGShadowbanStore {
         if (hidden.length == 0) {
             return dialogs;
         }
-        ArrayList<TLRPC.Dialog> visible = null;
+        ArrayList<TLGen_Dialog> visible = null;
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.get(i);
+            TLGen_Dialog dialog = dialogs.get(i);
             if (dialog != null && hidesDialog(account, dialog.id, hidden)) {
                 if (visible == null) {
                     visible = new ArrayList<>(dialogs.subList(0, i));
@@ -230,12 +231,12 @@ public final class FGShadowbanStore {
         return snapshot.users;
     }
 
-    public static ArrayList<TLRPC.TL_topPeer> visibleHints(ArrayList<TLRPC.TL_topPeer> hints) {
+    public static ArrayList<TLGen_TopPeer> visibleHints(ArrayList<TLGen_TopPeer> hints) {
         if (cached.isEmpty()) {
             return hints;
         }
-        ArrayList<TLRPC.TL_topPeer> visible = new ArrayList<>(hints.size());
-        for (TLRPC.TL_topPeer hint : hints) {
+        ArrayList<TLGen_TopPeer> visible = new ArrayList<>(hints.size());
+        for (TLGen_TopPeer hint : hints) {
             if (hint != null && !hidesSearchResult(hint.peer)) {
                 visible.add(hint);
             }

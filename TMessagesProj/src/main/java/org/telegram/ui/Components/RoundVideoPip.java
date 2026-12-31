@@ -16,17 +16,19 @@ import org.telegram.utils.pip.PipContent;
 import org.telegram.utils.pip.PipCoordinator;
 import org.telegram.utils.pip.PipSession;
 import org.telegram.utils.pip.PipTextureView;
-
+import org.telegram.utils.roundvideo.RoundVideoRenderer;
+import org.telegram.utils.roundvideo.RoundVideoTimebase;
+import org.telegram.utils.roundvideo.RoundVideoTimeline;
 
 public final class RoundVideoPip implements PipContent {
 
     private final PipSession session;
     private @Nullable PipTextureView target;
+    private @Nullable RoundVideoRenderer shapeRenderer;
 
     public RoundVideoPip() {
         session = PipCoordinator.getInstance().register(this);
     }
-
 
     public @Nullable PipTextureView show(@NonNull Activity activity, @Nullable Bitmap placeholder) {
         target = session.startFloating(activity, placeholder, true);
@@ -37,11 +39,9 @@ public final class RoundVideoPip implements PipContent {
         return target;
     }
 
-
     public @Nullable Bitmap getCurrentFrame() {
         return session.getFloatingFrame();
     }
-
 
     public void close() {
         session.dismiss();
@@ -51,7 +51,6 @@ public final class RoundVideoPip implements PipContent {
         session.setFloatingHidden(hidden);
     }
 
-
     public void invalidate() {
         session.invalidate();
     }
@@ -60,10 +59,43 @@ public final class RoundVideoPip implements PipContent {
         return MediaController.getInstance().getPlayingMessageObject();
     }
 
-
     @Override
     public int getFloatingShape() {
         return SHAPE_ROUND;
+    }
+
+    @Override
+    public boolean isMaskedByContent() {
+        final MessageObject message = getMessage();
+        return message != null && message.hasRoundVideoDisplay();
+    }
+
+    @Override
+    public @Nullable RoundVideoRenderer getRoundShape() {
+        final MessageObject message = getMessage();
+        final RoundVideoTimeline timeline = getTimeline(message);
+        if (timeline == null) {
+            return null;
+        }
+        if (shapeRenderer == null) {
+            shapeRenderer = new RoundVideoRenderer();
+        }
+        shapeRenderer.setTime(timeline, Math.max(0, MediaController.getInstance().getShownFrameMs(message)));
+        return shapeRenderer;
+    }
+
+    @Override
+    public boolean isRoundShapeChanging() {
+        final MessageObject message = getMessage();
+        final RoundVideoTimeline timeline = getTimeline(message);
+        return timeline != null && MediaController.getInstance().getShownFrameMs(message) <= timeline.getLastEventMs() + 100;
+    }
+
+    private static @Nullable RoundVideoTimeline getTimeline(@Nullable MessageObject message) {
+        if (message == null || !message.isRoundVideo() || message.getDocument() == null) {
+            return null;
+        }
+        return message.getRoundVideoTimeline(RoundVideoTimebase.get(message.getDocument().id));
     }
 
     @Override
@@ -173,18 +205,15 @@ public final class RoundVideoPip implements PipContent {
 
     @Override
     public void releasePrimary(@NonNull PipTextureView target) {
-
     }
 
     @Override
     public void restorePrimary(@NonNull SurfaceTexture surfaceTexture) {
-
         surfaceTexture.release();
     }
 
     @Override
     public void onExpandRequested() {
-
     }
 
     @Override

@@ -11,14 +11,12 @@ import androidx.annotation.NonNull;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BlobDrawable;
 
-
 final class CallPipAvatarView extends View {
-
     private static final float REFERENCE_SIZE = 100f;
 
     private final ImageReceiver avatarImage = new ImageReceiver(this);
@@ -38,7 +36,6 @@ final class CallPipAvatarView extends View {
         super(context);
         dimPaint.setColor(0x80000000);
         wavePaint.setColor(Theme.getColor(Theme.key_voipgroup_speakingText));
-
         tinyWave.minRadius = REFERENCE_SIZE * 0.48f;
         tinyWave.maxRadius = REFERENCE_SIZE * 0.59f;
         bigWave.minRadius = REFERENCE_SIZE * 0.51f;
@@ -51,17 +48,16 @@ final class CallPipAvatarView extends View {
         avatarDrawable.setInfo(account, object);
         avatarImage.setForUserOrChat(object, avatarDrawable);
         final ImageLocation location;
-        if (object instanceof TLRPC.User) {
-            location = ImageLocation.getForUser((TLRPC.User) object, ImageLocation.TYPE_SMALL);
-        } else if (object instanceof TLRPC.Chat) {
-            location = ImageLocation.getForChat((TLRPC.Chat) object, ImageLocation.TYPE_SMALL);
+        if (object instanceof TLGen_User) {
+            location = ImageLocation.getForUser((TLGen_User) object, ImageLocation.TYPE_SMALL);
+        } else if (object instanceof TLGen_Chat) {
+            location = ImageLocation.getForChat((TLGen_Chat) object, ImageLocation.TYPE_SMALL);
         } else {
             location = null;
         }
         backgroundImage.setImage(location, "50_50_b", new android.graphics.drawable.ColorDrawable(Theme.getColor(Theme.key_voipgroup_listViewBackground)), null, object, 0);
         invalidate();
     }
-
 
     void setSpeaking(boolean speaking, float level) {
         this.speaking = speaking;

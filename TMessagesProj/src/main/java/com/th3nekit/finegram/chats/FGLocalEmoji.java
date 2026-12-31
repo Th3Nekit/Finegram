@@ -12,6 +12,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -53,7 +54,7 @@ public final class FGLocalEmoji {
         HashSet<Long> groupSetIds = new HashSet<>();
         try {
             if (!force && dialogId < 0) {
-                TLRPC.ChatFull chatFull = MessagesController.getInstance(account).getChatFull(-dialogId);
+                TLGen_ChatFull chatFull = MessagesController.getInstance(account).getChatFull(-dialogId);
                 if (chatFull != null && chatFull.emojiset != null) {
                     TLRPC.TL_messages_stickerSet set =
                             MediaDataController.getInstance(account).getGroupStickerSetById(chatFull.emojiset);

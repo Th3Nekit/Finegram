@@ -9,6 +9,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 
 import me.vkryl.android.animator.FactorAnimator;
@@ -20,7 +21,9 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     private final VariableFloat keyboardVisibility = new VariableFloat(0);
     private final VariableRect insetsMaxRect = new VariableRect();
     private final VariableRect insetsImeRect = new VariableRect();
-    private final AnimationNotificationsLocker locker = new AnimationNotificationsLocker();
+    private final AnimationNotificationsLocker locker = new AnimationNotificationsLocker(new int[]{
+        NotificationCenter.messagesDidLoad
+    });
 
     private final KeyboardState keyboardState = new KeyboardState(this::onKeyboardStateChanged);
     private final Runnable onUpdateListener;
@@ -85,26 +88,21 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         setInsets(insets, lastInsets != null);
     }
 
-
     public float getHolderAnimatedImeBottomInset() {
         return insetsImeRect.getBottom();
     }
-
 
     public boolean isSystemImeAnimating() {
         return animatedInsetsProvider != null && activeAnimations > 0;
     }
 
-
     public float getSystemAnimatedImeBottomInset() {
         return animatedImeInset;
     }
 
-
     public boolean isAnimating() {
         return insetsAnimator.isAnimating();
     }
-
 
     public void setInsetsWithoutAnimation(@Nullable WindowInsetsCompat insets) {
         setInsets(insets, false);
@@ -174,7 +172,6 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         checkAnimationsLocker();
     }
 
-
     @Override
     public boolean inAppViewIsVisible() {
         return inAppKeyboardState != IN_APP_IME_STATE_HIDDEN;
@@ -184,7 +181,6 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     public int getInAppKeyboardRecommendedViewHeight() {
         return inAppKeyboardViewHeight;
     }
-
 
     @Override
     public int getCurrentNavigationBarInset() {
@@ -228,7 +224,6 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
     public float getAnimatedKeyboardVisibility() {
         return keyboardVisibility.get();
     }
-
 
     private static final int IN_APP_IME_STATE_VISIBLE = 0;
     private static final int IN_APP_IME_STATE_HIDDEN = 1;
@@ -312,7 +307,6 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         activeAnimations++;
     }
 
-
     public void reset() {
         AndroidUtilities.cancelRunOnUIThread(closeInAppKeyboard);
         inAppKeyboardState = IN_APP_IME_STATE_HIDDEN;
@@ -326,7 +320,6 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
 
     private boolean useLastInsetsOnAnimationEnd;
 
-
     public void setUseLastInsetsOnAnimationEnd(boolean value) {
         useLastInsetsOnAnimationEnd = value;
     }
@@ -336,7 +329,6 @@ public class WindowInsetsStateHolder implements WindowInsetsProvider, WindowInse
         if (animatedInsetsProviderTarget != null) {
             animatedInsetsProviderTarget.postOnAnimation(() -> {
                 if (activeAnimations == 0) {
-
                     return;
                 }
                 activeAnimations--;

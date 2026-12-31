@@ -39,6 +39,7 @@ import org.telegram.messenger.browser.Browser
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.LaunchActivity
@@ -66,14 +67,14 @@ object FinegramExtras : CoroutineScope by CoroutineScope(
         val messagesStorage = MessagesStorage.getInstance(currentAccount)
         val updateChannel = messagesCollector.getUserOrChat(channelUsername)
 
-        if (updateChannel is TLRPC.Chat) {
+        if (updateChannel is TLGen_Chat) {
             checkChannelFollow(activity, currentAccount, updateChannel)
         } else {
-            connectionsManager.sendRequest(TLRPC.TL_contacts_resolveUsername().apply {
+            connectionsManager.sendRequest(TLMethod_contacts_resolveUsername().apply {
                 username = channelUsername
             }) { response: TLObject?, error: TLRPC.TL_error? ->
                 if (error == null) {
-                    val res = response as TLRPC.TL_contacts_resolvedPeer
+                    val res = response as TLGen_contacts_ResolvedPeer
                     val chat = res.chats.find { it.username == channelUsername } ?: return@sendRequest
                     messagesCollector.putChats(res.chats, false)
                     messagesStorage.putUsersAndChats(res.users, res.chats, false, true)
@@ -84,16 +85,16 @@ object FinegramExtras : CoroutineScope by CoroutineScope(
 
     }
 
-    private suspend fun getChat(fragment: BaseFragment): TLRPC.Chat = withContext(Dispatchers.IO) {
+    private suspend fun getChat(fragment: BaseFragment): TLGen_Chat = withContext(Dispatchers.IO) {
         val cached = fragment.messagesController.getUserOrChat(channelUsername)
-        if (cached is TLRPC.Chat) return@withContext cached
+        if (cached is TLGen_Chat) return@withContext cached
 
         suspendCancellableCoroutine { cont ->
             fragment.connectionsManager.sendRequest(
-                TLRPC.TL_contacts_resolveUsername().apply { username = channelUsername }
+                TLMethod_contacts_resolveUsername().apply { username = channelUsername }
             ) { response, error ->
 
-                if (error != null || response !is TLRPC.TL_contacts_resolvedPeer) {
+                if (error != null || response !is TLGen_contacts_ResolvedPeer) {
                     cont.resumeWithException(Exception("Failed to resolve channel: $channelUsername"))
                     return@sendRequest
                 }
@@ -111,8 +112,8 @@ object FinegramExtras : CoroutineScope by CoroutineScope(
         }
     }
 
-    fun getChatJava(fragment: BaseFragment): CompletableFuture<TLRPC.Chat> {
-        val future = CompletableFuture<TLRPC.Chat>()
+    fun getChatJava(fragment: BaseFragment): CompletableFuture<TLGen_Chat> {
+        val future = CompletableFuture<TLGen_Chat>()
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
         scope.launch {
@@ -142,7 +143,7 @@ object FinegramExtras : CoroutineScope by CoroutineScope(
         return timeout
     }
 
-    private fun checkChannelFollow(activity: Activity, currentAccount: Int, channel: TLRPC.Chat) {
+    private fun checkChannelFollow(activity: Activity, currentAccount: Int, channel: TLGen_Chat) {
         if (!channel.left || channel.kicked) {
             return
         }

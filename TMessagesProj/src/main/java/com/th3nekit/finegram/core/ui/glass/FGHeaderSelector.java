@@ -17,9 +17,9 @@ import android.graphics.drawable.Drawable;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import org.telegram.ui.Cells.BaseCell;
+import org.telegram.ui.Cells.RippleDrawableSafe;
 
-public final class FGHeaderSelector extends BaseCell.RippleDrawableSafe {
+public final class FGHeaderSelector extends RippleDrawableSafe {
 
     private static final float SIZE = 46f;
     private static final float ROUND = SIZE / 2f;

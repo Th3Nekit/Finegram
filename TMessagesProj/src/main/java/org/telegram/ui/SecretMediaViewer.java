@@ -580,7 +580,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         }
         textureUploaded = false;
         videoCrossfadeStarted = false;
-
         videoTextureView.setAlpha(1f);
         if (videoPlayer == null) {
             videoPlayer = new VideoPlayer() {
@@ -1077,7 +1076,6 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             }
 
         captionTextView.setScrollX(0);
-
         boolean withTransition = false;
         captionScrollView.dontChangeTopMargin = false;
 
@@ -1197,7 +1195,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         if (!isCaptionEmpty) {
             Theme.createChatResources(null, true);
             CharSequence str;
-            if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.translatedText != null && TextUtils.equals(messageObject.messageOwner.translatedToLanguage, TranslateAlert2.getToLanguage())) {
+            if (messageObject != null  && messageObject.messageOwner != null && messageObject.messageOwner.translatedText != null && TextUtils.equals(messageObject.messageOwner.translatedToLanguage, TranslateAlert2.getToLanguage())) {
                 str = caption;
             } else if (messageObject != null && !messageObject.messageOwner.entities.isEmpty()) {
                 Spannable spannableString = new SpannableString(caption);
@@ -1233,11 +1231,9 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     }
 
     private void onLinkClick(ClickableSpan link, TextView widget) {
-
     }
 
     private void onLinkLongPress(ClickableSpan link, TextView widget, Runnable onDismiss) {
-
     }
 
     private boolean playButtonShown;
@@ -1485,6 +1481,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         }
 
         updateSecureFlag();
+
         WindowManager wm = (WindowManager) parentActivity.getSystemService(Context.WINDOW_SERVICE);
         wm.addView(windowView, windowLayoutParams);
         secretDeleteTimer.invalidate();

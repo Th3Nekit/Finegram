@@ -30,9 +30,8 @@ import org.telegram.messenger.voip.VoipAudioManager;
 import org.telegram.messenger.voip.broadcast.BroadcastListenerSession;
 import org.telegram.messenger.voip.broadcast.RtmpStreamVideoSinks;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_phone;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.PermissionRequest;
 import org.telegram.ui.Components.voip.VoIPHelper;
 import org.webrtc.VideoFrame;
@@ -40,7 +39,6 @@ import org.webrtc.VideoSink;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-
 
 public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFocusChangeListener {
 
@@ -111,7 +109,7 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
         long dialogId,
         int storyId,
         boolean isRtmpStream,
-        TLRPC.InputGroupCall inputCall,
+        TLGen_InputGroupCall inputCall,
 
         boolean outgoing,
         boolean isFront
@@ -176,7 +174,7 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
     }
 
     @Override
-    protected void onJoined(TLRPC.TL_dataJSON params, boolean isRtmpStream) {
+    protected void onJoined(TLGen_DataJSON params, boolean isRtmpStream) {
         final boolean isChannelStreaming;
         if (params != null && !params.data.startsWith("{\"stream\":true")) {
             isChannelStreaming = false;
@@ -194,17 +192,15 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
             instance.activateVideoCapturer(recordingVideoCapturer);
             instance.setupOutgoingVideoCreated(recordingVideoCapturer);
         } else if (isRtmpStream) {
-
             AndroidUtilities.runOnUIThread(this::startRtmpStreamPlayer);
         } else if (!broadcastListenerRejoining) {
-
             if (participant == null) {
-                final TL_phone.getGroupCall req3 = new TL_phone.getGroupCall();
+                final TLMethod_phone_getGroupCall req3 = new TLMethod_phone_getGroupCall();
                 req3.call = inputCall;
                 req3.limit = 10;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req3, (response, error) -> {
-                    if (response instanceof TL_phone.groupCall) {
-                        final TL_phone.groupCall r = (TL_phone.groupCall) response;
+                    if (response instanceof TLGen_phone_GroupCall) {
+                        final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) response;
 
                         MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                         MessagesController.getInstance(currentAccount).putChats(r.chats, false);
@@ -280,15 +276,15 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
                         return;
                     }
 
-                    final TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
+                    final TLMethod_phone_getGroupParticipants req = new TLMethod_phone_getGroupParticipants();
                     req.call = inputCall;
                     req.offset = "";
                     for (int a = 0; a < unknown.length; a++) {
                         req.sources.add(unknown[a]);
                     }
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                        if (res instanceof TL_phone.groupParticipants) {
-                            final TL_phone.groupParticipants r = (TL_phone.groupParticipants) res;
+                        if (res instanceof TLGen_phone_GroupParticipants) {
+                            final TLGen_phone_GroupParticipants r = (TLGen_phone_GroupParticipants) res;
                             MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                             MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
@@ -300,7 +296,7 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
                             for (int i = 0; i < unknown.length; ++i) {
                                 final int src = unknown[i];
 
-                                for (TLRPC.GroupCallParticipant p : r.participants) {
+                                for (TLGen_GroupCallParticipant p : r.participants) {
                                     if (p.source == src) {
                                         loaded.add(new VoIPService.RequestedParticipant(p, src));
                                         break;
@@ -352,7 +348,6 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
             instance.setVolume(src, volume);
     }
 
-
     private RtmpStreamPlayer rtmpStreamPlayer;
     private RtmpStreamVideoSinks rtmpStreamVideoSinks;
     private boolean rtmpStreamRejoining;
@@ -366,18 +361,18 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
         if (destroyed || instance == null || rtmpStreamPlayer != null) return;
         rtmpStreamPlayer = new RtmpStreamPlayer(currentAccount, inputCall, getCallStreamDatacenterId(), false, new RtmpStreamPlayer.Listener() {
             @Override
-            public void onStreamChannels(ArrayList<TL_phone.TL_groupCallStreamChannel> channels) {
+            public void onStreamChannels(ArrayList<TLGen_GroupCallStreamChannel> channels) {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (destroyed) return;
                     if (channels.isEmpty()) {
                         setEmptyStream(true);
                     } else if (participant == null) {
-                        participant = new TLRPC.TL_groupCallParticipant();
+                        participant = new TLGen_GroupCallParticipant_groupCallParticipant();
                         participant.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
-                        participant.video = new TLRPC.TL_groupCallParticipantVideo();
-                        final TLRPC.TL_groupCallParticipantVideoSourceGroup sourceGroup = new TLRPC.TL_groupCallParticipantVideoSourceGroup();
+                        participant.video = new TLGen_GroupCallParticipantVideo();
+                        final TLGen_GroupCallParticipantVideoSourceGroup sourceGroup = new TLGen_GroupCallParticipantVideoSourceGroup();
                         sourceGroup.semantics = "SIM";
-                        for (TL_phone.TL_groupCallStreamChannel channel : channels) {
+                        for (TLGen_GroupCallStreamChannel channel : channels) {
                             sourceGroup.sources.add(channel.channel);
                         }
                         participant.video.source_groups.add(sourceGroup);
@@ -392,13 +387,11 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
                 AndroidUtilities.runOnUIThread(() -> {
                     if (destroyed || rtmpStreamPlayer == null) return;
                     FileLog.d("[LivePlayer] stream asks to rejoin");
-
                     rtmpStreamRejoining = true;
                     init();
                 });
             }
         });
-
         rtmpStreamVideoSinks = new RtmpStreamVideoSinks();
         rtmpStreamVideoSinks.addSink(instanceSink);
         rtmpStreamPlayer.setVideoOutput(rtmpStreamVideoSinks, null);
@@ -406,7 +399,6 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
         rtmpStreamPlayer.setNetworkClass(ApplicationLoader.isConnectedToWiFi());
         rtmpStreamPlayer.start();
     }
-
 
     private BroadcastListenerSession broadcastListenerSession;
     private volatile boolean broadcastListenerRejoining;
@@ -417,8 +409,6 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
         broadcastListenerSession = new BroadcastListenerSession(currentAccount, inputCall, getCallStreamDatacenterId(), instance, () -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed || instance != sessionInstance) return;
             FileLog.d("[LivePlayer] broadcast asks to rejoin");
-
-
             broadcastListenerRejoining = true;
             instance.resetGroupInstance(true, false);
         }));
@@ -426,7 +416,6 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
         updateBroadcastVideoRequests();
         broadcastListenerSession.start();
     }
-
 
     private String watchedEndpoint;
 
@@ -455,7 +444,6 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
     }
 
     private void stopGroupInstance() {
-
         stopBroadcastListenerSession();
         if (instance != null) {
             Utilities.globalQueue.postRunnable(instance::stopGroup);
@@ -539,14 +527,14 @@ public class RtcLivePlayer extends LivePlayer implements AudioManager.OnAudioFoc
         NativeInstance.switchCameraCapturer(recordingVideoCapturer, isFront = !isFront);
     }
 
-    private NativeInstance.SsrcGroup[] createSsrcGroups(TLRPC.TL_groupCallParticipantVideo video) {
+    private NativeInstance.SsrcGroup[] createSsrcGroups(TLGen_GroupCallParticipantVideo video) {
         if (video.source_groups.isEmpty()) {
             return null;
         }
         final NativeInstance.SsrcGroup[] result = new NativeInstance.SsrcGroup[video.source_groups.size()];
         for (int a = 0; a < result.length; a++) {
             result[a] = new NativeInstance.SsrcGroup();
-            final TLRPC.TL_groupCallParticipantVideoSourceGroup group = video.source_groups.get(a);
+            final TLGen_GroupCallParticipantVideoSourceGroup group = video.source_groups.get(a);
             result[a].semantics = group.semantics;
             result[a].ssrcs = new int[group.sources.size()];
             for (int b = 0; b < result[a].ssrcs.length; b++) {

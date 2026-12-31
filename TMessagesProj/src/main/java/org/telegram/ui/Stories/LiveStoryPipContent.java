@@ -16,8 +16,8 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.broadcast.RtmpStreamPlayer;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.voip.PipEglRenderer;
 import org.telegram.ui.LaunchActivity;
@@ -29,24 +29,18 @@ import org.telegram.utils.pip.PipTextureView;
 import org.webrtc.VideoFrame;
 import org.webrtc.VideoSink;
 
-
 public class LiveStoryPipContent implements PipContent {
     private static @Nullable LiveStoryPipContent instance;
 
     private @Nullable PipSession session;
     private @Nullable LivePlayer player;
-
     private @Nullable StoryViewer viewer;
-
 
     private @Nullable FrameTap tap;
     private @Nullable PipEglRenderer floatingRenderer;
-
     private @Nullable LiveStreamPipOutput streamOutput;
     private @Nullable LivePlayerView systemView;
-
     private @Nullable VideoSink primarySink;
-
     private @Nullable RtmpStreamPlayer.VideoOutput primaryOutput;
     private boolean primaryOutputTaken;
 
@@ -56,7 +50,6 @@ public class LiveStoryPipContent implements PipContent {
         }
         return tap;
     }
-
 
     private void setPlayer(@Nullable LivePlayer p) {
         if (player == p) {
@@ -75,7 +68,6 @@ public class LiveStoryPipContent implements PipContent {
         }
     }
 
-
     private void releaseStreamOutput(@Nullable SurfaceTexture texture) {
         final LiveStreamPipOutput output = streamOutput;
         streamOutput = null;
@@ -86,7 +78,6 @@ public class LiveStoryPipContent implements PipContent {
         }
     }
 
-
     private final Runnable onUserLeaveHint = () -> {
         final StoryViewer v = viewer;
         if (v != null && isPrimaryVisible() && session != null && session.getState() == PipSession.STATE_PRIMARY
@@ -94,7 +85,6 @@ public class LiveStoryPipContent implements PipContent {
             v.switchToPip();
         }
     };
-
     private @Nullable LaunchActivity leaveHintActivity;
 
     private LiveStoryPipContent() {}
@@ -120,11 +110,9 @@ public class LiveStoryPipContent implements PipContent {
         return instance;
     }
 
-
     public static void onPrimary(@NonNull StoryViewer viewer, @NonNull LivePlayer player) {
         final LiveStoryPipContent content = get();
         if (content.session != null && content.session.isAlive() && content.session.getState() != PipSession.STATE_PRIMARY) {
-
             if (content.player != player) {
                 content.session.dismiss();
             } else {
@@ -137,7 +125,6 @@ public class LiveStoryPipContent implements PipContent {
         content.setLeaveHintRegistered(true);
         content.session.invalidate();
     }
-
 
     public static void onPrimaryGone(@NonNull StoryViewer viewer) {
         final LiveStoryPipContent content = instance;
@@ -154,23 +141,18 @@ public class LiveStoryPipContent implements PipContent {
         }
     }
 
-
     public static boolean keepsPlayer(@Nullable LivePlayer player) {
         final LiveStoryPipContent content = instance;
         if (player == null || content == null || content.player != player || content.session == null || !content.session.isAlive()) {
             return false;
         }
-
-
         return content.session.getState() != PipSession.STATE_PRIMARY;
     }
-
 
     public static float getPipVolume() {
         final LiveStoryPipContent content = instance;
         return content != null && content.pausedInBackground ? 0f : 1f;
     }
-
 
     public static boolean isInPip(@Nullable LivePlayer player) {
         final LiveStoryPipContent content = instance;
@@ -178,14 +160,12 @@ public class LiveStoryPipContent implements PipContent {
             && content.session.isAlive() && content.session.getState() != PipSession.STATE_PRIMARY;
     }
 
-
     public static boolean isFloating() {
         final LiveStoryPipContent content = instance;
         return content != null && content.session != null && content.session.isFloating();
     }
 
-
-    public static @Nullable LivePlayer takePlayer(@NonNull TLRPC.InputGroupCall call) {
+    public static @Nullable LivePlayer takePlayer(@NonNull TLGen_InputGroupCall call) {
         final LiveStoryPipContent content = instance;
         if (content == null || content.player == null || content.session == null || !content.session.isFloating() || !content.player.equals(call)) {
             return null;
@@ -195,14 +175,12 @@ public class LiveStoryPipContent implements PipContent {
         return player;
     }
 
-
     public static void closeFloating() {
         final LiveStoryPipContent content = instance;
         if (content != null && content.session != null && content.session.isFloating()) {
             content.session.dismiss();
         }
     }
-
 
     public static boolean openFloating(@NonNull Activity activity, @NonNull StoryViewer viewer, @NonNull LivePlayer player, @Nullable Bitmap placeholder) {
         final LiveStoryPipContent content = get();
@@ -232,7 +210,6 @@ public class LiveStoryPipContent implements PipContent {
         return true;
     }
 
-
     private void ensureSession() {
         if (session == null || !session.isAlive()) {
             session = PipCoordinator.getInstance().register(this);
@@ -250,7 +227,6 @@ public class LiveStoryPipContent implements PipContent {
         }
         final LiveStreamPipOutput output = streamOutput;
         streamOutput = null;
-
         session.completeExpand(texture -> {
             if (renderer != null) {
                 renderer.release();
@@ -263,14 +239,12 @@ public class LiveStoryPipContent implements PipContent {
         });
     }
 
-
     private void setViewerHidden(boolean hidden) {
         final StoryViewer v = viewer;
         if (v != null && v.windowView != null) {
             v.windowView.setVisibility(hidden ? View.GONE : View.VISIBLE);
         }
     }
-
 
     @Override
     public int getContentWidth() {
@@ -298,12 +272,10 @@ public class LiveStoryPipContent implements PipContent {
         return renderer != null && renderer.rotatedFrameHeight > 0 ? renderer.rotatedFrameHeight : 16;
     }
 
-
     private @Nullable org.telegram.messenger.voip.render.TextureViewRenderer getViewerRenderer() {
         final StoryViewer v = viewer;
         return v != null && v.liveView != null ? v.liveView.textureView : null;
     }
-
 
     @Override
     public boolean hasPlaybackControls() {
@@ -314,7 +286,6 @@ public class LiveStoryPipContent implements PipContent {
     public boolean resumesWithApp() {
         return true;
     }
-
 
     private boolean pausedInBackground;
 
@@ -366,7 +337,6 @@ public class LiveStoryPipContent implements PipContent {
     @Override
     public void seekTo(long positionMs) {}
 
-
     @Override
     public boolean needsPipOutsideApp() {
         return player != null && !player.destroyed;
@@ -378,12 +348,10 @@ public class LiveStoryPipContent implements PipContent {
         return v != null && v.isShown() && player != null && v.livePlayer == player;
     }
 
-
     @Override
     public void getPrimaryVideoRect(@NonNull Rect outScreenRect) {
         outScreenRect.setEmpty();
     }
-
 
     @Override
     public void releasePrimary(@NonNull PipTextureView target) {
@@ -431,7 +399,6 @@ public class LiveStoryPipContent implements PipContent {
         surfaceTexture.release();
     }
 
-
     @Override
     public void onExpandRequested() {
         final LivePlayer p = player;
@@ -455,7 +422,6 @@ public class LiveStoryPipContent implements PipContent {
             }
             return;
         }
-
         fragment.getOrCreateStoryViewer().open(p.currentAccount, fragment.getContext(), storyItem, null);
     }
 
@@ -475,7 +441,6 @@ public class LiveStoryPipContent implements PipContent {
             floatingRenderer = null;
         }
         if (fromViewer && v != null) {
-
             setViewerHidden(false);
             if (p instanceof RtcLivePlayer && primarySink != null) {
                 ((RtcLivePlayer) p).setDisplaySink(primarySink);
@@ -492,7 +457,6 @@ public class LiveStoryPipContent implements PipContent {
             return;
         }
         viewer = null;
-
         if (p != null && !p.destroyed && (v == null || v.livePlayer != p)) {
             if (p.outgoing || p == LivePlayer.recording) {
                 p.clearDisplay();
@@ -503,17 +467,14 @@ public class LiveStoryPipContent implements PipContent {
         takeAndReleaseStreamOutput();
     }
 
-
     private void takeAndReleaseStreamOutput() {
         if (streamOutput != null) {
             releaseStreamOutput(streamOutput.getView().takeSurfaceTexture());
         }
     }
 
-
     @Override
     public View createSystemView(@NonNull Context context) {
-
         return new LivePlayerView(context, player != null ? player.currentAccount : UserConfig.selectedAccount, false);
     }
 
@@ -538,7 +499,6 @@ public class LiveStoryPipContent implements PipContent {
             rtc.setDisplaySink(tap());
         }
         player.setVolume(1f);
-
         setViewerHidden(true);
     }
 
@@ -578,7 +538,6 @@ public class LiveStoryPipContent implements PipContent {
             FileLog.d("live story pip: " + message);
         }
     }
-
 
     private final class FrameTap implements VideoSink {
         volatile @Nullable VideoSink target;

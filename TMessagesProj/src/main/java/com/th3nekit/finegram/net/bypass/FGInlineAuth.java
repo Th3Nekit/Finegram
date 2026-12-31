@@ -9,7 +9,7 @@ package com.th3nekit.finegram.net.bypass;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public final class FGInlineAuth {
 
@@ -112,26 +112,26 @@ public final class FGInlineAuth {
                                                EnablePredicate enabled, long expectedUid) {
         try {
             if (!isEnabledForAccount(enabled, account, expectedUid)) return;
-            TLRPC.TL_contacts_resolveUsername resolve = new TLRPC.TL_contacts_resolveUsername();
+            TLMethod_contacts_resolveUsername resolve = new TLMethod_contacts_resolveUsername();
             resolve.username = botUsername;
             enabled.runIfEnabled(() -> {
                 if (accountUid(account) != expectedUid) return;
                 ConnectionsManager.getInstance(account).sendRequest(resolve, (response, error) -> {
                     if (!isEnabledForAccount(enabled, account, expectedUid)) return;
-                    if (error != null || !(response instanceof TLRPC.TL_contacts_resolvedPeer)) return;
-                    TLRPC.TL_contacts_resolvedPeer resolved = (TLRPC.TL_contacts_resolvedPeer) response;
+                    if (error != null || !(response instanceof TLGen_contacts_ResolvedPeer)) return;
+                    TLGen_contacts_ResolvedPeer resolved = (TLGen_contacts_ResolvedPeer) response;
                     if (resolved.users == null || resolved.users.isEmpty()) return;
-                    TLRPC.User botUser = resolved.users.get(0);
+                    TLGen_User botUser = resolved.users.get(0);
                     if (botUser == null) return;
 
-                    TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
-                    TLRPC.TL_inputUser bot = new TLRPC.TL_inputUser();
+                    TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
+                    TLGen_InputUser_inputUser bot = new TLGen_InputUser_inputUser();
                     bot.user_id = botUser.id;
                     bot.access_hash = botUser.access_hash;
                     req.bot = bot;
                     req.query = code;
                     req.offset = "";
-                    req.peer = new TLRPC.TL_inputPeerEmpty();
+                    req.peer = new TLGen_InputPeer_inputPeerEmpty();
                     enabled.runIfEnabled(() -> {
                         if (accountUid(account) != expectedUid) return;
                         ConnectionsManager.getInstance(account)

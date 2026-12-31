@@ -21,7 +21,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.utils.Choreographer60FpsContent;
 import org.telegram.messenger.voip.VoIPService;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.Random;
@@ -102,7 +102,6 @@ public class CapsuleBlobDrawable extends Drawable {
         setState(STATE_UNMUTE);
     }
 
-
     private int colorState = -1;
     private int currentColor;
     private int fromColor;
@@ -131,7 +130,6 @@ public class CapsuleBlobDrawable extends Drawable {
         invalidateSelf();
     }
 
-
     public void updateState(boolean animated) {
         VoIPService voIPService = VoIPService.getSharedInstance();
         if (voIPService == null) {
@@ -145,7 +143,7 @@ public class CapsuleBlobDrawable extends Drawable {
                 || callState == VoIPService.STATE_RECONNECTING)) {
             setState(STATE_CONNECTING, animated);
         } else if (voIPService.groupCall != null) {
-            TLRPC.GroupCallParticipant participant =
+            TLGen_GroupCallParticipant participant =
                     voIPService.groupCall.participants.get(voIPService.getSelfId());
             if (participant != null && !participant.can_self_unmute && participant.muted
                     && !ChatObject.canManageCalls(voIPService.getChat())
@@ -243,7 +241,6 @@ public class CapsuleBlobDrawable extends Drawable {
         rebuildGeometry();
     }
 
-
     private final Runnable mInvalidateSelf = () -> {
         if (LiteMode.isEnabled(LiteMode.FLAG_CALLS_ANIMATIONS)) {
             invalidateSelf();
@@ -287,7 +284,6 @@ public class CapsuleBlobDrawable extends Drawable {
             animateAmplitudeDiff = diff / (100f + (diff > 0 ? 400f : 500f) * animationSpeedTiny);
         }
     }
-
 
     @Override
     protected void onBoundsChange(@NonNull Rect bounds) {

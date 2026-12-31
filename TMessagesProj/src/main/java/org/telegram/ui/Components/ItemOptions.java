@@ -70,6 +70,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -185,7 +186,6 @@ public class ItemOptions {
         layout.setEdgeRowsInset(dp(5));
     }
 
-
     public ItemOptions setMenuGlassLook(BlurredBackgroundColorProvider colors) {
         menuGlassColors = colors;
         blurForMenu = colors != null;
@@ -194,7 +194,6 @@ public class ItemOptions {
         }
         return this;
     }
-
 
     private boolean menuFollowsMovingScrim;
     public ItemOptions menuFollowsMovingScrim() {
@@ -221,20 +220,17 @@ public class ItemOptions {
         return this;
     }
 
-
     private boolean leaveScrimInPlace;
     public ItemOptions leaveScrimInPlace() {
         this.leaveScrimInPlace = true;
         return this;
     }
 
-
     private int menuGlassRadius;
     public ItemOptions setMenuGlassRadius(int radius) {
         this.menuGlassRadius = radius;
         return this;
     }
-
 
     private float menuGlassShadowAlpha = -1;
     public ItemOptions setMenuGlassShadowAlpha(float alpha) {
@@ -291,7 +287,6 @@ public class ItemOptions {
         if (fragment == null || fragment.getContext() == null) {
             return;
         }
-
         final BlurredBackgroundColorProvider menuGlassColors = fragment.getItemOptionsGlassColors();
         fragment = downFragment(fragment);
 
@@ -682,7 +677,7 @@ public class ItemOptions {
         return this;
     }
 
-    public ItemOptions addBot(TLRPC.TL_attachMenuBot bot, Runnable onClickListener, Runnable onLongClickRunnable) {
+    public ItemOptions addBot(TLGen_AttachMenuBot bot, Runnable onClickListener, Runnable onLongClickRunnable) {
         if (context == null) {
             return this;
         }
@@ -700,7 +695,7 @@ public class ItemOptions {
             text = bot.short_name;
         }
 
-        TLRPC.TL_attachMenuBotIcon botIcon = MediaDataController.getSideAttachMenuBotIcon(bot);
+        TLGen_AttachMenuBotIcon botIcon = MediaDataController.getSideAttachMenuBotIcon(bot);
         if (botIcon != null) {
             Drawable svgThumb = DocumentObject.getSvgThumb(botIcon.icon,  Theme.key_emptyListPlaceholder, 1);
             if (svgThumb != null) {
@@ -762,12 +757,12 @@ public class ItemOptions {
 
         ActionBarMenuSubItem subItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
         subItem.setPadding(dp(18), 0, dp(18), 0);
-        if (obj instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) obj;
+        if (obj instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) obj;
             subItem.setText(chat == null ? "" : chat.title);
             subItem.setSubtext(ChatObject.isChannelAndNotMegaGroup(chat) ? getString(R.string.DiscussChannel) : getString(R.string.AccDescrGroup).toLowerCase());
-        } else if (obj instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) obj;
+        } else if (obj instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) obj;
             subItem.setText(UserObject.getUserName(user));
             if (user.id == UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId()) {
                 subItem.setSubtext(getString(R.string.VoipGroupPersonalAccount));
@@ -835,7 +830,7 @@ public class ItemOptions {
         final int textColorKey = Theme.key_actionBarDefaultSubmenuItem;
         final int iconColorKey = Theme.key_actionBarDefaultSubmenuItemIcon;
 
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
 
         ActionBarMenuSubItem subItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
         subItem.setPadding(dp(18), 0, dp(18), 0);
@@ -1041,7 +1036,6 @@ public class ItemOptions {
         return this;
     }
 
-
     public java.util.ArrayList<View> takeItems() {
         final java.util.ArrayList<View> items = new java.util.ArrayList<>();
         if (linearLayout != null) {
@@ -1072,8 +1066,8 @@ public class ItemOptions {
 
     public ItemOptions addDialog(int currentAccount, long dialogId, Runnable onClickListener) {
         final TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(dialogId);
-        final boolean isUser = object instanceof TLRPC.User;
-        final boolean isChannel = object instanceof TLRPC.Chat && ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) object);
+        final boolean isUser = object instanceof TLGen_User;
+        final boolean isChannel = object instanceof TLGen_Chat && ChatObject.isChannelAndNotMegaGroup((TLGen_Chat) object);
         return addProfile(object, getString(isUser ? R.string.ViewProfile : (isChannel ? R.string.ViewChannelProfile : R.string.ViewGroupProfile)), onClickListener);
     }
 
@@ -1094,10 +1088,10 @@ public class ItemOptions {
         titleText.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
         titleText.setEllipsize(TextUtils.TruncateAt.END);
         titleText.setSingleLine(true);
-        if (obj instanceof TLRPC.User) {
-            titleText.setText(UserObject.getUserName((TLRPC.User) obj));
-        } else if (obj instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) obj;
+        if (obj instanceof TLGen_User) {
+            titleText.setText(UserObject.getUserName((TLGen_User) obj));
+        } else if (obj instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) obj;
             titleText.setText(chat.title);
         }
         userButton.addView(titleText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL_HORIZONTAL | Gravity.TOP, 59, 6, 16, 0));
@@ -1208,16 +1202,13 @@ public class ItemOptions {
     }
 
     private int moveScrimTop, moveScrimBottom;
-
     public ItemOptions setMoveScrimInsets(int top, int bottom) {
         moveScrimTop = top;
         moveScrimBottom = bottom;
         return this;
     }
 
-
     private ArrayList<View> occluders;
-
     private ArrayList<View> overlays;
 
     private static void collectOccluders(View view, ArrayList<View> occluders, ArrayList<View> overlays) {
@@ -1231,24 +1222,19 @@ public class ItemOptions {
     }
 
     private boolean moveScrimOpaque;
-
     public ItemOptions setMoveScrimOpaque() {
         this.moveScrimOpaque = true;
         return this;
     }
 
     private float moveScrimScale = 1f;
-
     public ItemOptions setMoveScrimScale(float scale) {
         this.moveScrimScale = scale;
         return this;
     }
 
-
     private boolean moveScrimScrollable;
-
     private float moveScrimMaxScroll, moveScrimScroll, moveScrimClipY;
-
     public ItemOptions setMoveScrimScrollable() {
         this.moveScrimScrollable = true;
         return this;
@@ -1328,7 +1314,6 @@ public class ItemOptions {
         allowCenter = allow;
         return this;
     }
-
 
     private boolean forceBelow;
     public ItemOptions forceBelow(boolean force) {
@@ -1471,7 +1456,6 @@ public class ItemOptions {
 
     public void setupSelectors() {
         if (layout == null) return;
-
         final int r = menuGlassRadius > 0 ? Math.round(menuGlassRadius / AndroidUtilities.density) : 12;
 
         for (int j = 0; j < layout.getChildCount(); ++j) {
@@ -1516,7 +1500,6 @@ public class ItemOptions {
         setupSelectors();
 
         if (menuGlassColors != null) {
-
             if (layout instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                 addMenuGlassPadding((ActionBarPopupWindow.ActionBarPopupWindowLayout) layout);
             } else if (layout != null) {
@@ -1585,8 +1568,8 @@ public class ItemOptions {
             scrimViewBounds.set(0, 0, animateToWidth, animateToHeight);
         } else {
             if (scrimView != null) {
-                scrimViewBounds.set(0, 0, scrimView.getMeasuredWidth(), scrimView.getMeasuredHeight());
-            }
+            scrimViewBounds.set(0, 0, scrimView.getMeasuredWidth(), scrimView.getMeasuredHeight());
+        }
         }
         x += scrimViewBounds.left;
         y += scrimViewBounds.top;
@@ -1700,8 +1683,6 @@ public class ItemOptions {
         actionBarPopupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         actionBarPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
         if (menuFollowsMovingScrim && allowMoveScrim) {
-
-
             actionBarPopupWindow.setAnimationStyle(0);
             actionBarPopupWindow.setAnimationEnabled(false);
         }
@@ -1762,7 +1743,6 @@ public class ItemOptions {
         } else if (scrimView != null) {
             if (forceTop || !forceBelow && y + scrimHeight + layout.getMeasuredHeight() + dp(16) > bottomLimit) {
                 above = true;
-
                 y -= scrimHeight;
                 y -= layout.getMeasuredHeight();
                 if (allowCenter && Math.max(0, y + scrimHeight) + layout.getMeasuredHeight() > point[1] + scrimViewBounds.top && scrimViewBounds.height() == scrimView.getHeight()) {
@@ -1779,16 +1759,12 @@ public class ItemOptions {
         }
 
         if (allowMoveScrim && dimView != null) {
-
-
             final float scrimBottom = scrimViewBounds.bottom * moveScrimScale;
             moveScrimMaxScroll = moveScrimScroll = 0;
             final float scrimRight = scrimViewBounds.right * (1f + moveScrimScale) / 2f;
             dimView.moveToY = moveScrimTop + (container.getHeight() - moveScrimTop - moveScrimBottom - (layout.getMeasuredHeight() + scrimBottom)) / 2f;
             menuAboveScrim = false;
             if (moveScrimNearPlace) {
-
-
                 final float menuHeight = layout.getMeasuredHeight();
                 final float limitTop = moveScrimTop, limitBottom = container.getHeight() - moveScrimBottom;
                 final float cardTop = point[1], cardBottom = cardTop + scrimBottom;
@@ -1804,8 +1780,6 @@ public class ItemOptions {
                 }
             }
             if (moveScrimScrollable) {
-
-
                 final float menuHeight = layout.getMeasuredHeight();
                 final float limitTop = moveScrimTop, limitBottom = container.getHeight() - moveScrimBottom;
                 menuAboveScrim = false;
@@ -1818,7 +1792,6 @@ public class ItemOptions {
                     moveScrimClipY = dimView.moveToY + scrimBottom;
                 }
             }
-
             if (menuAboveScrim && swipeback && !overridenSwipebackGravity && lastLayout != null) lastLayout.swipeBackGravityBottom = true;
             Y = (int) (moveScrimScrollable ? moveScrimClipY : menuAboveScrim ? dimView.moveToY - layout.getMeasuredHeight() : dimView.moveToY + scrimBottom);
             X = (int) (dimView.moveToX + scrimRight - layout.getMeasuredWidth() + dp(4));
@@ -1828,7 +1801,6 @@ public class ItemOptions {
         }
 
         if (!longPressSelectionEnabled) {
-
             if (fragment != null && fragment.getFragmentView() != null) {
                 fragment.getFragmentView().getRootView().dispatchTouchEvent(AndroidUtilities.emptyMotionEvent());
             } else if (this.container != null) {
@@ -1852,8 +1824,6 @@ public class ItemOptions {
 
             bg.setSourceOffset(X + this.translateX, Y + this.translateY);
             if (layout != lastLayout && layout instanceof LinearLayout && ((LinearLayout) layout).getChildCount() > 1) {
-
-
                 final float ox = X + this.translateX, oy = Y + this.translateY;
                 for (int i = 0; i < layout.getChildCount(); i++) {
                     final View island = layout.getChildAt(i);
@@ -1881,7 +1851,6 @@ public class ItemOptions {
             (int) (offsetX = (X + this.translateX)),
             (int) (offsetY = (Y + this.translateY))
         );
-
         followMovingScrim(dimAnimator != null ? (float) dimAnimator.getAnimatedValue() : 1f, null);
         if (menuFollowsMovingScrim && allowMoveScrim) {
             actionBarPopupWindow.setAnimationEnabled(true);
@@ -1902,7 +1871,6 @@ public class ItemOptions {
 
         return this;
     }
-
 
     private BlurredBackgroundDrawable menuGlassBg;
 
@@ -2194,7 +2162,6 @@ public class ItemOptions {
 
                 AndroidUtilities.removeFromParent(dimViewFinal);
                 container.getViewTreeObserver().removeOnPreDrawListener(preDrawListener);
-
                 if (hideScrimUnder && !dimViewFinal.leaving) {
                     setScrimHidden(false);
                     if (scrimView instanceof GiftSheet.GiftCell) {
@@ -2207,8 +2174,6 @@ public class ItemOptions {
             dimAnimator.setDuration(220);
             dimAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
         } else if (allowMoveScrim && menuFollowsMovingScrim) {
-
-
             dimAnimator.setDuration(250);
             dimAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
         } else if (allowMoveScrim) {
@@ -2221,7 +2186,6 @@ public class ItemOptions {
     }
 
     public void updateColors() {
-
     }
 
     public boolean isShown() {
@@ -2231,7 +2195,6 @@ public class ItemOptions {
     private org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay menuOverlay;
     private org.telegram.ui.ActionBar.MenuOverlayHost menuOverlayHost;
     private boolean menuOverlayShown;
-
 
     public ItemOptions setMenuOverlay(org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay overlay, org.telegram.ui.ActionBar.MenuOverlayHost host) {
         this.menuOverlay = overlay;
@@ -2279,7 +2242,6 @@ public class ItemOptions {
     public void dontDismiss() {
         dontDismiss = true;
     }
-
 
     private void installScrimScroll() {
         final View.OnTouchListener previous = actionBarPopupWindow.getTouchInterceptor();
@@ -2390,6 +2352,17 @@ public class ItemOptions {
         hoverReleaseListener = null;
     }
 
+    public void onLongPressTouchEvent(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (!isShown() || action == MotionEvent.ACTION_CANCEL) {
+            cancelHover();
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            updateHover((int) event.getRawX(), (int) event.getRawY());
+        } else if (action == MotionEvent.ACTION_UP) {
+            releaseHover((int) event.getRawX(), (int) event.getRawY());
+        }
+    }
+
     private void updateHover(int rawX, int rawY) {
         View hit = findItemAt(layout, rawX, rawY);
         if (hit != hoveredItem) {
@@ -2475,7 +2448,6 @@ public class ItemOptions {
     }
 
     public class DimView extends View {
-
         boolean leaving;
 
         private final Bitmap cachedBitmap;
@@ -2546,7 +2518,6 @@ public class ItemOptions {
         private final Path occlusionPath = new Path();
         private final int[] occluderLocation = new int[2], dimLocation = new int[2];
 
-
         private void drawOverlays(Canvas canvas, float x, float y, float scale) {
             final float alpha = 1f - dimProgress;
             if (overlays == null || overlays.isEmpty() || alpha <= 0) return;
@@ -2568,7 +2539,6 @@ public class ItemOptions {
             canvas.restore();
         }
 
-
         private boolean buildOcclusionPath() {
             occlusionPath.rewind();
             getLocationInWindow(dimLocation);
@@ -2583,7 +2553,6 @@ public class ItemOptions {
 
         private Paint occlusionPaint;
 
-
         private void eraseOccluders(Canvas canvas, int layer, float amount) {
             if (occlusionPaint == null) {
                 occlusionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2594,7 +2563,6 @@ public class ItemOptions {
             canvas.drawPath(occlusionPath, occlusionPaint);
             canvas.restoreToCount(layer);
         }
-
 
         private void clipOutOccluders(Canvas canvas) {
             if (!buildOcclusionPath()) return;
@@ -2608,7 +2576,6 @@ public class ItemOptions {
         private Paint cutFadePaint;
         private LinearGradient cutFadeGradient;
         private final Matrix cutFadeMatrix = new Matrix();
-
 
         private void drawCutFade(Canvas canvas, float top, float bottom, float scale, float progress) {
             if (progress <= 0) return;
@@ -2705,8 +2672,6 @@ public class ItemOptions {
                 canvas.drawBitmap(cachedBitmap, -viewAdditionalOffsets.left, -viewAdditionalOffsets.top, cachedBitmapPaint);
                 canvas.restore();
             } else if (scrimView != null && scrimView.getParent() instanceof View) {
-
-
                 final float occlusion = occluders == null ? 0f : allowMoveScrim ? 1f - (leaving ? 1f : dimProgress) : 1f;
                 int occlusionLayer = -1;
                 if (occlusion > 0f && occlusion < 1f && buildOcclusionPath()) {
@@ -2751,7 +2716,6 @@ public class ItemOptions {
                     w = scrimView.getWidth();
                     h = scrimView.getHeight();
                 }
-
 
                 final boolean cut = allowMoveScrim && moveScrimMaxScroll > 0;
                 int cutLayer = -1;
@@ -2856,7 +2820,6 @@ public class ItemOptions {
     private BlurredBackgroundDrawable scrimGlass;
     private final RectF scrimGlassRect = new RectF();
 
-
     private boolean drawScrimGlass(Canvas canvas, float scrimX, float scrimY, float w, float h, float progress) {
         if (!blurForMenu || scrimBlur3SourceBitmap == null) {
             return false;
@@ -2881,17 +2844,14 @@ public class ItemOptions {
         return true;
     }
 
-
     public interface ScrimOccluder {
         void getScrimOcclusions(Utilities.Callback<Path> shapes);
     }
-
 
     public interface ScrimOverlay {
     }
 
     public static interface ScrimView {
-
         default void setScrimHidden(boolean hidden) {
             if (this instanceof View) {
                 ((View) this).setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
@@ -3017,7 +2977,7 @@ public class ItemOptions {
         return this;
     }
 
-    public ItemOptions addEmojiStatus(TLRPC.User user, long documentID, boolean particles) {
+    public ItemOptions addEmojiStatus(TLGen_User user, long documentID, boolean particles) {
 
         ActionBarMenuSubItem subItem = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
 
@@ -3152,5 +3112,4 @@ public class ItemOptions {
         layout.addView(lastLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, !vertical ? -8 : 0, vertical ? -8 : 0, 0, 0));
         return this;
     }
-
 }

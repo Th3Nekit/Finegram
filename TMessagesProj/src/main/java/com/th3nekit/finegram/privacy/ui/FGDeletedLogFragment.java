@@ -14,7 +14,7 @@ import android.view.View;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.UItem;
@@ -214,7 +214,7 @@ public class FGDeletedLogFragment extends BaseCGPreferencesEntry {
         if (getParentActivity() == null || dialogId == 0) return;
         final long ownerId = getUserConfig().getClientUserId();
         if (ownerId <= 0) return;
-        final TLRPC.User user = getUserConfig().getCurrentUser();
+        final TLGen_User user = getUserConfig().getCurrentUser();
         final String accountName = user == null ? String.valueOf(ownerId)
                 : org.telegram.messenger.UserObject.getUserName(user);
         final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());

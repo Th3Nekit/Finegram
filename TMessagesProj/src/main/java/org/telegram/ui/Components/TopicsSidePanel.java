@@ -61,6 +61,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Forum.ForumUtilities;
 
@@ -68,27 +69,19 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 
-
 public class TopicsSidePanel extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
 
     public static final int PANEL_WIDTH = 288;
     private static final int PANEL_RADIUS = 24;
 
     public interface Delegate {
-
         void onTopicSelected(long topicId);
-
         void onProgressChanged(float progress);
         void onNewTopic();
-
         void onOpenProfile();
-
         void onOpenMenu(View button);
-
         default boolean onTopicLongClick(TLRPC.TL_forumTopic topic, View row) { return false; }
-
         default void drawOverDim(Canvas canvas) {}
-
         default int getButtonReserve() { return 0; }
     }
 
@@ -114,13 +107,11 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
     private ValueAnimator animator;
     private long currentTopicId;
     private String query = "";
-
     private final ArrayList<TLRPC.TL_forumTopic> serverResults = new ArrayList<>();
     private int serverSearchReqId;
     private Runnable serverSearch;
     private TopicsController.TopicsSearchOffset serverOffset;
     private boolean serverEnd;
-
 
     private static final int TAGS_HEIGHT = 36;
     private final RecyclerListView tagsView;
@@ -131,14 +122,13 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
     private float tagsShown;
     private ValueAnimator tagsAnimator;
 
-
     public TopicsSidePanel(Context context, int currentAccount, long dialogId, Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
         super(context);
         this.currentAccount = currentAccount;
         this.dialogId = dialogId;
         this.resourcesProvider = resourcesProvider;
         this.delegate = delegate;
-        final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         this.mono = ChatObject.isMonoForum(chat);
         this.saved = dialogId == UserConfig.getInstance(currentAccount).getClientUserId();
         setWillNotDraw(false);
@@ -150,7 +140,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             }
         };
         panel.setElevation(dp(9));
-
         panel.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
@@ -163,7 +152,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
         final int top = AndroidUtilities.statusBarHeight;
 
-
         final MessagesController controller = MessagesController.getInstance(currentAccount);
         final BackupImageView avatarView = new BackupImageView(context);
         avatarView.setRoundRadius(dp(20));
@@ -172,16 +160,14 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         CharSequence subtitle;
         if (saved) {
             avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
-
             avatarDrawable.setScaleSize(.75f);
             avatarView.setImageDrawable(avatarDrawable);
             title = getString(R.string.SavedMessages);
             final int count = controller.getSavedMessagesController().allDialogs.size();
             subtitle = LocaleController.formatPluralString("Chats", count);
         } else if (mono) {
-
-            final TLRPC.Chat channel = chat != null ? controller.getChat(chat.linked_monoforum_id) : null;
-            final TLRPC.Chat shown = channel != null ? channel : chat;
+            final TLGen_Chat channel = chat != null ? controller.getChat(chat.linked_monoforum_id) : null;
+            final TLGen_Chat shown = channel != null ? channel : chat;
             if (shown != null) {
                 avatarDrawable.setInfo(currentAccount, shown);
                 avatarView.setForUserOrChat(shown, avatarDrawable);
@@ -192,11 +178,11 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             avatarDrawable.setInfo(currentAccount, chat);
             avatarView.setForUserOrChat(chat, avatarDrawable);
             title = chat.title;
-            final TLRPC.ChatFull chatFull = controller.getChatFull(chat.id);
+            final TLGen_ChatFull chatFull = controller.getChatFull(chat.id);
             final int members = chatFull != null && chatFull.participants_count > 0 ? chatFull.participants_count : chat.participants_count;
             subtitle = members > 0 ? LocaleController.formatPluralStringComma("Members", members) : getString(R.string.Topics);
         } else {
-            final TLRPC.User user = controller.getUser(dialogId);
+            final TLGen_User user = controller.getUser(dialogId);
             if (user != null) {
                 avatarDrawable.setInfo(currentAccount, user);
                 avatarView.setForUserOrChat(user, avatarDrawable);
@@ -204,7 +190,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             }
             subtitle = getString(R.string.Topics);
         }
-
         final FrameLayout headerView = new FrameLayout(context) {
             private final ButtonBounce bounce = new ButtonBounce(this);
             @Override
@@ -263,7 +248,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         subtitleView.setIncludeFontPadding(false);
         headerView.addView(subtitleView, LayoutHelper.createFrameMarginPx(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, dp(58), dp(26), dp(6), 0));
 
-
         final FrameLayout searchContainer = new FrameLayout(context);
         final int shadowPad = dp(4);
         searchContainer.setPadding(shadowPad, shadowPad, shadowPad, shadowPad);
@@ -315,16 +299,13 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         listView.setPadding(0, dp(4), 0, dp(8));
         listView.setClipToPadding(false);
         listView.setVerticalScrollBarEnabled(false);
-
         final DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
         itemAnimator.setSupportsChangeAnimations(false);
         itemAnimator.setDelayAnimations(false);
         itemAnimator.setMoveInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         itemAnimator.setDurations(350);
-
         itemAnimator.setRemoveDuration(160);
         listView.setItemAnimator(itemAnimator);
-
         listView.setSelectorRadius(dp(16));
         listView.setSelectorDrawableColor(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), .06f));
         listView.setAdapter(adapter = new Adapter());
@@ -333,15 +314,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             if (delegate != null) {
                 delegate.onTopicSelected(item.getId());
             }
-
-            final boolean filtered = isFiltered();
-            chosenIcon = 0;
-            chosenClosed = null;
             if (searchField.length() > 0) {
                 searchField.setText("");
-            } else if (filtered) {
-                scheduleServerSearch(false);
-                update();
             }
             searchField.clearFocus();
             close();
@@ -381,7 +355,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         });
         panel.addView(listView, LayoutHelper.createFrameMarginPx(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, dp(8), top + dp(100), dp(8), 0));
 
-
         tagsView = new RecyclerListView(context, resourcesProvider) {
             @Override
             public Integer getSelectorColor(int position) {
@@ -394,7 +367,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         tagsView.setClipToPadding(false);
         tagsView.setHorizontalScrollBarEnabled(false);
         tagsView.setOverScrollMode(OVER_SCROLL_NEVER);
-
         final DefaultItemAnimator tagsAnimatorItems = new DefaultItemAnimator();
         tagsAnimatorItems.setSupportsChangeAnimations(false);
         tagsAnimatorItems.setDelayAnimations(false);
@@ -419,7 +391,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         tagsView.setVisibility(GONE);
         panel.addView(tagsView, LayoutHelper.createFrameMarginPx(LayoutHelper.MATCH_PARENT, TAGS_HEIGHT, Gravity.LEFT | Gravity.TOP, 0, top + dp(100), 0, 0));
 
-
         final int background = getThemedColor(Theme.key_windowBackgroundWhite);
         final View topFade = new View(context);
         topFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { background, ColorUtils.setAlphaComponent(background, 0) }));
@@ -430,8 +401,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         this.topFade = topFade;
         updateFades();
 
-
-        final TLRPC.User user = dialogId > 0 ? MessagesController.getInstance(currentAccount).getUser(dialogId) : null;
+        final TLGen_User user = dialogId > 0 ? MessagesController.getInstance(currentAccount).getUser(dialogId) : null;
         final boolean canCreateTopic = !mono && !saved && (chat != null && ChatObject.canCreateTopic(chat) || UserObject.isBotForumWithEditableTopics(user));
         if (canCreateTopic) {
 
@@ -484,7 +454,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         super.onLayout(changed, left, top, right, bottom);
     }
 
-
     private void updateRightInset() {
         final androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
         final int inset = insets != null ? AndroidUtilities.getDefaultWindowInsets(insets, false).right : 0;
@@ -494,7 +463,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         panel.setPadding(0, 0, inset, 0);
         panel.setTranslationX(getPanelWidth() * (1f - progress));
     }
-
 
     private void updateContentWidth(int width) {
         final int reserve = delegate != null ? delegate.getButtonReserve() : 0;
@@ -506,7 +474,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         adapter.notifyDataSetChanged();
     }
 
-
     public int getContentWidth() {
         return contentWidth;
     }
@@ -514,7 +481,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
     private int getPanelWidth() {
         return contentWidth + rightInset;
     }
-
 
     private void updateBottomInset() {
         final androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
@@ -531,7 +497,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         }
         panel.requestLayout();
     }
-
 
     private void updateFades() {
         if (topFade == null || bottomFade == null) return;
@@ -563,10 +528,9 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         if (savedDialogId >= 0) {
             return UserObject.getUserName(controller.getUser(savedDialogId));
         }
-        final TLRPC.Chat chat = controller.getChat(-savedDialogId);
+        final TLGen_Chat chat = controller.getChat(-savedDialogId);
         return chat != null ? chat.title : "";
     }
-
 
     public void setMenuAvailable(boolean available) {
         if (menuButton != null) {
@@ -586,7 +550,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
     public boolean isOpen() {
         return progress > 0;
     }
-
 
     private boolean touching;
 
@@ -629,7 +592,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         animateTo(0f, 0);
         AndroidUtilities.hideKeyboard(searchField);
     }
-
 
     public void settle(float velocityX) {
         final boolean open = Math.abs(velocityX) > dp(300) ? velocityX < 0 : progress > .5f;
@@ -680,7 +642,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         }
         super.dispatchDraw(canvas);
     }
-
 
     private float downX, downY;
     private boolean dragging, tracking;
@@ -774,7 +735,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.savedMessagesDialogsUpdate);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
         cancelServerSearch();
-
         if (animator != null) {
             animator.end();
         }
@@ -789,7 +749,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         } else if (id == NotificationCenter.savedMessagesDialogsUpdate) {
             if (saved) update();
         } else if (id == NotificationCenter.emojiLoaded) {
-
             AndroidUtilities.forEachViews(listView, View::invalidate);
         }
     }
@@ -799,7 +758,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         adapter.update();
         listView.post(this::checkLoadMore);
     }
-
 
     private void checkLoadMore() {
         if (saved || progress <= 0) return;
@@ -824,7 +782,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         }
     }
 
-
     private boolean hasTags() {
         return !saved && !mono && dialogId < 0;
     }
@@ -839,7 +796,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         if (chosenIcon != 0 && item.topic.icon_emoji_id != chosenIcon) return false;
         return chosenClosed == null || item.topic.closed == chosenClosed;
     }
-
 
     private void updateTags() {
         final ArrayList<Long> icons = hasTags() ? MessagesController.getInstance(currentAccount).getTopicsController().getTopIcons(-dialogId) : null;
@@ -859,7 +815,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 shown.add(tag);
             }
         }
-
 
         if (shown.isEmpty() && isFiltered()) {
             chosenIcon = 0;
@@ -911,7 +866,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         tagsAnimator.start();
     }
 
-
     private void applyTagsShown(float t) {
         tagsShown = t;
         tagsView.setVisibility(t > 0 ? VISIBLE : GONE);
@@ -923,7 +877,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         if (topFade != null) ((FrameLayout.LayoutParams) topFade.getLayoutParams()).topMargin = listTop;
         panel.requestLayout();
     }
-
 
     private void applyTagsPop(float t) {
         final int count = tagsView.getChildCount();
@@ -937,7 +890,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
     }
 
     private ValueAnimator tagsPopAnimator;
-
 
     private void animateTagsPop() {
         if (tagsPopAnimator != null) tagsPopAnimator.cancel();
@@ -988,7 +940,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         tagTextPaint.setTypeface(AndroidUtilities.bold());
     }
 
-
     private class TagButton extends FrameLayout {
         private final BackupImageView iconView;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -996,7 +947,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         private final AnimatedFloat chosenProgress = new AnimatedFloat(this, 0, 260, CubicBezierInterpolator.EASE_OUT_QUINT);
         private Tag tag;
         private String text;
-
         private AnimatedEmojiDrawable emojiDrawable;
         private int emojiColor;
         private boolean chosen;
@@ -1012,7 +962,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         void set(Tag tag) {
             final boolean same = this.tag != null && this.tag.same(tag);
             if (tagsShown >= 1f && tagsPopAnimator == null) {
-
                 setScaleX(1f);
                 setScaleY(1f);
                 setAlpha(1f);
@@ -1025,7 +974,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 if (tag.emojiId != 0) {
                     text = null;
                     iconView.setVisibility(VISIBLE);
-
                     emojiDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, tag.emojiId);
                     iconView.setAnimatedEmojiDrawable(emojiDrawable);
                 } else {
@@ -1056,7 +1004,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             final float t = chosenProgress.set(chosen ? 1f : 0f);
             final int accent = getThemedColor(Theme.key_chat_inReactionButtonBackground);
             rect.set(dp(3), (getHeight() - dp(28)) / 2f, getWidth() - dp(3), (getHeight() + dp(28)) / 2f);
-
             paint.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_dialogSearchBackground), accent, t));
             canvas.drawRoundRect(rect, dp(10), dp(10), paint);
             final int textColor = ColorUtils.blendARGB(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), getThemedColor(Theme.key_chat_inReactionButtonTextSelected), t);
@@ -1071,7 +1018,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             }
         }
     }
-
 
     private TLObject getItemPeer(Item item) {
         final MessagesController controller = MessagesController.getInstance(currentAccount);
@@ -1092,8 +1038,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             return title == null ? "" : title.toString();
         }
         final TLObject peer = getItemPeer(item);
-        if (peer instanceof TLRPC.User) return UserObject.getUserName((TLRPC.User) peer);
-        if (peer instanceof TLRPC.Chat) return ((TLRPC.Chat) peer).title;
+        if (peer instanceof TLGen_User) return UserObject.getUserName((TLGen_User) peer);
+        if (peer instanceof TLGen_Chat) return ((TLGen_Chat) peer).title;
         return item.topic != null && item.topic.title != null ? item.topic.title : "";
     }
 
@@ -1112,7 +1058,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         return !saved && !mono && (!TextUtils.isEmpty(query) || isFiltered());
     }
 
-
     private void scheduleServerSearch(boolean delayed) {
         cancelServerSearch();
         serverResults.clear();
@@ -1126,7 +1071,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         AndroidUtilities.runOnUIThread(serverSearch, delayed ? 350 : 0);
     }
 
-
     private void loadServerSearch() {
         if (serverSearch != null || serverSearchReqId != 0 || serverEnd || !isServerSearching()) return;
         final String q = query;
@@ -1135,17 +1079,30 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         serverSearchReqId = MessagesController.getInstance(currentAccount).getTopicsController().searchTopics(-dialogId, q, icon, closed, serverOffset, 50, (topics, next, count) -> {
             serverSearchReqId = 0;
             if (!q.equals(query) || icon != chosenIcon || !java.util.Objects.equals(closed, chosenClosed)) return;
-            serverResults.addAll(topics);
+            boolean added = false;
+            for (TLRPC.TL_forumTopic topic : topics) {
+                boolean known = false;
+                for (TLRPC.TL_forumTopic result : serverResults) {
+                    if (result.id == topic.id) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) {
+                    serverResults.add(topic);
+                    added = true;
+                }
+            }
             serverOffset = next;
-            serverEnd = next == null || serverResults.size() >= count;
+            serverEnd = next == null || !added;
             update();
         });
     }
 
     private String getItemUsername(Item item) {
         final TLObject peer = getItemPeer(item);
-        if (peer instanceof TLRPC.User) return UserObject.getPublicUsername((TLRPC.User) peer);
-        if (peer instanceof TLRPC.Chat) return ChatObject.getPublicUsername((TLRPC.Chat) peer);
+        if (peer instanceof TLGen_User) return UserObject.getPublicUsername((TLGen_User) peer);
+        if (peer instanceof TLGen_Chat) return ChatObject.getPublicUsername((TLGen_Chat) peer);
         return null;
     }
 
@@ -1178,8 +1135,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         private String lastQuery;
 
         void update() {
-
-
             final boolean animated = TextUtils.equals(lastQuery, query) && progress > 0 && !items.isEmpty();
             lastQuery = query;
             final ArrayList<Item> old = new ArrayList<>(items);
@@ -1247,7 +1202,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                     return false;
                 }
             }).dispatchUpdatesTo(this);
-
             if (atTop) listView.scrollToPosition(0);
         }
 
@@ -1276,7 +1230,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         }
     }
 
-
     private final HashMap<Long, CharSequence> previews = new HashMap<>();
 
     private CharSequence getPreview(TLRPC.Message message, boolean withSender) {
@@ -1286,16 +1239,15 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         if (preview != null) return preview;
         final MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
         CharSequence text = messageObject.caption != null ? messageObject.caption : messageObject.messageText;
-
         text = text == null ? "" : text.toString().replace('\n', ' ');
         if (withSender && !messageObject.isOut()) {
             final long fromId = MessageObject.getFromChatId(message);
             String name = null;
             if (fromId > 0) {
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(fromId);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(fromId);
                 if (user != null) name = UserObject.getFirstName(user);
             } else if (fromId < 0 && fromId != dialogId) {
-                final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
+                final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-fromId);
                 if (chat != null) name = chat.title;
             }
             if (!TextUtils.isEmpty(name)) {
@@ -1377,7 +1329,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             } else if (topic == null) {
                 title = LocaleController.getString(R.string.TopicsPanelAllMessages);
                 if (saved) {
-
                     final AvatarDrawable avatarDrawable = new AvatarDrawable();
                     avatarDrawable.setAvatarType(AvatarDrawable.AVATAR_TYPE_SAVED);
                     avatarDrawable.setScaleSize(.38f);
@@ -1389,7 +1340,7 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                 }
                 final ArrayList<MessageObject> last = controller.dialogMessage.get(dialogId);
                 top = last != null && !last.isEmpty() ? last.get(0).messageOwner : null;
-                final TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+                final TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
                 if (dialog != null) unread = dialog.unread_count;
                 muted = controller.isDialogMuted(dialogId, 0);
                 pinned = false;
@@ -1406,8 +1357,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
                     avatarDrawable.setInfo(currentAccount, peer);
                     iconView.setRoundRadius(dp(10));
                     iconView.setForUserOrChat(peer, avatarDrawable);
-                    if (peer instanceof TLRPC.User) title = UserObject.getUserName((TLRPC.User) peer);
-                    else if (peer instanceof TLRPC.Chat) title = ((TLRPC.Chat) peer).title;
+                    if (peer instanceof TLGen_User) title = UserObject.getUserName((TLGen_User) peer);
+                    else if (peer instanceof TLGen_Chat) title = ((TLGen_Chat) peer).title;
                 } else if (topic.id == 1) {
                     iconView.setImageResource(R.drawable.msg_filled_general);
                     iconView.setColorFilter(new PorterDuffColorFilter(gray, PorterDuff.Mode.SRC_IN));
@@ -1431,7 +1382,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
             CharSequence shownTitle = title == null ? "" : title.toString().replace('\n', ' ');
             CharSequence preview = getPreview(top, !mono && !saved);
             if (!TextUtils.isEmpty(query)) {
-
                 if (titleMatches(item)) {
                     final CharSequence highlighted = AndroidUtilities.highlightText(shownTitle, query, resourcesProvider);
                     if (highlighted != null) shownTitle = highlighted;
@@ -1459,7 +1409,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
         @Override
         public void drawScrim(Canvas canvas, float progress) {
-
             paint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
             AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
             canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(16), dp(16), paint);
@@ -1468,7 +1417,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
 
         @Override
         public void setTranslationY(float translationY) {
-
             if ((getTranslationY() != 0) != (translationY != 0)) invalidate();
             super.setTranslationY(translationY);
         }
@@ -1476,7 +1424,6 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             if (getTranslationY() != 0) {
-
                 paint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                 canvas.drawRect(0, 0, getWidth(), getHeight(), paint);
             }

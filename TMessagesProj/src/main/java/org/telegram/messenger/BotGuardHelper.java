@@ -1,7 +1,7 @@
 package org.telegram.messenger;
 
 import org.telegram.messenger.support.LongSparseLongArray;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheetTabs;
 import org.telegram.ui.ActionBar.Theme;
@@ -31,7 +31,7 @@ public class BotGuardHelper extends BaseController {
             return;
         }
 
-        final TLRPC.User botUser = getMessagesController().getUser(guardBotId);
+        final TLGen_User botUser = getMessagesController().getUser(guardBotId);
 
         if (!confirmed) {
             if (SharedPrefsHelper.isWebViewConfirmShown(currentAccount, guardBotId) || getMessagesController().whitelistedBots.contains(guardBotId)) {
@@ -63,7 +63,7 @@ public class BotGuardHelper extends BaseController {
         webViewSheet.show();
     }
 
-    public void closeGuardBotWebApp(long dialogId, long queryId, TLRPC.JoinChatBotResult result) {
+    public void closeGuardBotWebApp(long dialogId, long queryId, TLGen_JoinChatBotResult result) {
         final long guardBotId = queryIdToBotId.get(queryId, 0);
 
         getNotificationCenter().postNotificationName(NotificationCenter.guardBotDecisionResult, new GuardBotDecisionResultNotification(dialogId, guardBotId, queryId, result));
@@ -82,17 +82,15 @@ public class BotGuardHelper extends BaseController {
         public final long dialogId;
         public final long guardBotId;
         public final long queryId;
-        public final TLRPC.JoinChatBotResult result;
+        public final TLGen_JoinChatBotResult result;
 
-        public GuardBotDecisionResultNotification(long dialogId, long guardBotId, long queryId, TLRPC.JoinChatBotResult result) {
+        public GuardBotDecisionResultNotification(long dialogId, long guardBotId, long queryId, TLGen_JoinChatBotResult result) {
             this.dialogId = dialogId;
             this.guardBotId = guardBotId;
             this.queryId = queryId;
             this.result = result;
         }
     }
-
-
 
     private static volatile BotGuardHelper[] Instance = new BotGuardHelper[UserConfig.MAX_ACCOUNT_COUNT];
     public static BotGuardHelper getInstance(final int num) {

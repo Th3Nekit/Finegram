@@ -9,13 +9,11 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.tl.TL_toncenter;
-import org.telegram.tgnet.tl.TL_wallet;
-
+import org.telegram.tlgen.*;
+import org.telegram.utils.json.SafeJson;
 
 public class GramWalletPolling {
     private static final long[] DELAYS_MS = {500, 1000, 3000, 5000, 10000};
-
     private static final long REQUEST_TIMEOUT_MS = 45_000;
     private static final long CHAIN_CHECK_FIRST_MS = 8_000;
     private static final long CHAIN_CHECK_EVERY_MS = 10_000;
@@ -33,12 +31,10 @@ public class GramWalletPolling {
     private int chainRequestId = -1;
 
     public interface IGramWalletPollingSubscriber {
-
-        boolean onTransactions(TL_wallet.walletTransactions result);
+        boolean onTransactions(TLGen_wallet_Transactions result);
     }
 
     public interface IGramWalletChainSubscriber {
-
         boolean onChainTransaction(String id, String txHash, boolean success);
     }
 
@@ -119,7 +115,7 @@ public class GramWalletPolling {
     private void requestChainTrace() {
         if (!running || chainRequestId >= 0) return;
         final int requestGeneration = ++chainGeneration;
-        final TL_toncenter.performApiRequest request = new TL_toncenter.performApiRequest();
+        final TLMethod_toncenter_performApiRequest request = new TLMethod_toncenter_performApiRequest();
         request.endpoint = "/api/v3/traces";
         request.query = "msg_hash=" + Uri.encode(messageHash) + "&include_actions=false";
         chainRequestId = connections().sendRequestTyped(request, AndroidUtilities::runOnUIThread, (response, error) -> {
@@ -128,7 +124,7 @@ public class GramWalletPolling {
             boolean handled = false;
             if (response != null && response.response != null) {
                 try {
-                    handled = onChainTrace(new JSONObject(response.response.data));
+                    handled = onChainTrace(SafeJson.parseObject(response.response.data));
                 } catch (Exception e) {
                     FileLog.e("[gram-wallet-polling] chain: bad traces response for msg_hash=" + messageHash, e);
                 }
@@ -143,7 +139,6 @@ public class GramWalletPolling {
         }, MessagesController.getInstance(currentAccount).webFileDatacenterId, 0);
     }
 
-
     private boolean onChainTrace(JSONObject response) {
         final JSONArray traces = response.optJSONArray("traces");
         final JSONObject trace = traces == null ? null : traces.optJSONObject(0);
@@ -157,7 +152,6 @@ public class GramWalletPolling {
                 && (info == null || info.optInt("pending_messages", 0) == 0);
         final JSONObject transactions = trace.optJSONObject("transactions");
         final JSONArray order = trace.optJSONArray("transactions_order");
-
         JSONObject own = null;
         if (transactions != null && order != null) {
             for (int i = 0; i < order.length() && own == null; ++i) {
@@ -192,7 +186,7 @@ public class GramWalletPolling {
     private void requestTransactions() {
         if (!running) return;
         final int requestGeneration = ++generation;
-        final TL_wallet.getTransactionsByMsgHash request = new TL_wallet.getTransactionsByMsgHash();
+        final TLMethod_wallet_getTransactionsByMsgHash request = new TLMethod_wallet_getTransactionsByMsgHash();
         request.msg_hash.add(messageHash);
         AndroidUtilities.runOnUIThread(timeout, REQUEST_TIMEOUT_MS);
         requestId = connections().sendRequestTyped(request, AndroidUtilities::runOnUIThread, (result, error) -> {
@@ -205,7 +199,6 @@ public class GramWalletPolling {
             if (error == null && result != null && subscriber.onTransactions(result)) {
                 stop();
             } else if (running && generation == requestGeneration) {
-
                 schedule();
             }
         });

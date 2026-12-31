@@ -47,6 +47,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -143,7 +144,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
     private boolean showServerErrorText;
     private long dialogId;
 
-    private boolean isStoryShownToUser(TL_stories.StoryView view) {
+    private boolean isStoryShownToUser(TLGen_StoryView view) {
         if (view == null) {
             return true;
         }
@@ -156,7 +157,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
             return false;
         }
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(view.user_id);
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(view.user_id);
 
         if (storyItem != null) {
             if (storyItem.storyItem != null) {
@@ -175,7 +176,6 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
     public SelfStoryViewsPage(StoryViewer storyViewer, @NonNull Context context, FiltersState sharedFilterState, Utilities.Callback<SelfStoryViewsPage> onSharedStateChanged) {
         super(context);
         this.sharedFilterState = sharedFilterState;
-
         this.onSharedStateChanged = onSharedStateChanged;
         this.resourcesProvider = storyViewer.resourcesProvider;
         this.storyViewer = storyViewer;
@@ -240,10 +240,10 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                 return;
             }
             Item item = listAdapter.items.get(position);
-            if (item.view instanceof TL_stories.TL_storyView) {
+            if (item.view instanceof TLGen_StoryView_storyView) {
                 storyViewer.presentFragment(ProfileActivity.of(item.view.user_id));
-            } else if (item.view instanceof TL_stories.TL_storyViewPublicRepost) {
-                storyViewer.fragment.createOverlayStoryViewer().open(getContext(), ((TL_stories.TL_storyViewPublicRepost) item.view).story, StoriesListPlaceProvider.of(recyclerListView));
+            } else if (item.view instanceof TLGen_StoryView_storyViewPublicRepost) {
+                storyViewer.fragment.createOverlayStoryViewer().open(getContext(), ((TLGen_StoryView_storyViewPublicRepost) item.view).story, StoriesListPlaceProvider.of(recyclerListView));
             } else if (item.reaction instanceof TL_stories.TL_storyReaction) {
                 storyViewer.presentFragment(ProfileActivity.of(DialogObject.getPeerDialogId(item.reaction.peer_id)));
             } else if (item.reaction instanceof TL_stories.TL_storyReactionPublicRepost) {
@@ -282,7 +282,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                     currentRepostsList = null;
                     storyViewer.fragment.createOverlayStoryViewer().open(getContext(), ((TL_stories.TL_storyReactionPublicRepost) item.reaction).story, StoriesListPlaceProvider.of(recyclerListView));
                 }
-            } else if (item.reaction instanceof TL_stories.TL_storyReactionPublicForward || item.view instanceof TL_stories.TL_storyViewPublicForward) {
+            } else if (item.reaction instanceof TL_stories.TL_storyReactionPublicForward || item.view instanceof TLGen_StoryView_storyViewPublicForward) {
                 TLRPC.Message message;
                 if (item.reaction instanceof TL_stories.TL_storyReactionPublicForward) {
                     message = item.reaction.message;
@@ -311,14 +311,14 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                 if (storyViewer == null || storyViewer.containerView == null) {
                     return false;
                 }
-                TL_stories.StoryView viewUser = listAdapter.items.get(position).view;
+                TLGen_StoryView viewUser = listAdapter.items.get(position).view;
                 if (viewUser == null) {
                     return false;
                 }
 
                 MessagesController messagesController = MessagesController.getInstance(currentAccount);
 
-                TLRPC.User user = messagesController.getUser(viewUser.user_id);
+                TLGen_User user = messagesController.getUser(viewUser.user_id);
                 if (user == null) {
                     return false;
                 }
@@ -357,7 +357,6 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                                     .show();
                             cell.animateAlpha(isStoryShownToUser(viewUser) ? 1 : 0.5f, true);
                         }).makeMultiline(false).cutTextInFancyHalf()
-
                         .addIf(!isContact && !isBlocked && !isSelf, R.drawable.msg_user_remove, LocaleController.getString(R.string.BlockUser), true, () -> {
                             messagesController.blockPeer(user.id);
                             BulletinFactory.of(SelfStoryViewsPage.this, resourcesProvider).createBanBulletin(true).show();
@@ -370,7 +369,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                             cell.animateAlpha(isStoryShownToUser(viewUser) ? 1 : 0.5f, true);
                         })
                         .addIf(isContact && !isSelf, R.drawable.msg_user_remove, LocaleController.getString(R.string.StoryDeleteContact), true, () -> {
-                            ArrayList<TLRPC.User> users = new ArrayList<>();
+                            ArrayList<TLGen_User> users = new ArrayList<>();
                             users.add(user);
                             ContactsController.getInstance(currentAccount).deleteContact(users, false);
                             BulletinFactory.of(SelfStoryViewsPage.this, resourcesProvider)
@@ -382,10 +381,10 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                 boolean shownCustomEmoji = false;
                 if (viewUser.reaction instanceof TLRPC.TL_reactionCustomEmoji) {
                     TLRPC.TL_reactionCustomEmoji customEmoji = (TLRPC.TL_reactionCustomEmoji) viewUser.reaction;
-                    TLRPC.InputStickerSet inputStickerSet = AnimatedEmojiDrawable.getDocumentFetcher(currentAccount).findStickerSet(customEmoji.document_id);
+                    TLGen_InputStickerSet inputStickerSet = AnimatedEmojiDrawable.getDocumentFetcher(currentAccount).findStickerSet(customEmoji.document_id);
                     if (inputStickerSet != null) {
                         itemOptions.addGap();
-                        ArrayList<TLRPC.InputStickerSet> arr = new ArrayList<TLRPC.InputStickerSet>();
+                        ArrayList<TLGen_InputStickerSet> arr = new ArrayList<TLGen_InputStickerSet>();
                         arr.add(inputStickerSet);
                         MessageContainsEmojiButton button = new MessageContainsEmojiButton(currentAccount, getContext(), resourcesProvider, arr, MessageContainsEmojiButton.SINGLE_REACTION_TYPE);
                         button.setOnClickListener(v -> {
@@ -452,7 +451,6 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                     isSearchDebounce = false;
                     state.searchQuery = text.toLowerCase();
                     reload();
-
                 };
                 if (!TextUtils.isEmpty(text)) {
                     AndroidUtilities.runOnUIThread(runnable, 300);
@@ -710,7 +708,6 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
     }
 
     public void onDataRecieved(ViewsModel model) {
-
             int oldCount = listAdapter.getItemCount();
             if (TextUtils.isEmpty(state.searchQuery) && !state.contactsOnly) {
                 updateViewsVisibility();
@@ -719,7 +716,6 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
             recyclerItemsEnterAnimator.showItemsAnimated(oldCount - 1);
             checkLoadMore();
             appendNewRepostsToList(model);
-
     }
 
     public boolean scrollToRepostCell(long dialogId, int storyId) {
@@ -785,7 +781,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.storiesUpdated) {
             if (storyItem.uploadingStory != null) {
-                TL_stories.PeerStories stories = MessagesController.getInstance(currentAccount).storiesController.getStories(UserConfig.getInstance(currentAccount).clientUserId);
+                TLGen_PeerStories stories = MessagesController.getInstance(currentAccount).storiesController.getStories(UserConfig.getInstance(currentAccount).clientUserId);
                 if (stories != null) {
                     for (int i = 0; i < stories.stories.size(); i++) {
                         TL_stories.StoryItem storyItem = stories.stories.get(i);
@@ -813,7 +809,6 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
     }
 
     protected void updateSharedState() {
-
     }
 
     public void setShadowDrawable(Drawable shadowDrawable) {
@@ -991,14 +986,14 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                 final Item item = items.get(position);
                 ReactedUserHolderView view = (ReactedUserHolderView) holder.itemView;
 
-                TLRPC.Peer peer = null;
+                TLGen_Peer peer = null;
                 if (item.view != null) {
-                    if (item.view instanceof TL_stories.TL_storyViewPublicRepost) {
+                    if (item.view instanceof TLGen_StoryView_storyViewPublicRepost) {
                         peer = item.view.peer_id;
-                    } else if (item.view instanceof TL_stories.TL_storyViewPublicForward && item.view.message != null) {
+                    } else if (item.view instanceof TLGen_StoryView_storyViewPublicForward && item.view.message != null) {
                         peer = item.view.message.peer_id;
                     } else {
-                        peer = new TLRPC.TL_peerUser();
+                        peer = new TLGen_Peer_peerUser();
                         peer.user_id = item.view.user_id;
                     }
                 } else if (item.reaction != null) {
@@ -1008,8 +1003,8 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                     }
                 }
                 long did = DialogObject.getPeerDialogId(peer);
-                TLRPC.User user = null;
-                TLRPC.Chat chat = null;
+                TLGen_User user = null;
+                TLGen_Chat chat = null;
                 if (did >= 0) {
                     user = MessagesController.getInstance(currentAccount).getUser(did);
                 } else {
@@ -1025,9 +1020,9 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                             like = true;
                         }
                     }
-                    if (item.view instanceof TL_stories.TL_storyViewPublicRepost) {
+                    if (item.view instanceof TLGen_StoryView_storyViewPublicRepost) {
                         view.setUserReaction(user, null, null, like, 0, item.view.story, false, true, animated);
-                    } else if (item.view instanceof TL_stories.TL_storyViewPublicForward) {
+                    } else if (item.view instanceof TLGen_StoryView_storyViewPublicForward) {
                         view.setUserReaction(user, null, null, like, item.view.message != null ? item.view.message.date : 0, storyItem == null ? null : storyItem.storyItem, true, true, animated);
                     } else {
                         view.setUserReaction(user, null, like ? null : item.view.reaction, like, item.view.date, null, false, true, animated);
@@ -1134,7 +1129,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
 
     private static class Item {
         final int viewType;
-        final TL_stories.StoryView view;
+        final TLGen_StoryView view;
         final TL_stories.StoryReaction reaction;
 
         private Item(int viewType) {
@@ -1143,7 +1138,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
             this.reaction = null;
         }
 
-        private Item(int viewType, TL_stories.StoryView view) {
+        private Item(int viewType, TLGen_StoryView view) {
             this.viewType = viewType;
             this.view = view;
             this.reaction = null;
@@ -1164,8 +1159,8 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
         int currentAccount;
         boolean loading;
         public final boolean isChannel;
-        ArrayList<TL_stories.StoryView> views = new ArrayList<>();
-        ArrayList<TL_stories.StoryView> originalViews = new ArrayList<>();
+        ArrayList<TLGen_StoryView> views = new ArrayList<>();
+        ArrayList<TLGen_StoryView> originalViews = new ArrayList<>();
         ArrayList<TL_stories.StoryReaction> reactions = new ArrayList<>();
         boolean isExpiredViews;
         boolean showReactionOnly;
@@ -1205,7 +1200,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                         if (MessagesController.getInstance(currentAccount).getUser(uid) == null) {
                             continue;
                         }
-                        TL_stories.TL_storyView storyView = new TL_stories.TL_storyView();
+                        TLGen_StoryView_storyView storyView = new TLGen_StoryView_storyView();
                         storyView.user_id = uid;
                         storyView.date = 0;
                         views.add(storyView);
@@ -1219,17 +1214,12 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                 return;
             }
             if (isChannel) {
-                TL_stories.TL_getStoryReactionsList req = new TL_stories.TL_getStoryReactionsList();
+                TLMethod_stories_getStoryReactionsList req = new TLMethod_stories_getStoryReactionsList();
                 req.forwards_first = state.sortByReactions;
                 req.id = storyItem.id;
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.limit = (initial || reactions.size() < 20) ? 20 : 100;
                 req.offset = offset;
-                if (req.offset == null) {
-                    req.offset = "";
-                } else {
-                    req.flags |= 2;
-                }
 
                 loading = true;
                 int[] localReqId = new int[1];
@@ -1242,7 +1232,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                     loading = false;
                     reqId = -1;
                     if (response != null) {
-                        TL_stories.TL_storyReactionsList res = (TL_stories.TL_storyReactionsList) response;
+                        TLGen_stories_StoryReactionsList res = (TLGen_stories_StoryReactionsList) response;
                         MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                         MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                         MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, false);
@@ -1254,7 +1244,6 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                             reactions.clear();
                             originalViews.clear();
                         }
-
                             reactions.addAll(res.reactions);
 
                         if (!res.reactions.isEmpty()) {
@@ -1268,7 +1257,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                         }
 
                         if (storyItem.views == null) {
-                            storyItem.views = new TL_stories.TL_storyViews();
+                            storyItem.views = new TLGen_StoryViews_storyViews();
                         }
                         boolean counterUpdated = totalCount != res.count;
                         totalCount = res.count;
@@ -1291,17 +1280,15 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                     }
                 }));
             } else {
-                TL_stories.TL_stories_getStoryViewsList req = new TL_stories.TL_stories_getStoryViewsList();
+                TLMethod_stories_getStoryViewsList req = new TLMethod_stories_getStoryViewsList();
                 req.id = storyItem.id;
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 if (useLocalFilters) {
-                    req.q = "";
                     req.just_contacts = false;
                     req.reactions_first = true;
                 } else {
-                    req.q = state.searchQuery;
-                    if (!TextUtils.isEmpty(req.q)) {
-                        req.flags |= 2;
+                    if (!TextUtils.isEmpty(state.searchQuery)) {
+                        req.q = state.searchQuery;
                     }
                     req.just_contacts = state.contactsOnly;
                     req.reactions_first = state.sortByReactions;
@@ -1323,7 +1310,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                     loading = false;
                     reqId = -1;
                     if (response != null) {
-                        TL_stories.StoryViewsList res = (TL_stories.StoryViewsList) response;
+                        TLGen_stories_StoryViewsList res = (TLGen_stories_StoryViewsList) response;
                         MessagesController.getInstance(currentAccount).getStoriesController().applyStoryViewsBlocked(res);
                         MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                         MessagesController.getInstance(currentAccount).putChats(res.chats, false);
@@ -1354,7 +1341,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                         }
 
                         if (storyItem.views == null) {
-                            storyItem.views = new TL_stories.TL_storyViews();
+                            storyItem.views = new TLGen_StoryViews_storyViews();
                         }
                         boolean counterUpdated = false;
                         if (res.count > storyItem.views.views_count) {
@@ -1407,7 +1394,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                     search4 = " " + search2;
                 }
                 for (int i = 0; i < originalViews.size(); i++) {
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(originalViews.get(i).user_id);
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(originalViews.get(i).user_id);
                     boolean canAdd = true;
                     if (state.contactsOnly && (user == null || !user.contact)) {
                         canAdd = false;

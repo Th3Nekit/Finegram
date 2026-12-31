@@ -69,6 +69,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -195,7 +196,6 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
         listView.setFastScrollEnabled(RecyclerListView.FastScroll.DATE_TYPE);
         listView.setFastScrollVisible(true);
         listView.getFastScroll().setAlpha(0f);
-
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
@@ -593,7 +593,6 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
 
         galleryAlbums.update(GalleryStore.peek() != null ? GalleryStore.peek().snapshot() : null, entry -> false);
         if (startAlbum != null && startAlbum != draftsAlbum) {
-
             startAlbum = galleryAlbums.findMedia(startAlbum);
         }
         updateAlbumsDropDown();
@@ -641,7 +640,6 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
             return new ArrayList<>();
         }
         if (album.album != null) {
-
             if (!onlyPhotos) {
                 return album.photos;
             }
@@ -841,7 +839,6 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
 
     public MediaController.AlbumEntry selectedAlbum;
     public List<MediaController.PhotoEntry> photos;
-
     private final GalleryAlbums galleryAlbums = new GalleryAlbums();
     private final GalleryStore.Listener galleryListener = GalleryStore.weakListener(this, GalleryListView::onGalleryUpdate);
     private ArrayList<MediaController.AlbumEntry> dropDownAlbums;
@@ -1353,8 +1350,6 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
             } else if (photoEntry.isVideo && !photoEntry.isLivePhoto()) {
                 return MediaStore.Video.Thumbnails.getThumbnail(getContext().getContentResolver(), photoEntry.imageId, MediaStore.Video.Thumbnails.MINI_KIND, options);
             } else {
-
-
                 return MediaStore.Images.Thumbnails.getThumbnail(getContext().getContentResolver(), photoEntry.imageId, MediaStore.Video.Thumbnails.MINI_KIND, options);
             }
         }
@@ -1721,10 +1716,8 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
             final int totalItemsHeight = rowsCount * itemHeight;
             final int viewHeight = AndroidUtilities.displaySize.y - listView.getPaddingTop() - listView.getPaddingBottom();
             final int top = AndroidUtilities.lerp(0, Math.max(0, totalItemsHeight - viewHeight), progress);
-
             final float topRow = top / (float) totalItemsHeight * rowsCount;
             final int topRowInt = Math.round(topRow);
-
 
             position[0] = 2 + Math.max(0, topRowInt * layoutManager.getSpanCount());
             position[1] = listView.getPaddingTop() + (int) ((topRow - topRowInt) * itemHeight);
@@ -1773,7 +1766,6 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
     protected void onAttachedToWindow() {
         final GalleryStore store = GalleryStore.getInstance();
         store.addListener(galleryListener);
-
         if (store.snapshot() != null) {
             onGalleryUpdate(this, store.snapshot(), new int[0]);
         }
@@ -1813,7 +1805,6 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
             view.selectedAlbum = same != null ? same : view.galleryAlbums.allMedia;
         }
         view.photos = view.getPhotoEntries(view.selectedAlbum);
-
         for (int i = view.selectedPhotos.size() - 1; i >= 0; i--) {
             final Object o = view.selectedPhotos.get(i);
             if (o instanceof MediaController.PhotoEntry && view.galleryAlbums.pool.itemOf((MediaController.PhotoEntry) o) == null) {
@@ -1862,7 +1853,7 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
         public String query;
         private String lastOffset;
 
-        private TLRPC.User bot;
+        private TLGen_User bot;
         private boolean triedResolvingBot;
 
         @NonNull
@@ -1889,8 +1880,8 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                 TLRPC.Photo photo = (TLRPC.Photo) obj;
                 TLRPC.PhotoSize photoSize = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 320);
                 imageView.setImage(ImageLocation.getForPhoto(photoSize, photo), "200_200", loadingDrawable, null);
-            } else if (obj instanceof TLRPC.BotInlineResult) {
-                TLRPC.BotInlineResult res = (TLRPC.BotInlineResult) obj;
+            } else if (obj instanceof TLGen_BotInlineResult) {
+                TLGen_BotInlineResult res = (TLGen_BotInlineResult) obj;
                 if (res.thumb != null) {
                     ImageLocation location = ImageLocation.getForPath(res.thumb.url);
                     imageView.setImage(location, "200_200", loadingDrawable, res);
@@ -1947,18 +1938,18 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
             final String botUsername = type == SEARCH_TYPE_GIFS ? messagesController.gifSearchBot : messagesController.imageSearchBot;
             if (bot == null) {
                 TLObject c = messagesController.getUserOrChat(botUsername);
-                if (c instanceof TLRPC.User) {
-                    bot = (TLRPC.User) c;
+                if (c instanceof TLGen_User) {
+                    bot = (TLGen_User) c;
                 }
             }
             if (bot == null && !triedResolvingBot) {
-                TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                 req.username = botUsername;
                 currentReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     triedResolvingBot = true;
                     loading = false;
-                    if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                        TLRPC.TL_contacts_resolvedPeer response = (TLRPC.TL_contacts_resolvedPeer) res;
+                    if (res instanceof TLGen_contacts_ResolvedPeer) {
+                        TLGen_contacts_ResolvedPeer response = (TLGen_contacts_ResolvedPeer) res;
                         messagesController.putUsers(response.users, false);
                         messagesController.putChats(response.chats, false);
                         MessagesStorage.getInstance(currentAccount).putUsersAndChats(response.users, response.chats, true, true);
@@ -1971,15 +1962,15 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                 return;
             }
 
-            TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+            TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
             req.bot = messagesController.getInputUser(bot);
             req.query = query == null ? "" : query;
-            req.peer = new TLRPC.TL_inputPeerEmpty();
+            req.peer = new TLGen_InputPeer_inputPeerEmpty();
             req.offset = lastOffset == null ? "" : lastOffset;
             final boolean emptyOffset = TextUtils.isEmpty(req.offset);
             currentReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.messages_BotResults) {
-                    TLRPC.messages_BotResults response = (TLRPC.messages_BotResults) res;
+                if (res instanceof TLGen_messages_BotResults) {
+                    TLGen_messages_BotResults response = (TLGen_messages_BotResults) res;
                     lastOffset = response.next_offset;
 
                     if (emptyOffset) {
@@ -1987,7 +1978,7 @@ public class GalleryListView extends FrameLayout implements NotificationCenter.N
                     }
 
                     for (int i = 0; i < response.results.size(); ++i) {
-                        TLRPC.BotInlineResult result = response.results.get(i);
+                        TLGen_BotInlineResult result = response.results.get(i);
                         if (result.document != null) {
                             results.add(result.document);
                         } else if (result.photo != null) {

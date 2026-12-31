@@ -22,7 +22,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.CombinedDrawable;
@@ -93,7 +93,7 @@ public class GroupColorActivity extends ChannelColorActivity {
         packEmojiHintRow = rowsCount++;
         statusEmojiRow = rowsCount++;
         statusHintRow = rowsCount++;
-        TLRPC.ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
+        TLGen_ChatFull chatFull = getMessagesController().getChatFull(-dialogId);
         if (chatFull != null && chatFull.can_set_stickers) {
             packStickerRow = rowsCount++;
             packStickerHintRow = rowsCount++;
@@ -297,7 +297,6 @@ public class GroupColorActivity extends ChannelColorActivity {
         if (listView != null) {
             listView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         }
-
         if (buttonContainer != null && buttonContainer.getBackground() instanceof CombinedDrawable) {
             final Drawable background = ((CombinedDrawable) buttonContainer.getBackground()).getBackgroundDrawable();
             if (background instanceof ColorDrawable) {
@@ -336,7 +335,7 @@ public class GroupColorActivity extends ChannelColorActivity {
     public void didReceivedNotification(int id, int account, Object... args) {
         super.didReceivedNotification(id, account, args);
         if (id == NotificationCenter.chatInfoDidLoad) {
-            TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id == -dialogId) {
                 updateProfilePreview(true);
             }

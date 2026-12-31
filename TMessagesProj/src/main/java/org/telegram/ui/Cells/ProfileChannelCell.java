@@ -30,6 +30,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -207,11 +208,11 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
     }
 
     private boolean set = false;
-    public void set(TLRPC.Chat channel, ArrayList<MessageObject> messageObjects) {
+    public void set(TLGen_Chat channel, ArrayList<MessageObject> messageObjects) {
         set(channel, messageObjects, false);
     }
 
-    public void set(TLRPC.Chat channel, ArrayList<MessageObject> messageObjects, boolean failed) {
+    public void set(TLGen_Chat channel, ArrayList<MessageObject> messageObjects, boolean failed) {
         final boolean animated = set;
         final boolean subscribersShown = channel == null || channel.participants_count > 0;
         subscribersView.cancelAnimation();
@@ -289,7 +290,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
         public long channel_id;
         public int message_id;
 
-        public void fetch(TLRPC.UserFull userInfo) {
+        public void fetch(TLGen_UserFull userInfo) {
             if (userInfo == null || (userInfo.flags2 & 64) == 0) {
                 searchId++;
                 loaded = true;
@@ -319,8 +320,8 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
             MessagesStorage storage = MessagesStorage.getInstance(currentAccount);
             storage.getStorageQueue().postRunnable(() -> {
                 ArrayList<TLRPC.Message> messages = new ArrayList<>();
-                ArrayList<TLRPC.User> users = new ArrayList<>();
-                ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+                ArrayList<TLGen_User> users = new ArrayList<>();
+                ArrayList<TLGen_Chat> chats = new ArrayList<>();
                 SQLiteCursor cursor = null;
                 try {
                     if (message_id <= 0) {
@@ -382,16 +383,16 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
                         }
                     }
 
-                    final TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                    final TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
                     req.channel = MessagesController.getInstance(currentAccount).getInputChannel(channel_id);
                     for (int i = 10; i >= 0; --i) {
                         final int id = message_id - i;
                         if (id >= 0)
-                            req.id.add(id);
+                            req.id.add(MessagesController.getInputMessage(id));
                     }
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
-                        if (response instanceof TLRPC.messages_Messages) {
-                            final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        if (response instanceof TLGen_messages_Messages) {
+                            final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                             MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                             MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                             storage.putUsersAndChats(res.users, res.chats, true, true);

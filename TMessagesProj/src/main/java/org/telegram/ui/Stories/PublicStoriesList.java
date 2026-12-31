@@ -30,6 +30,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -97,8 +98,6 @@ public class PublicStoriesList extends FrameLayout {
 
         addView(topView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.FILL_HORIZONTAL | Gravity.TOP));
 
-
-
         sharedMediaLayout = new SharedMediaLayout(context, 0, new SharedMediaLayout.SharedMediaPreloader(null), 0, null, null, null, SharedMediaLayout.TAB_STORIES, 0, fragment, new SharedMediaLayout.Delegate() {
             @Override
             public void scrollToSharedMedia() {
@@ -111,7 +110,7 @@ public class PublicStoriesList extends FrameLayout {
             }
 
             @Override
-            public TLRPC.Chat getCurrentChat() {
+            public TLGen_Chat getCurrentChat() {
                 return null;
             }
 
@@ -273,6 +272,5 @@ public class PublicStoriesList extends FrameLayout {
             textTitleView.setText("View posts with " + hashtag);
         }
     }
-
 
 }

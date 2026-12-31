@@ -68,8 +68,8 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.Vector;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -158,7 +158,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     public View createView(Context context) {
         titles[0] = com.th3nekit.finegram.core.ui.FGTitles.appName();
 
-
         actionBar.setAddToContainer(false);
 
         ScrollView scrollView = new ScrollView(context);
@@ -201,7 +200,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             }
         };
         scrollView.addView(frameContainerView, LayoutHelper.createScroll(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
-
 
         darkThemeDrawable = new RLottieDrawable(R.raw.sun, dp(28), dp(28), true, null);
         darkThemeDrawable.setPlayInDirectionOfCustomEndFrame(true);
@@ -504,7 +502,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         if (englishInfo == null || systemInfo == null || englishInfo == systemInfo) {
             return;
         }
-        TLRPC.TL_langpack_getStrings req = new TLRPC.TL_langpack_getStrings();
+        TLMethod_langpack_getStrings req = new TLMethod_langpack_getStrings();
+        req.lang_pack = "android";
         if (systemInfo != currentLocaleInfo) {
             req.lang_code = systemInfo.getLangCode();
             localeInfo = systemInfo;
@@ -520,8 +519,8 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 if (vector.objects.isEmpty()) {
                     return;
                 }
-                final TLRPC.LangPackString string = (TLRPC.LangPackString) vector.objects.get(0);
-                if (string instanceof TLRPC.TL_langPackString) {
+                final TLGen_LangPackString string = (TLGen_LangPackString) vector.objects.get(0);
+                if (string instanceof TLGen_LangPackString_langPackString) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (!destroyed) {
                             switchLanguageTextView.setText(string.value);
@@ -999,7 +998,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         }
     };
 
-
     private int lastButtonColor1, lastButtonColor2, lastLogoColor, lastDarkThemeColor;
 
     @Override
@@ -1015,7 +1013,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 lastButtonColor2 = buttonColor2;
                 startMessagingButtonBackground.setColors(new int[]{buttonColor1, buttonColor2});
             }
-
             fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
             if (switchLanguageTextView != null) {
                 switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
@@ -1046,7 +1043,6 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 }
             }
             if (eglThread != null && glTexturesColor != Theme.getColor(Theme.key_windowBackgroundWhite)) {
-
                 AndroidUtilities.cancelRunOnUIThread(reloadGlTexturesRunnable);
                 AndroidUtilities.runOnUIThread(reloadGlTexturesRunnable, 100);
             }

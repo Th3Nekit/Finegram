@@ -23,7 +23,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -168,8 +168,8 @@ public final class FGOwedReplyTracker {
     public static State evaluate(int account, long dialogId, MessageObject fallbackMessage) {
         if (!isEnabled() || dialogId <= 0 || !DialogObject.isUserDialog(dialogId)) return null;
         MessagesController mc = MessagesController.getInstance(account);
-        TLRPC.Dialog dialog = mc.dialogs_dict.get(dialogId);
-        TLRPC.User user = mc.getUser(dialogId);
+        TLGen_Dialog dialog = mc.dialogs_dict.get(dialogId);
+        TLGen_User user = mc.getUser(dialogId);
         if (dialog == null || user == null) return null;
         MessageObject latest = fallbackMessage != null && fallbackMessage.messageOwner != null && fallbackMessage.messageOwner.action == null ? fallbackMessage : null;
         java.util.ArrayList<MessageObject> recent = mc.dialogMessage != null ? mc.dialogMessage.get(dialogId) : null;
@@ -196,7 +196,7 @@ public final class FGOwedReplyTracker {
         return cid > curId;
     }
 
-    public static State evaluate(int account, TLRPC.Dialog dialog, MessageObject topMessage, TLRPC.User user) {
+    public static State evaluate(int account, TLGen_Dialog dialog, MessageObject topMessage, TLGen_User user) {
         if (!isEnabled() || dialog == null || topMessage == null || user == null) return null;
         long dialogId = dialog.id;
         if (dialogId <= 0 || !DialogObject.isUserDialog(dialogId)) return null;

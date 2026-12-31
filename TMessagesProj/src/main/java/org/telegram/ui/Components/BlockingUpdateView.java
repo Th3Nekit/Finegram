@@ -36,6 +36,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.voip.CellFlickerDrawable;
@@ -55,7 +56,7 @@ public class BlockingUpdateView extends FrameLayout implements NotificationCente
 
     private AnimatorSet progressAnimation;
 
-    private TLRPC.TL_help_appUpdate appUpdate;
+    private TLGen_help_AppUpdate_appUpdate appUpdate;
     private String fileName;
     private int accountNum;
     private int pressCount;
@@ -145,14 +146,14 @@ public class BlockingUpdateView extends FrameLayout implements NotificationCente
         acceptButton.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
         addView(acceptButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 46, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 0, 0, 0, 45));
         acceptButton.setOnClickListener(view1 -> {
-            if (appUpdate.document instanceof TLRPC.TL_document) {
-                if (!ApplicationLoader.applicationLoaderInstance.openApkInstall((Activity) getContext(), appUpdate.document)) {
-                    FileLoader.getInstance(accountNum).loadFile(appUpdate.document, "update", FileLoader.PRIORITY_HIGH, 1);
-                    showProgress(true);
+                if (appUpdate.document instanceof TLRPC.TL_document) {
+                    if (!ApplicationLoader.applicationLoaderInstance.openApkInstall((Activity) getContext(), appUpdate.document)) {
+                        FileLoader.getInstance(accountNum).loadFile(appUpdate.document, "update", FileLoader.PRIORITY_HIGH, 1);
+                        showProgress(true);
+                    }
+                } else if (appUpdate.url != null) {
+                    Browser.openUrl(getContext(), appUpdate.url);
                 }
-            } else if (appUpdate.url != null) {
-                Browser.openUrl(getContext(), appUpdate.url);
-            }
         });
 
         acceptTextView = new TextView(context);
@@ -276,7 +277,7 @@ public class BlockingUpdateView extends FrameLayout implements NotificationCente
         progressAnimation.start();
     }
 
-    public void show(int account, TLRPC.TL_help_appUpdate update, boolean check) {
+    public void show(int account, TLGen_help_AppUpdate_appUpdate update, boolean check) {
         pressCount = 0;
         appUpdate = update;
         accountNum = account;
@@ -301,7 +302,7 @@ public class BlockingUpdateView extends FrameLayout implements NotificationCente
         if (check ) {
             UpdateHelper.getInstance().checkNewVersionAvailable( (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (response != null) {
-                    
+
                     if (!response.can_not_skip) {
                         setVisibility(GONE);
                         SharedConfig.pendingAppUpdate = null;

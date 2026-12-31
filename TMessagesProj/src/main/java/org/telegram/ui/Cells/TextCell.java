@@ -13,6 +13,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.Animator;
 import android.animation.ObjectAnimator;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -70,6 +71,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     public int leftPadding;
     private boolean needDivider;
     public int offsetFromImage = 71;
+    private boolean valueImageAlignedToValue;
     public int heightDp = 50;
     public int imageLeft = 21;
     private boolean inDialogs;
@@ -218,7 +220,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         } else {
             valueTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
             valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueWidth = Math.max(valueTextView.width(), valueSpoilersTextView.getTextWidth());
+            valueWidth = Math.max(
+                valueTextView.getVisibility() == VISIBLE ? valueTextView.width() : 0,
+                valueSpoilersTextView.getVisibility() == VISIBLE ? valueSpoilersTextView.getTextWidth() : 0
+            );
 
             int titleReserve = dp((imageView.getVisibility() == VISIBLE ? offsetFromImage : 0) + leftPadding + 13)
                     + (valueWidth > 0 ? dp(12) : 0);
@@ -308,7 +313,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
         if (valueImageView.getVisibility() == VISIBLE) {
             viewTop = (height - valueImageView.getMeasuredHeight()) / 2 + dp(1);
-            viewLeft = LocaleController.isRTL ? dp(23) : width - valueImageView.getMeasuredWidth() - dp(23);
+            final int valueImageInset = valueImageAlignedToValue ? dp(leftPadding - 6) : dp(23);
+            viewLeft = LocaleController.isRTL ? valueImageInset : width - valueImageView.getMeasuredWidth() - valueImageInset;
             valueImageView.layout(viewLeft, viewTop, viewLeft + valueImageView.getMeasuredWidth(), viewTop + valueImageView.getMeasuredHeight());
         }
         if (checkBox != null && checkBox.getVisibility() == VISIBLE) {
@@ -322,7 +328,6 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         textKeyColors = false;
         textView.setTextColor(color);
     }
-
 
     private boolean textKeyColors, iconKeyColors;
 
@@ -370,11 +375,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         applyColorKeys();
     }
 
-
     @Override
     public void updateColors() {
         if (!textKeyColors && !iconKeyColors) {
-
             try {
                 final int subtitle = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
                 final int value = Theme.getColor(Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
@@ -689,7 +692,6 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
         colorTop = MonetHelper.getSettingsIconBackgroundColor(colorTop);
         colorBottom = MonetHelper.getSettingsIconBackgroundColor(colorBottom);
-
         offsetFromImage = getOffsetFromImage(true);
         imageView.setVisibility(VISIBLE);
         imageView.setPadding(dp(2), dp(2), dp(2), dp(2));
@@ -736,9 +738,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             checkBox.setChecked(checked, false);
         }
         if (resId != 0) {
-            imageView.setVisibility(VISIBLE);
-            imageView.setPadding(0, dp(7), 0, 0);
-            imageView.setImageResource(resId);
+        imageView.setVisibility(VISIBLE);
+        imageView.setPadding(0, dp(7), 0, 0);
+        imageView.setImageResource(resId);
         } else {
             imageView.setVisibility(GONE);
         }
@@ -768,6 +770,13 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
+        }
+    }
+
+    public void setValueImageAlignedToValue(boolean value) {
+        if (valueImageAlignedToValue != value) {
+            valueImageAlignedToValue = value;
+            requestLayout();
         }
     }
 
@@ -1011,7 +1020,6 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
                 paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 paint.setColor(Theme.getColor(Theme.key_dialogSearchBackground, resourcesProvider));
             }
-
             if (incrementLoadingProgress) {
                 loadingProgress += 16 / 1000f;
                 if (loadingProgress > 1f) {

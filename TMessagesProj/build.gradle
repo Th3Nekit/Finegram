@@ -4,6 +4,7 @@ import java.time.format.DateTimeFormatter
 apply plugin: 'com.android.library'
 apply plugin: 'com.chaquo.python'
 apply plugin: 'org.telegram.build-plugin'
+apply plugin: 'org.telegram.tl-methods'
 apply plugin: 'idea'
 
 idea {
@@ -24,7 +25,6 @@ idea {
             file('jni/third_party/sframe'),
             file('jni/third_party/xiph'),
             file('jni/third_party/libprisma'),
-            file('jni/third_party/boost-regex'),
             file('jni/tgcalls'),
             file('jni/tlottie'),
             file('jni/voip/webrtc'),
@@ -77,7 +77,7 @@ dependencies {
 
     implementation 'com.google.android.gms:play-services-cast-framework:21.4.0'
     implementation "androidx.mediarouter:mediarouter:1.7.0"
-    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'com.google.zxing:core:3.6.0'
     implementation 'com.neovisionaries:nv-websocket-client:2.14'
 
     implementation 'androidx.car.app:app:1.7.0'
@@ -127,7 +127,6 @@ dependencies {
     implementation "androidx.credentials:credentials:1.6.0"
     implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
 
-    // 34.19.0 is the last BoM for minSdk 23: BoM 35.x requires minSdk 24 (33.16.0 was the last for Android 5).
     api platform('com.google.firebase:firebase-bom:34.19.0')
     implementation 'com.google.firebase:firebase-messaging'
     implementation "com.google.firebase:firebase-pnv"
@@ -148,11 +147,11 @@ dependencies {
     api "androidx.media3:media3-exoplayer-hls:$media3Version"
     api "androidx.media3:media3-decoder-ffmpeg:$media3Version"
     api "androidx.media3:media3-session:$media3Version"
+    api "androidx.media3:media3-effect:$media3Version"
+    api "androidx.media3:media3-transformer:$media3Version"
     implementation 'com.google.android.play:integrity:1.3.0'
     api project(':TMessagesProj_Modules:jlatexmath')
     api project(':TMessagesProj_Modules:webrtc')
-
-
 
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
@@ -161,7 +160,6 @@ android {
     compileSdk 36
     buildToolsVersion = '36.0.0'
     ndkVersion "27.2.12479018"
-
 
     externalNativeBuild {
         cmake {
@@ -331,7 +329,6 @@ chaquopy {
         }
     }
 }
-
 
 def getProps(String propName) {
     def propsFile = rootProject.file('local.properties')

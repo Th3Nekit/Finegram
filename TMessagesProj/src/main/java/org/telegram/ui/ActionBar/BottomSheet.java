@@ -494,7 +494,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             onSwipeStarts();
         }
 
-
         private int internalPaddingBottom;
 
         private float y = 0f;
@@ -1087,14 +1086,12 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected final GlassEngine glassEngine = new GlassEngine();
 
-
     @Nullable
     private SimpleActionBarMenuOverlay simpleMenuOverlay;
     @Nullable
     private BaseFragmentSimpleGlass simpleMenuGlass;
     @Nullable
     private SimpleButtonMenuHost simpleButtonMenuHost;
-
 
     public SimpleActionBarMenuOverlay getSimpleMenuOverlay() {
         if (simpleMenuOverlay == null) {
@@ -1118,17 +1115,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         return simpleMenuOverlay;
     }
 
-
     public BaseFragmentSimpleGlass getSimpleMenuGlass() {
         getSimpleMenuOverlay();
         return simpleMenuGlass;
     }
 
-
     public void showSimpleMenu(View button, ItemOptions options) {
         showSimpleMenu(button, options, false);
     }
-
 
     public void showSimpleMenu(View button, ItemOptions options, boolean down) {
         if (!(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) || !button.isAttachedToWindow() || button.getWidth() <= 0 || !container.isAttachedToWindow()) {
@@ -1144,11 +1138,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
         simpleButtonMenuHost.setButton(button);
         simpleButtonMenuHost.setMenuDown(down);
-
         options.setOnDismiss(() -> overlay.close(true));
         overlay.open(simpleButtonMenuHost, (ActionBarPopupWindow.ActionBarPopupWindowLayout) options.getLayout());
     }
-
 
     public boolean isSimpleMenuShown() {
         return simpleMenuOverlay != null && simpleMenuOverlay.getVisibility() == View.VISIBLE;
@@ -1393,6 +1385,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     public int getTopOffset(int tag) {
                         return AndroidUtilities.statusBarHeight;
                     }
+
+                    @Override
+                    public int getBottomOffset(int tag) {
+                        return getBulletinBottomOffset();
+                    }
                 });
             }
 
@@ -1446,6 +1443,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected void onInsetsChanged() {
 
+    }
+
+    @Nullable
+    protected WindowInsets getLastInsets() {
+        return lastInsets;
     }
 
     protected void mainContainerDispatchDraw(Canvas canvas) {
@@ -2636,6 +2638,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(overlayDrawNavBarColor) > .721);
     }
 
+    protected int getBulletinBottomOffset() {
+        return 0;
+    }
+
     public ViewGroup getContainerView() {
         return containerView;
     }
@@ -2690,7 +2696,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             container.invalidate();
         }
     }
-
 
     public BaseFragment attachedFragment;
 

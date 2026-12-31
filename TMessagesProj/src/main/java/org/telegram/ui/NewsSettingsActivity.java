@@ -17,8 +17,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.FeedPromptCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -31,37 +30,30 @@ import org.telegram.ui.Components.UniversalFragment;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-
 public class NewsSettingsActivity extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
 
     public interface Delegate {
-
         void onNewsSettingsChanged();
-
         default void onNewsSettingsSaved(boolean sources) {}
     }
 
     private static final int ID_ARCHIVE = 1, ID_TRANSLATE = 2, ID_HIDDEN_PAGE = 3;
-
     private static final int ID_TRANSLATE_HEADER = 10, ID_GAP_TRANSLATE = 11, ID_GAP_LANGUAGES = 12, ID_TOP = 13;
 
-
     private static final long SLIDE_WAIT = 150;
-
 
     private static final int ISLAND_GAP = 14;
 
     private final Delegate delegate;
     private boolean changed, sourcesChanged, forYouChanged;
 
-    private final ArrayList<TL_feed.InterestCategory> categories = new ArrayList<>();
+    private final ArrayList<TLGen_feed_InterestCategory> categories = new ArrayList<>();
     private final HashSet<Integer> interests = new HashSet<>(), savedInterests = new HashSet<>();
     private boolean categoriesLoaded;
     private final ArrayList<MessagesController.DialogFilter> folders = new ArrayList<>();
     private final HashSet<Integer> shownFolders = new HashSet<>();
     private org.telegram.ui.Components.TranslateAlert3.Header translateHeader;
     private final HashSet<String> skipped = new HashSet<>();
-
     private int hiddenCount;
 
     public NewsSettingsActivity(Delegate delegate) {
@@ -72,12 +64,10 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
     public boolean onFragmentCreate() {
         folders.addAll(NewsSettings.foldersWithChannels(currentAccount));
         if (folders.isEmpty()) {
-
             for (MessagesController.DialogFilter filter : getMessagesController().getDialogFilters()) {
                 if (NewsSettings.isSourceFolder(filter)) folders.add(filter);
             }
         }
-
         HashSet<Integer> filter = NewsSettings.getShownFolders(currentAccount);
         for (MessagesController.DialogFilter folder : folders) {
             if (filter.isEmpty() || filter.contains(folder.id)) shownFolders.add(folder.id);
@@ -86,19 +76,21 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         if (skip != null) skipped.addAll(skip);
         else skipped.addAll(NewsSettings.defaultSkippedLanguages(currentAccount));
         loadHiddenCount();
-
-        TL_feed.TL_interestCategories cachedInterests = NewsSettings.getInterests(currentAccount);
+        TLGen_feed_InterestCategories_interestCategories cachedInterests = NewsSettings.getInterests(currentAccount);
         if (cachedInterests != null) showInterests(cachedInterests);
-
         NewsSettings.load(currentAccount);
         loadCategories();
         getNotificationCenter().addObserver(this, NotificationCenter.newsSettingsUpdated);
+        getNotificationCenter().addObserver(this, NotificationCenter.appConfigUpdated);
         return super.onFragmentCreate();
     }
 
-
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.appConfigUpdated) {
+            if (listView != null) listView.adapter.update(true);
+            return;
+        }
         if (id != NotificationCenter.newsSettingsUpdated) return;
         if (!sourcesChanged) {
             shownFolders.clear();
@@ -117,11 +109,12 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
     }
 
     private void loadHiddenCount() {
-        TL_feed.TL_feed_getHiddenChannels req = new TL_feed.TL_feed_getHiddenChannels();
+        TLMethod_feed_getHiddenChannels req = new TLMethod_feed_getHiddenChannels();
+        req.offset = "";
         req.limit = 1;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (!(response instanceof TL_feed.HiddenChannels)) return;
-            int count = ((TL_feed.HiddenChannels) response).count;
+            if (!(response instanceof TLGen_feed_HiddenChannels)) return;
+            int count = ((TLGen_feed_HiddenChannels) response).count;
             if (count == 0) NewsSettings.setHiddenChannels(currentAccount, new ArrayList<>());
             if (count == hiddenCount) return;
             hiddenCount = count;
@@ -130,17 +123,16 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
     }
 
     private void loadCategories() {
-        getConnectionsManager().sendRequest(new TL_feed.TL_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (!(response instanceof TL_feed.TL_interestCategories)) return;
-            TL_feed.TL_interestCategories result = (TL_feed.TL_interestCategories) response;
+        getConnectionsManager().sendRequest(new TLMethod_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (!(response instanceof TLGen_feed_InterestCategories_interestCategories)) return;
+            TLGen_feed_InterestCategories_interestCategories result = (TLGen_feed_InterestCategories_interestCategories) response;
             NewsSettings.setInterests(currentAccount, result);
             if (showInterests(result) && listView != null) listView.adapter.update(true);
         }));
     }
 
-
-    private boolean showInterests(TL_feed.TL_interestCategories result) {
-        ArrayList<TL_feed.InterestCategory> ordered = NewsSettings.orderInterests(result.categories);
+    private boolean showInterests(TLGen_feed_InterestCategories_interestCategories result) {
+        ArrayList<TLGen_feed_InterestCategory> ordered = NewsSettings.orderInterests(result.categories);
         HashSet<Integer> selected = new HashSet<>(result.selected);
         boolean sameList = sameIds(ordered, categories);
         boolean untouched = interests.equals(savedInterests);
@@ -157,10 +149,10 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         return true;
     }
 
-    private static boolean sameIds(ArrayList<TL_feed.InterestCategory> a, ArrayList<TL_feed.InterestCategory> b) {
+    private static boolean sameIds(ArrayList<TLGen_feed_InterestCategory> a, ArrayList<TLGen_feed_InterestCategory> b) {
         if (a.size() != b.size()) return false;
         for (int i = 0; i < a.size(); i++) {
-            TL_feed.InterestCategory x = a.get(i), y = b.get(i);
+            TLGen_feed_InterestCategory x = a.get(i), y = b.get(i);
             if (x.id != y.id || !TextUtils.equals(x.title, y.title) || !TextUtils.equals(x.emoji, y.emoji) || x.emoji_document_id != y.emoji_document_id) return false;
         }
         return true;
@@ -180,7 +172,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         listView.setItemAnimator(createItemAnimator());
         return fragmentView;
     }
-
 
     private DefaultItemAnimator createItemAnimator() {
         DefaultItemAnimator animator = new DefaultItemAnimator() {
@@ -237,14 +228,11 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-
-
         items.add(UItem.asSpace(ID_TOP, 0));
-
         if (categoriesLoaded && !categories.isEmpty()) {
             items.add(UItem.asHeader(getString(R.string.NewsSettingsInterests)));
             FeedPromptCell.Prompt block = chipBlock("interests");
-            for (TL_feed.InterestCategory category : categories) {
+            for (TLGen_feed_InterestCategory category : categories) {
                 FeedPromptCell.ChipSpec chip = new FeedPromptCell.ChipSpec(String.valueOf(category.id), category.title, category.emoji);
                 chip.emojiDocumentId = category.emoji_document_id;
                 block.chips.add(chip);
@@ -259,11 +247,9 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             items.add(UItem.asShadow(getString(R.string.NewsSettingsInterestsInfo)));
         }
 
-
-        final boolean premium = getUserConfig().isPremium();
-        boolean translate = premium && NewsSettings.isTranslateEnabled(currentAccount);
-        if (premium) {
-
+        final boolean translationAllowed = getMessagesController().newsTranslationAllowed();
+        boolean translate = translationAllowed && NewsSettings.isTranslateEnabled(currentAccount);
+        if (translationAllowed) {
             items.add(UItem.asCustom(ID_TRANSLATE_HEADER, translateHeader()));
             items.add(UItem.asCheck(ID_TRANSLATE, getString(R.string.NewsSettingsTranslatePosts)).setChecked(translate));
             items.add(UItem.asSpace(ID_GAP_TRANSLATE, AndroidUtilities.dp(ISLAND_GAP)));
@@ -305,7 +291,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             }
             block.onChip = id -> {
                 int folderId = Integer.parseInt(id);
-
                 if (shownFolders.contains(folderId) && shownFolders.size() == 1) return;
                 if (!shownFolders.remove(folderId)) shownFolders.add(folderId);
                 saveFolders();
@@ -314,7 +299,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             items.add(FeedPromptCell.Factory.of(block));
             items.add(UItem.asShadow(getString(R.string.NewsSettingsFoldersInfo)));
         }
-
 
         if (hiddenCount > 0) {
             items.add(UItem.asSettingsCell(ID_HIDDEN_PAGE, getString(R.string.NewsSettingsHidden), String.valueOf(hiddenCount)));
@@ -339,13 +323,12 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             translateHeader.setLayoutParams(new android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         String target = NewsTranslator.target(currentAccount);
-        String name = TranslateAlert2.appLanguageNameCapital(target);
+        String name = TranslateAlert2.languageNameCapital(target);
         translateHeader.set(getString(R.string.NewsSettingsTranslateTo) + " ", name == null ? target : name, null,
             v -> showTargetLanguages(translateHeader.layout2), false, null, null);
         translateHeader.updateColors();
         return translateHeader;
     }
-
 
     private void showTargetLanguages(View anchor) {
         NewsLanguageMenu.showSingle(this, translateHeader != null ? translateHeader.layout2 : anchor, NewsTranslator.target(currentAccount), this::setTarget);
@@ -363,7 +346,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         NewsSettings.setFolders(currentAccount, offered, shownFolders);
         sourcesChanged = true;
     }
-
 
     private static FeedPromptCell.Prompt chipBlock(String key) {
         FeedPromptCell.Prompt block = new FeedPromptCell.Prompt("settings_" + key, key);
@@ -391,7 +373,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             sourcesChanged = true;
         } else if (id == ID_TRANSLATE) {
             boolean enable = !NewsSettings.isTranslateEnabled(currentAccount);
-
             if (enable && NewsSettings.getSkippedLanguages(currentAccount) == null) {
                 skipped.clear();
                 skipped.addAll(NewsSettings.defaultSkippedLanguages(currentAccount));
@@ -411,13 +392,11 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         return false;
     }
 
-
     private int pendingHiddenCount = -1;
 
     @Override
     public void onResume() {
         super.onResume();
-
         final int now = pendingHiddenCount;
         pendingHiddenCount = -1;
         if (now < 0 || now == hiddenCount) return;
@@ -430,12 +409,12 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
     @Override
     public void onFragmentDestroy() {
         getNotificationCenter().removeObserver(this, NotificationCenter.newsSettingsUpdated);
+        getNotificationCenter().removeObserver(this, NotificationCenter.appConfigUpdated);
         super.onFragmentDestroy();
         final boolean interestsChanged = categoriesLoaded && !interests.isEmpty() && !interests.equals(savedInterests);
         final boolean sources = sourcesChanged;
         final boolean anyChange = changed || interestsChanged;
         if (changed && delegate != null) delegate.onNewsSettingsChanged();
-
         final int account = currentAccount;
         final Delegate delegate = this.delegate;
         final int[] left = {1};
@@ -446,10 +425,10 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
         };
         if (interestsChanged) {
             left[0]++;
-            TL_feed.TL_feed_setInterestCategories req = new TL_feed.TL_feed_setInterestCategories();
+            TLMethod_feed_setInterestCategories req = new TLMethod_feed_setInterestCategories();
             req.category_ids.addAll(interests);
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                final boolean ok = response instanceof TLRPC.TL_boolTrue;
+                final boolean ok = TLGen_Bool.boolTrue.is(response);
                 if (ok) NewsSettings.setSelectedInterests(account, req.category_ids);
                 done.run(ok);
             }));

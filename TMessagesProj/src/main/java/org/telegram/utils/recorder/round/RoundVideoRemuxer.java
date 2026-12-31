@@ -1,5 +1,3 @@
-/* Modifications Copyright (C) 2026 Th3Nekit https://t.me/th3nek1t_projects */
-
 package org.telegram.utils.recorder.round;
 
 import android.media.MediaCodec;
@@ -12,7 +10,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
-
 
 final class RoundVideoRemuxer {
 
@@ -28,18 +25,17 @@ final class RoundVideoRemuxer {
         }
     }
 
-
     static final class EncoderConfig {
-        final int outputSize;
+        final int outputWidth;
+        final int outputHeight;
         final int videoBitrate;
         final int videoFrameRate;
-        final boolean reencodeAll;
 
-        EncoderConfig(int outputSize, int videoBitrate, int videoFrameRate, boolean reencodeAll) {
-            this.outputSize = outputSize;
+        EncoderConfig(int outputWidth, int outputHeight, int videoBitrate, int videoFrameRate) {
+            this.outputWidth = outputWidth;
+            this.outputHeight = outputHeight;
             this.videoBitrate = videoBitrate;
             this.videoFrameRate = videoFrameRate;
-            this.reencodeAll = reencodeAll;
         }
     }
 
@@ -85,10 +81,7 @@ final class RoundVideoRemuxer {
         }
 
         String mode;
-        if (config.reencodeAll) {
-            reencode(source, writer, previousSyncUs, startUs, endUs, config);
-            mode = "reencode-size";
-        } else if (previousSyncUs == startUs) {
+        if (previousSyncUs == startUs) {
             writer.setTrackFormat(true, videoFormat);
             copyVideo(source, writer, startUs, startUs, endUs);
             mode = "copy";
@@ -100,7 +93,8 @@ final class RoundVideoRemuxer {
                     previousSyncUs,
                     startUs,
                     headEndUs,
-                    config.outputSize,
+                    config.outputWidth,
+                    config.outputHeight,
                     config.videoBitrate,
                     config.videoFrameRate,
                     head
@@ -124,47 +118,35 @@ final class RoundVideoRemuxer {
                 copyVideo(source, writer, nextSyncUs, startUs, endUs);
                 mode = "reencode-head";
             } else {
+                RoundVideoTranscoder.transcode(
+                        source,
+                        previousSyncUs,
+                        startUs,
+                        endUs,
+                        config.outputWidth,
+                        config.outputHeight,
+                        config.videoBitrate,
+                        config.videoFrameRate,
+                        new RoundVideoTranscoder.Sink() {
+                            @Override
+                            public void onFormat(@NonNull MediaFormat format) throws IOException {
+                                writer.setTrackFormat(true, format);
+                            }
 
-
-                reencode(source, writer, previousSyncUs, startUs, endUs, config);
+                            @Override
+                            public void onSample(
+                                    @NonNull ByteBuffer data,
+                                    @NonNull MediaCodec.BufferInfo info
+                            ) throws IOException {
+                                writer.writeSample(true, data, info, -startUs);
+                            }
+                        }
+                );
                 mode = "reencode-all";
             }
         }
         if (includeAudio) copyAudio(source, writer, startUs, endUs);
         return new Result(startUs / 1000L, writer.getDurationMs(), mode);
-    }
-
-    private static void reencode(
-            @NonNull File source,
-            @NonNull RoundVideoMp4Writer writer,
-            long decodeFromUs,
-            long startUs,
-            long endUs,
-            @NonNull EncoderConfig config
-    ) throws IOException {
-        RoundVideoTranscoder.transcode(
-                source,
-                decodeFromUs,
-                startUs,
-                endUs,
-                config.outputSize,
-                config.videoBitrate,
-                config.videoFrameRate,
-                new RoundVideoTranscoder.Sink() {
-                    @Override
-                    public void onFormat(@NonNull MediaFormat format) throws IOException {
-                        writer.setTrackFormat(true, format);
-                    }
-
-                    @Override
-                    public void onSample(
-                            @NonNull ByteBuffer data,
-                            @NonNull MediaCodec.BufferInfo info
-                    ) throws IOException {
-                        writer.writeSample(true, data, info, -startUs);
-                    }
-                }
-        );
     }
 
     static void erase(@NonNull File file) {
@@ -184,7 +166,6 @@ final class RoundVideoRemuxer {
             writer.writeSample(true, head.samples.get(i), head.infos.get(i), -startUs);
         }
     }
-
 
     private static void copyVideo(
             @NonNull File source,
@@ -249,7 +230,6 @@ final class RoundVideoRemuxer {
             extractor.release();
         }
     }
-
 
     @NonNull
     private static long[] findSyncSamples(

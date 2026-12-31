@@ -20,6 +20,7 @@ import org.telegram.messenger.MessageObject
 import org.telegram.messenger.R
 import org.telegram.messenger.UserObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem
 import org.telegram.ui.ActionBar.ActionBarPopupWindow
 import org.telegram.ui.ActionBar.Theme
@@ -322,7 +323,7 @@ object FGMessageMenuInjector {
     fun injectSaveMessage(
         message: MessageObject,
         chatMode: Int,
-        currentUser: TLRPC.User?,
+        currentUser: TLGen_User?,
         items: ArrayList<CharSequence?>,
         options: ArrayList<Int?>,
         icons: ArrayList<Int?>

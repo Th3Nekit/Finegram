@@ -53,7 +53,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -94,7 +94,6 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
     private ArrayList<Object> selectedPhotosOrder = new ArrayList<>();
 
     private ArrayList<MediaController.AlbumEntry> albumsSorted = null;
-
     private final GalleryAlbums galleryAlbums = new GalleryAlbums();
     private final GalleryStore.Listener galleryListener = GalleryStore.weakListener(this, PhotoAlbumPickerActivity::onGalleryUpdate);
 
@@ -445,8 +444,8 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
             if (chatActivity == null || maxSelectedPhotos == 1) {
                 return false;
             }
-            TLRPC.Chat chat = chatActivity.getCurrentChat();
-            TLRPC.User user = chatActivity.getCurrentUser();
+            TLGen_Chat chat = chatActivity.getCurrentChat();
+            TLGen_User user = chatActivity.getCurrentUser();
 
             if (sendPopupLayout == null) {
                 sendPopupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity());
@@ -528,9 +527,9 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
             sendPopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - sendPopupLayout.getMeasuredWidth() + AndroidUtilities.dp(8), location[1] - sendPopupLayout.getMeasuredHeight() - AndroidUtilities.dp(2));
             sendPopupWindow.dimBehind();
             if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                try {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                } catch (Exception ignored) {}
+            try {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            } catch (Exception ignored) {}
             }
 
             return false;
@@ -616,7 +615,6 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
         }
         return galleryAlbums.mediaAlbums;
     }
-
 
     private static void onGalleryUpdate(PhotoAlbumPickerActivity picker, GallerySnapshot current, int[] guids) {
         if (!picker.galleryAlbums.update(current, entry -> picker.selectedPhotos.containsValue(entry)) && picker.albumsSorted != null) {
@@ -925,12 +923,10 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{View.class}, null, null, null, Theme.key_chat_attachPhotoBackground));
 
         return themeDescriptions;
     }
-
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

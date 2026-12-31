@@ -77,6 +77,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.support.SparseLongArray;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -366,7 +367,6 @@ public class Bulletin {
                             currentDelegate.onShow(Bulletin.this);
                         }
                         if (fragment != null) {
-
                             fragment.setupBulletinGlass(Bulletin.this);
                         }
                         if (isTransitionsEnabled() && !skipShowAnimation) {
@@ -410,7 +410,8 @@ public class Bulletin {
             }
 
             try {
-                containerLayout.addView(parentLayout);
+
+            containerLayout.addView(parentLayout);
             } catch (Exception e) {
                 FinegramLogger.e(e);
             }
@@ -870,11 +871,9 @@ public class Bulletin {
         private Drawable backgroundBeforeGlass;
         private Runnable onGlassBackgroundRemoved;
 
-
         public boolean canHaveGlassBackground() {
             return !hasCustomBackground && glassBackground == null && backgroundColor == getThemedColor(Theme.key_undo_background);
         }
-
 
         public void setGlassBackground(@NonNull Drawable glass, @Nullable Runnable onRemoved) {
             backgroundBeforeGlass = background;
@@ -1893,7 +1892,7 @@ public class Bulletin {
                         BaseFragment baseFragment = LaunchActivity.getLastFragment();
                         TLRPC.Document document;
                         if (visibleReaction.documentId == 0) {
-                            TLRPC.TL_availableReaction availableReaction = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(visibleReaction.emojicon);
+                            TLGen_AvailableReaction availableReaction = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(visibleReaction.emojicon);
                             if (availableReaction == null) {
                                 return;
                             }
@@ -2431,7 +2430,6 @@ public class Bulletin {
         setCanHide(true);
     }
 
-
     public static class EmptyBulletin extends Bulletin {
 
         public EmptyBulletin() {
@@ -2633,7 +2631,7 @@ public class Bulletin {
             }
 
             try {
-                super.show();
+            super.show();
             } catch (WindowManager.BadTokenException e) {
                 FinegramLogger.e(e);
             }

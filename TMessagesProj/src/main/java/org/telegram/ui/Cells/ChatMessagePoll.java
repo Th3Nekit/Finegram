@@ -66,6 +66,7 @@ import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.Cells.ChatMessageCell.PollButton;
 import org.telegram.ui.ActionBar.Theme;
@@ -133,7 +134,7 @@ class ChatMessagePoll {
     private boolean pressedVoteIsMedia;
     int mediaPressedIndex = PollAttachedMediaPack.INDEX_NONE;
     private float timerTransitionProgress;
-    private TLRPC.PollResults lastResultsObj;
+    private TLGen_PollResults lastResultsObj;
     AvatarsListDrawable recentVotersDrawable;
     private Paint cutAvatarPaint;
     private Paint checkPaint;
@@ -514,7 +515,7 @@ class ChatMessagePoll {
                 boolean votersWasSet = false;
                 if (!media.results.results.isEmpty()) {
                     for (int b = 0, N2 = media.results.results.size(); b < N2; b++) {
-                        TLRPC.PollAnswerVoters answer = media.results.results.get(b);
+                        TLGen_PollAnswerVoters answer = media.results.results.get(b);
                         if (Arrays.equals(button.answer.option, answer.option)) {
                             if (button.pollButtonDrawable != null) {
                                 final boolean isCouterVisible = !cell.isBot && (cell.pollVoted || cell.pollResultsPreview || cell.pollClosed || (hasVoteRestrictions && (!hideResults || hasResults)));
@@ -618,10 +619,8 @@ class ChatMessagePoll {
         } else if (m instanceof TLRPC.TL_messageMediaToDo) {
             TLRPC.TL_messageMediaToDo media = (TLRPC.TL_messageMediaToDo) m;
             for (int a = 0, N = media.todo.list.size(); a < N; a++) {
-                TLRPC.TodoItem task = media.todo.list.get(a);
+                TLGen_TodoItem task = media.todo.list.get(a);
                 boolean translated = false;
-
-
                 CharSequence answerText = new SpannableStringBuilder(task.title.text);
                 answerText = Emoji.replaceEmoji(answerText, Theme.chat_audioTitlePaint.getFontMetricsInt(), false, null, DynamicDrawableSpan.ALIGN_BOTTOM, 1.0f, emojisCount);
                 if (task.title.entities != null) {
@@ -668,7 +667,7 @@ class ChatMessagePoll {
                 }
                 button.chosen = false;
                 if (!media.completions.isEmpty()) {
-                    for (TLRPC.TodoCompletion completion : media.completions) {
+                    for (TLGen_TodoCompletion completion : media.completions) {
                         if (completion.id == task.id) {
                             button.chosen = true;
                             TLObject obj = MessagesController.getInstance(cell.currentAccount).getUserOrChat(DialogObject.getPeerDialogId(completion.completed_by));
@@ -821,11 +820,10 @@ class ChatMessagePoll {
             }
         }
 
-        final TLRPC.PollResults results = media.results;
+        final TLGen_PollResults results = media.results;
         final boolean canViewHiddenResultsWithoutVote = !cell.pollVoted && !cell.pollClosed && hasResults && results != null && results.total_voters != 0 && media.poll.creator;
         final boolean canVote = !cell.pollVoted && !cell.pollClosed && !hasVoteRestrictions;
         final boolean isAnonymousPoll = !media.poll.public_voters;
-
 
         if (inInputNewOption) {
             instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_ADD_OPTION;
@@ -899,7 +897,6 @@ class ChatMessagePoll {
                 resetPollButtonSelectors();
                 cell.invalidate();
             } else if (cell.currentMessageObject.forceShowPollResults) {
-
                 resetPollButtonSelectors();
                 cell.invalidate();
             } else {
@@ -958,8 +955,6 @@ class ChatMessagePoll {
                             && x > button.x + cell.backgroundWidth - dp(31 + 36 + 9 + 5);
                         if ( !pressedVoteIsMedia) {
                             cell.selectorDrawableMaskType[0] = 1;
-
-
                             button.selectorDrawable.setHotspot(x, y);
                             button.selectorDrawable.setState(cell.pressedState);
                             cell.invalidate();
@@ -1084,7 +1079,6 @@ class ChatMessagePoll {
         final int y = (int) cell.getEventY(event);
         boolean result = false;
 
-
         if (contentDrawable != null) {
             if (contentDrawable.isMusic() && contentDrawable.isPlaying()) {
                 if (contentDrawable.seekBarOnTouch(action, x, y)) {
@@ -1123,7 +1117,6 @@ class ChatMessagePoll {
                 }
             }
         }
-
 
         if (action == MotionEvent.ACTION_DOWN) {
             mediaPressedIndex = PollAttachedMediaPack.INDEX_NONE;
@@ -1468,7 +1461,7 @@ class ChatMessagePoll {
             } else if (cell.needDrawAvatar()) {
                 x = dp(20 + 48);
             } else {
-                x = dp(20);
+                x = dp(20) + cell.getCompactAvatarColumnWidth();
             }
         }
         if (cell.transitionParams.animateBackgroundBoundsInner) {
@@ -1846,7 +1839,6 @@ class ChatMessagePoll {
                 }
             }
 
-
             if (todo || !cell.pollVoted && !cell.pollClosed && !cell.pollResultsPreview && !(hasVoteRestrictions && (!hideResults || hasResults)) || isVotedButHiddenResults || animateAnswerAlpha) {
                 if (cell.isDrawSelectionBackground()) {
                     Theme.chat_replyLinePaint.setColor(cell.getThemedColor(cell.currentMessageObject.isOutOwner() ? Theme.key_chat_outVoiceSeekbarSelected : Theme.key_chat_inVoiceSeekbarSelected));
@@ -2032,7 +2024,6 @@ class ChatMessagePoll {
             if (cell.animatedInfoLayout != null) {
                 final float lvy = lastVoteY + dp(13 + 6 + 6) + dp(6) * (1f - timerVisibility);
                 if (cell.lastPoll != null && (cell.lastPoll.public_voters || cell.lastPoll.multiple_choice)) {
-
                 }
                 canvas.save();
                 if (cell.transitionParams.animateBackgroundBoundsInner) {

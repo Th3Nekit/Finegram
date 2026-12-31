@@ -22,7 +22,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -38,7 +38,7 @@ public class AvailableReactionCell extends FrameLayout {
     private Switch switchView;
     private CheckBox2 checkBox;
     private View overlaySelectorView;
-    public TLRPC.TL_availableReaction react;
+    public TLGen_AvailableReaction react;
     private boolean canLock;
     public boolean locked;
 
@@ -83,7 +83,7 @@ public class AvailableReactionCell extends FrameLayout {
         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (AndroidUtilities.dp(58) + Theme.dividerPaint.getStrokeWidth()), MeasureSpec.EXACTLY));
     }
 
-    public void bind(TLRPC.TL_availableReaction react, boolean checked, int currentAccount) {
+    public void bind(TLGen_AvailableReaction react, boolean checked, int currentAccount) {
         boolean animated = false;
         if (react != null && this.react != null && react.reaction.equals(this.react.reaction)) {
             animated = true;

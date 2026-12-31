@@ -32,10 +32,8 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stars;
-import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -50,7 +48,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 
-
 final class WalletGiftStickers extends View {
     private static final int GRID = 0, FLIGHT = 1, CARD = 2, DRAG = 3, HOME = 4, TRASH = 5;
     private static final float SHARE = .231f;
@@ -60,18 +57,15 @@ final class WalletGiftStickers extends View {
     private static final long PICKUP_MS = 170;
 
     interface Host {
-
         void bringCard();
 
+        void showCellMenu(View cell, ItemOptions menu);
 
         void showCardFor(long holdMs);
 
-
         boolean isCardShown();
 
-
         void onDragFinished();
-
 
         void cancelChildTouches();
     }
@@ -321,7 +315,7 @@ final class WalletGiftStickers extends View {
         final Spring realSize = new Spring(0, 700, 1);
         final Spring appear = new Spring(1, 260, 1);
         final Spring[] springs = {x, y, scale, user, rotation, lift, curl, press, border, arcX, arcY, impact, realSize, appear};
-        TL_stars.starGiftAttributeBackdrop backdrop;
+        TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop;
         Bitmap art, plain, shadow;
         Canvas plainCanvas;
         int[] outlineInput, outlineOutput, outlineAlpha, outlineLine;
@@ -340,11 +334,11 @@ final class WalletGiftStickers extends View {
         Sticker(TL_wallet.nftItem nft) {
             this.nft = nft;
             key = nft.address;
-            for (TL_stars.StarGiftAttribute attr : nft.gift.attributes) {
-                if (attr instanceof TL_stars.starGiftAttributeBackdrop)
-                    backdrop = (TL_stars.starGiftAttributeBackdrop) attr;
-                if (attr instanceof TL_stars.starGiftAttributePattern) {
-                    pattern.setImage(ImageLocation.getForDocument(((TL_stars.starGiftAttributePattern) attr).document), "60_60_firstframe", null, null, nft.gift, 1);
+            for (TLGen_StarGiftAttribute attr : nft.gift.attributes) {
+                if (attr instanceof TLGen_StarGiftAttribute_starGiftAttributeBackdrop)
+                    backdrop = (TLGen_StarGiftAttribute_starGiftAttributeBackdrop) attr;
+                if (attr instanceof TLGen_StarGiftAttribute_starGiftAttributePattern) {
+                    pattern.setImage(ImageLocation.getForDocument(((TLGen_StarGiftAttribute_starGiftAttributePattern) attr).document), "60_60_firstframe", null, null, nft.gift, 1);
                 }
             }
             ImageReceiver.ImageReceiverDelegate loaded = (receiver, set, thumb, memCache) -> wake();
@@ -489,8 +483,6 @@ final class WalletGiftStickers extends View {
 
     void sync(GramWallet.CollectiblesList list) {
         for (TL_wallet.nftItem nft : list.collectibles) if (nft.gift != null) ensure(nft);
-
-
         final boolean complete = !readOnly && notOwnedReported && list.isCompleteSince(cardLoadedAt);
         if (complete) notOwnedReported = false;
         final java.util.HashSet<String> listed = new java.util.HashSet<>();
@@ -498,7 +490,6 @@ final class WalletGiftStickers extends View {
         boolean removed = false;
         for (java.util.Iterator<Sticker> it = stickers.values().iterator(); it.hasNext(); ) {
             final Sticker s = it.next();
-
             final boolean gone = complete && !listed.contains(s.key) && !list.has(s.key);
             if (s.state == DRAG || !gone && !list.isSending(s.key)) continue;
             if (s.key.equals(styleKey) || s.key.equals(pendingStyle)) {
@@ -611,8 +602,7 @@ final class WalletGiftStickers extends View {
             menuOpen = false;
             return;
         }
-        ItemOptions menu = ItemOptions.makeOptions(fragment, cell, true);
-        menu.setDimAlpha(51);
+        ItemOptions menu = ItemOptions.makeOptions(fragment, cell);
         if (colorAllowed(s) || s.key.equals(styleKey))
             menu.add(R.drawable.msg_colors, LocaleController.getString(s.key.equals(styleKey) ? R.string.WalletGiftRemoveColor : R.string.WalletGiftApplyColor), () -> toggleColor(s));
         menu.add(R.drawable.msg_sticker, LocaleController.getString(s.onCard() ? R.string.WalletGiftRemoveFromCard : R.string.WalletGiftAddToCard), () -> toggle(s.nft));
@@ -621,7 +611,7 @@ final class WalletGiftStickers extends View {
             touched = null;
             wake();
         });
-        menu.show();
+        host.showCellMenu(cell, menu);
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
@@ -935,7 +925,6 @@ final class WalletGiftStickers extends View {
     }
 
     private float[] fitting(Sticker self, float aimX, float aimY, boolean spread) {
-
         if (!spread) {
             self.perched = false;
             return new float[]{aimX, aimY, self.user.target};
@@ -1081,7 +1070,6 @@ final class WalletGiftStickers extends View {
         s.homeAngle = s.rotation.value;
         s.homeDuration = releaseVelocityY > dp(650) ? .32f : .44f;
         releaseVelocityY = 0;
-
         WalletGiftCell cell = cell(s);
         if (cell != null) {
             cell.animate().cancel();
@@ -1164,7 +1152,7 @@ final class WalletGiftStickers extends View {
         s.restored = true;
         String saved = readOnly ? null : prefs.getString(s.key, null);
         if (serverCard != null) {
-            TL_wallet.cardSticker cs = serverSticker(s.key);
+            TLGen_wallet_CardSticker cs = serverSticker(s.key);
             if (cs != null) putOnCard(s, cs.coordinates, perched(saved));
             return;
         }
@@ -1202,7 +1190,7 @@ final class WalletGiftStickers extends View {
         }
     }
 
-    private void putOnCard(Sticker s, TL_stories.MediaAreaCoordinates c, boolean perched) {
+    private void putOnCard(Sticker s, TLGen_MediaAreaCoordinates c, boolean perched) {
         s.user.set((float) (c.w / (SHARE * 100)));
         s.rotation.set(angle((float) c.rotation));
         s.perched = perched;
@@ -1230,7 +1218,7 @@ final class WalletGiftStickers extends View {
         final int account = fragment.getCurrentAccount();
         final MessagesController controller = MessagesController.getInstance(account);
         final long selfId = UserConfig.getInstance(account).getClientUserId();
-        TLRPC.UserFull full = controller.getUserFull(selfId);
+        TLGen_UserFull full = controller.getUserFull(selfId);
         if (full != null) {
             cardLoadedAt = SystemClock.elapsedRealtime();
             applyCard(full.wallet_card == null ? new TL_wallet.card() : full.wallet_card);
@@ -1244,14 +1232,12 @@ final class WalletGiftStickers extends View {
         }));
     }
 
-
     private long cardLoadedAt;
-
     private boolean notOwnedReported;
 
-    private TL_wallet.cardSticker serverSticker(String key) {
+    private TLGen_wallet_CardSticker serverSticker(String key) {
         if (serverCard == null || serverCard.stickers == null) return null;
-        for (TL_wallet.cardSticker cs : serverCard.stickers)
+        for (TLGen_wallet_CardSticker cs : serverCard.stickers)
             if (cs.nft != null && key.equals(cs.nft.address)) return cs;
         return null;
     }
@@ -1266,7 +1252,7 @@ final class WalletGiftStickers extends View {
             styleKey = bg;
             pendingStyle = null;
         }
-        if (card.stickers != null) for (TL_wallet.cardSticker cs : card.stickers) {
+        if (card.stickers != null) for (TLGen_wallet_CardSticker cs : card.stickers) {
             if (cs.nft != null && (cs.nft.gift != null)) ensure(cs.nft);
         }
         if (readOnly) {
@@ -1284,13 +1270,13 @@ final class WalletGiftStickers extends View {
         applying = true;
         for (Sticker s : ordered()) {
             if (!s.restored || s.state == DRAG || s.state == HOME || s.state == TRASH) continue;
-            TL_wallet.cardSticker cs = serverSticker(s.key);
+            TLGen_wallet_CardSticker cs = serverSticker(s.key);
             if (cs != null) {
                 if (!s.onCard() || !coordinates(s).equals(format(cs.coordinates)))
                     putOnCard(s, cs.coordinates, s.perched);
             } else if (s.onCard()) home(s);
         }
-        if (card.stickers != null) for (TL_wallet.cardSticker cs : card.stickers) {
+        if (card.stickers != null) for (TLGen_wallet_CardSticker cs : card.stickers) {
             Sticker s = cs.nft == null ? null : stickers.get(cs.nft.address);
             if (s != null && s.state == CARD) s.z = ++z;
         }
@@ -1323,10 +1309,10 @@ final class WalletGiftStickers extends View {
             dirty = false;
             return;
         }
-        TL_wallet.setCardStickers req = new TL_wallet.setCardStickers();
+        TLMethod_wallet_setCardStickers req = new TLMethod_wallet_setCardStickers();
         for (Sticker s : ordered()) {
             if (!s.onCard()) continue;
-            TL_wallet.inputWalletCardSticker input = new TL_wallet.inputWalletCardSticker();
+            TLGen_InputWalletCardSticker input = new TLGen_InputWalletCardSticker();
             input.nft_address = s.key;
             input.coordinates = toCoordinates(s);
             req.stickers.add(input);
@@ -1351,7 +1337,6 @@ final class WalletGiftStickers extends View {
                 if (disposed) return;
                 if (error != null) BulletinFactory.of(fragment).showForError(error);
                 if (error != null && "WALLET_NFT_NOT_OWNED".equals(error.text)) {
-
                     notOwnedReported = true;
                     GramWallet.getInstance(account).getCollectibles().invalidate();
                 }
@@ -1361,16 +1346,18 @@ final class WalletGiftStickers extends View {
         });
     }
 
-    private TL_wallet.card localCard(TL_wallet.setCardStickers req) {
+    private TL_wallet.card localCard(TLMethod_wallet_setCardStickers req) {
         TL_wallet.card card = new TL_wallet.card();
         if (serverCard != null) {
             card.address = serverCard.address;
             card.balance = serverCard.balance;
+            card.setStakedBalance(serverCard.hasStakedBalance(), serverCard.staked_balance);
+            card.setMonthlyProfit(serverCard.hasMonthlyProfit(), serverCard.monthly_profit);
         }
-        for (TL_wallet.inputWalletCardSticker input : req.stickers) {
+        for (TLGen_InputWalletCardSticker input : req.stickers) {
             Sticker s = stickers.get(input.nft_address);
             if (s == null || s.nft == null) continue;
-            TL_wallet.cardSticker cs = new TL_wallet.cardSticker();
+            TLGen_wallet_CardSticker cs = new TLGen_wallet_CardSticker();
             cs.nft = s.nft;
             cs.coordinates = input.coordinates;
             card.stickers.add(cs);
@@ -1381,14 +1368,14 @@ final class WalletGiftStickers extends View {
 
     private static void updateUserFull(int account, TL_wallet.card card) {
         long selfId = UserConfig.getInstance(account).getClientUserId();
-        TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(selfId);
+        TLGen_UserFull full = MessagesController.getInstance(account).getUserFull(selfId);
         if (full == null) return;
         full.wallet_card = card;
         MessagesStorage.getInstance(account).updateUserInfo(full, false);
     }
 
-    private TL_stories.MediaAreaCoordinates toCoordinates(Sticker s) {
-        TL_stories.TL_mediaAreaCoordinates c = new TL_stories.TL_mediaAreaCoordinates();
+    private TLGen_MediaAreaCoordinates toCoordinates(Sticker s) {
+        TLGen_MediaAreaCoordinates c = new TLGen_MediaAreaCoordinates_mediaAreaCoordinates();
         float n = size() * s.user.target;
         c.x = round(s.x.target / width * 100);
         c.y = round(s.y.target / height * 100);
@@ -1408,7 +1395,7 @@ final class WalletGiftStickers extends View {
         return format(toCoordinates(s));
     }
 
-    private static String format(TL_stories.MediaAreaCoordinates c) {
+    private static String format(TLGen_MediaAreaCoordinates c) {
         if (c == null) return "";
         return String.format(Locale.US, "%.2f,%.2f,%.2f,%.2f", c.x, c.y, c.w, c.rotation % 360);
     }
@@ -1426,7 +1413,7 @@ final class WalletGiftStickers extends View {
 
     private static String signature(TL_wallet.card card) {
         StringBuilder sb = new StringBuilder();
-        if (card.stickers != null) for (TL_wallet.cardSticker cs : card.stickers)
+        if (card.stickers != null) for (TLGen_wallet_CardSticker cs : card.stickers)
             if (cs.nft != null)
                 sb.append(cs.nft.address).append(':').append(format(cs.coordinates)).append(';');
         return sb.append("bg:").append(card.bg_nft_item == null ? null : card.bg_nft_item.address).toString();
@@ -1673,7 +1660,6 @@ final class WalletGiftStickers extends View {
         sheenMatrix.postRotate(-24);
         sheenMatrix.postTranslate(-width * .25f + shift * width * .45f, 0);
         sheen.setLocalMatrix(sheenMatrix);
-
         final ArrayList<RectF> obstacles = card.getStickerObstacles();
         final RectF balanceText = obstacles.get(0), holderText = obstacles.get(1), numberMask = obstacles.get(2), qrMask = obstacles.get(3), usdText = obstacles.get(4), diamondIcon = obstacles.get(5);
         float balanceShadow = 0, holderShadow = 0, diamondFallback = 0, numberShadow = 0;
@@ -1729,7 +1715,6 @@ final class WalletGiftStickers extends View {
         card.setStickerTextShadow(balanceShadow, holderShadow, diamondFallback, numberShadow);
     }
 
-
     private static float coverage(RectF art, RectF text) {
         float w = Math.min(art.right, text.right) - Math.max(art.left, text.left);
         float h = Math.min(art.bottom, text.bottom) - Math.max(art.top, text.top);
@@ -1743,7 +1728,6 @@ final class WalletGiftStickers extends View {
         erasePaint.setColor(Color.BLACK);
         erasePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
     }
-
 
     @Override
     protected void onDraw(Canvas canvas) {
@@ -2228,7 +2212,6 @@ final class WalletGiftStickers extends View {
         if (width <= 0) return;
         float p = fadeReveal ? reveal * reveal * (3 - 2 * reveal) : 1 - (float) Math.pow(1 - reveal, 4);
         float radius = fadeReveal || p >= 1 ? -1 : width * 1.2f * p;
-
         if (oldStyle != null && p < 1) drawPattern(canvas, oldStyle, fadeReveal ? 1 - p : 1, radius, true);
         if (shownStyle != null) drawPattern(canvas, shownStyle, fadeReveal ? p : 1, radius, false);
     }

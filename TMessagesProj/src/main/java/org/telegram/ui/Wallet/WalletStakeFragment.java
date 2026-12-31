@@ -39,6 +39,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.BulletinFactory;
@@ -51,7 +52,10 @@ import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -60,7 +64,6 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Locale;
-
 
 public class WalletStakeFragment extends UniversalFragment implements NotificationCenter.NotificationCenterDelegate {
 
@@ -81,14 +84,12 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
     private TextView noteView;
     private ButtonWithCounterView button;
 
-
     private boolean all;
     private String allText;
     private boolean sending;
     private boolean errorShown;
     private int shakeDp = 6;
     private int bottomInset, keyboardInset, lastBottom;
-
     private long openedAt;
 
     private final ViewTreeObserver.OnPreDrawListener fitCenter = () -> {
@@ -96,8 +97,36 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         return true;
     };
 
+    private boolean pendingKeyboard;
+    private final Runnable showPendingKeyboard = this::showPendingKeyboard;
+    private final ViewTreeObserver.OnWindowFocusChangeListener windowFocusListener = hasFocus -> {
+        if (hasFocus) postPendingKeyboard();
+    };
+
+    private void postPendingKeyboard() {
+        if (!pendingKeyboard || amountEdit == null) return;
+        amountEdit.removeCallbacks(showPendingKeyboard);
+        amountEdit.post(showPendingKeyboard);
+    }
+
+    private void showPendingKeyboard() {
+        if (!pendingKeyboard || amountEdit == null || !amountEdit.isAttachedToWindow() || !amountEdit.hasWindowFocus()) return;
+        amountEdit.requestFocus();
+        if (AndroidUtilities.showKeyboard(amountEdit)) pendingKeyboard = false;
+    }
+
     public WalletStakeFragment(boolean unstake) {
         this.unstake = unstake;
+    }
+
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    protected int getSimpleGlassBackgroundColorKey() {
+        return Theme.key_windowBackgroundWhite;
     }
 
     @Override
@@ -118,6 +147,9 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
     public void onFragmentDestroy() {
         getNotificationCenter().removeObserver(this, NotificationCenter.walletUpdate);
         getNotificationCenter().removeObserver(this, NotificationCenter.walletStakingUpdate);
+        if (sending) {
+            GramWalletStaking.getInstance(currentAccount).cancelPrepare();
+        }
         super.onFragmentDestroy();
     }
 
@@ -125,7 +157,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.walletUpdate || id == NotificationCenter.walletStakingUpdate) {
             if (all && !sending && amountEdit != null && limit() > 0 && !TextUtils.equals(allText, inputText(limit()))) {
-
                 fillAll();
                 return;
             }
@@ -139,17 +170,15 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         fragmentView.setFocusableInTouchMode(true);
         listView.setVisibility(View.GONE);
         ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite, getResourceProvider());
-        ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundWhite, getResourceProvider());
-        actionBar.setCastShadows(false);
 
         final FrameLayout content = (FrameLayout) fragmentView;
         content.setClipChildren(false);
         content.setClipToPadding(false);
 
-
         infoView = new FrameLayout(context);
         ThemeBind.fillBackground(infoView, Theme.createRoundRectDrawable(dp(22), getThemedColor(Theme.key_windowBackgroundGray)), ThemeBind.of(Theme.key_windowBackgroundGray), getResourceProvider());
         content.addView(infoView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 16, 8, 16, 0));
+        updateTopLayout();
         infoIcon = WalletStakingUI.growthIcon(context, 40);
         infoView.addView(infoIcon, LayoutHelper.createFrame(40, 40, Gravity.LEFT | Gravity.CENTER_VERTICAL, 12, 10, 0, 10));
         final LinearLayout infoTexts = new LinearLayout(context);
@@ -185,11 +214,13 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
             protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
                 getViewTreeObserver().addOnPreDrawListener(fitCenter);
+                getViewTreeObserver().addOnWindowFocusChangeListener(windowFocusListener);
             }
 
             @Override
             protected void onDetachedFromWindow() {
                 getViewTreeObserver().removeOnPreDrawListener(fitCenter);
+                getViewTreeObserver().removeOnWindowFocusChangeListener(windowFocusListener);
                 super.onDetachedFromWindow();
             }
         };
@@ -305,9 +336,15 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         content.addView(bottomContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
 
         update();
+
+        final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
+        glass.setViews(content, simpleActionBar, getResourceProvider());
+        glass.setCapture((canvas, position) ->
+            Blur3Utils.captureRelativeParent((c, p) -> infoView.draw(c), canvas, position, infoView, content));
+        simpleActionBar.setButtonsGlassColorProvider(BlurredBackgroundProviderImpl.simpleActionBarOnWhite(getResourceProvider()));
+
         return fragmentView;
     }
-
 
     private long balance() {
         return GramWallet.getInstance(currentAccount).getBalance();
@@ -316,7 +353,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
     private TL_wallet.walletStakingInfo info() {
         return GramWalletStaking.getInstance(currentAccount).getInfo();
     }
-
 
     private long limit() {
         if (unstake) {
@@ -342,7 +378,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         }
     }
 
-
     private static String inputText(long nanos) {
         return BigDecimal.valueOf(nanos, 9).setScale(2, RoundingMode.DOWN).stripTrailingZeros().toPlainString();
     }
@@ -360,7 +395,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         update();
     }
 
-
     private boolean sendsAll(long amount) {
         if (all) return true;
         if (unstake) {
@@ -369,7 +403,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         }
         return false;
     }
-
 
     private CharSequence problem(long amount) {
         final TL_wallet.walletStakingInfo info = info();
@@ -395,7 +428,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
                 return LocaleController.formatSpannable(R.string.WalletStakeMinimum, GramWallet.formatGramsWithUnit(GramWalletStaking.MIN_STAKE));
             }
             if (!all && amount > limit()) {
-
                 final long missing = (amount + GramWalletStaking.STAKE_GAS_RESERVE + GramWalletStaking.STAKE_ALL_RESERVE - balance() + 9_999_999L) / 10_000_000L * 10_000_000L;
                 if (amount <= balance()) {
                     return withDepositLink(LocaleController.formatSpannable(R.string.WalletStakeNeedReserve, GramWallet.formatGramsWithUnit(missing)));
@@ -465,6 +497,7 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
             balanceView.setText(LocaleController.formatSpannable(R.string.WalletStakedAmount, grams(staked)));
         } else {
             setInfoIcon(false);
+            infoView.setVisibility(info != null ? View.VISIBLE : View.INVISIBLE);
             if (amount > 0 && info != null) {
                 infoTitle.setText(LocaleController.formatSpannable(R.string.WalletStakeEarnTitle, WalletStakingUI.formatEstimate(WalletStakingUI.yearly(amount, info.apr))));
                 infoText.setText(LocaleController.formatString(R.string.WalletStakeEarnInfo, apr));
@@ -502,11 +535,9 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         noteView.setVisibility(updating && !sending && info != null ? View.VISIBLE : View.GONE);
     }
 
-
     private static CharSequence grams(long nanos) {
         return GramWallet.formatGramsWithUnit(WalletStakingUI.formatGrouped(nanos));
     }
-
 
     private static void appendPart(SpannableStringBuilder sb, int number, CharSequence text) {
         final int from = sb.length();
@@ -514,7 +545,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         sb.setSpan(new CircledNumberSpan(), from, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sb.append(' ').append(text);
     }
-
 
     private static class CircledNumberSpan extends ReplacementSpan {
         private final TextPaint digitPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -559,7 +589,6 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
             AndroidUtilities.shakeViewSpring(TextUtils.isEmpty(problem) ? amountEdit : errorView, shakeDp = -shakeDp);
             return;
         }
-
         final boolean sendAll = sendsAll(amount);
         hideKeyboard();
         sending = true;
@@ -600,7 +629,9 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
     }
 
     private void hideKeyboard() {
+        pendingKeyboard = false;
         if (amountEdit == null) return;
+        amountEdit.removeCallbacks(showPendingKeyboard);
         fragmentView.requestFocus();
         AndroidUtilities.hideKeyboard(amountEdit);
     }
@@ -610,12 +641,17 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         super.onTransitionAnimationEnd(isOpen, backward);
         if (isOpen && !backward && amountEdit != null) {
             amountEdit.requestFocus();
-            AndroidUtilities.showKeyboard(amountEdit);
+            pendingKeyboard = true;
+            postPendingKeyboard();
         }
     }
 
     @Override
     public void onPause() {
+        if (sending && GramWalletStaking.getInstance(currentAccount).cancelPrepare()) {
+            sending = false;
+            update();
+        }
         hideKeyboard();
         super.onPause();
     }
@@ -647,6 +683,7 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         bottomInset = bottom;
+        updateTopLayout();
         if (bottomContainer == null) return;
         final int lift = Math.max(0, keyboardInset - bottomInset);
         bottomContainer.setPadding(dp(16), 0, dp(16), dp(12) + bottomInset);
@@ -657,10 +694,23 @@ public class WalletStakeFragment extends UniversalFragment implements Notificati
         }
     }
 
+    private int getHeaderBottom() {
+        return getSimpleGlassTopInset() + ActionBar.getCurrentActionBarHeight();
+    }
+
+    private void updateTopLayout() {
+        if (infoView == null) return;
+        final FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) infoView.getLayoutParams();
+        final int topMargin = getHeaderBottom() + dp(8);
+        if (params.topMargin != topMargin) {
+            params.topMargin = topMargin;
+            infoView.setLayoutParams(params);
+        }
+    }
 
     private void updateCenterGeometry() {
         if (center == null || bottomContainer == null || center.getHeight() <= 0 || bottomContainer.getHeight() <= 0) return;
-        final float top = Math.max(fragmentView.getPaddingTop(), infoView.getY() + infoView.getHeight());
+        final float top = Math.max(getHeaderBottom(), infoView.getY() + infoView.getHeight());
         final float bottom = Math.min(fragmentView.getHeight() - fragmentView.getPaddingBottom(), bottomContainer.getY());
         final float available = Math.max(0, bottom - top);
         final float gap = Math.min(dp(12), available / 4f);

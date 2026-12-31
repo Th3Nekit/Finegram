@@ -44,7 +44,6 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.Choreographer60FpsContent;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.CachedStaticLayout;
-import org.telegram.ui.Cells.BaseCell;
 import org.telegram.ui.Components.Easings;
 import org.telegram.ui.Components.QuoteSpan;
 import org.telegram.ui.Components.TextStyleSpan;
@@ -148,32 +147,26 @@ public class SpoilerEffect extends Drawable {
         setColor(Color.TRANSPARENT);
     }
 
-
     public void setSuppressUpdates(boolean suppressUpdates) {
         this.suppressUpdates = suppressUpdates;
         invalidateSelf();
     }
 
-
     public void setInvalidateParent(boolean invalidateParent) {
         this.invalidateParent = invalidateParent;
     }
-
 
     public void updateMaxParticles() {
         setMaxParticlesCount(MathUtils.clamp((getBounds().width() / AndroidUtilities.dp(6)) * PARTICLES_PER_CHARACTER, PARTICLES_PER_CHARACTER, MAX_PARTICLES_PER_ENTITY));
     }
 
-
     public void setOnRippleEndCallback(@Nullable Runnable onRippleEndCallback) {
         this.onRippleEndCallback = onRippleEndCallback;
     }
 
-
     public void startRipple(float rX, float rY, float radMax) {
         startRipple(rX, rY, radMax, false);
     }
-
 
     public void startRipple(float rX, float rY, float radMax, boolean reverse) {
         rippleX = rX;
@@ -219,11 +212,9 @@ public class SpoilerEffect extends Drawable {
         invalidateSelf();
     }
 
-
     public void setRippleInterpolator(@NonNull TimeInterpolator rippleInterpolator) {
         this.rippleInterpolator = rippleInterpolator;
     }
-
 
     public void getRipplePath(Path path) {
         path.addCircle(rippleX, rippleY, rippleMaxRadius * MathUtils.clamp(rippleProgress, 0, 1), Path.Direction.CW);
@@ -233,18 +224,15 @@ public class SpoilerEffect extends Drawable {
         return rippleMaxRadius > 0 && rippleProgress > 0;
     }
 
-
     public float getRippleProgress() {
         return rippleProgress;
     }
-
 
     public boolean shouldInvalidateColor() {
         boolean b = shouldInvalidateColor;
         shouldInvalidateColor = false;
         return b;
     }
-
 
     public void setRippleProgress(float rippleProgress) {
         this.rippleProgress = rippleProgress;
@@ -460,7 +448,6 @@ public class SpoilerEffect extends Drawable {
         }
     }
 
-
     public void setVisibleBounds(float left, float top, float right, float bottom) {
         if (visibleRect == null)
             visibleRect = new RectF();
@@ -481,19 +468,15 @@ public class SpoilerEffect extends Drawable {
             View v = mParent;
             if (v.getParent() != null && invalidateParent) {
                 ((View) v.getParent()).invalidate();
-            } else if (v instanceof BaseCell) {
-                ((BaseCell) v).invalidateLite();
             } else if (v != null) {
                 v.invalidate();
             }
         }
     }
 
-
     public void setParentView(View parentView) {
         this.mParent = parentView;
     }
-
 
     public View getParentView() {
         return mParent;
@@ -514,7 +497,6 @@ public class SpoilerEffect extends Drawable {
         }
     }
 
-
     public void setColor(int color) {
         if (lastColor != color) {
             for (int i = 0; i < ALPHAS.length; i++) {
@@ -525,7 +507,6 @@ public class SpoilerEffect extends Drawable {
         }
     }
 
-
     public boolean hasColor() {
         return lastColor != Color.TRANSPARENT;
     }
@@ -535,11 +516,9 @@ public class SpoilerEffect extends Drawable {
         return PixelFormat.TRANSPARENT;
     }
 
-
     public int getMaxParticlesCount() {
         return maxParticles;
     }
-
 
     public void setMaxParticlesCount(int maxParticles) {
         this.maxParticles = maxParticles;
@@ -547,7 +526,6 @@ public class SpoilerEffect extends Drawable {
             particlesPool.push(new Particle());
         }
     }
-
 
     public static void addSpoilers(TextView tv, @Nullable Stack<SpoilerEffect> spoilersPool, List<SpoilerEffect> spoilers) {
         int width = tv.getMeasuredWidth();
@@ -558,7 +536,6 @@ public class SpoilerEffect extends Drawable {
         int width = tv.getMeasuredWidth();
         addSpoilers(tv, tv.getLayout(), 0, width > 0 ? width : -2, (Spanned) tv.getText(), spoilersPool, spoilers, quoteBlocks);
     }
-
 
     public static void addSpoilers(@Nullable View v, Layout textLayout, @Nullable Stack<SpoilerEffect> spoilersPool, List<SpoilerEffect> spoilers) {
         if (textLayout.getText() instanceof Spanned) {
@@ -580,7 +557,6 @@ public class SpoilerEffect extends Drawable {
     }
 
     public static final int MAX_SPOILERS_COUNT = 100;
-
 
     public static void addSpoilers(@Nullable View v, Layout textLayout, int layoutLeft, int layoutRight, Spanned spannable, @Nullable Stack<SpoilerEffect> spoilersPool, List<SpoilerEffect> spoilers, ArrayList<QuoteSpan.Block> quoteBlocks) {
         if (textLayout == null) {
@@ -643,10 +619,8 @@ public class SpoilerEffect extends Drawable {
         spoilers.add(spoilerEffect);
     }
 
-
     public static void clipOutCanvas(Canvas canvas, List<SpoilerEffect> spoilers) {
         if (spoilers.isEmpty()) {
-
             return;
         }
         tempPath.rewind();
@@ -657,7 +631,6 @@ public class SpoilerEffect extends Drawable {
         }
         canvas.clipPath(tempPath, Region.Op.DIFFERENCE);
     }
-
 
     @SuppressLint("WrongConstant")
     @MainThread
@@ -741,7 +714,6 @@ public class SpoilerEffect extends Drawable {
                 canvas.restore();
             }
 
-
             boolean useAlphaLayer = spoilers.get(0).rippleProgress != -1;
             if (useAlphaLayer) {
                 int w = v.getMeasuredWidth();
@@ -777,7 +749,6 @@ public class SpoilerEffect extends Drawable {
             canvas.restore();
         }
     }
-
 
     @SuppressLint("WrongConstant")
     @MainThread

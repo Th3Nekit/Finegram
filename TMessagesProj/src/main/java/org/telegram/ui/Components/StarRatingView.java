@@ -19,7 +19,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 
 import com.th3nekit.finegram.core.configs.FinegramAppearanceConfig;
@@ -61,7 +61,7 @@ public class StarRatingView extends View implements Theme.Colorable {
         this.delegate = delegate;
     }
 
-    public void set(TL_stars.Tl_starsRating starsRating) {
+    public void set(TLGen_StarsRating starsRating) {
         isVisibleInternal = starsRating != null;
         checkVisibility();
         if (starsRating == null) {
@@ -141,8 +141,6 @@ public class StarRatingView extends View implements Theme.Colorable {
         return isVisibleAnimator.get();
     }
 
-
-
     @Override
     public void updateColors() {
         try {
@@ -210,12 +208,12 @@ public class StarRatingView extends View implements Theme.Colorable {
                     1f
             ));
         } else {
-            final int bgColor = ColorUtils.blendARGB(color1, color2, .75f);
-            final boolean bgColorIsLight = AndroidUtilities.computePerceivedBrightness(bgColor) > .721f;
+        final int bgColor = ColorUtils.blendARGB(color1, color2, .75f);
+        final boolean bgColorIsLight = AndroidUtilities.computePerceivedBrightness(bgColor) > .721f;
 
-            return bgColorIsLight ?
-                    Theme.getColor(Theme.key_windowBackgroundWhiteBlueIcon, resourcesProvider) :
-                    Theme.adaptHSV(bgColor, +.08f, -.08f);
-        }
+        return bgColorIsLight ?
+            Theme.getColor(Theme.key_windowBackgroundWhiteBlueIcon, resourcesProvider) :
+            Theme.adaptHSV(bgColor, +.08f, -.08f);
     }
+}
 }

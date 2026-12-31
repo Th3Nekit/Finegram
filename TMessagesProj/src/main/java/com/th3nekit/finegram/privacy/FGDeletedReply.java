@@ -9,6 +9,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 
@@ -100,11 +101,11 @@ public final class FGDeletedReply {
         final long fromId = reply.getFromChatId();
         final MessagesController controller = MessagesController.getInstance(account);
         if (fromId > 0) {
-            final TLRPC.User user = controller.getUser(fromId);
+            final TLGen_User user = controller.getUser(fromId);
             return user == null ? "" : UserObject.getUserName(user);
         }
         if (fromId < 0) {
-            final TLRPC.Chat chat = controller.getChat(-fromId);
+            final TLGen_Chat chat = controller.getChat(-fromId);
             return chat == null || chat.title == null ? "" : chat.title;
         }
         return "";

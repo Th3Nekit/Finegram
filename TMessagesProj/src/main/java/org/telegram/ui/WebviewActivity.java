@@ -46,6 +46,7 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -374,7 +375,7 @@ public class WebviewActivity extends BaseFragment {
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             loadStats = false;
             if (response != null) {
-                TLRPC.TL_statsURL url = (TLRPC.TL_statsURL) response;
+                TLGen_StatsURL url = (TLGen_StatsURL) response;
                 webView.loadUrl(currentUrl = url.url);
             }
         }));
@@ -453,7 +454,6 @@ public class WebviewActivity extends BaseFragment {
         }
         return themeDescriptions;
     }
-
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

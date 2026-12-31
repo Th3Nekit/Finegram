@@ -236,7 +236,6 @@ public class TextureRenderer {
     private int gradientTopColorHandle, gradientBottomColorHandle;
     private int texSizeHandle;
 
-
     private int simpleShaderProgram;
     private int simplePositionHandle;
     private int simpleInputTexCoordHandle;
@@ -594,8 +593,6 @@ public class TextureRenderer {
     }
 
     public void drawFrame(SurfaceTexture st, long time) {
-
-
         boolean blurred = false;
         if (isPhoto) {
             drawBackground();
@@ -744,12 +741,10 @@ public class TextureRenderer {
                 drawEntity(mediaEntities.get(a), mediaEntities.get(a).color, time);
             }
         }
-        GLES20.glFinish();
     }
 
     private void drawEntity(VideoEditedInfo.MediaEntity entity, int textColor, long time) {
         if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
-
             final long ms = time / 1_000_000L;
             if (ms < entity.captionStart || ms >= entity.captionEnd) {
                 if (entity.bitmap != null && ms >= entity.captionEnd) {
@@ -767,7 +762,6 @@ public class TextureRenderer {
                 }
             }
             if (entity.captionWords != null && entity.view instanceof EditTextOutline && entity.canvas != null && entity.bitmap != null) {
-
                 final EditTextOutline editText = (EditTextOutline) entity.view;
                 if (editText.setSpokenTime(ms)) {
                     entity.bitmap.eraseColor(Color.TRANSPARENT);
@@ -931,7 +925,7 @@ public class TextureRenderer {
             path.rewind();
             RectF rect = new RectF(0, 0, stickerBitmap.getWidth(), stickerBitmap.getHeight());
             path.addRoundRect(rect, rad, rad, Path.Direction.CCW);
-            path.toggleInverseFillType();
+            path.setFillType(Path.FillType.INVERSE_WINDING);
             entity.roundRadiusCanvas.drawPath(path, xRefPaint);
         }
         if (color != 0) {
@@ -1378,7 +1372,6 @@ public class TextureRenderer {
             }
         }
 
-
         int gravity;
         switch (entity.textAlign) {
             default:
@@ -1733,8 +1726,6 @@ public class TextureRenderer {
             0.5f + uvHW, 0.5f + uvHH
         };
         while (r > 0) {
-
-
             final float uv0 = uv[0], uv1 = uv[1];
             uv[0] = uv[4];
             uv[1] = uv[5];
@@ -1750,8 +1741,6 @@ public class TextureRenderer {
             r -= 90;
         }
         while (r < 0) {
-
-
             final float uv0 = uv[0], uv1 = uv[1];
             uv[0] = uv[2];
             uv[1] = uv[3];

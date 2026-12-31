@@ -6,11 +6,9 @@ import java.nio.ByteBuffer;
 
 public final class VoiceLiveTap {
 
-    public static final int SOURCE_LEGACY = 1;
     public static final int SOURCE_V2 = 2;
 
     public interface Sink {
-
         void onPcm(ByteBuffer buf, int len, int sampleRate, int source);
     }
 

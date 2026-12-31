@@ -62,6 +62,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.EdgeToEdgeSupportMode;
@@ -278,7 +279,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 viewPager != null && chatsPos >= 0 ? viewPager.getPositionVisibility(chatsPos) : 1);
     }
 
-
     private static class FadeView extends View implements ItemOptions.ScrimOverlay {
         FadeView(Context context) {
             super(context);
@@ -287,7 +287,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private boolean tabletLayout;
     public void updateLayout() {
-
     }
 
     @Override
@@ -325,13 +324,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private void checkContactsTabBadge() {
         int contactsPos = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.CONTACTS);
         if (contactsPos != -1 && tabsView != null && tabs.length > contactsPos && tabs[contactsPos] != null) {
-            final boolean hasPermission = ContactsController.hasContactsPermission();
-            if (hasPermission) {
-                MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
-            }
-            if (UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
+        final boolean hasPermission = ContactsController.hasContactsPermission();
+        if (hasPermission) {
+            MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
+        }
+        if (UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
                 tabs[contactsPos].setCounter("!", true, true);
-            } else {
+        } else {
                 tabs[contactsPos].setCounter(null, true, true);
             }
         }
@@ -361,7 +360,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             clickInterceptorView.setBackgroundColor(Color.TRANSPARENT);
             clickInterceptorView.setOnTouchListener((v, event) -> true);
             contentView.addView(clickInterceptorView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS / 4, Gravity.BOTTOM));
-        }
+                }
 
         updateTabs();
 
@@ -451,14 +450,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         int chatsPos = MainTabsManager.INSTANCE.getPosition(MainTabsManager.TabType.CHATS);
         if (chatsPos != -1 && tabsView != null && tabs.length > chatsPos && tabs[chatsPos] != null) {
-            if (unreadCount > 0) {
+        if (unreadCount > 0) {
                 String unreadCountFmt = LocaleController.formatNumber(unreadCount, ',');
                 tabs[chatsPos].setCounter(unreadCountFmt, false, animated);
-            } else {
+        } else {
                 tabs[chatsPos].setCounter(null, false, animated);
             }
         }
-
     }
 
     public boolean openContactsSelector(View anchor) {
@@ -482,7 +480,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return true;
     }
 
-
     private boolean openNewsSettings(View anchor) {
         if (getContext() == null || getParentActivity() == null || !MainTabsManager.INSTANCE.hasTab(MainTabsManager.TabType.NEWS)) return false;
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
@@ -500,7 +497,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (getContext() == null || getParentActivity() == null) return false;
         final ItemOptions o = ItemOptions.makeOptions(this, anchor);
         o.add(R.drawable.menu_call_create, getString(R.string.GroupCallCreate2), () -> CallLogActivity.openCreateCall(this));
-
         o.setBlur(true);
         o.translate(0, -dp(4));
         final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(28), getThemedColor(Theme.key_windowBackgroundWhite));
@@ -560,7 +556,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             });
             o.addView(folderItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
-
         o.translate(-dp(8), -dp(4));
         o.setMaxHeight(dp(400));
         final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(28), getThemedColor(Theme.key_windowBackgroundWhite));
@@ -574,11 +569,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private boolean hasUnmutedUnreadDialogs(MessagesController.DialogFilter folder) {
         final MessagesController messagesController = getMessagesController();
-        final ArrayList<TLRPC.Dialog> dialogs = folder.isDefault()
+        final ArrayList<TLGen_Dialog> dialogs = folder.isDefault()
                 ? messagesController.getDialogs(0)
                 : messagesController.getAllDialogs();
         for (int i = 0; i < dialogs.size(); i++) {
-            final TLRPC.Dialog dialog = dialogs.get(i);
+            final TLGen_Dialog dialog = dialogs.get(i);
             if (!folder.isDefault()) {
                 long dialogId = dialog.id;
                 if (DialogObject.isEncryptedDialog(dialogId)) {
@@ -695,7 +690,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                                 getContext(), () -> presentFragment(new LoginActivity(finalAvailableAccount))
                         );
                     } else {
-                        presentFragment(new LoginActivity(availableAccount));
+                    presentFragment(new LoginActivity(availableAccount));
                     }
                 } else if (!UserConfig.hasPremiumOnAccounts()) {
                     showDialog(new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null));
@@ -731,7 +726,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         o.setBlur(true);
         o.translate(-dp(8), -dp(4));
         o.setGravity(Gravity.LEFT);
-
         final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(28), getThemedColor(Theme.key_windowBackgroundWhite));
         bg.getPaint().setShadowLayer(dp(6), 0, dp(1), Theme.multAlpha(0xFF000000, 0.15f));
         o.setScrimViewBackground(bg);
@@ -747,7 +741,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         btn.setOrientation(LinearLayout.HORIZONTAL);
         ThemeBind.selectorBackground(btn, Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 0, 0), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
 
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
 
         final AvatarDrawable avatarDrawable = new AvatarDrawable();
         avatarDrawable.setInfo(user);
@@ -780,7 +774,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final TextView textView = new TextView(getContext());
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         ThemeBind.textColor(textView, Theme.key_dialogTextBlack, getResourceProvider());
-
         textView.setMaxLines(2);
         textView.setEllipsize(TextUtils.TruncateAt.END);
 
@@ -803,6 +796,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             textView.setText(name);
         }
         btn.addView(textView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 13, 0, 14, 0));
+
         return btn;
     }
 
@@ -889,10 +883,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (chatsPos != -1 && tabsView != null && tabs.length > chatsPos && tabs[chatsPos] != null) {
             putFragmentAtPosition(chatsPos, dialogsActivity);
         }
-
         return dialogsActivity;
     }
-
 
     public void setTabsVisibleByTab(boolean visible) {
         animatorTabsVisible.setValue(visible, true);
@@ -940,10 +932,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final BaseFragment fragment = getCurrentVisibleFragment();
 
         if (FinegramAppearanceConfig.INSTANCE.bottomTabsVisible()) {
-            if (fragment instanceof TabFragmentDelegate) {
-                final TabFragmentDelegate delegate = (TabFragmentDelegate) fragment;
-                return delegate.canParentTabsSlide(ev, forward);
-            }
+        if (fragment instanceof TabFragmentDelegate) {
+            final TabFragmentDelegate delegate = (TabFragmentDelegate) fragment;
+            return delegate.canParentTabsSlide(ev, forward);
+
+        }
         } else {
             if (FinegramAppearanceConfig.INSTANCE.getOpenSettingsBySwipe()) {
 
@@ -963,6 +956,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
             }
         }
+
         return false;
     }
 
@@ -1118,6 +1112,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             observersGroup = null;
         }
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.cgTabsUpdated);
+
         super.onFragmentDestroy();
     }
 
@@ -1153,7 +1148,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         View finalTabsView = tabsContainer != null ? tabsContainer : tabsView;
 
         if (finalTabsView == null) return;
-
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
         final int updateLayoutHeight = isUpdateLayoutVisible ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
         final int normalY = -(navigationBarHeight + updateLayoutHeight);
@@ -1170,8 +1164,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUi_callTabVisible(boolean callTabsVisible, boolean animated) {
-
     }
+
     @Override
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = super.getThemeDescriptions();
@@ -1229,7 +1223,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean accountSwitchHintShown;
 
     private void showAccountChangeHint() {
-        if (accountSwitchHintShown || !MainTabsManager.INSTANCE.hasTab(MainTabsManager.TabType.PROFILE)) return;
+        if (accountSwitchHintShown || UserConfig.getActivatedAccountsCount() < 2 || !MainTabsManager.INSTANCE.hasTab(MainTabsManager.TabType.PROFILE)) return;
 
         if (accountSwitchHint == null && HintsController.Hint.AccountSwitchHint.show()) {
             AndroidUtilities.runOnUIThread(() -> {
@@ -1243,7 +1237,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
 
                 if (v == null) return;
-
                 final float translate = (contentView.getWidth() - ((tabsView.getX() + v.getX()) + v.getWidth()) + v.getWidth() / 2f) / AndroidUtilities.density;
 
                 accountSwitchHint = new HintView2(getContext(), HintView2.DIRECTION_BOTTOM);
@@ -1264,7 +1257,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         accountSwitchHintShown = true;
     }
-
 
     private final @NonNull GlassSourceColor iBlur3SourceColor;
     private final @Nullable GlassSourceRenderNode iBlur3SourceTabGlass;
@@ -1852,7 +1844,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         return true;
     }
-
 
     @Override
     public void onThemeColorsChanged() {

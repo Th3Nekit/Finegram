@@ -112,9 +112,7 @@ object FinegramChatsConfig: CoroutineScope by CoroutineScope(
 
     var lastSeenExactTime by sharedPreferences.boolean("FG_LastSeenExactTime", false)
 
-    var recordMultiMic by sharedPreferences.boolean("CP_RecordMultiMic", true)
 
-    var recordInStereo by sharedPreferences.boolean("CP_RecordInStereo", false)
 
     var voiceMessagesAutoPlay by sharedPreferences.boolean("CP_VoiceMessagesAutoPlay", true)
     var playVideoOnVolume by sharedPreferences.boolean("CP_PlayVideo", false)

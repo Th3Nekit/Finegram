@@ -11,9 +11,7 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 
-
 class CollectibleFlickerCell extends FlickerLoadingView {
-
 
     static int lastGiftCellHeight;
 
@@ -25,7 +23,7 @@ class CollectibleFlickerCell extends FlickerLoadingView {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        final int height = giftCellHeight();
+        final int height = giftCellHeight(this);
         if (height <= 0) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             return;
@@ -33,11 +31,10 @@ class CollectibleFlickerCell extends FlickerLoadingView {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), height);
     }
 
-
-    private int giftCellHeight() {
+    static int giftCellHeight(View tile) {
         int height = 0;
-        if (getParent() instanceof ViewGroup) {
-            final ViewGroup parent = (ViewGroup) getParent();
+        if (tile.getParent() instanceof ViewGroup) {
+            final ViewGroup parent = (ViewGroup) tile.getParent();
             for (int i = 0; i < parent.getChildCount(); i++) {
                 final View child = parent.getChildAt(i);
                 if (child instanceof WalletGiftCell && child.getMeasuredHeight() > 0) {

@@ -63,7 +63,7 @@ object FGHookBridge {
         }
         return try {
             val loader = FGHookBridge::class.java.classLoader
-            val target = Class.forName(className, false, loader)
+            val target = FGTlNames.resolve(className, loader)
             val types = paramTypes.map { resolveType(it, loader) }.toTypedArray()
             val method: Method = target.getDeclaredMethod(methodName, *types)
             hookMember(pluginId, method, callback) != 0
@@ -270,7 +270,7 @@ object FGHookBridge {
         "byte" -> Byte::class.javaPrimitiveType!!
         "char" -> Char::class.javaPrimitiveType!!
         "short" -> Short::class.javaPrimitiveType!!
-        else -> Class.forName(name, false, loader)
+        else -> FGTlNames.resolve(name, loader)
     }
 
     @JvmStatic
@@ -354,8 +354,11 @@ object FGHookBridge {
     }
 
     @JvmStatic
+    fun tlName(outer: String, name: String): String? = FGTlNames.current(outer, name)
+
+    @JvmStatic
     fun findClass(name: String): Class<*>? = try {
-        Class.forName(name, false, FGHookBridge::class.java.classLoader)
+        FGTlNames.resolve(name, FGHookBridge::class.java.classLoader)
     } catch (e: Throwable) {
         null
     }
@@ -450,7 +453,11 @@ object FGHookBridge {
     @JvmStatic
     fun sendRequest(request: TLObject, callback: PyObject?, account: Int): Int {
         val currentAccount = resolveAccount(account)
-        return ConnectionsManager.getInstance(currentAccount).sendRequest(request) { response, error ->
+        val method = request as? org.telegram.tgnet.TLMethod<*> ?: run {
+            FinegramLogger.e("FGPlugins", { "это не запрос: ${request.javaClass.name}" })
+            return 0
+        }
+        return ConnectionsManager.getInstance(currentAccount).sendRequest(method) { response, error ->
             if (callback != null) {
                 try {
                     if (callback.containsKey("onResponse")) {

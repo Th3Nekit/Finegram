@@ -11,7 +11,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 
@@ -21,7 +21,7 @@ public final class FGOnlinePeek {
     private FGOnlinePeek() {
     }
 
-    public static void show(BaseFragment fragment, TLRPC.User user) {
+    public static void show(BaseFragment fragment, TLGen_User user) {
         if (!FinegramPrivacyConfig.INSTANCE.getPeekOnline() || user == null || user.bot || fragment.getParentActivity() == null) return;
         ArrayList<Integer> accounts = new ArrayList<>();
         ArrayList<CharSequence> names = new ArrayList<>();
@@ -45,7 +45,7 @@ public final class FGOnlinePeek {
         fragment.showDialog(builder.create());
     }
 
-    private static void showStatus(BaseFragment fragment, TLRPC.User user, int account) {
+    private static void showStatus(BaseFragment fragment, TLGen_User user, int account) {
         if (fragment.getParentActivity() == null || !FinegramPrivacyConfig.INSTANCE.getPeekOnline()) return;
         final long accountUserId = UserConfig.getInstance(account).getClientUserId();
         final FGOnlineLookup[] request = new FGOnlineLookup[1];

@@ -19,8 +19,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -46,14 +45,14 @@ public class DeleteAccountDialog extends BaseFragment {
             final AlertDialog progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER);
             progressDialog.setCanCancel(false);
 
-            ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(fragment.getMessagesController().getAllDialogs());
-            for (TLRPC.Dialog TLdialog : dialogs) {
-                if (TLdialog instanceof TLRPC.TL_dialogFolder) {
+            ArrayList<TLGen_Dialog> dialogs = new ArrayList<>(fragment.getMessagesController().getAllDialogs());
+            for (TLGen_Dialog TLdialog : dialogs) {
+                if (TLdialog instanceof TLGen_Dialog_dialogFolder) {
                     continue;
                 }
-                TLRPC.Peer peer = fragment.getMessagesController().getPeer((int) TLdialog.id);
+                TLGen_Peer peer = fragment.getMessagesController().getPeer((int) TLdialog.id);
                 if (peer.channel_id != 0) {
-                    TLRPC.Chat chat = fragment.getMessagesController().getChat(peer.channel_id);
+                    TLGen_Chat chat = fragment.getMessagesController().getChat(peer.channel_id);
                     if (!chat.broadcast) {
                         fragment.getMessageHelper().deleteUserHistoryWithSearch(fragment, TLdialog.id, 0);
                     }
@@ -64,7 +63,7 @@ public class DeleteAccountDialog extends BaseFragment {
             }
 
             Utilities.globalQueue.postRunnable(() -> {
-                TL_account.deleteAccount req = new TL_account.deleteAccount();
+                TLMethod_account_deleteAccount_layer142 req = new TLMethod_account_deleteAccount_layer142();
                 req.reason = "Finegram";
                 fragment.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     try {
@@ -72,7 +71,7 @@ public class DeleteAccountDialog extends BaseFragment {
                     } catch (Exception e) {
                         FinegramLogger.e(e);
                     }
-                    if (response instanceof TLRPC.TL_boolTrue) {
+                    if (TLGen_Bool.boolTrue.is(response)) {
                         fragment.getMessagesController().performLogout(0);
                     } else if (error == null || error.code != -1000) {
                         String errorText = getString(R.string.ErrorOccurred);

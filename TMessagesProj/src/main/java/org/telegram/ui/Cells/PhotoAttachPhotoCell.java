@@ -21,8 +21,10 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
@@ -70,7 +72,9 @@ import org.telegram.ui.PhotoViewer;
 
 import com.th3nekit.finegram.core.configs.FinegramMessagesConfig;
 
-public class PhotoAttachPhotoCell extends FrameLayout {
+import org.telegram.utils.grid.GridZoomCell;
+
+public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
 
     public BackupImageView imageView;
     private FrameLayout container;
@@ -89,6 +93,8 @@ public class PhotoAttachPhotoCell extends FrameLayout {
     private boolean itemSizeChanged;
     private boolean needCheckShow;
     private int itemSize;
+    private int itemBottomGap;
+    private boolean gridSized;
     private boolean isVertical;
     private boolean zoomOnSelect = true;
 
@@ -115,6 +121,11 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     private Bitmap imageViewCrossfadeSnapshot;
     private Float crossfadeDuration;
+
+    private float zoomScale = 1f;
+    private float markScale = 1f;
+    private float markPulse = 1f;
+    private final PlaceholderDrawable placeholder = new PlaceholderDrawable();
     private float imageViewCrossfadeProgress = 1f;
 
     public interface PhotoAttachPhotoCellDelegate {
@@ -172,8 +183,6 @@ public class PhotoAttachPhotoCell extends FrameLayout {
                     imageReceiver.setImageCoords(0, 0, getWidth(), getHeight());
                     blurImageReceiver.setImageCoords(0, 0, getWidth(), getHeight());
                 }
-
-
                 if (!squareFilledByGrid) {
                     final int color = squareColor();
                     if (color != 0) {
@@ -468,9 +477,23 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     public void setItemSize(int size) {
         itemSize = size;
+        itemBottomGap = dp(ChatAttachAlertPhotoLayout.GAP);
+        gridSized = false;
+        setSquareLayout(itemSize);
+    }
 
+    public void setGridSized() {
+        if (gridSized) {
+            return;
+        }
+        itemBottomGap = 0;
+        gridSized = true;
+        setSquareLayout(LayoutParams.MATCH_PARENT);
+    }
+
+    private void setSquareLayout(int containerSize) {
         LayoutParams layoutParams = (LayoutParams) container.getLayoutParams();
-        layoutParams.width = layoutParams.height = itemSize;
+        layoutParams.width = layoutParams.height = containerSize;
 
         layoutParams = (LayoutParams) checkFrame.getLayoutParams();
         layoutParams.gravity = Gravity.RIGHT | Gravity.TOP;
@@ -483,12 +506,16 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         checkBox.setDrawBackgroundAsArc(6);
 
         itemSizeChanged = true;
+        requestLayout();
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (itemSizeChanged) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(itemSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(itemSize + dp(ChatAttachAlertPhotoLayout.GAP), MeasureSpec.EXACTLY));
+            if (gridSized) {
+                itemSize = MeasureSpec.getSize(widthMeasureSpec);
+            }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(itemSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(itemSize + itemBottomGap, MeasureSpec.EXACTLY));
         } else {
             if (isVertical) {
                 super.onMeasure(MeasureSpec.makeMeasureSpec(dp(80), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(80 + (isLast ? 0 : 6)), MeasureSpec.EXACTLY));
@@ -500,6 +527,93 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     public MediaController.PhotoEntry getPhotoEntry() {
         return photoEntry;
+    }
+
+    @Override
+    public void setZoomScale(float scale, float markScale) {
+        if (scale <= 0f || zoomScale == scale && this.markScale == markScale) {
+            return;
+        }
+        zoomScale = scale;
+        this.markScale = markScale;
+        applyZoomScale();
+        if (!imageView.getImageReceiver().hasImageLoaded()) {
+            imageView.invalidate();
+        }
+    }
+
+    public void setMarkPulse(float pulse) {
+        if (markPulse != pulse) {
+            markPulse = pulse;
+            applyZoomScale();
+        }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        applyZoomScale();
+    }
+
+    private void applyZoomScale() {
+        final float scale = zoomScale;
+        final float back = 1f / scale;
+        final float right = getWidth() - checkBox.getRight(), top = checkBox.getTop();
+        checkBox.setPivotX(checkBox.getWidth());
+        checkBox.setPivotY(0);
+        checkBox.setScaleX(markScale * markPulse * back);
+        checkBox.setScaleY(markScale * markPulse * back);
+        checkBox.setTranslationX(right - right * back);
+        checkBox.setTranslationY(top * back - top);
+
+        final float left = videoInfoContainer.getLeft(), bottom = container.getHeight() - videoInfoContainer.getBottom();
+        videoInfoContainer.setPivotX(0);
+        videoInfoContainer.setPivotY(videoInfoContainer.getHeight());
+        videoInfoContainer.setScaleX(back);
+        videoInfoContainer.setScaleY(back);
+        videoInfoContainer.setTranslationX(left * back - left);
+        videoInfoContainer.setTranslationY(bottom - bottom * back);
+    }
+
+    public Drawable getPlaceholder() {
+        return placeholder;
+    }
+
+    private class PlaceholderDrawable extends Drawable {
+        private static final float ICON_SHARE = 0.4f;
+        private int alpha = 255;
+
+        @Override
+        public void draw(Canvas canvas) {
+            final Drawable icon = Theme.chat_attachEmptyDrawable;
+            final Rect bounds = getBounds();
+            final int size = icon.getIntrinsicWidth();
+            if (size <= 0 || bounds.isEmpty()) {
+                return;
+            }
+            final float scale = Math.min(1f, ICON_SHARE * bounds.width() * zoomScale / size) / zoomScale;
+            final int left = bounds.centerX() - size / 2, top = bounds.centerY() - size / 2;
+            icon.setBounds(left, top, left + size, top + size);
+            icon.setAlpha(alpha);
+            canvas.save();
+            canvas.scale(scale, scale, left + size / 2f, top + size / 2f);
+            icon.draw(canvas);
+            canvas.restore();
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            this.alpha = alpha;
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
     }
 
     public BackupImageView getImageView() {
@@ -544,18 +658,18 @@ public class PhotoAttachPhotoCell extends FrameLayout {
             videoInfoContainer.setVisibility(INVISIBLE);
         }
         if (photoEntry.coverPath != null) {
-            imageView.setImage(photoEntry.coverPath, null, Theme.chat_attachEmptyDrawable);
+            imageView.setImage(photoEntry.coverPath, null, placeholder);
         } else if (photoEntry.thumbPath != null) {
-            imageView.setImage(photoEntry.thumbPath, null, Theme.chat_attachEmptyDrawable);
+            imageView.setImage(photoEntry.thumbPath, null, placeholder);
         } else if (photoEntry.path != null) {
             if (photoEntry.isVideo && !photoEntry.isLivePhoto()) {
-                imageView.setImage("vthumb://" + photoEntry.imageId + ":" + photoEntry.path, null, Theme.chat_attachEmptyDrawable);
+                imageView.setImage("vthumb://" + photoEntry.imageId + ":" + photoEntry.path, null, placeholder);
             } else {
                 imageView.setOrientation(photoEntry.orientation, photoEntry.invert, true);
-                imageView.setImage("thumb://" + photoEntry.imageId + ":" + photoEntry.path, null, Theme.chat_attachEmptyDrawable);
+                imageView.setImage("thumb://" + photoEntry.imageId + ":" + photoEntry.path, null, placeholder);
             }
         } else {
-            imageView.setImageDrawable(Theme.chat_attachEmptyDrawable);
+            imageView.setImageDrawable(placeholder);
         }
         boolean showing = needCheckShow && PhotoViewer.isShowingImage(photoEntry.path);
         imageView.getImageReceiver().setVisible(!showing, true);
@@ -572,7 +686,7 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         searchEntry = searchImage;
         isLast = last;
 
-        Drawable thumb = zoomOnSelect ? Theme.chat_attachEmptyDrawable : getResources().getDrawable(R.drawable.nophotos);
+        Drawable thumb = zoomOnSelect ? placeholder : getResources().getDrawable(R.drawable.nophotos);
         if (searchImage.thumbPhotoSize != null) {
             imageView.setImage(ImageLocation.getForPhoto(searchImage.thumbPhotoSize, searchImage.photo), null, thumb, searchImage);
         } else if (searchImage.photoSize != null) {
@@ -610,18 +724,17 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     private int underColor = 0xffffffff;
 
-
     public void setUnderColor(int color) {
         if (underColor != color) {
             underColor = color;
             imageView.invalidate();
+            invalidate();
         }
     }
 
     public boolean isChecked() {
         return checkBox.isChecked();
     }
-
 
     public boolean coversOpaquely() {
         return itemSizeChanged && getVisibility() == VISIBLE && getAlpha() == 1f && getScaleX() == 1f && getScaleY() == 1f
@@ -631,11 +744,9 @@ public class PhotoAttachPhotoCell extends FrameLayout {
             && imageView.getWidth() >= getWidth() && imageView.getHeight() >= getWidth();
     }
 
-
     private int opaqueBackground() {
         return ColorUtils.compositeColors(getThemedColor(Theme.key_chat_attachPhotoBackground), underColor);
     }
-
 
     private int squareColor() {
         final ImageReceiver receiver = imageView.getImageReceiver();
@@ -646,9 +757,7 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         return bitmap == null || bitmap.hasAlpha() ? underColor : 0;
     }
 
-
     private boolean squareFilledByGrid;
-
 
     public int getGridSquareColor() {
         if (!itemSizeChanged || getVisibility() != VISIBLE || getAlpha() != 1f || getScaleX() != 1f || getScaleY() != 1f || getClipToOutline()) {
@@ -656,7 +765,6 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         }
         return container.getScaleX() != 1f || container.getScaleY() != 1f ? opaqueBackground() : 0;
     }
-
 
     public void setSquareFilledByGrid(boolean filled) {
         if (squareFilledByGrid != filled) {
@@ -682,7 +790,6 @@ public class PhotoAttachPhotoCell extends FrameLayout {
             if (animated) {
                 animator = new AnimatorSet();
                 final ObjectAnimator scaleX = ObjectAnimator.ofFloat(container, View.SCALE_X, checked ? 0.787f : 1.0f);
-
                 scaleX.addUpdateListener(a -> invalidateGrid());
                 animator.playTogether(
                         scaleX,
@@ -812,10 +919,8 @@ public class PhotoAttachPhotoCell extends FrameLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-
-
         if (!squareFilledByGrid && (checkBox.isChecked() || container.getScaleX() != 1.0f || photoEntry != null && PhotoViewer.isShowingImage(photoEntry.path) || searchEntry != null && PhotoViewer.isShowingImage(searchEntry.getPathToAttach()))) {
-            backgroundPaint.setColor(getThemedColor(Theme.key_chat_attachPhotoBackground));
+            backgroundPaint.setColor(opaqueBackground());
             canvas.drawRect(0, 0, imageView.getMeasuredWidth(), imageView.getMeasuredHeight(), backgroundPaint);
         }
     }

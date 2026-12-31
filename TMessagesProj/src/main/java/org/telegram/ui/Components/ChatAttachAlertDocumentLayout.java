@@ -62,8 +62,9 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.ringtone.RingtoneDataStore;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -235,7 +236,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             @Override
             public void onSearchExpand() {
                 searching = true;
-
                 final View child = listView.getChildAt(0);
                 final RecyclerView.ViewHolder holder = child != null ? listView.findContainingViewHolder(child) : null;
                 preSearchPosition = holder != null ? holder.getAdapterPosition() : RecyclerView.NO_POSITION;
@@ -250,7 +250,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 sortItem.setVisibility(View.VISIBLE);
                 if (listView.getAdapter() != listAdapter) {
                     listView.setAdapter(listAdapter);
-
                     if (preSearchPosition != RecyclerView.NO_POSITION && preSearchPosition < listAdapter.getItemCount()) {
                         layoutManager.scrollToPositionWithOffset(preSearchPosition, preSearchOffset);
                     }
@@ -281,7 +280,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
         sortItem = menu.addItem(sort_button, sortByName ? R.drawable.msg_contacts_time : R.drawable.msg_contacts_name);
         sortItem.setContentDescription(LocaleController.getString(R.string.AccDescrContactSorting));
-
         sortItem.setVisibility(View.GONE);
         searchItem.setVisibility(View.GONE);
 
@@ -383,7 +381,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         searchAdapter = new SearchAdapter(context);
 
-
         listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
@@ -453,7 +450,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                         } else {
                             chatActivity = null;
                         }
-
 
                         final GalleryAlbums albums = new GalleryAlbums();
                         albums.update(GalleryStore.peek() != null ? GalleryStore.peek().snapshot() : null, entry -> false);
@@ -704,7 +700,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     protected void collectCaptureViews(ArrayList<View> out) {
-
         out.add(emptyView);
         if (indexOfChild(backgroundListView) < indexOfChild(listView)) {
             out.add(backgroundListView);
@@ -753,7 +748,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     private int lastAvailableHeight;
 
-
     private int getListPaddingTop(int availableHeight, boolean searchField) {
         int padding;
         if (searchField || parentAlert.sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {
@@ -780,7 +774,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         final int padding = getListPaddingTop(availableHeight, compact);
         listView.setPaddingWithoutRequestLayout(0, padding, 0, listPaddingBottom);
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) filtersView.getLayoutParams();
-
         layoutParams.topMargin = parentAlert.getHeaderRowHeight() + parentAlert.getSafeInsetTop();
     }
 
@@ -1128,7 +1121,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         layoutManager.scrollToPositionWithOffset(0, 0);
     }
 
-
     private boolean headerOwned;
 
     @Override
@@ -1462,7 +1454,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
         private ArrayList<HistoryEntry> history = new ArrayList<>();
         private ArrayList<ListItem> recentItems = new ArrayList<>();
 
-
         private Context mContext;
 
         public ListAdapter(Context context) {
@@ -1694,10 +1685,10 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 for (int i = 0; i < currentSearchFilters.size(); i++) {
                     FiltersView.MediaFilterData data = currentSearchFilters.get(i);
                     if (data.filterType == FiltersView.FILTER_TYPE_CHAT) {
-                        if (data.chat instanceof TLRPC.User) {
-                            dialogId = ((TLRPC.User) data.chat).id;
-                        } else if (data.chat instanceof TLRPC.Chat) {
-                            dialogId = -((TLRPC.Chat) data.chat).id;
+                        if (data.chat instanceof TLGen_User) {
+                            dialogId = ((TLGen_User) data.chat).id;
+                        } else if (data.chat instanceof TLGen_Chat) {
+                            dialogId = -((TLGen_Chat) data.chat).id;
                         }
                     } else if (data.filterType == FiltersView.FILTER_TYPE_DATE) {
                         minDate = data.dateData.minDate;
@@ -1858,11 +1849,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
             AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
 
             AndroidUtilities.runOnUIThread(searchRunnable = () -> {
-                TLObject request;
+                TLMethod<?> request;
 
                 ArrayList<Object> resultArray = null;
                 if (dialogId != 0) {
-                    final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+                    final TLMethod_messages_search req = new TLMethod_messages_search();
                     req.q = query;
                     req.limit = 20;
                     req.filter = currentSearchFilter.filter;
@@ -1884,11 +1875,11 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     if (!TextUtils.isEmpty(query)) {
                         resultArray = new ArrayList<>();
                         ArrayList<CharSequence> resultArrayNames = new ArrayList<>();
-                        ArrayList<TLRPC.User> encUsers = new ArrayList<>();
+                        ArrayList<TLGen_User> encUsers = new ArrayList<>();
                         accountInstance.getMessagesStorage().localSearch(0, query, resultArray, resultArrayNames, encUsers, null, -1);
                     }
 
-                    final TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
+                    final TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
                     req.limit = 20;
                     req.q = query;
                     req.filter = currentSearchFilter.filter;
@@ -1914,7 +1905,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                     } else {
                         req.offset_rate = 0;
                         req.offset_id = 0;
-                        req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+                        req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
                     }
                     request = req;
                 }
@@ -1928,7 +1919,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                 accountInstance.getConnectionsManager().sendRequest(request, (response, error) -> {
                     ArrayList<MessageObject> messageObjects = new ArrayList<>();
                     if (error == null) {
-                        TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                         int n = res.messages.size();
                         for (int i = 0; i < n; i++) {
                             MessageObject messageObject = new MessageObject(accountInstance.getCurrentAccount(), res.messages.get(i), false, true);
@@ -1952,7 +1943,7 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
                         emptyView.showProgress(false);
 
-                        TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                        TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                         nextSearchRate = res.next_rate;
                         accountInstance.getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
                         accountInstance.getMessagesController().putUsers(res.users, false);
@@ -2003,8 +1994,8 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
                             if (query.length() >= 3 && (LocaleController.getString(R.string.SavedMessages).toLowerCase().startsWith(query) || "saved messages".startsWith(query))) {
                                 boolean found = false;
                                 for (int i = 0; i < localTipChats.size(); i++) {
-                                    if (localTipChats.get(i) instanceof TLRPC.User)
-                                        if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == ((TLRPC.User) localTipChats.get(i)).id) {
+                                    if (localTipChats.get(i) instanceof TLGen_User)
+                                        if (UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id == ((TLGen_User) localTipChats.get(i)).id) {
                                             found = true;
                                             break;
                                         }
@@ -2349,7 +2340,6 @@ public class ChatAttachAlertDocumentLayout extends ChatAttachAlert.AttachAlertLa
 
     @Override
     public boolean tabsFollowKeyboard() {
-
         return false;
     }
 }

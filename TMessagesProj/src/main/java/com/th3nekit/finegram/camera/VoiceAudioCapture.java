@@ -17,8 +17,7 @@ public final class VoiceAudioCapture {
         boolean modern = com.th3nekit.finegram.core.configs.FinegramCameraConfig.INSTANCE.getNewCameraAudio();
         int source = modern ? com.th3nekit.finegram.chats.AudioEnhance.INSTANCE.getAudioSource()
                 : MediaRecorder.AudioSource.DEFAULT;
-        boolean wide = modern && allowStereo
-                && com.th3nekit.finegram.core.configs.FinegramChatsConfig.INSTANCE.getRecordMultiMic();
+        boolean wide = modern && allowStereo;
         return createStarted(context, source, sampleRate, bufferSize, wide);
     }
 

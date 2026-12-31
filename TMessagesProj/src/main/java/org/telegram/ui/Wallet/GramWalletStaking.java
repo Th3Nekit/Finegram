@@ -17,32 +17,27 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 
+import java.util.ArrayList;
 
 public class GramWalletStaking {
 
-
     public static final long STAKE_GAS_RESERVE = 1_000_000_000L;
-
     public static final long STAKE_ALL_RESERVE = 60_000_000L;
-
     public static final long MIN_STAKE = 1_000_000_000L;
-
     public static final long MIN_UNSTAKE = 100_000_000L;
-
     public static final long UNSTAKE_VALUE = 1_050_000_000L;
-
     private static final long UNSTAKE_VALUE_LIMIT = 1_500_000_000L;
-
-
     public static final long FEE_RESERVE = 5_000_000L;
 
     private static final long FRESH_MS = 60_000;
+    private static final long RETRY_MS = 15_000;
     private static final long[] POLL_DELAYS_MS = {4_000, 10_000, 30_000, 60_000, 120_000};
+    private static final long[] SETTLE_DELAYS_MS = {3_000, 8_000, 15_000, 35_000, 60_000};
+    private static final long SETTLE_TOLERANCE = 100_000_000L;
     private static final long ROUND_CLOSE_DELAY_MS = 30_000;
-
     private static final int SNAPSHOT_AGE = 150;
-
     private static final long POLL_CHANGE_MIN = 10_000_000L;
 
     private static final GramWalletStaking[] instances = new GramWalletStaking[UserConfig.MAX_ACCOUNT_COUNT];
@@ -63,6 +58,7 @@ public class GramWalletStaking {
     public final int currentAccount;
     private TL_wallet.walletStakingInfo info;
     private long loadedAt;
+    private long failedAt;
     private int requestId = -1;
 
     private TL_wallet.walletStakingInfo pollBase;
@@ -70,10 +66,19 @@ public class GramWalletStaking {
     private final Runnable pollRunnable = this::poll;
     private final Runnable roundClosed = this::onRoundClosed;
     private int scheduledRoundClose;
-
     private int noPendingSince;
-
     private boolean preparing;
+    private long heldTotal = -1;
+    private long sendBalance;
+    private long expectedShift;
+    private int settleStep = -1;
+    private final Runnable settleRunnable = this::settle;
+    private final NotificationCenter.NotificationCenterDelegate walletObserver = (id, account, args) -> {
+        if (settleStep >= 0 && isSettled()) stopSettling();
+    };
+    private int prepareToken;
+    private int prepareRequestId = -1;
+    private Runnable prepareRetry;
 
     private GramWalletStaking(int account) {
         currentAccount = account;
@@ -81,14 +86,34 @@ public class GramWalletStaking {
         noPendingSince = prefs().getInt("no_pending_since", 0);
     }
 
-
     public boolean isEnabled() {
         return MessagesController.getInstance(currentAccount).config.walletStaking.get() && GramWallet.getInstance(currentAccount).isReady();
     }
 
-
     public TL_wallet.walletStakingInfo getInfo() {
         return isEnabled() ? info : null;
+    }
+
+    public long getStaked() {
+        final TL_wallet.walletStakingInfo info = getInfo();
+        return info == null ? 0 : Math.max(0, info.staked);
+    }
+
+    public long getMonthlyProfit() {
+        final TL_wallet.walletStakingInfo info = getInfo();
+        return info != null && info.hasMonthlyProfit() ? Math.max(0, info.monthly_profit) : 0;
+    }
+
+    public long getTotalBalance() {
+        if ((pollStep >= 0 || settleStep >= 0) && heldTotal >= 0 && isEnabled()) {
+            return heldTotal;
+        }
+        return GramWallet.getInstance(currentAccount).getBalance() + getStaked();
+    }
+
+    public long getAllFunds() {
+        final TL_wallet.walletStakingInfo info = getInfo();
+        return getTotalBalance() + (info == null ? 0 : Math.max(0, info.pending_ton));
     }
 
     public boolean hasPosition() {
@@ -96,19 +121,16 @@ public class GramWalletStaking {
         return info != null && (info.staked > 0 || info.pending_ton > 0);
     }
 
-
     public boolean hasPendingPayout() {
         final TL_wallet.walletStakingInfo info = getInfo();
         return info != null && info.pending_ton > 0;
     }
 
-
     public boolean isAwaitingPayout(TL_wallet.walletTransaction t) {
         if (t == null || !(t.peer instanceof TL_wallet.walletTransactionPeerStaking)) return false;
-        if (!(((TL_wallet.walletTransactionPeerStaking) t.peer).action instanceof TL_wallet.walletStakingActionWithdrawPending)) return false;
+        if (((TL_wallet.walletTransactionPeerStaking) t.peer).action != TLGen_WalletStakingAction.walletStakingActionWithdrawPending) return false;
         return hasPendingPayout() && t.date >= noPendingSince;
     }
-
 
     public static String formatCountdown(int seconds) {
         seconds = Math.max(0, seconds);
@@ -116,18 +138,15 @@ public class GramWalletStaking {
         return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s) : String.format(java.util.Locale.US, "%d:%02d", m, s);
     }
 
-
     public int secondsToRoundClose() {
         final TL_wallet.walletStakingInfo info = getInfo();
         if (info == null || info.round_closes_at <= 0) return 0;
         return Math.max(0, info.round_closes_at - ConnectionsManager.getInstance(currentAccount).getCurrentTime());
     }
 
-
     public boolean isUpdating() {
         return preparing || pollStep >= 0 || GramWallet.getInstance(currentAccount).hasPendingStaking();
     }
-
 
     public boolean loadedSince(long elapsedRealtime) {
         return info != null && loadedAt > 0 && loadedAt >= elapsedRealtime;
@@ -136,6 +155,7 @@ public class GramWalletStaking {
     public static void cleanup(int account) {
         final GramWalletStaking instance = instances[account];
         if (instance != null) instance.reset();
+        prefs(account).edit().clear().apply();
     }
 
     private void reset() {
@@ -143,23 +163,41 @@ public class GramWalletStaking {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(requestId, true);
             requestId = -1;
         }
+        dropPrepare();
         AndroidUtilities.cancelRunOnUIThread(pollRunnable);
         AndroidUtilities.cancelRunOnUIThread(roundClosed);
         pollStep = -1;
         pollBase = null;
+        stopSettling();
+        heldTotal = -1;
         scheduledRoundClose = 0;
         preparing = false;
         info = null;
         loadedAt = 0;
+        failedAt = 0;
         noPendingSince = 0;
+        loadWaiters.clear();
         prefs().edit().clear().apply();
+    }
+
+    private final ArrayList<Runnable> loadWaiters = new ArrayList<>();
+
+    public void whenLoaded(Runnable callback) {
+        load(false);
+        if (requestId < 0) {
+            callback.run();
+            return;
+        }
+        loadWaiters.add(callback);
     }
 
     public void load(boolean force) {
         if (!isEnabled() || requestId >= 0) return;
         if (!force && info != null && SystemClock.elapsedRealtime() - loadedAt < FRESH_MS) return;
-        requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(new TL_wallet.getStakingInfo(), AndroidUtilities::runOnUIThread, (res, err) -> {
+        if (!force && failedAt > 0 && SystemClock.elapsedRealtime() - failedAt < RETRY_MS) return;
+        requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(new TLMethod_wallet_getStakingInfo(), AndroidUtilities::runOnUIThread, (res, err) -> {
             requestId = -1;
+            failedAt = res != null ? 0 : SystemClock.elapsedRealtime();
             if (res != null) {
                 setInfo(res);
             } else if (err != null) {
@@ -168,6 +206,9 @@ public class GramWalletStaking {
                     setInfo(null);
                 }
             }
+            final ArrayList<Runnable> waiters = new ArrayList<>(loadWaiters);
+            loadWaiters.clear();
+            for (Runnable waiter : waiters) waiter.run();
         });
     }
 
@@ -176,19 +217,16 @@ public class GramWalletStaking {
         info = res;
         loadedAt = SystemClock.elapsedRealtime();
         writeCache(res);
-
-
         if (res != null && res.pending_ton <= 0 && pollStep < 0) {
             noPendingSince = Math.max(noPendingSince, ConnectionsManager.getInstance(currentAccount).getCurrentTime() - SNAPSHOT_AGE);
             prefs().edit().putInt("no_pending_since", noPendingSince).apply();
         }
         if (res != null && previousPending > 0 && res.pending_ton < previousPending) {
-
             GramWallet.getInstance(currentAccount).invalidateState();
         }
         scheduleRoundClose();
         if (pollStep >= 0 && changed(pollBase, res)) {
-            stopPolling();
+            stopPolling(res == null || pollBase == null ? 0 : (pollBase.staked - res.staked) + (pollBase.pending_ton - res.pending_ton));
         }
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.walletStakingUpdate);
     }
@@ -198,9 +236,13 @@ public class GramWalletStaking {
         return Math.abs(a.staked - b.staked) >= POLL_CHANGE_MIN || a.pending_ton != b.pending_ton || Math.abs(a.available - b.available) >= POLL_CHANGE_MIN;
     }
 
-
     public void pollAfterSend(TL_wallet.walletStakingInfo base) {
         AndroidUtilities.cancelRunOnUIThread(pollRunnable);
+        if (pollStep < 0) {
+            heldTotal = getTotalBalance();
+            sendBalance = heldTotal - getStaked();
+            stopSettling();
+        }
         pollBase = base;
         pollStep = 0;
         AndroidUtilities.runOnUIThread(pollRunnable, POLL_DELAYS_MS[0]);
@@ -212,17 +254,52 @@ public class GramWalletStaking {
         load(true);
         pollStep++;
         if (pollStep >= POLL_DELAYS_MS.length) {
-            stopPolling();
+            stopPolling(0);
             return;
         }
         AndroidUtilities.runOnUIThread(pollRunnable, POLL_DELAYS_MS[pollStep]);
     }
 
-    private void stopPolling() {
+    private void stopPolling(long shift) {
         AndroidUtilities.cancelRunOnUIThread(pollRunnable);
         pollStep = -1;
         pollBase = null;
+        expectedShift = shift;
+        if (heldTotal >= 0 && Math.abs(shift) > SETTLE_TOLERANCE && !isSettled()) {
+            settleStep = 0;
+            NotificationCenter.getInstance(currentAccount).addObserver(walletObserver, NotificationCenter.walletUpdate);
+            GramWallet.getInstance(currentAccount).invalidateState();
+            AndroidUtilities.runOnUIThread(settleRunnable, SETTLE_DELAYS_MS[0]);
+        } else {
+            heldTotal = -1;
+        }
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.walletStakingUpdate);
+    }
+
+    private boolean isSettled() {
+        return Math.abs(GramWallet.getInstance(currentAccount).getBalance() - sendBalance - expectedShift) <= SETTLE_TOLERANCE;
+    }
+
+    private void settle() {
+        if (settleStep < 0) return;
+        settleStep++;
+        if (isSettled() || settleStep >= SETTLE_DELAYS_MS.length) {
+            stopSettling();
+            return;
+        }
+        GramWallet.getInstance(currentAccount).invalidateState();
+        AndroidUtilities.runOnUIThread(settleRunnable, SETTLE_DELAYS_MS[settleStep]);
+    }
+
+    private void stopSettling() {
+        if (settleStep < 0) return;
+        AndroidUtilities.cancelRunOnUIThread(settleRunnable);
+        settleStep = -1;
+        NotificationCenter.getInstance(currentAccount).removeObserver(walletObserver, NotificationCenter.walletUpdate);
+        if (pollStep < 0) {
+            heldTotal = -1;
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.walletStakingUpdate);
+        }
     }
 
     private void scheduleRoundClose() {
@@ -244,10 +321,9 @@ public class GramWalletStaking {
         GramWallet.getInstance(currentAccount).invalidateState();
     }
 
-
     public static class PendingPayoutPeer extends TL_wallet.walletTransactionPeerStaking {
         public PendingPayoutPeer() {
-            action = new TL_wallet.walletStakingActionWithdraw();
+            action = TLGen_WalletStakingAction.walletStakingActionWithdraw;
         }
     }
 
@@ -261,9 +337,8 @@ public class GramWalletStaking {
         return t;
     }
 
-
     public void stake(long amount, boolean all, Utilities.Callback<String> whenSent) {
-        final TL_wallet.stake req = new TL_wallet.stake();
+        final TLMethod_wallet_stake req = new TLMethod_wallet_stake();
         req.stake_all = all;
         req.amount = all ? 0 : amount + STAKE_GAS_RESERVE;
         final long balance = GramWallet.getInstance(currentAccount).getBalance();
@@ -272,31 +347,52 @@ public class GramWalletStaking {
                 return "WALLET_STAKING_PREPARED_MISMATCH";
             }
             return null;
-        }, prepared -> new TL_wallet.walletStakingActionDeposit(), prepared -> -(prepared.value - STAKE_GAS_RESERVE), whenSent);
+        }, prepared -> TLGen_WalletStakingAction.walletStakingActionDeposit, prepared -> -(prepared.value - STAKE_GAS_RESERVE), whenSent);
     }
 
-
     public void unstake(long amount, boolean all, Utilities.Callback<String> whenSent) {
-        final TL_wallet.unstake req = new TL_wallet.unstake();
+        final TLMethod_wallet_unstake req = new TLMethod_wallet_unstake();
         req.withdraw_all = all;
         req.amount = all ? 0 : amount;
         prepare(req, true, prepared -> prepared.value <= 0 || prepared.value > UNSTAKE_VALUE_LIMIT ? "WALLET_STAKING_PREPARED_MISMATCH" : null,
-            prepared -> new TL_wallet.walletStakingActionWithdrawPending(), prepared -> 0, whenSent);
+            prepared -> TLGen_WalletStakingAction.walletStakingActionWithdrawPending, prepared -> 0, whenSent);
     }
 
     private interface Check {
-        String run(TL_wallet.walletStakingPrepared prepared);
+        String run(TLGen_wallet_StakingPrepared prepared);
     }
 
     private interface ActionOf {
-        TL_wallet.WalletStakingAction run(TL_wallet.walletStakingPrepared prepared);
+        TLGen_WalletStakingAction run(TLGen_wallet_StakingPrepared prepared);
     }
 
     private interface AmountOf {
-        long run(TL_wallet.walletStakingPrepared prepared);
+        long run(TLGen_wallet_StakingPrepared prepared);
     }
 
-    private void prepare(org.telegram.tgnet.TLMethod<TL_wallet.walletStakingPrepared> req, boolean retry, Check check, ActionOf action, AmountOf amount, Utilities.Callback<String> sent) {
+    public boolean cancelPrepare() {
+        if (prepareRequestId < 0 && prepareRetry == null) {
+            return false;
+        }
+        dropPrepare();
+        preparing = false;
+        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.walletStakingUpdate);
+        return true;
+    }
+
+    private void dropPrepare() {
+        prepareToken++;
+        if (prepareRequestId >= 0) {
+            ConnectionsManager.getInstance(currentAccount).cancelRequest(prepareRequestId, true);
+            prepareRequestId = -1;
+        }
+        if (prepareRetry != null) {
+            AndroidUtilities.cancelRunOnUIThread(prepareRetry);
+            prepareRetry = null;
+        }
+    }
+
+    private void prepare(org.telegram.tgnet.TLMethod<TLGen_wallet_StakingPrepared> req, boolean retry, Check check, ActionOf action, AmountOf amount, Utilities.Callback<String> sent) {
         if (retry) {
             if (isUpdating()) {
                 sent.run("WALLET_STAKING_BUSY");
@@ -310,11 +406,20 @@ public class GramWalletStaking {
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.walletStakingUpdate);
             sent.run(error);
         };
-        ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (prepared, err) -> {
+        final int token = ++prepareToken;
+        prepareRequestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (prepared, err) -> {
+            if (token != prepareToken) {
+                return;
+            }
+            prepareRequestId = -1;
             if (err != null || prepared == null) {
                 final String error = err != null ? err.text : "NULL_RESPONSE";
                 if (retry && "WALLET_STAKING_POOL_UNREACHABLE".equals(error)) {
-                    AndroidUtilities.runOnUIThread(() -> prepare(req, false, check, action, amount, sent), 1500);
+                    prepareRetry = () -> {
+                        prepareRetry = null;
+                        prepare(req, false, check, action, amount, sent);
+                    };
+                    AndroidUtilities.runOnUIThread(prepareRetry, 1500);
                     return;
                 }
                 whenSent.run(error);
@@ -328,12 +433,10 @@ public class GramWalletStaking {
             }
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
             if (wallet.hasPendingOutgoing()) {
-
                 whenSent.run("WALLET_STAKING_TRANSFER_PENDING");
                 return;
             }
             if (prepared.value + FEE_RESERVE > wallet.getBalance()) {
-
                 whenSent.run("WALLET_STAKING_BALANCE_LOW");
                 return;
             }
@@ -344,7 +447,7 @@ public class GramWalletStaking {
                 if (success) {
                     pollAfterSend(base);
                 } else {
-                    stopPolling();
+                    stopPolling(0);
                     load(true);
                 }
                 wallet.invalidateState();
@@ -352,13 +455,21 @@ public class GramWalletStaking {
         });
     }
 
-
     private SharedPreferences prefs() {
-        return ApplicationLoader.applicationContext.getSharedPreferences("wallet_staking_" + currentAccount, Context.MODE_PRIVATE);
+        return prefs(currentAccount);
+    }
+
+    private static SharedPreferences prefs(int account) {
+        return ApplicationLoader.applicationContext.getSharedPreferences("wallet_staking_" + account, Context.MODE_PRIVATE);
     }
 
     private TL_wallet.walletStakingInfo readCache() {
         try {
+            final long userId = UserConfig.getInstance(currentAccount).getClientUserId();
+            if (prefs().getLong("user_id", 0) != userId) {
+                prefs().edit().clear().putLong("user_id", userId).apply();
+                return null;
+            }
             final String hex = prefs().getString("info", null);
             if (TextUtils.isEmpty(hex)) return null;
             final SerializedData data = new SerializedData(Utilities.hexToBytes(hex));
@@ -378,10 +489,9 @@ public class GramWalletStaking {
         }
         final SerializedData data = new SerializedData(value.getObjectSize());
         value.serializeToStream(data);
-        prefs().edit().putString("info", Utilities.bytesToHex(data.toByteArray())).apply();
+        prefs().edit().putString("info", Utilities.bytesToHex(data.toByteArray())).putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId()).apply();
         data.cleanup();
     }
-
 
     public static CharSequence errorText(String error) {
         if (error == null) return null;

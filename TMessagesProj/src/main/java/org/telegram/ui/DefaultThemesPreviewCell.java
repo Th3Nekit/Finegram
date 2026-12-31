@@ -23,6 +23,7 @@ import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
@@ -68,7 +69,6 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
         FrameLayout frameLayout = new FrameLayout(context);
         addView(frameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-
         adapter = new ChatThemeBottomSheet.Adapter(parentFragment.getCurrentAccount(), null, currentType == ThemeActivity.THEME_TYPE_BASIC || currentType == TYPE_CUSTOM_LIST ? ThemeSmallPreviewView.TYPE_DEFAULT : ThemeSmallPreviewView.TYPE_GRID);
         recyclerView = new RecyclerListView(getContext()) {
             @Override
@@ -97,7 +97,7 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
             if (info == null) {
                 TLRPC.TL_theme theme = chatTheme.chatTheme.getTlTheme(themeIndex);
                 int settingsIndex = chatTheme.chatTheme.getSettingsIndex(themeIndex);
-                TLRPC.ThemeSettings settings = theme.settings.get(settingsIndex);
+                TLGen_ThemeSettings settings = theme.settings.get(settingsIndex);
                 String key = Theme.getBaseThemeKey(settings);
                 info = Theme.getTheme(key);
 
@@ -147,7 +147,6 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
             frameLayout.addView(progressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 104, Gravity.START, 0, 8, 0, 8));
             frameLayout.addView(recyclerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.START, 0, 8, 0, 8));
         }
-
 
         recyclerView.setEmptyView(progressView);
         recyclerView.setAnimateEmptyView(true, RecyclerListView.EMPTY_VIEW_ANIMATION_TYPE_ALPHA);
@@ -212,10 +211,8 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
                         updateDayNightMode();
                         updateSelectedPosition();
 
-
                         int iconNewColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4);
                         darkThemeDrawable.setColorFilter(new PorterDuffColorFilter(iconNewColor, PorterDuff.Mode.SRC_IN));
-
 
                         if (Theme.isCurrentThemeDay()) {
                             dayNightCell.setTextAndIcon(LocaleController.getString(R.string.SettingsSwitchToNightMode), darkThemeDrawable, true);
@@ -301,7 +298,6 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
         updateLayoutManager();
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
-
 
     private Theme.ThemeInfo previewsTheme;
     private boolean previewsDay;
@@ -406,11 +402,9 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
     private android.graphics.drawable.Drawable browseThemesBackground;
     private int browseThemesSelectorColor;
 
-
     @Override
     public void updateColors() {
         if (adapter != null && previewsTheme != null && (previewsTheme != Theme.getActiveTheme() || previewsDay != Theme.isCurrentThemeDay())) {
-
             updateDayNightMode();
             if (dayNightCell != null && darkThemeDrawable != null) {
                 if (!darkThemeDrawable.isRunning()) {
@@ -435,7 +429,6 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
                 if (bg instanceof android.graphics.drawable.RippleDrawable && browseThemesCell.getBackground() == bg
                         && ((android.graphics.drawable.RippleDrawable) bg).getNumberOfLayers() > 0
                         && ((android.graphics.drawable.RippleDrawable) bg).getDrawable(0) instanceof android.graphics.drawable.ColorDrawable) {
-
                     ((android.graphics.drawable.ColorDrawable) ((android.graphics.drawable.RippleDrawable) bg).getDrawable(0)).setColor(backgroundColor);
                     if (selectorColor != browseThemesSelectorColor) {
                         browseThemesSelectorColor = selectorColor;

@@ -55,6 +55,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheetTabs;
 import org.telegram.ui.ActionBar.Theme;
@@ -427,8 +428,6 @@ public class AddressBarList extends FrameLayout {
         return super.dispatchTouchEvent(ev);
     }
 
-
-
     public static class Address2View extends FrameLayout {
 
         public final ImageView iconView;
@@ -437,7 +436,6 @@ public class AddressBarList extends FrameLayout {
 
         public Address2View(Context context) {
             super(context);
-
 
             iconView = new ImageView(context);
             iconView.setScaleType(ImageView.ScaleType.CENTER);
@@ -534,7 +532,6 @@ public class AddressBarList extends FrameLayout {
 
     }
 
-
     public static class BookmarkView extends FrameLayout implements Theme.Colorable {
 
         private final Theme.ResourcesProvider resourcesProvider;
@@ -626,7 +623,7 @@ public class AddressBarList extends FrameLayout {
 
         public void set(MessageObject messageObject, boolean withArrow, String query, boolean checked, boolean divider) {
             updateColors();
-            TLRPC.WebPage webPage = MessageObject.getMedia(messageObject) != null ? MessageObject.getMedia(messageObject).webpage : null;
+            TLGen_WebPage webPage = MessageObject.getMedia(messageObject) != null ? MessageObject.getMedia(messageObject).webpage : null;
             final String url = webPage != null ? webPage.url : getLink(messageObject);
             final String domain = AndroidUtilities.getHostAuthority(url, true);
             final WebMetadataCache.WebMetadata meta = WebMetadataCache.getInstance().get(domain);
@@ -708,7 +705,6 @@ public class AddressBarList extends FrameLayout {
             textLayout.setLayoutParams(textLayoutParams);
             setWillNotDraw(!(needDivider = divider));
         }
-
 
         public void set(BrowserHistory.Entry entry, String query, boolean divider) {
             updateColors();
@@ -856,7 +852,6 @@ public class AddressBarList extends FrameLayout {
                 item.subtext = query;
                 return item;
             }
-
 
             @Override
             public boolean equals(UItem a, UItem b) {

@@ -34,8 +34,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_bots;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
@@ -56,34 +55,30 @@ import org.telegram.utils.twidget.WidgetSandboxSession;
 
 import java.util.List;
 
-
 public class BotProfileWidgetActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private static final int MENU_INFO = 1, MENU_CHAT = 2, MENU_SEARCH = 3, MENU_MUTE = 4, MENU_UNMUTE = 5, MENU_SHARE = 6,
             MENU_STOP = 7, MENU_RESTART = 8, MENU_PRIVACY = 9, MENU_REPORT = 10;
     private static final long OPEN_MS = 260, CLOSE_MS = 220, LOAD_WAIT_MS = 250;
-
     private static final CubicBezierInterpolator EMPHASIZED = new CubicBezierInterpolator(0.2, 0.1, 0.35, 0.9);
 
     private final long userId;
-    private TLRPC.UserFull userFull;
+    private TLGen_UserFull userFull;
     private RootLayout root;
     private BotProfileWidgetPage page;
     private TitlePill pill;
     private SimpleActionBarMenuItem menuItem;
     private boolean closingToProfile;
 
-
     public static BotProfileWidgetActivity of(int account, long userId) {
-        TLRPC.User user = MessagesController.getInstance(account).getUser(userId);
+        TLGen_User user = MessagesController.getInstance(account).getUser(userId);
         if (user == null || !user.bot || WidgetSandboxSession.disabledByConfig()) return null;
-        TLRPC.UserFull full = MessagesController.getInstance(account).getUserFull(userId);
+        TLGen_UserFull full = MessagesController.getInstance(account).getUserFull(userId);
         if (WidgetProfileDebug.override(userId) == null && (full == null || full.bot_profile_widget == null)) return null;
         Bundle args = new Bundle();
         args.putLong("user_id", userId);
         return new BotProfileWidgetActivity(args);
     }
-
 
     public static BaseFragment profileOf(int account, long userId) {
         BotProfileWidgetActivity page = of(account, userId);
@@ -93,7 +88,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
     public BotProfileWidgetActivity(Bundle args) {
         super(args);
         userId = args.getLong("user_id");
-
         hasOwnBackground = true;
     }
 
@@ -101,7 +95,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
     protected boolean useSimpleActionBar() {
         return true;
     }
-
 
     @Override
     public boolean isSupportEdgeToEdge() {
@@ -113,10 +106,9 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         return false;
     }
 
-
     @Override
     public boolean onFragmentCreate() {
-        TLRPC.User user = getMessagesController().getUser(userId);
+        TLGen_User user = getMessagesController().getUser(userId);
         if (user == null) return false;
         userFull = getMessagesController().getUserFull(userId);
         if (userFull == null) getMessagesController().loadFullUser(user, classGuid, true);
@@ -135,8 +127,8 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         super.onFragmentDestroy();
     }
 
-    private TL_bots.TL_botProfileWidget widget() {
-        TL_bots.TL_botProfileWidget debug = WidgetProfileDebug.override(userId);
+    private TLGen_BotProfileWidget widget() {
+        TLGen_BotProfileWidget debug = WidgetProfileDebug.override(userId);
         if (debug != null) return debug;
         return userFull != null ? userFull.bot_profile_widget : null;
     }
@@ -166,7 +158,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
 
         root = new RootLayout(context);
         page = new BotProfileWidgetPage(context, currentAccount, userId, getResourceProvider(), pageDelegate());
-
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             androidx.core.graphics.Insets bars = AndroidUtilities.getDefaultWindowInsets(insets, false);
             page.setInsets(bars.left, bars.top, bars.right, bars.bottom);
@@ -182,15 +173,12 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
                 Blur3Utils.captureRelativeParent(page, canvas, position, page, root);
                 return;
             }
-
-
             pageRect(captureRect);
             canvas.save();
             canvas.clipRect(captureRect);
             Blur3Utils.captureRelativeParent(page, canvas, position, page, root, (int) (255 * pageAlpha()));
             canvas.restore();
         });
-
         simpleActionBar.setBackground(null);
 
         pill = new TitlePill(context, glass);
@@ -203,10 +191,9 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
     }
 
     private void updateWidget() {
-        TL_bots.TL_botProfileWidget widget = widget();
+        TLGen_BotProfileWidget widget = widget();
         if (page == null) return;
         if (widget == null) {
-
             if (userFull != null && !closingToProfile && !finishing) {
                 closingToProfile = true;
                 Bundle args = new Bundle();
@@ -239,7 +226,7 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
     }
 
     private void onMenu(int id) {
-        TLRPC.User user = getMessagesController().getUser(userId);
+        TLGen_User user = getMessagesController().getUser(userId);
         if (id == -1) {
             finishFragment();
         } else if (id == MENU_INFO) {
@@ -270,7 +257,7 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         }
     }
 
-    private void share(TLRPC.User user) {
+    private void share(TLGen_User user) {
         String username = user == null ? null : UserObject.getPublicUsername(user);
         if (TextUtils.isEmpty(username)) return;
         try {
@@ -282,7 +269,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             FileLog.e(e);
         }
     }
-
 
     private ChatActivity previousChat() {
         if (getParentLayout() == null) return null;
@@ -327,13 +313,13 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
 
             @Override
             public boolean isStarted() {
-                TLRPC.Dialog dialog = getMessagesController().getDialog(userId);
+                TLGen_Dialog dialog = getMessagesController().getDialog(userId);
                 return dialog != null && dialog.top_message != 0;
             }
 
             @Override
             public boolean hasMainApp() {
-                TLRPC.User bot = getMessagesController().getUser(userId);
+                TLGen_User bot = getMessagesController().getUser(userId);
                 return bot != null && bot.bot_has_main_app;
             }
 
@@ -368,7 +354,7 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.userInfoDidLoad) {
             if ((Long) args[0] != userId) return;
-            userFull = (TLRPC.UserFull) args[1];
+            userFull = (TLGen_UserFull) args[1];
             updateWidget();
             updateMenu();
         } else if (id == NotificationCenter.updateInterfaces) {
@@ -395,17 +381,13 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         if (page != null) page.setActive(false);
     }
 
-
     private float topBrightness = -1;
 
     @Override
     public boolean isLightStatusBar() {
-
-
         float brightness = topBrightness >= 0 ? topBrightness : AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundWhite));
         return brightness > .721f;
     }
-
 
     private void sampleTop() {
         if (android.os.Build.VERSION.SDK_INT < 26 || root == null || getParentActivity() == null || !root.isAttachedToWindow()) return;
@@ -437,7 +419,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         if (isOpen) AndroidUtilities.runOnUIThread(this::sampleTop, 32);
     }
 
-
     private static final class From {
         final RectF pill = new RectF(), avatar = new RectF(), title = new RectF(), subtitle = new RectF();
         ChatActivity chat;
@@ -446,12 +427,10 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
     }
 
     private From transitionFrom;
-
     private boolean transitionRunning;
     private float progress = 1f;
     private AnimatorSet transition;
     private final RectF captureRect = new RectF();
-
 
     private float pageAlpha() {
         return transitionFrom == null ? 1f : Math.min(1f, progress / .22f);
@@ -518,8 +497,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             }
         });
         transition = set;
-
-
         Runnable prepareAndStart = () -> {
             if (transition != set) return;
             transitionRunning = true;
@@ -531,7 +508,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             }));
         };
         if (isOpen) {
-
             long since = System.currentTimeMillis();
             Runnable check = new Runnable() {
                 @Override
@@ -565,7 +541,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         glassEngine.invalidate();
     }
 
-
     private float screenCornerRadius() {
         if (android.os.Build.VERSION.SDK_INT >= 31 && root != null && root.getRootWindowInsets() != null) {
             android.view.RoundedCorner corner = root.getRootWindowInsets().getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
@@ -573,7 +548,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         }
         return 0;
     }
-
 
     private void pageRect(RectF out) {
         From from = transitionFrom;
@@ -584,7 +558,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         float t = progress;
         out.set(lerp(from.pill.left, 0, t), lerp(from.pill.top, 0, t), lerp(from.pill.right, root.getWidth(), t), lerp(from.pill.bottom, root.getHeight(), t));
     }
-
 
     private final class RootLayout extends FrameLayout {
         private final RectF rect = new RectF();
@@ -602,8 +575,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
                     @Override
                     public void getOutline(View view, Outline outline) {
                         pageRect(rect);
-
-
                         float radius = 0;
                         if (transitionFrom != null) {
                             float pillRadius = transitionFrom.pill.height() / 2f, screenRadius = screenCornerRadius();
@@ -619,7 +590,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         @Override
         protected void dispatchDraw(@NonNull Canvas canvas) {
             if (transitionFrom != null && transitionRunning) {
-
                 canvas.drawColor(Color.argb((int) (56 * progress), 0, 0, 0));
             }
             super.dispatchDraw(canvas);
@@ -632,7 +602,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             if (pill != null) pill.updateLayout();
         }
     }
-
 
     private final class TitlePill extends View {
         final BlurredBackgroundDrawable glass;
@@ -652,7 +621,7 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
         }
 
         void updateTexts() {
-            TLRPC.User bot = getMessagesController().getUser(userId);
+            TLGen_User bot = getMessagesController().getUser(userId);
             titlePaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
             subtitlePaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             String name = bot == null ? "" : UserObject.getUserName(bot);
@@ -667,7 +636,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             subtitle = new StaticLayout(s, subtitlePaint, (int) Math.ceil(subtitleWidth) + 1, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
             updateLayout();
         }
-
 
         void updateLayout() {
             View back = simpleActionBar.getBackButton();
@@ -697,7 +665,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             if (transitionFrom != null && !transitionRunning) return;
             From from = transitionFrom;
             float t = from == null ? 1f : progress;
-
             float move = from == null ? 1f : CubicBezierInterpolator.EASE_OUT.getInterpolation(Math.min(1f, t * 1.15f));
             if (from != null) {
                 current.set(lerp(from.pill.left, target.left, move), lerp(from.pill.top, target.top, move),
@@ -715,15 +682,12 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             canvas.save();
             canvas.clipRect(current);
             if (from != null) {
-
                 float out = 1f - Math.min(1f, t * 1.6f);
                 float dx = current.left - from.pill.left;
                 if (out > 0) {
                     drawFrom(canvas, from.container.avatarImageView, from.avatar, dx, out, lerp(1f, .6f, 1f - out), 0);
                     drawFrom(canvas, from.container.getSubtitleTextView(), from.subtitle, dx, out, 1f, 0);
                 }
-
-
                 org.telegram.ui.ActionBar.SimpleTextView chatTitle = from.container.getTitleTextView();
                 float chatSize = chatTitle.getTextPaint().getTextSize();
                 float ratio = chatSize > 0 ? titlePaint.getTextSize() / chatSize : 1f;
@@ -761,7 +725,6 @@ public class BotProfileWidgetActivity extends BaseFragment implements Notificati
             canvas.restore();
             canvas.restore();
         }
-
 
         private void drawFrom(Canvas canvas, View view, RectF at, float dx, float alpha, float scale, float dy) {
             if (view == null || at.isEmpty() || alpha <= 0) return;

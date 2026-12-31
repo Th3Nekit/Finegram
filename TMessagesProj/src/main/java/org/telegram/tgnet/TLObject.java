@@ -53,8 +53,6 @@ public class TLObject {
         return BitwiseUtils.hasFlag(flags, flag);
     }
 
-
-
     public int networkType;
 
     public boolean disableFree = false;
@@ -67,16 +65,16 @@ public class TLObject {
 
     public TLObject() {}
 
+    public String getName() {
+        return getClass().getSimpleName();
+    }
+
     public void readParams(InputSerializedData stream, boolean exception) {
 
     }
 
     public void serializeToStream(OutputSerializedData stream) {
 
-    }
-
-    public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-        return null;
     }
 
     public void freeResources() {
@@ -97,8 +95,18 @@ public class TLObject {
             int constructor,
             boolean exception
     ) {
+        return TLdeserialize(tClass.getName(), object, stream, constructor, exception);
+    }
+
+    protected static <T extends TLObject> T TLdeserialize(
+            String name,
+            T object,
+            InputSerializedData stream,
+            int constructor,
+            boolean exception
+    ) {
         if (object == null) {
-            TLParseException.doThrowOrLog(stream, tClass.getName(), constructor, exception);
+            TLParseException.doThrowOrLog(stream, name, constructor, exception);
             return null;
         }
 

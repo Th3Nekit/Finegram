@@ -16,7 +16,6 @@ import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorPro
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 
-
 public class SimpleButtonMenuHost implements MenuOverlayHost {
     private final SimpleActionBarMenuOverlay overlay;
     private final BaseFragmentSimpleGlass glass;
@@ -34,7 +33,6 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
         colors = BlurredBackgroundProviderImpl.simpleActionBar(resourcesProvider);
     }
 
-
     public void setButton(View button) {
         if (!shown) {
             this.button = button;
@@ -42,7 +40,32 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
     }
 
     private boolean menuDown;
+    @Nullable
+    private RectF startRect;
+    private int shiftX, shiftY;
 
+    public void setMenuShift(int x, int y) {
+        if (!shown) {
+            shiftX = x;
+            shiftY = y;
+        }
+    }
+
+    @Override
+    public int getMenuShiftX() {
+        return shiftX;
+    }
+
+    @Override
+    public int getMenuShiftY() {
+        return shiftY;
+    }
+
+    public void setStartRect(@Nullable RectF rect) {
+        if (!shown) {
+            startRect = rect;
+        }
+    }
 
     public void setMenuDown(boolean down) {
         if (!shown) {
@@ -91,7 +114,11 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
 
     @Override
     public boolean getMenuItemGlassRect(@Nullable ActionBarMenuItem item, RectF out) {
-        out.set(0, 0, button.getWidth(), button.getHeight());
+        if (startRect != null) {
+            out.set(startRect);
+        } else {
+            out.set(0, 0, button.getWidth(), button.getHeight());
+        }
         return true;
     }
 
@@ -107,7 +134,10 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
             return;
         }
         this.shown = shown;
+        onShown(button, shown);
+    }
 
+    protected void onShown(@NonNull View button, boolean shown) {
         if (shown) {
             buttonVisibility = button.getVisibility();
             button.setVisibility(View.INVISIBLE);
@@ -138,7 +168,6 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
     public boolean hasButtonGlass() {
         return false;
     }
-
 
     @Override
     public boolean isMenuFromPillBelow() {

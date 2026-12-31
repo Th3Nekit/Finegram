@@ -6,7 +6,7 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 
 import org.telegram.messenger.ApplicationLoader;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -54,17 +54,17 @@ public final class FGUnreadOnly {
         return enabled;
     }
 
-    public static boolean unread(TLRPC.Dialog dialog) {
+    public static boolean unread(TLGen_Dialog dialog) {
         return dialog.unread_count > 0 || dialog.unread_mark || dialog.unread_mentions_count > 0 || dialog.unread_reactions_count > 0;
     }
 
-    public static ArrayList<TLRPC.Dialog> filter(int key, ArrayList<TLRPC.Dialog> dialogs) {
+    public static ArrayList<TLGen_Dialog> filter(int key, ArrayList<TLGen_Dialog> dialogs) {
         if (dialogs == null || !enabled(key)) return dialogs;
-        ArrayList<TLRPC.Dialog> result = new ArrayList<>(dialogs.size());
+        ArrayList<TLGen_Dialog> result = new ArrayList<>(dialogs.size());
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.get(i);
+            TLGen_Dialog dialog = dialogs.get(i);
             if (dialog == null) continue;
-            if (dialog.getClass() != TLRPC.TL_dialog.class && !(dialog instanceof TLRPC.TL_dialogFolder) || unread(dialog)) {
+            if (dialog.getClass() != TLGen_Dialog_dialog.class && !(dialog instanceof TLGen_Dialog_dialogFolder) || unread(dialog)) {
                 result.add(dialog);
             }
         }

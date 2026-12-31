@@ -27,7 +27,6 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 
-
 final class RoundVideoTranscoder {
 
     interface Sink {
@@ -42,13 +41,13 @@ final class RoundVideoTranscoder {
 
     private RoundVideoTranscoder() {}
 
-
     static int transcode(
             @NonNull File source,
             long decodeFromUs,
             long startUs,
             long endUs,
-            int outputSize,
+            int outputWidth,
+            int outputHeight,
             int videoBitrate,
             int videoFrameRate,
             @NonNull Sink sink
@@ -69,7 +68,8 @@ final class RoundVideoTranscoder {
             encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
             encoder.configure(
                     RoundVideoCodecRecorder.createVideoEncoderFormat(
-                            outputSize,
+                            outputWidth,
+                            outputHeight,
                             videoBitrate,
                             videoFrameRate
                     ),
@@ -79,7 +79,7 @@ final class RoundVideoTranscoder {
             );
             encoderSurface = encoder.createInputSurface();
             encoder.start();
-            renderer = new FrameRenderer(encoderSurface, outputSize);
+            renderer = new FrameRenderer(encoderSurface, outputWidth, outputHeight);
 
             decoder = MediaCodec.createDecoderByType(inputFormat.getString(MediaFormat.KEY_MIME));
             decoder.configure(inputFormat, renderer.getInputSurface(), null, 0);
@@ -121,8 +121,6 @@ final class RoundVideoTranscoder {
                 if (index >= 0) {
                     long sampleTimeUs = extractor.getSampleTime();
                     boolean sync = (extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0;
-
-
                     if (sampleTimeUs < 0 || sampleTimeUs >= endUs && sync) {
                         decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                         inputDone = true;
@@ -195,7 +193,6 @@ final class RoundVideoTranscoder {
         return encodedFrames;
     }
 
-
     static final class CollectingSink implements Sink {
         final ArrayList<ByteBuffer> samples = new ArrayList<>();
         final ArrayList<MediaCodec.BufferInfo> infos = new ArrayList<>();
@@ -236,7 +233,6 @@ final class RoundVideoTranscoder {
         codec.release();
     }
 
-
     private static final class FrameRenderer {
         private static final int EGL_RECORDABLE_ANDROID = 0x3142;
         private static final String VERTEX_SHADER =
@@ -263,7 +259,8 @@ final class RoundVideoTranscoder {
                 1f, 1f, 1f, 1f
         };
 
-        private final int outputSize;
+        private final int outputWidth;
+        private final int outputHeight;
         private final Object frameLock = new Object();
         private final float[] textureMatrix = new float[16];
         private final FloatBuffer quad;
@@ -277,8 +274,9 @@ final class RoundVideoTranscoder {
         private Surface inputSurface;
         private boolean frameAvailable;
 
-        FrameRenderer(@NonNull Surface encoderSurface, int outputSize) {
-            this.outputSize = outputSize;
+        FrameRenderer(@NonNull Surface encoderSurface, int outputWidth, int outputHeight) {
+            this.outputWidth = outputWidth;
+            this.outputHeight = outputHeight;
             quad = ByteBuffer.allocateDirect(QUAD.length * 4)
                     .order(ByteOrder.nativeOrder())
                     .asFloatBuffer();
@@ -335,7 +333,7 @@ final class RoundVideoTranscoder {
         }
 
         void drawFrame(long presentationTimeNs) {
-            GLES20.glViewport(0, 0, outputSize, outputSize);
+            GLES20.glViewport(0, 0, outputWidth, outputHeight);
             GLES20.glUseProgram(program);
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId);

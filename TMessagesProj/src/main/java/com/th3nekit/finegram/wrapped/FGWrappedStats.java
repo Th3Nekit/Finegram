@@ -18,6 +18,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.text.NumberFormat;
 
@@ -366,12 +367,12 @@ public final class FGWrappedStats {
         private static final int CHAT_PAGES = 400;
 
         private static final class Request {
-            final TLObject req;
+            final org.telegram.tgnet.TLMethod<?> req;
             final Utilities.Callback<TLObject> callback;
             final String chatTitle;
             int retries;
 
-            Request(TLObject req, Utilities.Callback<TLObject> callback, String chatTitle) {
+            Request(org.telegram.tgnet.TLMethod<?> req, Utilities.Callback<TLObject> callback, String chatTitle) {
                 this.req = req;
                 this.callback = callback;
                 this.chatTitle = chatTitle;
@@ -521,10 +522,10 @@ public final class FGWrappedStats {
 
         private static String chatTitle(TLObject peer) {
             String raw = null;
-            if (peer instanceof TLRPC.User) {
-                raw = UserObject.getUserName((TLRPC.User) peer);
-            } else if (peer instanceof TLRPC.Chat) {
-                raw = ((TLRPC.Chat) peer).title;
+            if (peer instanceof TLGen_User) {
+                raw = UserObject.getUserName((TLGen_User) peer);
+            } else if (peer instanceof TLGen_Chat) {
+                raw = ((TLGen_Chat) peer).title;
             }
             if (raw == null) {
                 return "";
@@ -581,7 +582,7 @@ public final class FGWrappedStats {
             startedAt = lastProgress;
             AndroidUtilities.runOnUIThread(watchdog, 2000);
             MessagesController controller = MessagesController.getInstance(s.account);
-            for (TLRPC.Dialog dialog : controller.getAllDialogs()) {
+            for (TLGen_Dialog dialog : controller.getAllDialogs()) {
                 if (dialog.last_message_date >= s.start) {
                     noteDialog(dialog.id, dialog.last_message_date);
                 }
@@ -589,8 +590,8 @@ public final class FGWrappedStats {
             stage = Progress.STAGE_DIALOGS;
             notifyProgress(true);
             beginStage(this::afterDialogs);
-            loadDialogs(0, 0, 0, new TLRPC.TL_inputPeerEmpty(), 0);
-            loadDialogs(1, 0, 0, new TLRPC.TL_inputPeerEmpty(), 0);
+            loadDialogs(0, 0, 0, new TLGen_InputPeer_inputPeerEmpty(), 0);
+            loadDialogs(1, 0, 0, new TLGen_InputPeer_inputPeerEmpty(), 0);
             endStageSetup();
         }
 
@@ -601,8 +602,8 @@ public final class FGWrappedStats {
             }
         }
 
-        private void loadDialogs(int folder, int offsetDate, int offsetId, TLRPC.InputPeer offsetPeer, int page) {
-            TLRPC.TL_messages_getDialogs req = new TLRPC.TL_messages_getDialogs();
+        private void loadDialogs(int folder, int offsetDate, int offsetId, TLGen_InputPeer offsetPeer, int page) {
+            TLMethod_messages_getDialogs req = new TLMethod_messages_getDialogs();
             req.flags |= 2;
             req.folder_id = folder;
             req.exclude_pinned = false;
@@ -612,11 +613,11 @@ public final class FGWrappedStats {
             req.limit = DIALOG_PAGE;
             req.hash = 0;
             enqueue(req, response -> {
-                if (!(response instanceof TLRPC.messages_Dialogs) || response instanceof TLRPC.TL_messages_dialogsNotModified) {
+                if (!(response instanceof TLGen_messages_Dialogs) || response instanceof TLGen_messages_Dialogs_dialogsNotModified) {
                     s.chatsLimited = true;
                     return;
                 }
-                TLRPC.messages_Dialogs res = (TLRPC.messages_Dialogs) response;
+                TLGen_messages_Dialogs res = (TLGen_messages_Dialogs) response;
                 MessagesController controller = MessagesController.getInstance(s.account);
                 controller.putUsers(res.users, false);
                 controller.putChats(res.chats, false);
@@ -633,8 +634,8 @@ public final class FGWrappedStats {
                 TLRPC.Message last = null;
                 long lastDialog = 0;
                 boolean older = false;
-                for (TLRPC.Dialog dialog : res.dialogs) {
-                    if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder || dialog.peer == null) {
+                for (TLGen_Dialog dialog : res.dialogs) {
+                    if (dialog == null || dialog instanceof TLGen_Dialog_dialogFolder || dialog.peer == null) {
                         continue;
                     }
                     long dialogId = DialogObject.getPeerDialogId(dialog.peer);
@@ -653,7 +654,7 @@ public final class FGWrappedStats {
                         }
                     }
                 }
-                boolean more = res instanceof TLRPC.TL_messages_dialogsSlice && !res.dialogs.isEmpty();
+                boolean more = res instanceof TLGen_messages_Dialogs_dialogsSlice && !res.dialogs.isEmpty();
                 if (!more || older || last == null) {
                     return;
                 }
@@ -661,9 +662,9 @@ public final class FGWrappedStats {
                     s.chatsLimited = true;
                     return;
                 }
-                TLRPC.InputPeer peer = controller.getInputPeer(lastDialog);
+                TLGen_InputPeer peer = controller.getInputPeer(lastDialog);
                 if (peer == null) {
-                    peer = new TLRPC.TL_inputPeerEmpty();
+                    peer = new TLGen_InputPeer_inputPeerEmpty();
                 }
                 loadDialogs(folder, last.date, last.id, peer, page + 1);
             });
@@ -682,13 +683,13 @@ public final class FGWrappedStats {
                 }
                 Person person = new Person();
                 if (DialogObject.isUserDialog(id)) {
-                    TLRPC.User user = controller.getUser(id);
+                    TLGen_User user = controller.getUser(id);
                     if (user == null || user.bot || user.deleted || user.self || UserObject.isService(user.id)) {
                         continue;
                     }
                     person.peer = user;
                 } else {
-                    TLRPC.Chat chat = controller.getChat(-id);
+                    TLGen_Chat chat = controller.getChat(-id);
                     if (chat == null || ChatObject.isChannelAndNotMegaGroup(chat)) {
                         continue;
                     }
@@ -705,7 +706,7 @@ public final class FGWrappedStats {
             reportedProgress = Math.max(reportedProgress, 0.1f);
             beginStage(this::afterMessages);
             for (Person person : candidates) {
-                TLRPC.InputPeer peer = controller.getInputPeer(person.dialogId);
+                TLGen_InputPeer peer = controller.getInputPeer(person.dialogId);
                 if (peer == null) {
                     s.partial = true;
                     continue;
@@ -716,18 +717,18 @@ public final class FGWrappedStats {
             endStageSetup();
         }
 
-        private void loadMessages(Person person, TLRPC.InputPeer peer, int offsetId, int page, String title) {
-            TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        private void loadMessages(Person person, TLGen_InputPeer peer, int offsetId, int page, String title) {
+            TLMethod_messages_search req = new TLMethod_messages_search();
             req.peer = peer;
             req.q = "";
-            req.from_id = new TLRPC.TL_inputPeerSelf();
-            req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            req.from_id = new TLGen_InputPeer_inputPeerSelf();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             req.min_date = s.start - 1;
             req.max_date = s.end;
             req.offset_id = offsetId;
             req.limit = MESSAGE_PAGE;
             enqueue(req, response -> {
-                if (!(response instanceof TLRPC.messages_Messages)) {
+                if (!(response instanceof TLGen_messages_Messages)) {
                     if (page == 0) {
                         s.checkedChats++;
                     }
@@ -736,7 +737,7 @@ public final class FGWrappedStats {
                 if (page == 0) {
                     s.checkedChats++;
                 }
-                ArrayList<TLRPC.Message> messages = ((TLRPC.messages_Messages) response).messages;
+                ArrayList<TLRPC.Message> messages = ((TLGen_messages_Messages) response).messages;
                 if (messages.isEmpty()) {
                     return;
                 }
@@ -814,19 +815,19 @@ public final class FGWrappedStats {
         }
 
         private void loadCalls(int offsetId, int page) {
-            TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
-            req.peer = new TLRPC.TL_inputPeerEmpty();
+            TLMethod_messages_search req = new TLMethod_messages_search();
+            req.peer = new TLGen_InputPeer_inputPeerEmpty();
             req.q = "";
-            req.filter = new TLRPC.TL_inputMessagesFilterPhoneCalls();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhoneCalls();
             req.min_date = s.start - 1;
             req.max_date = s.end;
             req.offset_id = offsetId;
             req.limit = 100;
             enqueue(req, response -> {
-                if (!(response instanceof TLRPC.messages_Messages)) {
+                if (!(response instanceof TLGen_messages_Messages)) {
                     return;
                 }
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 int last = 0;
                 boolean older = false;
                 for (TLRPC.Message message : res.messages) {
@@ -835,7 +836,7 @@ public final class FGWrappedStats {
                         older = true;
                         continue;
                     }
-                    if (message.date >= s.end || !firstMessage(callIds, message) || !(message.action instanceof TLRPC.TL_messageActionPhoneCall)) {
+                    if (message.date >= s.end || !firstMessage(callIds, message) || !(message.action instanceof TLGen_MessageAction_messageActionPhoneCall)) {
                         continue;
                     }
                     int duration = message.action.duration;
@@ -1110,11 +1111,11 @@ public final class FGWrappedStats {
             pump();
         }
 
-        private void enqueue(TLObject req, Utilities.Callback<TLObject> callback) {
+        private void enqueue(org.telegram.tgnet.TLMethod<?> req, Utilities.Callback<TLObject> callback) {
             enqueue(req, callback, null);
         }
 
-        private void enqueue(TLObject req, Utilities.Callback<TLObject> callback, String chatTitle) {
+        private void enqueue(org.telegram.tgnet.TLMethod<?> req, Utilities.Callback<TLObject> callback, String chatTitle) {
             stageLeft++;
             pending.add(new Request(req, callback, chatTitle));
         }
@@ -1182,10 +1183,10 @@ public final class FGWrappedStats {
                 scheduled.remove(timeout[0]);
                 requestIds.remove((Integer) id[0]);
                 if (error == null) {
-                    if (stage != Progress.STAGE_MESSAGES && response instanceof TLRPC.messages_Messages) {
+                    if (stage != Progress.STAGE_MESSAGES && response instanceof TLGen_messages_Messages) {
                         MessagesController controller = MessagesController.getInstance(s.account);
-                        controller.putUsers(((TLRPC.messages_Messages) response).users, false);
-                        controller.putChats(((TLRPC.messages_Messages) response).chats, false);
+                        controller.putUsers(((TLGen_messages_Messages) response).users, false);
+                        controller.putChats(((TLGen_messages_Messages) response).chats, false);
                     }
                     complete(request, response, false);
                     return;

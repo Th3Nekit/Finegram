@@ -22,6 +22,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.Layout;
@@ -68,7 +69,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarAnimatedSubtitleOverlayContainer;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -409,7 +410,6 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 }
             }
 
-
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 return false;
@@ -490,7 +490,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         if (!storiesController.hasStories(cell.dialogId) && !storiesController.hasUploadingStories(cell.dialogId)) {
             return;
         }
-        TL_stories.PeerStories userStories = storiesController.getStories(cell.dialogId);
+        TLGen_PeerStories userStories = storiesController.getStories(cell.dialogId);
         long startFromDialogId = cell.dialogId;
         if (globalCancelable != null) {
             globalCancelable.cancel();
@@ -604,7 +604,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             items.add(new Item(UserConfig.getInstance(currentAccount).getClientUserId()));
         }
 
-        ArrayList<TL_stories.PeerStories> allStories = type == TYPE_ARCHIVE ? storiesController.getHiddenList() : storiesController.getDialogListStories();
+        ArrayList<TLGen_PeerStories> allStories = type == TYPE_ARCHIVE ? storiesController.getHiddenList() : storiesController.getDialogListStories();
         for (int i = 0; i < allStories.size(); i++) {
             long dialogId = DialogObject.getPeerDialogId(allStories.get(i).peer);
             if (dialogId != UserConfig.getInstance(currentAccount).getClientUserId()) {
@@ -686,13 +686,26 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         if (!com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getCenterTitle() || actionBar == null || getWidth() == 0) {
             return 0f;
         }
+        final float group = headerContentWidth();
+        final float free = getWidth() - actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() - dp(12);
+        return Math.max(0f, Math.min((getWidth() - group) / 2f, free - group) - menuItemsOffset);
+    }
+
+    public void uniteHeaderContent(RectF bounds) {
+        if (Math.min(collapsedProgress, collapsedProgress2) <= 0f || actionBar == null || getWidth() == 0) {
+            return;
+        }
+        final float left = menuItemsOffset + centeredTitleShift();
+        bounds.left = Math.min(bounds.left, left);
+        bounds.right = Math.max(bounds.right, left + headerContentWidth());
+    }
+
+    private float headerContentWidth() {
         final float ownTitle = animatorHasTitleText.getFloatValue();
         final float icons = miniItems.isEmpty() ? 0f : dp(COLLAPSED_SIZE) + dp(COLLAPSED_DIS) * (miniItems.size() - 1) + dp(12);
         final float title = lerp(dialogsTitleView.width(), titleView.width(), ownTitle);
         final float status = titleEmojiStatusAllowed && statusDrawable.getDrawable() != null ? dp(30) * (showTitleEmojiStatus ? 1f : 1f - ownTitle) : 0f;
-        final float group = icons + title + status;
-        final float free = getWidth() - actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() - dp(12);
-        return Math.max(0f, Math.min((getWidth() - group) / 2f, free - group) - menuItemsOffset);
+        return icons + title + status;
     }
 
     private boolean shouldDrawSelfInMini() {
@@ -922,7 +935,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         } else {
             for (int i = 0; i < listViewMini.getChildCount(); i++) {
                 StoryCell cell = (StoryCell) listViewMini.getChildAt(i);
-                float right = (listViewMini.getX()             ) + cell.getX() + cell.getMeasuredWidth();
+                float right = (listViewMini.getX() ) + cell.getX() + cell.getMeasuredWidth();
                 if (lastViewRight == 0 || right > lastViewRight) {
                     lastViewRight = right;
                 }
@@ -962,7 +975,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             if (lastViewRight == 0) {
                 lastViewRight = collapsedLeft;
             } else {
-                lastViewRight += -cellWidth + getAvatarRight(cellWidth, collapsedProgress) + dp(12);
+            lastViewRight += -cellWidth + getAvatarRight(cellWidth, collapsedProgress) + dp(12);
             }
             titleView.setTranslationX(lastViewRight);
             titleView.getDrawable().setRightPadding(lastViewRight - dp(12) + actionBar.menu.getVisibleItemsMeasuredWidthWithAlpha() * progress + (titleEmojiStatusAllowed && showTitleEmojiStatus ? dp(28) : 0));
@@ -985,7 +998,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             for (int i = 0; i < viewsDrawInParent.size(); i++) {
                 StoryCell cell = viewsDrawInParent.get(i);
                 canvas.save();
-                canvas.translate(recyclerListView.getX() + cell.getX()             , recyclerListView.getY() + cell.getY());
+                canvas.translate(recyclerListView.getX() + cell.getX() , recyclerListView.getY() + cell.getY());
                 cell.draw(canvas);
                 canvas.restore();
             }
@@ -1384,7 +1397,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         listViewMini.invalidate();
         invalidate();
         for (int i = 0; i < items.size(); i++) {
-            TL_stories.PeerStories stories = storiesController.getStories(items.get(i).dialogId);
+            TLGen_PeerStories stories = storiesController.getStories(items.get(i).dialogId);
             if (stories != null) {
                 storiesController.preloadUserStories(stories);
             }
@@ -1458,7 +1471,6 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             return mini ? miniItems.size() : items.size();
         }
 
-
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             return false;
@@ -1488,7 +1500,6 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         }
     }
 
-
     public StoryCell findStoryCell(long dialogId) {
         RecyclerListView parent = recyclerListView;
         if (currentState == COLLAPSED_STATE) {
@@ -1506,16 +1517,14 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         return null;
     }
 
-
-
     public class StoryCell extends FrameLayout {
         public boolean drawInParent;
         public int position;
         public boolean isLast;
         public boolean isFirst;
         public StoriesUtilities.EnsureStoryFileLoadedObject cancellable;
-        TLRPC.User user;
-        TLRPC.Chat chat;
+        TLGen_User user;
+        TLGen_Chat chat;
 
         AvatarDrawable avatarDrawable = new AvatarDrawable();
         public ImageReceiver avatarImage = new ImageReceiver(this);
@@ -1847,7 +1856,6 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                         StoriesUtilities.drawAvatarWithStory(dialogId, canvas, avatarImage, storiesController.hasStories(dialogId), params);
                     }
 
-
                     if (failT > 0) {
                         final Paint paint = StoriesUtilities.getErrorPaint(avatarImage);
                         paint.setStrokeWidth(dp(2));
@@ -2061,7 +2069,6 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         }
     }
 
-
     private Drawable createVerifiedDrawable() {
         Drawable verifyDrawable = ContextCompat.getDrawable(getContext(), R.drawable.verified_area).mutate();
         Drawable checkDrawable = ContextCompat.getDrawable(getContext(), R.drawable.verified_check).mutate();
@@ -2216,7 +2223,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     private Drawable premiumStar;
 
-    public void updateStatus(TLRPC.User user, boolean animated) {
+    public void updateStatus(TLGen_User user, boolean animated) {
         UserConfig userConfig = UserConfig.getInstance(currentAccount);
         if (user == null || user.id != userConfig.getClientUserId()) {
             return;
@@ -2264,7 +2271,6 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         }
         return fragment.getThemedColor(key);
     }
-
 
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {

@@ -22,7 +22,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.LinkPath;
@@ -242,7 +242,6 @@ class ChatMessageFactCheck {
         x -= dp(1.33f);
         y = cell.factCheckY;
 
-
         final int width = (int) (right - x);
         int smallImageStartY = 0;
 
@@ -431,7 +430,6 @@ class ChatMessageFactCheck {
         return visible ? 1f : 0f;
     }
 
-
     static boolean isNeeded(ChatMessageCell cell) {
         final MessageObject msg = cell.getPrimaryMessageObject();
         return (cell.currentPosition == null || (cell.currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0) && msg != null && msg.messageOwner != null && msg.messageOwner.factcheck != null;
@@ -444,7 +442,7 @@ class ChatMessageFactCheck {
         contentWidth = 0;
         visible = (cell.currentPosition == null || (cell.currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0) && msg != null && msg.getFactCheck() != null && !msg.isRepostPreview;
         if (visible) {
-            TLRPC.TL_factCheck factCheck = msg.getFactCheck();
+            TLGen_FactCheck factCheck = msg.getFactCheck();
             CharSequence text = msg.getFactCheckText();
             if (factCheck.need_check || text == null) {
                 visible = false;
@@ -473,7 +471,6 @@ class ChatMessageFactCheck {
                     textLayoutRight = (int) Math.max(textLayoutRight, textLayout.getLineRight(a));
                 }
                 int textLayoutWidth = Math.abs(textLayoutRight - textLayoutLeft);
-
                 contentWidth = Math.max(contentWidth, textLayoutWidth + dp(20));
 
                 footerLayoutLeft = footerLayout.getWidth();

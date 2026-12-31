@@ -28,6 +28,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -52,7 +53,9 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
+
 import me.vkryl.android.animator.BoolAnimator;
+
 public class MediaActivity extends BaseFragment implements SharedMediaLayout.SharedMediaPreloaderDelegate, FloatingDebugProvider, NotificationCenter.NotificationCenterDelegate {
 
     public static final int TYPE_MEDIA = 0;
@@ -63,8 +66,8 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
     private int type;
 
     private SharedMediaLayout.SharedMediaPreloader sharedMediaPreloader;
-    private TLRPC.ChatFull currentChatInfo;
-    private TLRPC.UserFull currentUserInfo;
+    private TLGen_ChatFull currentChatInfo;
+    private TLGen_UserFull currentUserInfo;
     private long dialogId;
     private long topicId;
     private String hashtag;
@@ -76,7 +79,6 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
     private boolean filterPhotos = true, filterVideos = true;
     private int shiftDp = -12;
     private ActionBarMenuSubItem calendarItem, zoomInItem, zoomOutItem;
-
 
     private MainTabsLayout storiesTabsView;
     private final GlassTabView[] storiesTabs = new GlassTabView[2];
@@ -116,7 +118,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         getNotificationCenter().addWeakObserver(this, NotificationCenter.currentUserPremiumStatusChanged);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.storiesEnabledUpdate);
         if (DialogObject.isUserDialog(dialogId) && topicId == 0) {
-            TLRPC.User user = getMessagesController().getUser(dialogId);
+            TLGen_User user = getMessagesController().getUser(dialogId);
             if (UserObject.isUserSelf(user)) {
                 getMessagesController().loadUserInfo(user, false, this.classGuid);
                 currentUserInfo = getMessagesController().getUserFull(dialogId);
@@ -150,7 +152,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         if (id == NotificationCenter.userInfoDidLoad) {
             long uid = (long) args[0];
             if (uid == dialogId) {
-                currentUserInfo = (TLRPC.UserFull) args[1];
+                currentUserInfo = (TLGen_UserFull) args[1];
                 if (sharedMediaLayout != null) {
                     sharedMediaLayout.setUserInfo(currentUserInfo);
                 }
@@ -192,9 +194,6 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (sharedMediaLayout != null && sharedMediaLayout.isInFastScroll()) {
                     return sharedMediaLayout.dispatchFastScrollEvent(ev);
-                }
-                if (sharedMediaLayout != null && sharedMediaLayout.checkPinchToZoom(ev)) {
-                    return true;
                 }
                 return super.dispatchTouchEvent(ev);
             }
@@ -242,7 +241,6 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         }
         return frameLayout;
     }
-
 
     private void createStoriesOptions(Context context) {
         optionsItem = simpleActionBar.createMenu().addItem(0, R.drawable.ic_ab_other);
@@ -297,7 +295,6 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         zoomInItem.animate().alpha(canZoomIn ? 1f : .5f).start();
     }
 
-
     private void createStoriesBottom(Context context, FrameLayout frameLayout, BaseFragmentSimpleGlass glass) {
         storiesTabsView = new MainTabsLayout(context, getResourceProvider());
         storiesTabsView.setClipChildren(false);
@@ -337,7 +334,6 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             }
         });
     }
-
 
     private void checkStoriesBottom() {
         if (storiesTabsView == null) {
@@ -424,7 +420,6 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         if (sharedMediaLayout == null) {
             return;
         }
-
         final int bottomTabsHeight = storiesTabsView != null ? dp(DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
         sharedMediaLayout.setPagesInsets(
             SharedMediaLayout.getPagesTabsTop(mSystemInsets.top + ActionBar.getCurrentActionBarHeight()),
@@ -433,7 +428,6 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             mSystemInsets.bottom + bottomTabsHeight
         );
         if (listTopOverlay != null) {
-
             final int height = mSystemInsets.top + ActionBar.getCurrentActionBarHeight() + dp(44) + sharedMediaLayout.getTopPanelShift();
             if (listTopOverlay.getLayoutParams().height != height) {
                 listTopOverlay.getLayoutParams().height = height;
@@ -457,17 +451,17 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             title = LocaleController.getString(R.string.MyNotes);
         } else if (DialogObject.isEncryptedDialog(avatarDialogId)) {
             final TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(DialogObject.getEncryptedChatId(avatarDialogId));
-            final TLRPC.User user = encryptedChat != null ? getMessagesController().getUser(encryptedChat.user_id) : null;
+            final TLGen_User user = encryptedChat != null ? getMessagesController().getUser(encryptedChat.user_id) : null;
             if (user != null) {
                 title = ContactsController.formatName(user.first_name, user.last_name);
             }
         } else if (DialogObject.isUserDialog(avatarDialogId)) {
-            final TLRPC.User user = getMessagesController().getUser(avatarDialogId);
+            final TLGen_User user = getMessagesController().getUser(avatarDialogId);
             if (user != null) {
                 title = user.self ? LocaleController.getString(R.string.SavedMessages) : ContactsController.formatName(user.first_name, user.last_name);
             }
         } else {
-            final TLRPC.Chat chat = getMessagesController().getChat(-avatarDialogId);
+            final TLGen_Chat chat = getMessagesController().getChat(-avatarDialogId);
             if (chat != null) {
                 title = chat.title;
             }
@@ -514,7 +508,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
             }
 
             @Override
-            public TLRPC.Chat getCurrentChat() {
+            public TLGen_Chat getCurrentChat() {
                 return null;
             }
 
@@ -755,7 +749,7 @@ public class MediaActivity extends BaseFragment implements SharedMediaLayout.Sha
         }
     }
 
-    public void setChatInfo(TLRPC.ChatFull currentChatInfo) {
+    public void setChatInfo(TLGen_ChatFull currentChatInfo) {
         this.currentChatInfo = currentChatInfo;
     }
 

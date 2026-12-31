@@ -57,20 +57,24 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_wallet;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.AlertDialogDecor;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
-import org.telegram.ui.ActionBar.ActionBarMenu;
+import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
+import org.telegram.ui.Components.blur3.utils.Blur3Utils;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.ui.Components.AnimatedColor;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -172,12 +176,9 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             prefixContainer = new FrameLayout(context);
             prefixContainer.setClipChildren(false);
             prefixContainer.setClipToPadding(false);
-
-
             prefixContainer.setTranslationZ(dp(1));
             row.addView(prefixContainer, LayoutHelper.createLinear(59, 60, Gravity.CENTER_VERTICAL));
             prefixTargetWidth = dp(59);
-
             diamondView = new WalletDiamondView(context, 60, true);
             diamondView.setInputDrivenRotation();
             prefixContainer.addView(diamondView, LayoutHelper.createFrame(60, 60, Gravity.LEFT | Gravity.CENTER_VERTICAL, 0, -5, -2, 0));
@@ -203,8 +204,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                 protected void drawCursor(Canvas canvas, GradientDrawable drawable) {
                     if (walletAmountStyle) {
                         drawable.setCornerRadius(dpf2(1.5f));
-
-
                         int baseline = getLayout().getLineBaseline(0);
                         android.graphics.Rect bounds = drawable.getBounds();
                         int top = Math.round(baseline + (bounds.top - baseline) * currentCursorScale);
@@ -212,8 +211,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                         int left = bounds.left;
                         int width = bounds.width();
                         if (hintCursorProgress > 0f) {
-
-
                             float hintLeft = getScrollX() + getWidth() - getCompoundPaddingLeft()
                                     - getCompoundPaddingRight() - getPaint().measureText("0") - width;
                             left = Math.round(left + (hintLeft - left) * hintCursorProgress);
@@ -228,7 +225,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                     if (walletAmountStyle) {
                         CharSequence text = getText();
                         int decimalIndex = Math.max(TextUtils.indexOf(text, '.'), TextUtils.indexOf(text, ','));
-
                         currentCursorScale = cursorScale.set(decimalIndex >= 0 && getSelectionStart() > decimalIndex ? 28f / 44f : 1f);
                         hintCursorProgress = hintCursor.set(length() == 0);
                     }
@@ -236,12 +232,8 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                     if (animationProgress >= 1f) return;
                     Paint paint = getPaint();
                     float size = paint.getTextSize();
-
-
                     float origin = getCompoundPaddingLeft();
                     if (length() == 0) {
-
-
                         origin += getScrollX() + emptyFromOrigin;
                     } else if (getLayout() != null) {
                         origin += getLayout().getLineLeft(0);
@@ -264,8 +256,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                 @Override
                 public boolean onTouchEvent(MotionEvent event) {
                     if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-
-
                         finishAnimation();
                         if (walletAmountStyle) hintCursor.force(length() == 0);
                     }
@@ -299,8 +289,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             currencyView = new AnimatedTextView(context, false, true, false, true, true) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-
-
                     super.onMeasure(MeasureSpec.makeMeasureSpec(AndroidUtilities.displaySize.x, MeasureSpec.AT_MOST), heightMeasureSpec);
                     setMeasuredDimension(resolveSize((int) Math.ceil(getDrawable().getCurrentWidth()), widthMeasureSpec), getMeasuredHeight());
                 }
@@ -418,7 +406,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                 ThemeBind.editHandlesColor(editText, cursorColorKey, resourcesProvider);
                 ThemeBind.highlightColor(editText, ThemeBind.multAlpha(inCurrency ? Theme.key_wallet_inputCurrency : Theme.key_featuredStickers_addButton, .3f), resourcesProvider);
             }
-            final TL_wallet.currencyRate rate = wallet.currencies.getSelectedCurrencyRate();
+            final TLGen_CurrencyRate rate = wallet.currencies.getSelectedCurrencyRate();
             final String code = wallet.currencies.getCurrency();
             final boolean usd = TextUtils.equals(code, "USD");
             final String symbol = rate != null && !TextUtils.isEmpty(rate.symbol) ? rate.symbol : usd ? "$" : code;
@@ -486,7 +474,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             prefixAnimator.addUpdateListener(a -> {
                 float progress = (float) a.getAnimatedValue();
                 float move = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(progress);
-
                 float fade = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(1f, progress * 320f / 120f));
                 diamondView.setAlpha(fromDiamond + (toDiamond - fromDiamond) * fade);
                 symbolView.setAlpha(fromSymbol + (toSymbol - fromSymbol) * fade);
@@ -648,8 +635,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         private void refreshCharacterLayout() {
             Editable text = editText.getText();
             if (walletAmountStyle) {
-
-
                 CharSequence hint = text.length() == 0 ? "0" : null;
                 if (!TextUtils.equals(editText.getHint(), hint)) editText.setHint(hint);
             }
@@ -694,7 +679,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             DisappearingGlyph(String glyph, boolean fraction, GlyphMotion previous) {
                 this.glyph = glyph;
                 this.fraction = fraction;
-
                 motion = new GlyphMotion(previous, previous.fromX, true);
             }
         }
@@ -712,8 +696,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                 this.exiting = exiting;
                 this.toX = toX;
                 fromX = previous == null ? toX : previous.fromX;
-
-
                 appearanceStart = previous == null || exiting ? SystemClock.uptimeMillis() : previous.appearanceStart;
                 float t = previous != null && exiting ? previous.appearanceProgress() : 0f;
                 fromAlpha = previous == null ? 0f : previous.fromAlpha + (1f - previous.fromAlpha) * t;
@@ -847,14 +829,13 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         }
     }
 
-    private TL_wallet.walletUserAddress recipient;
-    private TLRPC.User recipientUser;
+    private TLGen_WalletUserAddress recipient;
+    private TLGen_User recipientUser;
     private String recipientAddress;
     private String recipientDomain;
     private boolean loadingRecipient;
 
     public String getAddress() {
-
         return recipientAddress;
     }
     public byte[] getPublicKey() {
@@ -942,7 +923,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
     private int keyboardInset;
     private boolean inputInCurrency;
 
-    public WalletSendEnterAmount(TLRPC.User user) {
+    public WalletSendEnterAmount(TLGen_User user) {
         this.recipientUser = user;
         this.recipientAddress = null;
 
@@ -950,7 +931,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         GramWallet.getInstance(currentAccount).resolveWallet(user, true, (w, error) -> {
             loadingRecipient = false;
             if (TextUtils.equals(error, "WALLET_USER_UNAVAILABLE")) {
-
                 finishFragment();
                 return;
             }
@@ -994,7 +974,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
 
     public WalletSendEnterAmount setRecipientDomain(String domain) {
         recipientDomain = domain;
-        if (actionBar != null) actionBar.setTitle(createTitle());
+        if (simpleActionBar != null) simpleActionBar.setTitle(createTitle());
         return this;
     }
 
@@ -1015,6 +995,16 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
     }
 
     @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
+    protected int getSimpleGlassBackgroundColorKey() {
+        return Theme.key_windowBackgroundWhite;
+    }
+
+    @Override
     protected CharSequence getTitle() {
         return createTitle();
     }
@@ -1026,15 +1016,12 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         listView.setVisibility(View.GONE);
         ThemeBind.backgroundColor(fragmentView, Theme.key_windowBackgroundWhite, getResourceProvider());
 
-        ThemeBind.backgroundColor(actionBar, Theme.key_windowBackgroundWhite, getResourceProvider());
-        actionBar.setCastShadows(false);
-
-        final ActionBarMenu menu = actionBar.createMenu();
+        final SimpleActionBarMenu menu = simpleActionBar.createMenu();
         final ActionBarMenuItem otherItem = menu.addItem(1, R.drawable.ic_ab_other);
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         otherItem.addSubItem(2, R.drawable.msg_addbot, getString(R.string.WalletDepositFunds));
         otherItem.addSubItem(3, R.drawable.menu_comments, getString(R.string.WalletAddComment));
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -1048,7 +1035,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         });
 
         final FrameLayout content = (FrameLayout) fragmentView;
-
         content.setClipChildren(false);
         content.setClipToPadding(false);
 
@@ -1058,6 +1044,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                 .createSimpleBulletin(R.raw.copy, getString(R.string.WalletAddressCopiedBulletin))
                 .show());
         content.addView(addressInfoLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 64, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 5, 16, 0));
+        updateTopLayout();
 
         updateAddressInfo();
 
@@ -1070,7 +1057,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             }
 
@@ -1281,7 +1267,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             0, 10, 0, 0
         ));
 
-
         bottomContainer = new LinearLayout(context);
         bottomContainer.setOrientation(LinearLayout.VERTICAL);
         bottomContainer.setPadding(dp(16), 0, dp(16), dp(12));
@@ -1341,6 +1326,14 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
 
         updateIntroGeometry();
 
+        final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
+        glass.setViews(content, simpleActionBar, getResourceProvider());
+        final BlurredBackgroundProvider glassColors = BlurredBackgroundProviderImpl.simpleActionBarOnWhite(getResourceProvider());
+        simpleActionBar.setButtonsGlassColorProvider(glassColors);
+        simpleActionBar.setMenuGlassColorProvider(glassColors);
+        glass.setCapture((canvas, position) ->
+            Blur3Utils.captureRelativeParent((c, p) -> addressInfoLayout.draw(c), canvas, position, addressInfoLayout, content));
+
         return fragmentView;
     }
 
@@ -1370,12 +1363,9 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
 
     private void updateIntroGeometry() {
         final float remaining = 1f - introProgress;
-
         introRevealProgress = Math.max(introRevealProgress, Math.max(0f, Math.min(1f, introProgress)));
         final float revealRemaining = 1f - introRevealProgress;
         amountInput.setIntroProgress(introProgress, introRevealProgress, introAnimator == null && introProgress == 1f);
-
-
         amountInput.setTranslationY((center.getHeight() / 2f - amountInput.getTop()
                 - amountInput.getHeight() / 2f) * remaining);
         usdView.setAlpha(introRevealProgress);
@@ -1383,8 +1373,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         centerBottomContainer.setAlpha(introRevealProgress);
         centerBottomContainer.setTranslationY(dp(16) * revealRemaining);
         bottomContainer.setAlpha(introRevealProgress);
-
-
         for (int i = 0; i < bottomContainer.getChildCount(); i++) {
             bottomContainer.getChildAt(i).setTranslationY(dp(24) * revealRemaining);
         }
@@ -1655,8 +1643,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             } else {
                 pendingAmountKeyboard = true;
                 amountEdit.requestFocus();
-
-
                 amountEdit.post(showAmountKeyboard);
             }
         }
@@ -1688,7 +1674,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         pendingAmountKeyboard = false;
         if (amountEdit == null) return;
         amountEdit.removeCallbacks(showAmountKeyboard);
-
         fragmentView.requestFocus();
         AndroidUtilities.hideKeyboard(amountEdit);
     }
@@ -1769,7 +1754,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
     }
 
     private char getCurrencyDecimalSeparator() {
-        final TL_wallet.currencyRate rate = getSelectedCurrencyRate();
+        final TLGen_CurrencyRate rate = getSelectedCurrencyRate();
         return rate == null || TextUtils.isEmpty(rate.decimalSeparator)
                 ? '.'
                 : rate.decimalSeparator.charAt(0);
@@ -1890,20 +1875,20 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
     }
 
     private int getCurrencyFractionDigits() {
-        final TL_wallet.currencyRate rate = getSelectedCurrencyRate();
+        final TLGen_CurrencyRate rate = getSelectedCurrencyRate();
         if (rate != null) {
             return rate.exp;
         }
         return TextUtils.equals(GramWallet.getInstance(currentAccount).currencies.getCurrency(), "USD") ? 2 : 0;
     }
 
-    private TL_wallet.currencyRate getSelectedCurrencyRate() {
+    private TLGen_CurrencyRate getSelectedCurrencyRate() {
         final GramWallet wallet = GramWallet.getInstance(currentAccount);
-        final TL_wallet.currencyRates rates = wallet.currencies.getCurrencies();
+        final TLGen_payments_CurrencyRates rates = wallet.currencies.getCurrencies();
         if (rates == null) {
             return null;
         }
-        for (TL_wallet.currencyRate rate : rates.rates) {
+        for (TLGen_CurrencyRate rate : rates.rates) {
             if (rate != null && TextUtils.equals(rate.currency, wallet.currencies.getCurrency())) {
                 return rate;
             }
@@ -2013,8 +1998,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         sendButton.setLoading(true);
         queuedTransaction = null;
         if (recipientUser != null && TextUtils.isEmpty(recipientDomain)) {
-
-
             sendingToUser = true;
             wallet.send(recipientUser, recipientAddress, amount, comment, comment_encrypted ? getPublicKey() : null, null, error2 -> {
                 if (GramWallet.isCancelled(error2)) {
@@ -2050,7 +2033,6 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
                 AndroidUtilities.hideKeyboard(amountEdit);
                 WalletActivity.openTransactionSheet(getContext(), getCurrentAccount(), transaction, (comment, comment_encrypted, done) -> {
                     wallet.send(recipientUser, recipientAddress, amount, comment, comment_encrypted ? getPublicKey() : null, recipientDomain, error2 -> {
-
                         done.run(error2);
                         if (GramWallet.isCancelled(error2)) return;
                         if (error2 == null) fragmentView.postDelayed(this::returnToWallet, 220);
@@ -2242,14 +2224,31 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
         bottomInset = bottom;
+        updateTopLayout();
         updateBottomLayout();
+    }
+
+    private int getHeaderBottom() {
+        return getSimpleGlassTopInset() + ActionBar.getCurrentActionBarHeight();
+    }
+
+    private void updateTopLayout() {
+        if (addressInfoLayout == null) {
+            return;
+        }
+        final FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) addressInfoLayout.getLayoutParams();
+        final int topMargin = getHeaderBottom() + dp(5);
+        if (params.topMargin != topMargin) {
+            params.topMargin = topMargin;
+            addressInfoLayout.setLayoutParams(params);
+        }
     }
 
     private void updateCenterGeometry() {
         if (center == null || bottomContainer == null || center.getHeight() <= 0 || bottomContainer.getHeight() <= 0) {
             return;
         }
-        float top = fragmentView.getPaddingTop();
+        float top = getHeaderBottom();
         if (addressInfoLayout.getVisibility() == View.VISIBLE) {
             final float recipientBottom = addressInfoLayout.getY() + addressInfoLayout.getPivotY()
                     + (addressInfoLayout.getContentBottom() - addressInfoLayout.getPivotY()) * addressInfoLayout.getScaleY();

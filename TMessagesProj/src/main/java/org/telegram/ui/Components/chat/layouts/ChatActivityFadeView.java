@@ -38,7 +38,6 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         super(context);
     }
 
-
     private GlassSourceColor sourceColor;
     private BlurredBackgroundDrawableViewFactory factory;
     private int colorKey;
@@ -52,7 +51,6 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
             setup(factory);
         }
     }
-
 
     public void setup(BlurredBackgroundDrawableViewFactory factory) {
         setup(factory, null);
@@ -145,7 +143,6 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         overlayShaderTop = overlayShaderBottom = null;
     }
 
-
     private int overlayColor;
     private final Paint overlayPaint = new Paint();
     private Shader overlayShaderTop, overlayShaderBottom;
@@ -215,15 +212,22 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         drawOverlay(canvas);
     }
 
-
     private final Paint compactFadePaint = new Paint();
     private Shader compactShaderTop, compactShaderBottom;
     private int compactShaderMiddle;
     private int compactShaderColor, compactShaderTopHeight, compactShaderBottomHeight, compactShaderHeight;
 
+    private static final float COMPACT_FADE_SHADE_DAY = .04f, COMPACT_FADE_SHADE_NIGHT = .04f, COMPACT_FADE_MIDDLE = .56f;
+
+    private static int shaded(int color, float black) {
+        final int a = Color.alpha(color);
+        final int opaque = ColorUtils.setAlphaComponent(color, 0xFF);
+        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(opaque, Color.BLACK, black), a);
+    }
+
     private void drawCompactFades(Canvas canvas) {
-        final int color = Theme.getColor(Theme.key_chat_compact_fadeEdge);
-        final int middle = Theme.getColor(Theme.key_chat_compact_fadeMiddle);
+        final int color = Theme.getColor(Theme.key_chat_compact_fadeEdge, resourcesProvider);
+        final int middle = Theme.getColor(Theme.key_chat_compact_fadeMiddle, resourcesProvider);
         final int h = getMeasuredHeight();
         if (compactShaderTop == null || compactShaderColor != color || compactShaderMiddle != middle || compactShaderTopHeight != fadeZoneTop || compactShaderBottomHeight != fadeZoneBottom || compactShaderHeight != h) {
             compactShaderColor = color;
@@ -231,7 +235,13 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
             compactShaderTopHeight = fadeZoneTop;
             compactShaderBottomHeight = fadeZoneBottom;
             compactShaderHeight = h;
-            final int[] colors = new int[] { color, middle, ColorUtils.setAlphaComponent(middle, 0) };
+            final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            final float shade = dark ? COMPACT_FADE_SHADE_NIGHT : COMPACT_FADE_SHADE_DAY;
+            final int[] colors = new int[] {
+                shaded(color, shade),
+                shaded(middle, shade * COMPACT_FADE_MIDDLE),
+                ColorUtils.setAlphaComponent(middle, 0)
+            };
             compactShaderTop = new LinearGradient(0, 0, 0, Math.max(1, fadeZoneTop), colors, new float[] { 0, .557f, 1 }, Shader.TileMode.CLAMP);
             compactShaderBottom = new LinearGradient(0, h, 0, h - Math.max(1, fadeZoneBottom), colors, new float[] { 0, .557f, 1 }, Shader.TileMode.CLAMP);
         }
@@ -259,4 +269,3 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         colors.add(colorKey);
     }
 }
-

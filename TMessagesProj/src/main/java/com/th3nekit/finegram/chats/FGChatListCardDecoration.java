@@ -19,7 +19,7 @@ import com.th3nekit.finegram.core.configs.FinegramChatsConfig;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.DialogsAdapter;
 import org.telegram.ui.Cells.DialogCell;
@@ -135,7 +135,7 @@ public class FGChatListCardDecoration extends RecyclerView.ItemDecoration {
             pinned = cell.forumTopic.pinned;
             unread = cell.forumTopic.unread_count > 0 || cell.forumTopic.unread_mentions_count > 0;
         } else {
-            TLRPC.Dialog dialog = getMessagesController().dialogs_dict.get(cell.getDialogId());
+            TLGen_Dialog dialog = getMessagesController().dialogs_dict.get(cell.getDialogId());
             if (dialog != null && dialog.isFolder) {
                 return 0;
             }

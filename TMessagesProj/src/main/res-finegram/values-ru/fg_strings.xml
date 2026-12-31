@@ -986,10 +986,6 @@
     <string name="FG_Plugins_Library_Progress">Доставляю %1$s — %2$d%%</string>
     <string name="FG_Store_BypassClash">%1$s установлен. Чтобы запустить плагин, выключите встроенный обход.</string>
     <string name="FG_Contacts_Export">Выгрузить в файл</string>
-    <string name="FG_RecordMultiMic">Писать со всех микрофонов</string>
-    <string name="FG_RecordMultiMic_Desc">Использовать встроенные микрофоны для стереозаписи, если устройство поддерживает её.</string>
-    <string name="FG_RecordInStereo">Оставлять обе дорожки</string>
-    <string name="FG_RecordInStereo_Desc">Сохранять голосовые сообщения в стерео вместо сведения записи в моно.</string>
     <string name="FG_SelectBetween">Выделить между</string>
     <string name="FG_SelectBetween_Nothing">Между выбранными сообщениями ничего нет</string>
     <string name="FG_LastSeenExactTime">Точное время в сети</string>
@@ -1024,7 +1020,7 @@
     <string name="FG_CameraAudioMode">Запись звука</string>
     <string name="FG_CameraModeOld">Старый</string>
     <string name="FG_CameraModeNew">Новый</string>
-    <string name="FG_CameraAudioMode_Desc">Старый режим использует обычный микрофон и моно. Новый использует выбранный источник звука и поддерживает стерео. При ошибке проверяется другой источник.</string>
+    <string name="FG_CameraAudioMode_Desc">Старый режим использует обычный микрофон и моно. Новый использует выбранный источник звука. При ошибке проверяется другой источник.</string>
     <string name="FG_RoundZoomScale">Шкала увеличения кружка</string>
     <string name="FG_CameraTransitions">Плавная смена объектива</string>
     <string name="FG_CameraDualUnavailable">Двойная камера недоступна. Запись продолжится с одной камерой.</string>

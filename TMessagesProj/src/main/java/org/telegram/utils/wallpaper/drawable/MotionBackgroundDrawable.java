@@ -13,6 +13,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 
@@ -34,9 +35,19 @@ import org.telegram.utils.wallpaper.WallpaperGiftPatternPosition;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Random;
-
+import java.util.WeakHashMap;
 
 public class MotionBackgroundDrawable extends Drawable {
+
+    public interface PixelsListener {
+        void onPixelsChanged(@NonNull Bitmap bitmap);
+    }
+
+    private static final WeakHashMap<PixelsListener, Boolean> pixelsListeners = new WeakHashMap<>();
+
+    public static void addPixelsListener(@NonNull PixelsListener listener) {
+        pixelsListeners.put(listener, Boolean.TRUE);
+    }
 
     private static final int ANIMATION_CACHE_BITMAPS_COUNT = 3;
 
@@ -48,13 +59,11 @@ public class MotionBackgroundDrawable extends Drawable {
     private static final int KIND_DARK = 1;
     private static final int KIND_LIGHT_SOLID = 2;
     private static final int KIND_DARK_SOLID = 3;
-
     private static final int KIND_LIGHT_BLACK = 4;
     private static final int KIND_LIGHT_WHITE_LOW = 5;
     private static final int KIND_LIGHT_WHITE_HIGH = 6;
     private static final int KIND_LIGHT_WHITE_MIXED = 7;
     private static final int KIND_COUNT = 8;
-
 
     private static final int WHITE_LOW_MAX = 63;
 
@@ -71,7 +80,6 @@ public class MotionBackgroundDrawable extends Drawable {
     private boolean ignoreInterpolator;
     private final CubicBezierInterpolator interpolator = new CubicBezierInterpolator(0.33, 0.0, 0.0, 1.0);
 
-
     public float posAnimationProgress = 1.0f;
     private int phase;
 
@@ -81,8 +89,6 @@ public class MotionBackgroundDrawable extends Drawable {
     private final Paint cachePaint = new Paint();
     private Canvas gradientCanvas;
     private Canvas gradientFromCanvas;
-
-
     private int currentLow, currentHigh = 255, cacheLow, cacheHigh = 255;
     private BitmapShader bitmapShader;
 
@@ -172,7 +178,6 @@ public class MotionBackgroundDrawable extends Drawable {
         generateGradient(currentBitmap, phase, interpolator.getInterpolation(posAnimationProgress));
     }
 
-
     public static boolean isDark(int color1, int color2, int color3, int color4) {
         int averageColor = AndroidUtilities.getAverageColor(color1, color2 != 0 ? color2 : color1);
         if (color3 != 0) {
@@ -192,7 +197,6 @@ public class MotionBackgroundDrawable extends Drawable {
     public int getPatternColor() {
         return getPatternColor(colors[0], colors[1], colors[2], colors[3]);
     }
-
 
     public static int getPreviewPatternColor(int color1, int color2, int color3, int color4) {
         final boolean softLight = Build.VERSION.SDK_INT >= 29;
@@ -217,7 +221,6 @@ public class MotionBackgroundDrawable extends Drawable {
         invalidateParent();
     }
 
-
     public Bitmap getBitmap() {
         return currentBitmap;
     }
@@ -241,6 +244,29 @@ public class MotionBackgroundDrawable extends Drawable {
         return patternBitmap != null;
     }
 
+    private final RectF gradientRect = new RectF(), gradientBitmapRect = new RectF();
+    private long patternGeneration;
+
+    public void getGradientMatrix(int bitmapWidth, int bitmapHeight, float left, float top, float right, float bottom, @NonNull Matrix out) {
+        final Bitmap pattern = patternBitmap;
+        if (pattern != null && intensity < 0) {
+            gradientRect.set(left, top, right, bottom);
+        } else {
+            final Bitmap cover = pattern != null ? pattern : currentBitmap;
+            final float w = right - left, h = bottom - top;
+            final float scale = Math.max(w / cover.getWidth(), h / cover.getHeight());
+            final float width = cover.getWidth() * scale, height = cover.getHeight() * scale;
+            final float x = left + (w - width) / 2, y = top + (h - height) / 2;
+            gradientRect.set(x, y, x + width, y + height);
+        }
+        gradientBitmapRect.set(0, 0, bitmapWidth, bitmapHeight);
+        out.setRectToRect(gradientBitmapRect, gradientRect, Matrix.ScaleToFit.FILL);
+    }
+
+    public long getPatternGeneration() {
+        return patternGeneration;
+    }
+
     public int[] getColors() {
         return colors;
     }
@@ -252,7 +278,6 @@ public class MotionBackgroundDrawable extends Drawable {
     public boolean isOneColor() {
         return colors[0] == colors[1] && colors[0] == colors[2] && colors[0] == colors[3];
     }
-
 
     private boolean isSolid() {
         final int c0 = colors[0];
@@ -281,7 +306,6 @@ public class MotionBackgroundDrawable extends Drawable {
         return super.getIntrinsicHeight();
     }
 
-
     public void setParentView(View view) {
         parentView = new WeakReference<>(view);
     }
@@ -298,14 +322,13 @@ public class MotionBackgroundDrawable extends Drawable {
         setPatternBitmap(intensity, bitmap, true);
     }
 
-
     public void setPatternBitmap(int intensity, Bitmap bitmap, boolean doNotScale) {
         this.intensity = intensity;
         this.patternBitmap = bitmap;
         this.doNotScalePattern = doNotScale;
+        patternGeneration++;
         invalidateParent();
     }
-
 
     public boolean isStatic() {
         return lastHardwareBackend == BACKEND_TWO_PASS
@@ -314,12 +337,10 @@ public class MotionBackgroundDrawable extends Drawable {
             && patternAlpha >= 1f;
     }
 
-
     public void setOnStaticChangedListener(Runnable listener) {
         onStaticChanged = listener;
         notifiedStatic = isStatic();
     }
-
 
     private void checkStatic() {
         staticCheckPosted = false;
@@ -332,14 +353,12 @@ public class MotionBackgroundDrawable extends Drawable {
         }
     }
 
-
     private void postStaticCheck() {
         if (onStaticChanged != null && !staticCheckPosted && isStatic() != notifiedStatic) {
             staticCheckPosted = true;
             AndroidUtilities.runOnUIThread(staticCheck);
         }
     }
-
 
     public void setRoundRadius(int radius) {
         roundRadius = radius;
@@ -370,7 +389,6 @@ public class MotionBackgroundDrawable extends Drawable {
     public int getOpacity() {
         return PixelFormat.TRANSPARENT;
     }
-
 
     public void setPatternGiftPositions(List<WallpaperGiftPatternPosition> giftPositions) {
         giftPatternPositions = giftPositions;
@@ -404,7 +422,6 @@ public class MotionBackgroundDrawable extends Drawable {
         invalidateParent();
     }
 
-
     public void setGiftView(View view) {
         if (giftView == view) {
             return;
@@ -416,21 +433,15 @@ public class MotionBackgroundDrawable extends Drawable {
         invalidateParent();
     }
 
-
     public static final class GiftPlacement {
-
         public float centerX, centerY;
-
         public float width, height;
-
         public float rotation;
-
         public boolean mirrored;
     }
 
     private final Matrix giftMatrix = new Matrix();
     private final float[] giftValues = new float[9];
-
 
     public boolean getGiftPlacement(GiftPlacement out) {
         if (!giftMatrix(giftMatrix)) {
@@ -455,14 +466,12 @@ public class MotionBackgroundDrawable extends Drawable {
         return true;
     }
 
-
     public void drawGift(Canvas canvas, float width, float height) {
         if (giftImageReceiver != null) {
             giftImageReceiver.setImageCoords(0, 0, width, height);
             giftImageReceiver.draw(canvas);
         }
     }
-
 
     private boolean giftMatrix(Matrix out) {
         final Bitmap pattern = patternBitmap;
@@ -498,7 +507,6 @@ public class MotionBackgroundDrawable extends Drawable {
             giftImageReceiver.onDetachedFromWindow();
         }
     }
-
 
     @Override
     public void draw(@NonNull Canvas canvas) {
@@ -550,11 +558,9 @@ public class MotionBackgroundDrawable extends Drawable {
 
     private final RectF boundsF = new RectF();
 
-
     public void setDrawOutsideBounds(boolean drawOutsideBounds) {
         this.drawOutsideBounds = drawOutsideBounds;
     }
-
 
     private void drawWallpaper(@NonNull Canvas canvas) {
         if (drawOutsideBounds) {
@@ -583,7 +589,6 @@ public class MotionBackgroundDrawable extends Drawable {
         WallpaperRenderer renderer;
         if (pattern == null) {
             if (intensity < 0) {
-
                 f.solidColor = Color.BLACK;
                 f.fillRect.set(b);
                 renderer = plainColor();
@@ -632,7 +637,6 @@ public class MotionBackgroundDrawable extends Drawable {
             setRectToRect(f.gradientMatrix, currentBitmap, f.fillRect);
             float scale = coverScale;
             if (doNotScalePattern && scale <= 1.4f && scale >= 0.8f) {
-
                 scale = 1f;
             }
             setPatternTransform(f, scale, (int) x, (int) y);
@@ -663,7 +667,6 @@ public class MotionBackgroundDrawable extends Drawable {
         m.setRectToRect(tmpRect, dst, Matrix.ScaleToFit.FILL);
     }
 
-
     private static int backend(Canvas canvas) {
         if (!canvas.isHardwareAccelerated()) {
             return BACKEND_COMPOSE;
@@ -675,7 +678,6 @@ public class MotionBackgroundDrawable extends Drawable {
             return BACKEND_TWO_PASS;
         }
     }
-
 
     private int lightKind(int backend) {
         final int rgb = patternColor & 0xffffff;
@@ -748,7 +750,6 @@ public class MotionBackgroundDrawable extends Drawable {
         }
         return plainGradient;
     }
-
 
     public void setPhase(int value) {
         phase = value;
@@ -856,7 +857,6 @@ public class MotionBackgroundDrawable extends Drawable {
 
     private final int[] meshColors = new int[4];
 
-
     private void generateGradient(Bitmap bitmap, int phase, float progress) {
         final int[] source;
         if (colors[2] != 0 || colors[3] != 0) {
@@ -871,7 +871,6 @@ public class MotionBackgroundDrawable extends Drawable {
         }
         Utilities.generateGradient(bitmap, phase, progress, source);
 
-
         final int count = source[3] == 0 ? 3 : 4;
         int low = 255, high = 0;
         for (int i = 0; i < count; i++) {
@@ -883,7 +882,6 @@ public class MotionBackgroundDrawable extends Drawable {
             currentLow = low;
             currentHigh = high;
         } else if (bitmap == gradientFromBitmap) {
-
             cacheLow = low;
             cacheHigh = high;
         } else if (isCacheBitmap(bitmap)) {
@@ -902,6 +900,13 @@ public class MotionBackgroundDrawable extends Drawable {
     }
 
     private void invalidateParent() {
+        if (currentBitmap != null && Looper.myLooper() == Looper.getMainLooper() && !pixelsListeners.isEmpty()) {
+            for (PixelsListener listener : pixelsListeners.keySet().toArray(new PixelsListener[0])) {
+                if (listener != null) {
+                    listener.onPixelsChanged(currentBitmap);
+                }
+            }
+        }
         invalidateSelf();
         if (parentView != null && parentView.get() != null) {
             parentView.get().invalidate();
@@ -1064,7 +1069,6 @@ public class MotionBackgroundDrawable extends Drawable {
             if (isNeedGenerateGradient) {
                 generateGradient(currentBitmap, phase, progress);
             } else {
-
                 currentLow = cacheLow;
                 currentHigh = cacheHigh;
                 if (progress != 1f) {

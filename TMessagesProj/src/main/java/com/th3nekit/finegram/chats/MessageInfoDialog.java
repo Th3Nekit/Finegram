@@ -8,6 +8,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -59,7 +60,7 @@ public final class MessageInfoDialog {
                 message.needDrawBluredPreview() || message.type == MessageObject.TYPE_PAID_MEDIA ||
                 MessageObject.getMedia(message) instanceof TLRPC.TL_messageMediaPaidMedia || message.isPaidSuggestedPostProtected() ||
                 message.messageOwner instanceof TLRPC.TL_messageService ||
-                message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty)) {
+                message.messageOwner.action != null && !(message.messageOwner.action instanceof TLGen_MessageAction_messageActionEmpty)) {
             return false;
         }
         return message.messageOwner.date > 0 || message.isEdited() && message.messageOwner.edit_date > 0 ||

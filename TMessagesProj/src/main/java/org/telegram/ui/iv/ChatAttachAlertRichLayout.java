@@ -48,6 +48,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -182,7 +183,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         toolbar.setTopGradientVisible(false);
         updateSendButtonLocked();
         addView(toolbar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
-
         toolbar.setClipChildren(false);
         setClipChildren(false);
 
@@ -215,7 +215,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         @Override public void onAiStyle() {
             final RichEditorListView.SelectionEdit edit = listView.beginSelectionEdit();
             if (edit == null) return;
-            final TL_iv.RichMessage rich = edit.extractRichMessage();
+            final TLGen_RichMessage rich = edit.extractRichMessage();
             if (rich == null || rich.blocks.isEmpty()) return;
             new AIEditorAlert(getContext(), resourcesProvider)
                 .setText(rich)
@@ -227,26 +227,20 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private void updateToolbarTopOffset() {
         if (toolbar == null) return;
         final int minTop = parentAlert.getSafeInsetTop() + (parentAlert.getLegacyHeaderRowHeight() - dp(44)) / 2 - dp(8);
-
-
         toolbar.setTopButtonsOffset(minTop);
         toolbar.setTopButtonsTranslationY(Math.max(0, firstItemTopRaw() + (int) listView.getTranslationY() - minTop));
     }
 
-
     private int settledListTop = -1;
     private float listTopFrom;
     private boolean listTopMoving, listTopOpening;
-
     private android.animation.ValueAnimator listTopAnimator;
-
     private int listTopFrames;
     private final Runnable listTopFramesCheck = () -> {
         if (listTopMoving && listTopAnimator == null && listTopFrames == 0) {
             startListTopAnimator();
         }
     };
-
 
     private void cancelListTopMove() {
         listView.removeCallbacks(listTopFramesCheck);
@@ -265,7 +259,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
         setListTopProgress(listTopOpening ? visibility : 1f - visibility);
     }
-
 
     private void startListTopAnimator() {
         final android.animation.ValueAnimator animator = android.animation.ValueAnimator.ofFloat(0f, 1f);
@@ -341,7 +334,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         if (!(parentAlert.baseFragment instanceof ChatActivity)) return false;
         final ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
         if (!listView.canUndo()) return false;
-        final TL_iv.RichMessage rich = listView.buildDraftRichMessage();
+        final TLGen_RichMessage rich = listView.buildDraftRichMessage();
         AccountInstance.getInstance(currentAccount).getMediaDataController().saveDraft(
             chatActivity.getDialogId(),
             chatActivity.getDraftThreadId(),
@@ -392,7 +385,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
                 if (table == null) {
                     final RichTableCell focused = listView.findFocusedTableCell();
                     if (focused != null && focused.getModel() != null) {
-                        final TL_iv.pageTableCell cur = listView.focusedCellOf(focused);
+                        final TLGen_PageTableCell cur = listView.focusedCellOf(focused);
                         if (cur != null) {
                             listView.enterCellSelectionMode(focused, cur);
                             table = focused;
@@ -660,6 +653,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     private int emojiHandoffConsumedHeight(int height) {
         return waitingForEmojiKeyboard ? Math.max(0, emojiHandoffHeight - height) : 0;
     }
+
     private int lastAttachRise;
     private void layoutBottomPanels() {
         final int emojiVisible = emojiVisibleHeight();
@@ -776,10 +770,8 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
             return Integer.MAX_VALUE;
         }
         if (!listTopMoving && listView.getTranslationY() == 0 && !parentAlert.isKeyboardAnimating() && !parentAlert.isKeyboardTransitionPending()) {
-
             settledListTop = top;
         }
-
         top += (int) listView.getTranslationY();
         listView.setTopGlowOffset(Math.max(0, top));
         final int adjusted = top - parentAlert.getSafeInsetTop();
@@ -808,7 +800,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
     @Override
     public void onPreMeasure(int availableWidth, int availableHeight) {
         final boolean wasKeyboardVisible = keyboardVisible;
-
         keyboardVisible = parentAlert.isImeTargetVisible();
         if (!keyboardVisible && wasKeyboardVisible) {
             if (menu != null) {
@@ -861,7 +852,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         invalidate();
     }
 
-
     private float keyboardLag;
 
     @Override
@@ -880,9 +870,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         emojiPanRunning = true;
         cancelEmojiKeyboardSettlement();
         this.keyboardVisible = keyboardVisible;
-
         keyboardLag = parentAlert.getKeyboardTransitionLag();
-
         final int now = firstItemTopRaw();
         final float seen = settledListTop >= 0 && !listTopMoving ? settledListTop : now + listView.getTranslationY();
         listTopFrom = listView.getChildCount() > 0 ? seen - now : 0;
@@ -896,7 +884,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         applyListTopMove(keyboardVisible ? 0f : 1f);
         listTopFrames = 0;
         if (listTopMoving) {
-
             listView.removeCallbacks(listTopFramesCheck);
             listView.postOnAnimation(listTopFramesCheck);
         }
@@ -1036,7 +1023,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
                 if (gesture != emojiTapGeneration || popup != emojiPopupGeneration
                         || selection != listView.getSelectionGeneration() || !isEmojiInputActive()
                         || waitingForEmojiKeyboard || !emojiViewVisible || listView.textSelectionHelper.isInSelectionMode()) return;
-                hideEmojiPopup();
+            hideEmojiPopup();
             });
         }
         if (finished) emojiDismissTap = false;
@@ -1080,7 +1067,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
 
     @Override
     public void onSheetWindowSizeChanged() {
-
         settledListTop = -1;
     }
 
@@ -1127,7 +1113,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         }
         ArrayList<TLRPC.Photo> sendPhotos = listView.collectPhotos();
         ArrayList<TLRPC.Document> sendDocs = listView.collectDocuments();
-        final ArrayList<TLRPC.InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
+        final ArrayList<TLGen_InputUser> sendUsers = RichMessageButtonUsers.collect(currentAccount, sendBlocks);
         long monoForumPeerId = 0;
         MessageObject replyToMsg = null;
         MessageObject replyToTopMsg = null;
@@ -1202,7 +1188,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         message.peer_id = MessagesController.getInstance(currentAccount).getPeer(dialogId);
         message.from_id = MessagesController.getInstance(currentAccount).getPeer(UserConfig.getInstance(currentAccount).getClientUserId());
         message.flags2 |= TLObject.FLAG_13;
-        message.rich_message = new TL_iv.RichMessage();
+        message.rich_message = new TLGen_RichMessage();
         message.rich_message.blocks = previewBlocks;
         message.rich_message.photos = listView.collectPhotos();
         message.rich_message.documents = listView.collectDocuments();
@@ -1353,7 +1339,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
                 listView.pendingMediaRow = null;
                 alert.dismiss(true);
             }
-            @Override public void didSelectBot(TLRPC.User user) {}
+            @Override public void didSelectBot(TLGen_User user) {}
             @Override public void onCameraOpened() {}
             @Override public boolean needEnterComment() { return false; }
             @Override public void doOnIdle(Runnable runnable) { NotificationCenter.getInstance(currentAccount).doOnIdle(runnable); }
@@ -1634,7 +1620,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         emojiPadding = 0;
         if (toolbar != null) toolbar.setEmojiOpened(false);
         if (parentAlert.getCurrentAttachLayout() == this && !parentAlert.isDismissed()) {
-            updateAttachButtons(false);
+        updateAttachButtons(false);
         } else {
             layoutBottomPanels();
         }
@@ -1726,6 +1712,7 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         emojiTapGeneration++;
         hideEmojiPopup();
     }
+
     @Override
     public void onHidden() {
         pauseEmojiInput();
@@ -1779,7 +1766,6 @@ public class ChatAttachAlertRichLayout extends ChatAttachAlert.AttachAlertLayout
         final Utilities.Callback2<String, Utilities.Callback2<Bitmap, Boolean>> generate = (src, done) -> {
             Utilities.themeQueue.postRunnable(() -> {
                 if (!TextUtils.equals(src, source[0])) {
-
                     return;
                 }
                 boolean err = false;

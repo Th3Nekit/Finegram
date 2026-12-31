@@ -28,6 +28,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -326,25 +327,25 @@ public class FGTimelineScrubber extends View {
         if (oldestLoading) {
             return;
         }
-        final TLRPC.InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+        final TLGen_InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         if (peer == null) {
             unavailable = true;
             return;
         }
         oldestLoading = true;
-        final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
         req.peer = peer;
         req.offset_id = 1;
         req.add_offset = -1;
         req.limit = 1;
         final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             oldestLoading = false;
-            if (!(response instanceof TLRPC.messages_Messages)) {
+            if (!(response instanceof TLGen_messages_Messages)) {
                 retryAt = SystemClock.uptimeMillis() + RETRY_DELAY_MS;
                 return;
             }
-            if (!((TLRPC.messages_Messages) response).messages.isEmpty()) {
-                oldestDate = ((TLRPC.messages_Messages) response).messages.get(0).date;
+            if (!((TLGen_messages_Messages) response).messages.isEmpty()) {
+                oldestDate = ((TLGen_messages_Messages) response).messages.get(0).date;
             }
             if (oldestDate == 0) {
                 unavailable = true;
@@ -380,20 +381,20 @@ public class FGTimelineScrubber extends View {
     }
 
     private void loadUnread(int type) {
-        final TLRPC.InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+        final TLGen_InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         if (peer == null) {
             return;
         }
         final int topicId = delegate.getTopicId();
-        final TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        final TLMethod_messages_search req = new TLMethod_messages_search();
         req.peer = peer;
         req.q = "";
         req.limit = UNREAD_LIMIT;
         if (type == MARK_MENTION) {
-            req.filter = new TLRPC.TL_inputMessagesFilterMyMentions();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterMyMentions();
         } else {
-            req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
-            req.from_id = new TLRPC.TL_inputPeerSelf();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
+            req.from_id = new TLGen_InputPeer_inputPeerSelf();
         }
         if (topicId != 0) {
             req.flags |= 2;
@@ -401,7 +402,7 @@ public class FGTimelineScrubber extends View {
         }
         final int version = unreadVersion;
         final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            if (version != unreadVersion || !(response instanceof TLRPC.messages_Messages)) {
+            if (version != unreadVersion || !(response instanceof TLGen_messages_Messages)) {
                 return;
             }
             for (int i = unreadMarks.size() - 1; i >= 0; i--) {
@@ -409,7 +410,7 @@ public class FGTimelineScrubber extends View {
                     unreadMarks.remove(i);
                 }
             }
-            for (TLRPC.Message message : ((TLRPC.messages_Messages) response).messages) {
+            for (TLRPC.Message message : ((TLGen_messages_Messages) response).messages) {
                 if (message == null || message.id == 0) {
                     continue;
                 }
@@ -643,22 +644,22 @@ public class FGTimelineScrubber extends View {
         if (day == 0 || resolvingDay != 0 || resolvedDays.indexOfKey(day) >= 0) {
             return;
         }
-        final TLRPC.InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+        final TLGen_InputPeer peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
         if (peer == null) {
             return;
         }
         resolvingDay = day;
         final int threadId = delegate.getThreadId();
-        final org.telegram.tgnet.TLObject request;
+        final org.telegram.tgnet.TLMethod<?> request;
         if (threadId != 0) {
-            final TLRPC.TL_messages_getReplies req = new TLRPC.TL_messages_getReplies();
+            final TLMethod_messages_getReplies req = new TLMethod_messages_getReplies();
             req.peer = peer;
             req.msg_id = threadId;
             req.offset_date = day + 86400;
             req.limit = 1;
             request = req;
         } else {
-            final TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+            final TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
             req.peer = peer;
             req.offset_date = day + 86400;
             req.limit = 1;
@@ -666,8 +667,8 @@ public class FGTimelineScrubber extends View {
         }
         final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             resolvingDay = 0;
-            if (response instanceof TLRPC.messages_Messages) {
-                final ArrayList<TLRPC.Message> messages = ((TLRPC.messages_Messages) response).messages;
+            if (response instanceof TLGen_messages_Messages) {
+                final ArrayList<TLRPC.Message> messages = ((TLGen_messages_Messages) response).messages;
                 resolvedDays.put(day, messages.isEmpty() ? Math.max(oldestDate, 1) : messages.get(0).date);
                 invalidate();
             }

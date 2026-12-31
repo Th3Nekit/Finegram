@@ -17,6 +17,7 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.FileLog;
+import org.telegram.utils.json.SafeJson;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -42,9 +43,7 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-
 public class PkPassParser {
-
 
     public static final long MAX_ARCHIVE_SIZE = 2 * 1024 * 1024;
     private static final long MAX_INFLATED_TOTAL = 16 * 1024 * 1024;
@@ -84,7 +83,6 @@ public class PkPassParser {
         this.density = density;
     }
 
-
     public static PkPass parse(File file, String lang, float density) throws PkPassException {
         if (file == null || !file.isFile()) {
             throw new PkPassException("no file");
@@ -100,7 +98,6 @@ public class PkPassParser {
         }
         return parser.build();
     }
-
 
     private boolean isWantedLproj(String dir) {
         if (dir == null) {
@@ -202,31 +199,13 @@ public class PkPassParser {
         return sb.toString();
     }
 
-
     private static JSONObject parseJson(byte[] bytes) throws Exception {
         String s = new String(bytes, StandardCharsets.UTF_8);
         if (s.length() > 0 && s.charAt(0) == '\uFEFF') {
             s = s.substring(1);
         }
-        int depth = 0;
-        boolean inString = false;
-        for (int i = 0, n = s.length(); i < n; i++) {
-            char c = s.charAt(i);
-            if (inString) {
-                if (c == '\\') {
-                    i++;
-                } else if (c == '"') {
-                    inString = false;
-                }
-            } else if (c == '"') {
-                inString = true;
-            } else if (c == '{' || c == '[') {
-                if (++depth > MAX_JSON_DEPTH) {
-                    throw new PkPassException("json too deep");
-                }
-            } else if (c == '}' || c == ']') {
-                depth--;
-            }
+        if (SafeJson.nestsDeeper(s, MAX_JSON_DEPTH)) {
+            throw new PkPassException("json too deep");
         }
         return new JSONObject(s);
     }
@@ -248,7 +227,6 @@ public class PkPassParser {
         return s.length() > MAX_TEXT ? s.substring(0, MAX_TEXT) : s;
     }
 
-
     private void loadStrings() {
         String chosen = null;
         int chosenRank = Integer.MAX_VALUE;
@@ -269,7 +247,6 @@ public class PkPassParser {
         }
         parseStrings(decodeStrings(files.get(chosen)));
     }
-
 
     private void parseStrings(String s) {
         final int n = s.length();
@@ -320,7 +297,6 @@ public class PkPassParser {
         }
         return i;
     }
-
 
     private static int readQuoted(String s, int i, StringBuilder out, int max) {
         out.setLength(0);
@@ -397,7 +373,6 @@ public class PkPassParser {
         String l = strings.get(s);
         return l != null ? l : s;
     }
-
 
     private PkPass build() throws PkPassException {
         byte[] passBytes = files.get("pass.json");
@@ -566,7 +541,6 @@ public class PkPassParser {
         } else {
             return null;
         }
-
         format.setTimeZone(ignoresTimeZone || tz == null ? zone : TimeZone.getDefault());
         return format.format(c.getTime());
     }
@@ -594,7 +568,6 @@ public class PkPassParser {
         }
         return def;
     }
-
 
     private byte[] findImage(String base) {
         final String[] suffixes = density >= 2.5f ? new String[]{"@3x", "@2x", ""} : density >= 1.5f ? new String[]{"@2x", "@3x", ""} : new String[]{"", "@2x", "@3x"};
@@ -652,7 +625,6 @@ public class PkPassParser {
             if (bitmap == null) {
                 return null;
             }
-
             int side = Math.max(bitmap.getWidth(), bitmap.getHeight());
             if (side > maxSide) {
                 float k = maxSide / (float) side;
@@ -668,7 +640,6 @@ public class PkPassParser {
             return null;
         }
     }
-
 
     private static void readBarcode(JSONObject json, PkPass pass) {
         JSONObject barcode = null;
@@ -731,7 +702,6 @@ public class PkPassParser {
             if (w <= 0 || h <= 0 || w > MAX_BARCODE_MODULES || h > MAX_BARCODE_MODULES) {
                 return;
             }
-
             Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8);
             final int stride = bitmap.getRowBytes();
             byte[] pixels = new byte[stride * h];
@@ -760,6 +730,5 @@ public class PkPassParser {
             default: return PkPass.BARCODE_NONE;
         }
     }
-
 
 }

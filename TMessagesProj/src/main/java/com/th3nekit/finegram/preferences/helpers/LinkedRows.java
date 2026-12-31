@@ -31,7 +31,6 @@ public final class LinkedRows {
                 case "adaptiveWidth", "centerTitleAdaptiveWidth" -> "centerTitle";
                 case "unreadBadgeIOS", "iOSUnreadBadge" -> "unreadBadge";
                 case "chatListSectionPinned", "chatListSectionUnread", "chatListSectionRadius", "chatListSectionMargins", "chatListSectionsInTopics" -> "chatListSections";
-                case "recordInStereo" -> "multiMic";
                 default -> null;
             };
             case "cg_messages" -> "deeplKey".equals(slug) ? "translator" : null;

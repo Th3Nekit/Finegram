@@ -589,7 +589,7 @@ public class MessageDrawable extends Drawable {
     }
 
     public void draw(Canvas canvas, Paint paintToUse) {
-        if (!isOut && isCompact() && !renderingBackgroundCache) {
+        if (isCompact() && !renderingBackgroundCache) {
             return;
         }
         Rect bounds = getBounds();

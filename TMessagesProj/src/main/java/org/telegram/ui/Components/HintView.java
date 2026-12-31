@@ -29,11 +29,11 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.ChatMessageCell;
-
 
 @SuppressWarnings("FieldCanBeLocal")
 @Deprecated
@@ -141,7 +141,6 @@ public class HintView extends FrameLayout {
     }
 
     public void setBackgroundColor(int background, int text) {
-
         ThemeBind.clear(textView);
         ThemeBind.clear(arrowImageView);
         textView.setTextColor(text);
@@ -232,7 +231,7 @@ public class HintView extends FrameLayout {
             }
             measure(MeasureSpec.makeMeasureSpec(1000, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(1000, MeasureSpec.AT_MOST));
 
-            TLRPC.User user = cell.getCurrentUser();
+            TLGen_User user = cell.getCurrentUser();
             if (user != null && user.id == 0) {
                 top += (cell.getMeasuredHeight() - Math.max(0, cell.getBottom() - parentView.getMeasuredHeight()) - AndroidUtilities.dp(50));
             } else {

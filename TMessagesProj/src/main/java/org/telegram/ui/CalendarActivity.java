@@ -49,6 +49,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -116,7 +117,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
     ChatActivity chatActivity;
 
     HintView2 selectDaysHint;
-
 
     private int dateSelectedStart;
     private int dateSelectedEnd;
@@ -426,7 +426,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                             .setHideByTouch(true)
                             .useScale(true)
                             .setInnerPadding(11, 6, 11, 7)
-
                             .setAnchorGap(-dp(10));
                         selectDaysHint.setPadding(dp(8), 0, dp(8), 0);
                         selectDaysHint.setGlass(getBaseSimpleGlass().factory);
@@ -456,7 +455,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
             contentView.addView(bottomBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, BOTTOM_BUTTON_HEIGHT + BOTTOM_BUTTON_GLASS_PADDING * 2, Gravity.BOTTOM));
             bottomBar.setButton(selectDaysButton, false);
 
-
             final int radius = dp(BOTTOM_BUTTON_HEIGHT / 2f);
             ThemeBind.selectorBackground(selectDaysButton, Theme.createRadSelectorDrawable(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_chat_fieldOverlayText), (int) (0.2f * 255)), radius, radius), null, ThemeBind.alpha(Theme.key_chat_fieldOverlayText, (int) (0.2f * 255)));
             ThemeBind.selectorBackground(removeDaysButton, Theme.createRadSelectorDrawable(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_text_RedBold), (int) (0.2f * 255)), radius, radius), null, ThemeBind.alpha(Theme.key_text_RedBold, (int) (0.2f * 255)));
@@ -483,12 +481,10 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         checkUi_insets(mSystemInsets.top, mSystemInsets.bottom);
     }
 
-
     private static final int BOTTOM_BUTTON_HEIGHT = 38;
     private static final int BOTTOM_BUTTON_TEXT_PADDING = 16;
     private static final int BOTTOM_BUTTON_MARGIN = 12;
     private static final int BOTTOM_BUTTON_GLASS_PADDING = 6;
-
 
     private class BottomButton extends FrameLayout implements FactorAnimator.Target {
         private final BlurredBackgroundDrawable glass;
@@ -504,7 +500,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                 .setPadding(dp(BOTTOM_BUTTON_GLASS_PADDING))
                 .setRadius(dp(BOTTOM_BUTTON_HEIGHT / 2f));
         }
-
 
         public void setButton(TextView button, boolean animated) {
             this.button = button;
@@ -548,7 +543,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-
     private void checkUi_insets(int top, int bottom) {
         final int buttonSpace = bottomBar != null ? dp(BOTTOM_BUTTON_HEIGHT + BOTTOM_BUTTON_MARGIN) : 0;
         BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight() + dp(42), buttonSpace);
@@ -575,19 +569,18 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
             return;
         }
         loading = true;
-        TLRPC.TL_messages_getSearchResultsCalendar req = new TLRPC.TL_messages_getSearchResultsCalendar();
+        TLMethod_messages_getSearchResultsCalendar req = new TLMethod_messages_getSearchResultsCalendar();
         if (photosVideosTypeFilter == SharedMediaLayout.FILTER_PHOTOS_ONLY) {
-            req.filter = new TLRPC.TL_inputMessagesFilterPhotos();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhotos();
         } else if (photosVideosTypeFilter == SharedMediaLayout.FILTER_VIDEOS_ONLY) {
-            req.filter = new TLRPC.TL_inputMessagesFilterVideo();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterVideo();
         } else {
-            req.filter = new TLRPC.TL_inputMessagesFilterPhotoVideo();
+            req.filter = new TLGen_MessagesFilter_inputMessagesFilterPhotoVideo();
         }
 
         req.peer = getMessagesController().getInputPeer(dialogId);
         if (topicId != 0) {
             if (dialogId == getUserConfig().getClientUserId()) {
-                req.flags |= 4;
                 req.saved_peer_id = getMessagesController().getInputPeer(topicId);
             }
         }
@@ -597,10 +590,10 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         listView.setItemAnimator(null);
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error == null) {
-                TLRPC.TL_messages_searchResultsCalendar res = (TLRPC.TL_messages_searchResultsCalendar) response;
+                TLGen_messages_SearchResultsCalendar res = (TLGen_messages_SearchResultsCalendar) response;
 
                 for (int i = 0; i < res.periods.size(); i++) {
-                    TLRPC.TL_searchResultsCalendarPeriod period = res.periods.get(i);
+                    TLGen_SearchResultsCalendarPeriod period = res.periods.get(i);
                     calendar.setTimeInMillis(period.date * 1000L);
                     int month = calendar.get(Calendar.YEAR) * 100 + calendar.get(Calendar.MONTH);
                     SparseArray<PeriodDay> messagesByDays = messagesByYearMounth.get(month);
@@ -906,7 +899,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                     return true;
                 }
 
-
                 @SuppressLint("NotifyDataSetChanged")
                 @Override
                 public boolean onSingleTapUp(MotionEvent e) {
@@ -1079,7 +1071,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
                             previewMenu.addView(cellDelete);
                         }
                         previewMenu.setFitItems(true);
-
 
                         blurredView = new View(context) {
                             @Override
@@ -1520,7 +1511,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
             bottomBar.setButton(daysSelected > 0 || inSelectionMode ? removeDaysButton : selectDaysButton, true);
             simpleActionBar.setTitleAnimated(title, fromBottom, 150);
 
-
             if ((!inSelectionMode || daysSelected > 0) && selectDaysHint != null) {
                 selectDaysHint.hide();
             }
@@ -1596,7 +1586,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         new ThemeDescription(null, 0, null, null, null, descriptionDelegate, Theme.key_windowBackgroundWhite);
         new ThemeDescription(null, 0, null, null, null, descriptionDelegate, Theme.key_windowBackgroundWhiteBlackText);
         new ThemeDescription(null, 0, null, null, null, descriptionDelegate, Theme.key_listSelector);
-
 
         return super.getThemeDescriptions();
     }
@@ -1803,7 +1792,6 @@ public class CalendarActivity extends BaseFragment implements NotificationCenter
         if (actionBar == null || backDrawable == null || textPaint == null || textPaint2 == null || activeTextPaint == null) {
             return;
         }
-
         final int c1 = Theme.getColor(Theme.key_windowBackgroundWhite), c2 = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), c3 = Theme.getColor(Theme.key_listSelector);
         if (c1 == themedColor1 && c2 == themedColor2 && c3 == themedColor3) {
             return;

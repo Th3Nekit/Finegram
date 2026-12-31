@@ -57,7 +57,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -83,7 +83,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
     private final CheckBox2 checkBox;
     private final AvatarDrawable avatarDrawable;
     private RepostStoryDrawable repostStoryDrawable;
-    private TLRPC.User user;
+    private TLGen_User user;
     private final int currentType;
 
     private float onlineProgress;
@@ -192,7 +192,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.userIsPremiumBlockedUpadted) {
-            final TL_account.RequirementToContact r = user != null ? MessagesController.getInstance(currentAccount).isUserContactBlocked(user.id) : null;
+            final TLGen_RequirementToContact r = user != null ? MessagesController.getInstance(currentAccount).isUserContactBlocked(user.id) : null;
             final long starsPrice = currentDialog < 0 ? MessagesController.getInstance(currentAccount).getSendPaidMessagesStars(currentDialog) : DialogObject.getMessagesStarsPrice(r);
             if (premiumBlocked != DialogObject.isPremiumBlocked(r) || starsPriceBlocked != starsPrice) {
                 premiumBlocked = DialogObject.isPremiumBlocked(r);
@@ -211,7 +211,6 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
     protected String repostToCustomName() {
         return LocaleController.getString(R.string.FwdMyStory);
     }
-
 
     private CharSequence withSpamBadge(CharSequence name) {
         final ScamDrawable drawable = new ScamDrawable(11, ScamDrawable.TYPE_SPAM);
@@ -234,7 +233,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
             imageView.setImage(null, null, repostStoryDrawable, null);
         } else if (DialogObject.isUserDialog(uid)) {
             user = MessagesController.getInstance(currentAccount).getUser(uid);
-            final TL_account.RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(uid);
+            final TLGen_RequirementToContact r = MessagesController.getInstance(currentAccount).isUserContactBlocked(uid);
             premiumBlocked = DialogObject.isPremiumBlocked(r);
             starsPriceBlocked = DialogObject.getMessagesStarsPrice(r);
             ThemeBind.textColor(nameTextView, premiumBlocked ? Theme.key_windowBackgroundWhiteGrayText5 : Theme.key_dialogTextBlack, resourcesProvider);
@@ -272,7 +271,7 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
             premiumBlockedT.force(0);
             starsPriceBlocked = MessagesController.getInstance(currentAccount).getSendPaidMessagesStars(uid);
             starsBlockedT.force(false);
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-uid);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-uid);
             if (name != null) {
                 nameTextView.setText(name);
             } else if (chat != null) {
@@ -531,7 +530,6 @@ public class ShareDialogCell extends FrameLayout implements NotificationCenter.N
                 drawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
             }
         }
-
 
         private void checkThemeColors() {
             try {

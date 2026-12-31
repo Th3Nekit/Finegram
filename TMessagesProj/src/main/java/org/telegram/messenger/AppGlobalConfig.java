@@ -1,10 +1,9 @@
 package org.telegram.messenger;
 
-import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.utils.server.config.AbsentPolicy;
 import org.telegram.utils.server.config.ConfigBoolean;
 import org.telegram.utils.server.config.ConfigDouble;
@@ -22,7 +21,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.concurrent.TimeUnit;
 
-
 public class AppGlobalConfig {
     private final ConfigRegistry registry = new ConfigRegistry();
     private final int account;
@@ -30,7 +28,6 @@ public class AppGlobalConfig {
     public AppGlobalConfig(int account) {
         this.account = account;
     }
-
 
     private boolean isTestBackend() {
         return ConnectionsManager.getInstance(account).isTestBackend();
@@ -60,12 +57,8 @@ public class AppGlobalConfig {
     public final ConfigLong tonStarGiftResaleAmountMin = ConfigLong.builder().name("ton_stargift_resale_amount_min").defaultValue(10_000_000L).range(0, Long.MAX_VALUE).build(registry);
     public final ConfigLong tonStarGiftResaleAmountMax = ConfigLong.builder().name("ton_stargift_resale_amount_max").defaultValue(10_000_000_000_000L).range(0, Long.MAX_VALUE).build(registry);
 
-
     public final ConfigBoolean stargiftsFragmentResaleEnabled = ConfigBoolean.builder().name("stargifts_fragment_resale_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
-
     public final ConfigBoolean stargiftsFixedSaleEnabled = ConfigBoolean.builder().name("stargifts_fixed_sale_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
-
-
     public final ConfigString stargiftsStarsResale = ConfigString.builder().name("stargifts_stars_resale").defaultValue(RESALE_FILTER_DEFAULT).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
     public final ConfigString stargiftsTonResale = ConfigString.builder().name("stargifts_ton_resale").defaultValue(RESALE_FILTER_DEFAULT).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
@@ -73,23 +66,20 @@ public class AppGlobalConfig {
     public static final String RESALE_FILTER_VISIBLE = "visible";
     public static final String RESALE_FILTER_HIDDEN = "hidden";
 
-
     public static String resaleFilterMode(ConfigString key) {
         final String value = key.get();
         return RESALE_FILTER_VISIBLE.equals(value) || RESALE_FILTER_HIDDEN.equals(value) ? value : RESALE_FILTER_DEFAULT;
     }
-
+    public final ConfigBoolean stargiftsMergedResaleEnabled = ConfigBoolean.builder().name("stargifts_merged_resale_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
     public final ConfigInt stargiftsMergedResaleCollectionsLimit = ConfigInt.builder().name("stargifts_merged_resale_collections_limit").defaultValue(5).range(1, Integer.MAX_VALUE).build(registry);
-
-
     public final ConfigBoolean starsResaleTonTopupEnabled = ConfigBoolean.builder().name("stars_resale_ton_topup_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
     public final ConfigBoolean stargiftsCraftMintedFirstSource = ConfigBoolean.builder().name("stargifts_craft_minted_first_source").build(registry);
 
-
-    public final ConfigBoolean androidMtprotoEngine = ConfigBoolean.builder().name("android_mtproto_engine").defaultValue(BuildConfig.DEBUG_VERSION || BuildConfig.DEBUG_PRIVATE_VERSION).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
-
-
     public final ConfigBoolean simBindDiagnostics = ConfigBoolean.builder().name("sim_bind_diagnostics").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    public final ConfigBoolean simBindEnabled = ConfigBoolean.builder().name("sim_bind_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    public final ConfigBoolean simBindNative = ConfigBoolean.builder().name("sim_bind_native").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    public final ConfigStringSet simBindPhonePrefixes = ConfigStringSet.builder().name("sim_bind_phone_prefixes").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    public final ConfigInt simBindPromptInterval = ConfigInt.builder().name("sim_bind_prompt_interval").defaultValue(86400).range(0, Integer.MAX_VALUE).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigInt stargiftsCollectionsLimit = ConfigInt.builder().name("stargifts_collections_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt stargiftsCollectionGiftsLimit = ConfigInt.builder().name("stargifts_collection_gifts_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
@@ -107,18 +97,12 @@ public class AppGlobalConfig {
 
     public final ConfigBoolean settingsDisplayPasskeys = ConfigBoolean.builder().name("settings_display_passkeys").defaultValue(BuildVars.DEBUG_VERSION).build(registry);
 
-
     public final ConfigString callAudioDevice = ConfigString.builder().name("android_call_audio_device").defaultValue("java").build(registry);
-
 
     public final ConfigString groupCallEngine = ConfigString.builder().name("android_group_call_engine").defaultValue("reference").build(registry);
 
-
     public final ConfigInt groupCallDredLoss = ConfigInt.builder().name("group_call_dred_loss").defaultValue(25).range(0, 100).acceptBoolean(25).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
-
     public final ConfigBoolean groupCallDredReceiveKillswitch = ConfigBoolean.builder().name("android_killswitch_disable_group_call_dred_receive").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
-
-
     public final ConfigBoolean callDredKillswitch = ConfigBoolean.builder().name("android_killswitch_disable_call_dred").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigBoolean disableBlurInLightTheme = ConfigBoolean.builder().name("android_disable_blur_in_light_theme").build(registry);
@@ -140,11 +124,9 @@ public class AppGlobalConfig {
 
     public final ConfigInt botsCreateLimitDefault = ConfigInt.builder().name("bots_create_limit_default").defaultValue(20).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt botsCreateLimitPremium = ConfigInt.builder().name("bots_create_limit_premium").defaultValue(40).range(1, Integer.MAX_VALUE).build(registry);
-
     public final ConfigInt botAdditionalUsernamesLimit = ConfigInt.builder().name("bot_additional_usernames_limit").defaultValue(2).range(0, Integer.MAX_VALUE).build(registry);
 
     public final ConfigString phoneCountryIso2 = ConfigString.builder().name("phone_country_iso2").defaultValue("en").build(registry);
-
 
     public final ConfigInt aicomposeToneExamplesNum = ConfigInt.builder().name("aicompose_tone_examples_num").defaultValue(3).range(1, 10).build(registry);
     public final ConfigInt aicomposeToneTitleLengthMax = ConfigInt.builder().name("aicompose_tone_title_length_max").defaultValue(12).range(1, Integer.MAX_VALUE).build(registry);
@@ -161,11 +143,11 @@ public class AppGlobalConfig {
     public final ConfigInt richMessageMaxTableCols = ConfigInt.builder().name("rich_message_max_table_cols").defaultValue(20).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigString richMessagePosting = ConfigString.builder().name("rich_message_posting").defaultValue("premium").build(registry);
 
-
     public final ConfigString speechToText = ConfigString.builder().name("speech_to_text").defaultValue("enabled").build(registry);
 
-
     public final ConfigString newsFeed = ConfigString.builder().name("news_feed").defaultValue("premium").build(registry);
+    public final ConfigBoolean feedTranslationsModeNoPremium = ConfigBoolean.builder().name("feed_translations_mode_nopremium").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
+    public final ConfigBoolean feedTranslationsNeighborsNoPremium = ConfigBoolean.builder().name("feed_translations_neighbors_nopremium").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigInt communityPeersLimit = ConfigInt.builder().name("community_peers_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt communityBotPeersLimit = ConfigInt.builder().name("community_bot_peers_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
@@ -176,35 +158,27 @@ public class AppGlobalConfig {
     public final ConfigInt quickReplyMessagesLimit = ConfigInt.builder().name("quick_reply_messages_limit").defaultValue(20).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt ephemeralWelcomeMessagesMax = ConfigInt.builder().name("ephemeral_welcome_messages_max").defaultValue(5).range(1, Integer.MAX_VALUE).build(registry);
 
-    public final ConfigBoolean audioRecorderV2Disabled = ConfigBoolean.builder().name("android_audio_recorder_v2_disabled").build(registry);
-
     public final ConfigBoolean starsSpendTopUpInvoiceDisabled = ConfigBoolean.builder().name("stars_spend_topup_invoice_disabled").build(registry);
 
     public final ConfigStringSet botAllowedSuffixes = ConfigStringSet.builder().name("bot_allowed_suffixes").defaultValue(Collections.singleton("bot")).build(registry);
-
 
     public final ConfigBoolean walletAvailable = ConfigBoolean.builder().name("wallet_available").defaultValue(BuildVars.DEBUG_VERSION).ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
     public final ConfigBoolean walletPaidMessageRecipientMessageAmountCheck = ConfigBoolean.builder().name("wallet_paid_message_recipient_message_amount_check").defaultValue(true).build(registry);
     public final ConfigLong walletTransferMinNanos = ConfigLong.builder().name("wallet_transfer_min_nanos").defaultValue(100_000_000).range(0, Long.MAX_VALUE).build(registry);
     public final ConfigLong walletGaslessMinNanos = ConfigLong.builder().name("wallet_gasless_min_nanos").defaultValue(100_000_000).range(0, Long.MAX_VALUE).build(registry);
     public final ConfigStringSet walletCardBgGifts = ConfigStringSet.builder().name("wallet_card_bg_gifts").build(registry);
-
     public final ConfigBoolean walletStaking = ConfigBoolean.builder().name("wallet_staking").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigLongSet agentBotIds = ConfigLongSet.builder().name("agent_bot_ids").build(registry);
 
-
     public final ConfigBoolean widgetsDisabled = ConfigBoolean.builder().name("widgets_disabled").build(registry);
-
-
     public final ConfigInt widgetsProcesses = ConfigInt.builder().name("widgets_processes").defaultValue(6).range(1, 8).build(registry);
-
 
     public final ConfigBoolean downloadImprovementKillswitch = ConfigBoolean.builder().name("android_download_improvement_killswitch").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
-
     public final ConfigBoolean pkpassPreviewDisabled = ConfigBoolean.builder().name("pkpass_preview_disabled").build(registry);
 
+    public final ConfigBoolean roundVideoEffectsEnabled = ConfigBoolean.builder().name("round_video_effects_enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigLong boostsPerSentGift = ConfigLong.builder().name("boosts_per_sent_gift").defaultValue(3).build(registry);
     public final ConfigLong giveawayBoostsPerPremium = ConfigLong.builder().name("giveaway_boosts_per_premium").defaultValue(4).build(registry);
@@ -325,9 +299,7 @@ public class AppGlobalConfig {
     public final ConfigBoolean callRequestsDisabled = ConfigBoolean.builder().name("call_requests_disabled").storageKey("callRequestsDisabled").build(registry);
     public final ConfigInt todoTitleLengthMax = ConfigInt.builder().name("todo_title_length_max").storageKey("todoTitleLengthMax").defaultValue(32).build(registry);
     public final ConfigInt todoItemLengthMax = ConfigInt.builder().name("todo_item_length_max").storageKey("todoItemLengthMax").defaultValue(64).build(registry);
-
     public final ConfigString translationsManualEnabled = ConfigString.builder().name("translations_manual_enabled").storageKey("translationsManualEnabled").defaultValue("enabled").build(registry);
-
     public final ConfigString translationsAutoEnabled = ConfigString.builder().name("translations_auto_enabled").storageKey("translationsAutoEnabled").defaultValue("enabled").build(registry);
     public final ConfigInt starsGroupcallMessageAmountMax = ConfigInt.builder().name("stars_groupcall_message_amount_max").storageKey("starsGroupcallMessageAmountMax").defaultValue(10_000).build(registry);
     public final ConfigLong tonStakeddiceStakeAmountMin = ConfigLong.builder().name("ton_stakedice_stake_amount_min").storageKey("tonStakeddiceStakeAmountMin").defaultValue(100000000L).build(registry);
@@ -358,7 +330,6 @@ public class AppGlobalConfig {
     public final ConfigInt publicLinksLimitDefault = ConfigInt.builder().name("channels_public_limit_default").defaultValue(10).build(registry);
     public final ConfigTime authorizationAutoconfirmPeriod = ConfigTime.builder().name("authorization_autoconfirm_period").storageKey("authorizationAutoconfirmPeriodSec").unit(TimeUnit.SECONDS).defaultValue(604800).build(registry);
     public final ConfigInt reactionsUniqMax = ConfigInt.builder().name("reactions_uniq_max").defaultValue(11).build(registry);
-
     public final ConfigBoolean collectDeviceStats = ConfigBoolean.builder().name("android_collect_device_stats").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigInt channelsLimitDefault = ConfigInt.builder().name("channels_limit_default").storageKey("channelsLimitDefault").defaultValue(500).build(registry);
@@ -392,22 +363,20 @@ public class AppGlobalConfig {
     public final ConfigStringSet exportGroupUri = ConfigStringSet.builder().name("export_group_urls").storageKey("exportGroupUri").defaultValue(Collections.singleton("@g.us/")).build(registry);
     public final ConfigStringSet exportPrivateUri = ConfigStringSet.builder().name("export_private_urls").storageKey("exportPrivateUri").defaultValue(Collections.singleton("@s.whatsapp.net/")).build(registry);
 
-
-    public boolean apply(SharedPreferences.Editor editor, TLRPC.TL_jsonObject object) {
+    public boolean apply(SharedPreferences.Editor editor, TLGen_JSONValue_jsonObject object) {
         return registry.apply(editor, object);
     }
-
 
     public void dispatchChanges() {
         registry.dispatchChanges();
     }
-
 
     private static final String[] RETIRED_STORAGE_KEYS = {
         "stories_stealth_future_period",
         "stories_stealth_past_period",
         "stories_stealth_cooldown_period",
         "authorization_autoconfirm_period",
+        "android_mtproto_engine",
     };
 
     public void load(SharedPreferences preferences) {
@@ -424,13 +393,6 @@ public class AppGlobalConfig {
             editor.apply();
         }
         registry.load(preferences);
-    }
-
-
-    public static boolean mtprotoEngineAtStart(int account) {
-        AppGlobalConfig config = new AppGlobalConfig(account);
-        config.registry.load(ApplicationLoader.applicationContext.getSharedPreferences(account == 0 ? "mainconfig" : "mainconfig" + account, Context.MODE_PRIVATE));
-        return config.androidMtprotoEngine.get();
     }
 
     public static AppGlobalConfig getInstance(int num) {

@@ -28,9 +28,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 
-
 public class NewsLanguageMenu {
-
 
     private static void followKeyboard(ItemOptions o, LinearLayout column, int fullHeight) {
         final int needed = Math.min(fullHeight, dp(48) + 1 + dp(48 * 4.5f));
@@ -49,7 +47,6 @@ public class NewsLanguageMenu {
                     column.getLocationOnScreen(loc);
                     state[1] = loc[1];
                 }
-
                 final androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(column);
                 final boolean keyboard = insets != null && insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime());
                 int keyboardTop = Integer.MAX_VALUE;
@@ -97,7 +94,6 @@ public class NewsLanguageMenu {
         });
     }
 
-
     public static void showSingle(BaseFragment fragment, View anchor, String current, Utilities.Callback<String> onPick) {
         show(fragment, anchor, current, null, onPick, null);
     }
@@ -106,7 +102,6 @@ public class NewsLanguageMenu {
         show(fragment, anchor, exclude, new HashSet<>(checked), null, onClose);
     }
 
-
     private static void show(BaseFragment fragment, View anchor, String current, HashSet<String> checked,
                              Utilities.Callback<String> onPick, Utilities.Callback<HashSet<String>> onClose) {
         final Context context = fragment.getContext();
@@ -114,11 +109,8 @@ public class NewsLanguageMenu {
         final Theme.ResourcesProvider rp = fragment.getResourceProvider();
         final boolean multi = checked != null;
         final ItemOptions o = ItemOptions.makeOptions(fragment, anchor);
-
-
         o.setBlur(false, true);
         o.setMenuGlassRadius(dp(16));
-
         int belowRoom = 0;
         if (multi) {
             final int[] at = new int[2];
@@ -136,7 +128,6 @@ public class NewsLanguageMenu {
             final int screenWidth = anchor.getRootView().getWidth();
             final int right = Math.min(screenWidth - dp(12), Math.max(dp(12) + dp(220), chipRight));
             if (multiBelow) {
-
                 o.forceBelow(true);
                 o.translate(right - chipRight, anchor.getHeight() + dp(6));
             } else {
@@ -144,11 +135,8 @@ public class NewsLanguageMenu {
                 o.translate(right - chipRight, -dp(6) + dp(8));
             }
         } else {
-
             o.forceBelow(true);
             o.setGravity(android.view.Gravity.LEFT);
-
-
             final int scrimPadY = dp(1);
             o.translate(-dp(16), anchor.getHeight() + scrimPadY + dp(6));
             o.setViewAdditionalOffsets(-dp(2), scrimPadY, -dp(3), scrimPadY);
@@ -166,7 +154,6 @@ public class NewsLanguageMenu {
         final android.widget.ImageView searchIcon = new android.widget.ImageView(context);
         searchIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         searchIcon.setImageResource(R.drawable.outline_search_1_24);
-
         final int fieldIconColor = Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp), .6f);
         searchIcon.setColorFilter(fieldIconColor, android.graphics.PorterDuff.Mode.MULTIPLY);
         searchRow.addView(searchIcon, LayoutHelper.createFrame(24, 24, android.view.Gravity.LEFT | android.view.Gravity.CENTER_VERTICAL, 16, 0, 0, 0));
@@ -206,8 +193,6 @@ public class NewsLanguageMenu {
         final View searchDivider = new View(context);
         searchDivider.setBackgroundColor(Theme.getColor(Theme.key_divider, rp));
         column.addView(searchDivider, new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, 1));
-
-
         final ScrollView scrollView = new ScrollView(context) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
                 if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && getParent() != null && (canScrollVertically(1) || canScrollVertically(-1))) {
@@ -226,7 +211,6 @@ public class NewsLanguageMenu {
             final HashSet<String> shownTop = new HashSet<>();
             final ArrayList<TranslateController.Language> all = TranslateController.getLanguages();
             if (q.isEmpty()) {
-
                 ArrayList<String> top = new ArrayList<>();
                 if (current != null) top.add(current);
                 if (multi) for (TranslateController.Language l : all) if (checked.contains(l.code) && !top.contains(l.code)) top.add(l.code);
@@ -282,7 +266,7 @@ public class NewsLanguageMenu {
     }
 
     private static String name(String code) {
-        String n = TranslateAlert2.appLanguageNameCapital(code);
+        String n = TranslateAlert2.languageNameCapital(code);
         return n == null ? code : n;
     }
 
@@ -298,12 +282,10 @@ public class NewsLanguageMenu {
         final Runnable applyCheck = () -> {
             boolean on = TextUtils.equals(code, current) || multi && checked.contains(code);
             item.setRightIcon(on ? R.drawable.news_menu_check : 0);
-
             if (on && item.getRightIcon() != null) {
                 item.getRightIcon().setColorFilter(new android.graphics.PorterDuffColorFilter(
                     Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp), android.graphics.PorterDuff.Mode.SRC_IN));
             }
-
             item.setPadding(dp(16), 0, dp(15), 0);
         };
         applyCheck.run();

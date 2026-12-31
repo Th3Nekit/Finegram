@@ -63,6 +63,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -438,13 +439,11 @@ public class StoryCaptionView extends NestedScrollView implements ItemOptions.Sc
         return 1f;
     }
 
-
     @Override
     public void draw(Canvas canvas) {
         if (disableDraw) {
             return;
         }
-
 
         final int width = getWidth();
         final int height = getHeight();
@@ -452,7 +451,6 @@ public class StoryCaptionView extends NestedScrollView implements ItemOptions.Sc
 
         final int saveCount = canvas.save();
         canvas.clipRect(0, scrollY, width, height + scrollY + blackoutBottomOffset);
-
 
         canvas.clipRect(0, scrollY, width, height + scrollY);
         super.draw(canvas);
@@ -479,7 +477,6 @@ public class StoryCaptionView extends NestedScrollView implements ItemOptions.Sc
         super.scrollBy(x, y);
         invalidate();
     }
-
 
     @Override
     public void invalidate() {
@@ -689,10 +686,10 @@ public class StoryCaptionView extends NestedScrollView implements ItemOptions.Sc
                 if (storyItem.fwd_from.from != null) {
                     long did = panel.peerId = DialogObject.getPeerDialogId(storyItem.fwd_from.from);
                     if (did >= 0) {
-                        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(did);
+                        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(did);
                         panel.title = new SpannableStringBuilder(MessageObject.userSpan()).append(" ").append(UserObject.getUserName(user));
                     } else {
-                        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
+                        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-did);
                         panel.title = new SpannableStringBuilder(ChatObject.isChannelAndNotMegaGroup(chat) ? MessageObject.channelSpan() : MessageObject.groupSpan()).append(" ").append(chat != null ? chat.title : "");
                     }
                 } else if (storyItem.fwd_from.from_name != null) {
@@ -706,14 +703,14 @@ public class StoryCaptionView extends NestedScrollView implements ItemOptions.Sc
                 return panel;
             }
             if (storyItem.media_areas != null) {
-                TL_stories.TL_mediaAreaChannelPost postArea = null;
+                TLGen_MediaArea_mediaAreaChannelPost postArea = null;
                 for (int i = 0; i < storyItem.media_areas.size(); ++i) {
-                    if (storyItem.media_areas.get(i) instanceof TL_stories.TL_mediaAreaChannelPost) {
-                        postArea = (TL_stories.TL_mediaAreaChannelPost) storyItem.media_areas.get(i);
+                    if (storyItem.media_areas.get(i) instanceof TLGen_MediaArea_mediaAreaChannelPost) {
+                        postArea = (TLGen_MediaArea_mediaAreaChannelPost) storyItem.media_areas.get(i);
                     }
                 }
                 if (postArea != null) {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(postArea.channel_id);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(postArea.channel_id);
                     if (chat != null) {
                         Panel panel = new Panel();
                         panel.peerId = -chat.id;
@@ -744,7 +741,7 @@ public class StoryCaptionView extends NestedScrollView implements ItemOptions.Sc
                 MessageObject messageObject = uploadingStory.entry.messageObjects.get(0);
                 final long dialogId = StoryEntry.getRepostDialogId(messageObject);
                 if (dialogId < 0) {
-                    TLRPC.Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-dialogId);
+                    TLGen_Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(-dialogId);
                     if (chat != null) {
                         Panel panel = new Panel();
                         panel.peerId = dialogId;

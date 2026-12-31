@@ -52,7 +52,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.BaseCell;
+import org.telegram.ui.Cells.RippleDrawableSafe;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.AnimatedFloat;
@@ -70,12 +70,10 @@ import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundPro
 
 public class HintView2 extends View {
 
-
     public static final int DIRECTION_LEFT = 0;
     public static final int DIRECTION_TOP = 1;
     public static final int DIRECTION_RIGHT = 2;
     public static final int DIRECTION_BOTTOM = 3;
-
 
     private int direction;
     private float joint = .5f, jointTranslate = 0;
@@ -177,15 +175,11 @@ public class HintView2 extends View {
         return this;
     }
 
-
     private BlurredBackgroundDrawable glass;
     private final float glassTipRadius = dpf2(4);
     private final float glassFilletRadius = dpf2(4);
-
     private final float glassThickness = dpf2(5);
-
     private final float glassExtraRounding = dpf2(2);
-
 
     public HintView2 setGlass(BlurredBackgroundDrawableViewFactory factory) {
         return setGlass(factory, null);
@@ -266,7 +260,6 @@ public class HintView2 extends View {
 
         return this;
     }
-
 
     public HintView2 setMultilineText(boolean enable) {
         this.multiline = enable;
@@ -366,7 +359,6 @@ public class HintView2 extends View {
             if (this.icon instanceof RLottieDrawable) {
                 duration = Math.max(duration, ((RLottieDrawable) this.icon).getDuration());
             }
-
             this.iconWidth  = this.icon.getIntrinsicWidth();
             this.iconHeight = this.icon.getIntrinsicHeight();
             this.iconLeft = true;
@@ -383,20 +375,14 @@ public class HintView2 extends View {
         }
         Spanned spanned = (Spanned) text;
         TypefaceSpan[] spans = spanned.getSpans(0, text.length(), TypefaceSpan.class);
-
-
         ReplacementSpan[] replacementSpans = spanned.getSpans(0, text.length(), ReplacementSpan.class);
         int add = 0;
-
-
         for (int i = 0; i < replacementSpans.length; ++i) {
             ReplacementSpan span = replacementSpans[i];
             final int start = spanned.getSpanStart(span);
             final int end = spanned.getSpanEnd(span);
             add += Math.max(0, span.getSize(paint, text, start, end, paint.getFontMetricsInt()) - paint.measureText(spanned, start, end));
         }
-
-
         if (spans == null || spans.length == 0) {
             return paint.measureText(text.toString()) + add;
         }
@@ -426,7 +412,6 @@ public class HintView2 extends View {
         }
         return len + add;
     }
-
 
     public static int cutInFancyHalf(CharSequence text, TextPaint paint) {
         if (TextUtils.indexOf(text, '\n') >= 0) {
@@ -535,7 +520,6 @@ public class HintView2 extends View {
         return this;
     }
 
-
     public HintView2 setDuration(long duration) {
         this.duration = duration;
         return this;
@@ -545,7 +529,6 @@ public class HintView2 extends View {
         this.textDrawable.setHacks(splitByWords, preserveIndex, startFromEnd);
         return this;
     }
-
 
     public HintView2 setInnerPadding(float leftDp, float topDp, float rightDp, float bottomDp) {
         innerPadding.set(dpf2(leftDp), dpf2(topDp), dpf2(rightDp), dpf2(bottomDp));
@@ -589,11 +572,10 @@ public class HintView2 extends View {
                 new int[][]{ StateSet.WILD_CARD },
                 new int[]{ selectorColor }
         );
-        selectorDrawable = new BaseCell.RippleDrawableSafe(colorStateList, null, new Drawable() {
+        selectorDrawable = new RippleDrawableSafe(colorStateList, null, new Drawable() {
             @Override
             public void draw(@NonNull Canvas canvas) {
                 canvas.save();
-
                 canvas.drawPath(path, cutSelectorPaint);
                 canvas.restore();
             }
@@ -615,7 +597,6 @@ public class HintView2 extends View {
         return this;
     }
 
-
     public HintView2 setTextAlign(Layout.Alignment alignment) {
         textLayoutAlignment = alignment;
         return this;
@@ -634,7 +615,6 @@ public class HintView2 extends View {
         this.onHidden = listener;
         return this;
     }
-
 
     public HintView2 setJoint(float joint, float jointTranslateDp) {
         if (Math.abs(this.joint - joint) >= 1 || Math.abs(this.jointTranslate - dp(jointTranslateDp)) >= 1) {
@@ -656,18 +636,15 @@ public class HintView2 extends View {
         return this;
     }
 
-
     private View anchorView;
     private float anchorX = Float.NaN, anchorY;
     private float anchorGap, anchorOffsetX;
     private final int[] anchorLocation = new int[2];
 
-
     public HintView2 setAnchorGap(float gapPx) {
         anchorGap = gapPx;
         return this;
     }
-
 
     public HintView2 setAnchorOffsetX(float offsetPx) {
         anchorOffsetX = offsetPx;
@@ -681,7 +658,6 @@ public class HintView2 extends View {
             updatePosition();
         }
     }
-
 
     public boolean showForView(View view, boolean animated) {
         final boolean same = shown && anchorView == view;
@@ -697,7 +673,6 @@ public class HintView2 extends View {
         }
         return true;
     }
-
 
     public void showAt(float x, float y, boolean animated) {
         anchorView = null;
@@ -721,7 +696,6 @@ public class HintView2 extends View {
     public View getAnchorView() {
         return anchorView;
     }
-
 
     public void updatePosition() {
         if (!(getParent() instanceof View) || anchorView == null && Float.isNaN(anchorX)) {
@@ -948,7 +922,6 @@ public class HintView2 extends View {
     private LinearGradient flickerStrokeGradient;
     private long flickerStart;
 
-
     private View frostedSource;
     private android.graphics.RenderNode frostedNode;
     private float frostedBlur = -1;
@@ -964,19 +937,16 @@ public class HintView2 extends View {
     private float lineHeight;
     private float frostedTipRadius = dpf2(2.5f), frostedFilletRadius = dpf2(4);
 
-
     public HintView2 setLineHeight(float dp) {
         lineHeight = dpf2(dp);
         return this;
     }
-
 
     public HintView2 setFrostedTail(float tipRadiusDp, float filletRadiusDp) {
         frostedTipRadius = dpf2(tipRadiusDp);
         frostedFilletRadius = dpf2(filletRadiusDp);
         return this;
     }
-
 
     private void buildFrostedShape(Path out) {
         out.rewind();
@@ -1001,7 +971,6 @@ public class HintView2 extends View {
         tail.close();
         out.op(tail, Path.Op.UNION);
     }
-
 
     public HintView2 setFrostedBackdrop(View source) {
         frostedSource = source;
@@ -1040,12 +1009,10 @@ public class HintView2 extends View {
         }
         buildFrostedShape(frostedShape);
         final android.graphics.PathEffect pe = null;
-
         frostedShadow.setPathEffect(pe);
         frostedShadow.setColor(0x01000000);
         frostedShadow.setShadowLayer(dpf2(8), 0, dpf2(4), Theme.multAlpha(FROSTED_SHADOW, alpha));
         canvas.drawPath(frostedShape, frostedShadow);
-
         frostedMask.setPathEffect(pe);
         frostedMask.setColor(0xFF000000);
         frostedMask.setAlpha((int) (0xFF * alpha));
@@ -1055,11 +1022,9 @@ public class HintView2 extends View {
         canvas.translate(l, t);
         canvas.drawRenderNode(frostedNode);
         canvas.restoreToCount(sc);
-
         frostedFill.setPathEffect(pe);
         frostedFill.setColor(Theme.multAlpha(FROSTED_FILL, alpha));
         canvas.drawPath(frostedShape, frostedFill);
-
         frostedRim.setStrokeWidth(dpf2(FROSTED_RIM_DP) * 2f);
         frostedRim.setColor(Theme.multAlpha(FROSTED_RIM, alpha));
         canvas.save();
@@ -1134,7 +1099,6 @@ public class HintView2 extends View {
         }
         if (showT <= 0) {
             if (glass != null) {
-
                 glass.setAlpha(0);
             }
             return;

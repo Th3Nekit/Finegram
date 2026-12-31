@@ -76,6 +76,7 @@ import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.WebFile;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -150,7 +151,7 @@ public class ContentPreviewViewer {
             return true;
         }
 
-        default void openSet(TLRPC.InputStickerSet set, boolean clearInputField) {
+        default void openSet(TLGen_InputStickerSet set, boolean clearInputField) {
 
         }
 
@@ -385,7 +386,7 @@ public class ContentPreviewViewer {
             return false;
         }
 
-        final TLRPC.PollAnswerVoters voters = MessageObject.getPollResult(poll, pollAnswer.option);
+        final TLGen_PollAnswerVoters voters = MessageObject.getPollResult(poll, pollAnswer.option);
         final boolean showFullVotersList = voters != null && voters.voters > 0 && MessageObject.canShowVotersList(poll);
         return true;
     }
@@ -400,7 +401,7 @@ public class ContentPreviewViewer {
             return false;
         }
 
-        final TLRPC.PollAnswerVoters voters = MessageObject.getPollResult(poll, pollAnswer.option);
+        final TLGen_PollAnswerVoters voters = MessageObject.getPollResult(poll, pollAnswer.option);
         final boolean showFullVotersList = voters != null && voters.voters > 0 && MessageObject.canShowVotersList(poll);
 
         final boolean addVote = !MessageObject.isVoted(poll) && !poll.poll.closed && !delegate.isInScheduleMode();
@@ -486,7 +487,6 @@ public class ContentPreviewViewer {
             }
             closeOnDismiss = true;
 
-
             if (delegate != null) {
                 ItemOptions io = delegate.getCustomItemOptions(containerView, containerView);
                 if (io != null) {
@@ -522,7 +522,6 @@ public class ContentPreviewViewer {
                     int top = lastInsets.top;
                     int size = Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f);
 
-
                     int y = (int) (moveY + Math.max(size / 2 + top + (stickerEmojiLayout != null ? AndroidUtilities.dp(40) : 0), (containerView.getHeight() - insets - keyboardHeight) / 2) + size / 2);
                     y += AndroidUtilities.dp(24) - moveY;
                     popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
@@ -548,7 +547,6 @@ public class ContentPreviewViewer {
                     return;
                 }
             }
-
 
             int flags = 0;
             if (currentContentType == CONTENT_TYPE_CUSTOM_STIKER || canShowFullVotersList()) {
@@ -602,12 +600,12 @@ public class ContentPreviewViewer {
                 RecyclerListView listView = createMyStickerPacksListView();
                 listView.setOnItemClickListener((view, position) -> {
                     StickerPackNameView stickerPackNameView = (StickerPackNameView) view;
-                    TLRPC.StickerSetCovered stickerSetCovered = stickerPackNameView.getCover();
+                    TLGen_StickerSetCovered stickerSetCovered = stickerPackNameView.getCover();
                     CustomEmojiReactionsWindow reactionsWindow = reactionsLayout.getReactionsWindow();
                     if (reactionsWindow != null && reactionsWindow.isShowing()) {
                         reactionsWindow.dismiss();
                     }
-                    if (stickerSetCovered instanceof TLRPC.TL_stickerSetNoCovered) {
+                    if (stickerSetCovered instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                         StickersDialogs.showNameEditorDialog(null, resourcesProvider, containerView.getContext(), (text, whenDone) -> {
                             if (delegate != null) {
                                 delegate.newStickerPackSelected(text, TextUtils.join("", selectedEmojis), whenDone != null ? success -> {
@@ -675,7 +673,6 @@ public class ContentPreviewViewer {
                 previewMenu.addViewToSwipeBack(linearLayout);
                 backContainer.setOnClickListener(view -> previewMenu.getSwipeBack().closeForeground());
 
-
                 int insets = lastInsets.bottom + lastInsets.top;
                 int top = lastInsets.top;
                 int size = (int) (Math.min(containerView.getWidth(), containerView.getHeight() - insets) / 1.8f);
@@ -738,7 +735,7 @@ public class ContentPreviewViewer {
                     actions.add(2);
                 }
                 if (delegate != null) {
-                    if (currentStickerSet != null && !(currentStickerSet instanceof TLRPC.TL_inputStickerSetEmpty) && delegate.needOpen()) {
+                    if (currentStickerSet != null && !(currentStickerSet instanceof TLGen_InputStickerSet_inputStickerSetEmpty) && delegate.needOpen()) {
                         items.add(LocaleController.formatString(R.string.ViewPackPreview));
                         icons.add(R.drawable.msg_media);
                         actions.add(1);
@@ -753,7 +750,7 @@ public class ContentPreviewViewer {
                 if (currentStickerSet != null && currentDocument != null) {
                     final MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
                     TLRPC.TL_messages_stickerSet stickerSet = mediaDataController.getStickerSet(currentStickerSet, true);
-                    if (stickerSet != null &&                               !StickersAlert.DISABLE_STICKER_EDITOR) {
+                    if (stickerSet != null && !StickersAlert.DISABLE_STICKER_EDITOR) {
                         if (delegate != null && delegate.canEditSticker() && !stickerSet.set.emojis && !stickerSet.set.masks) {
                             items.add(LocaleController.getString(R.string.EditSticker));
                             icons.add(R.drawable.msg_edit);
@@ -784,7 +781,7 @@ public class ContentPreviewViewer {
                         int which = (int) v.getTag();
                         if (which < 0 || which >= actions.size()) {
                             return;
-                        }
+                            }
                         int action = actions.get(which);
                         if (action == 0 || action == 6) {
                             if (delegate != null && currentDocument != null) {
@@ -796,7 +793,7 @@ public class ContentPreviewViewer {
                             }
                         } else if (action == 2) {
                             if (currentDocument != null) {
-                                MediaDataController.getInstance(currentAccount).addRecentSticker(MediaDataController.TYPE_FAVE, parentObject, currentDocument, (int) (System.currentTimeMillis() / 1000), inFavs);
+                            MediaDataController.getInstance(currentAccount).addRecentSticker(MediaDataController.TYPE_FAVE, parentObject, currentDocument, (int) (System.currentTimeMillis() / 1000), inFavs);
                             }
                         } else if (action == 3) {
                             TLRPC.Document sticker = currentDocument;
@@ -811,20 +808,20 @@ public class ContentPreviewViewer {
                             }
                         } else if (action == 4) {
                             if (currentDocument != null) {
-                                MediaDataController.getInstance(currentAccount).addRecentSticker(MediaDataController.TYPE_IMAGE, parentObject, currentDocument, (int) (System.currentTimeMillis() / 1000), true);
+                            MediaDataController.getInstance(currentAccount).addRecentSticker(MediaDataController.TYPE_IMAGE, parentObject, currentDocument, (int) (System.currentTimeMillis() / 1000), true);
                             }
                         } else if (action == 5) {
                             if (delegate != null && importingSticker != null) {
-                                delegate.remove(importingSticker);
+                            delegate.remove(importingSticker);
                             }
                         } else if (action == 7) {
                             if (delegate != null && currentDocument != null) {
-                                delegate.editSticker(currentDocument);
+                            delegate.editSticker(currentDocument);
                             }
                         } else if (action == 8) {
                             if (delegate != null && currentDocument != null) {
-                                delegate.deleteSticker(currentDocument);
-                            }
+                            delegate.deleteSticker(currentDocument);
+                        }
                         } else if (action == 1390) {
                             if (currentDocument != null) {
                                 ChatsHelper.getInstance(currentAccount).saveStickerToGallery(parentActivity, currentDocument, (uri) -> {
@@ -838,7 +835,6 @@ public class ContentPreviewViewer {
                                 });
                             }
                         }
-
                         dismissPopupWindow();
                     }
                 };
@@ -906,9 +902,10 @@ public class ContentPreviewViewer {
                 popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
 
                 if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    try {
-                        containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    } catch (Exception ignored) {}
+
+                try {
+                    containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                } catch (Exception ignored) {}
                 }
             } else if (currentContentType == CONTENT_TYPE_EMOJI && delegate != null) {
                 ArrayList<CharSequence> items = new ArrayList<>();
@@ -1127,7 +1124,7 @@ public class ContentPreviewViewer {
                         delegate.gifAddedOrDeleted();
                     } else if (actions.get(which) == 3) {
                         TLRPC.Document document = currentDocument;
-                        TLRPC.BotInlineResult result = inlineResult;
+                        TLGen_BotInlineResult result = inlineResult;
                         Object parent = parentObject;
                         ContentPreviewViewerDelegate stickerPreviewViewerDelegate = delegate;
                         AlertsCreator.createScheduleDatePickerDialog(parentActivity, stickerPreviewViewerDelegate.getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> stickerPreviewViewerDelegate.sendGif(document != null ? document : result, parent, notify, scheduleDate, scheduleRepeatPeriod), resourcesProvider);
@@ -1175,15 +1172,15 @@ public class ContentPreviewViewer {
                 int top = lastInsets.top;
                 int size = Math.min(containerView.getWidth(), containerView.getHeight() - insets) - AndroidUtilities.dp(40f);
 
-
                 int y = (int) (moveY + Math.max(size / 2 + top + (stickerEmojiLayout != null ? AndroidUtilities.dp(40) : 0), (containerView.getHeight() - insets - keyboardHeight) / 2) + size / 2);
                 y += AndroidUtilities.dp(24) - moveY;
                 popupWindow.showAtLocation(containerView, 0, (int) ((containerView.getMeasuredWidth() - previewMenu.getMeasuredWidth()) / 2f), y);
 
                 if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    try {
-                        containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    } catch (Exception ignored) {}
+
+                try {
+                    containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                } catch (Exception ignored) {}
                 }
 
                 if (moveY != 0) {
@@ -1299,8 +1296,8 @@ public class ContentPreviewViewer {
     private TLRPC.Document currentDocument;
     private SendMessagesHelper.ImportingSticker importingSticker;
     private String currentQuery;
-    private TLRPC.BotInlineResult inlineResult;
-    private TLRPC.InputStickerSet currentStickerSet;
+    private TLGen_BotInlineResult inlineResult;
+    private TLGen_InputStickerSet currentStickerSet;
     private Object parentObject;
     private Theme.ResourcesProvider resourcesProvider;
 
@@ -1817,11 +1814,11 @@ public class ContentPreviewViewer {
         keyboardHeight = height;
     }
 
-    public void open(TLRPC.Document document, SendMessagesHelper.ImportingSticker sticker, String emojiPath, String query, TLRPC.BotInlineResult botInlineResult, int contentType, boolean isRecent, Object parent, Theme.ResourcesProvider resourcesProvider) {
+    public void open(TLRPC.Document document, SendMessagesHelper.ImportingSticker sticker, String emojiPath, String query, TLGen_BotInlineResult botInlineResult, int contentType, boolean isRecent, Object parent, Theme.ResourcesProvider resourcesProvider) {
         open(document, sticker, emojiPath, query,botInlineResult, contentType, isRecent, parent, resourcesProvider, 0);
     }
 
-    public void open(TLRPC.Document document, SendMessagesHelper.ImportingSticker sticker, String emojiPath, String query, TLRPC.BotInlineResult botInlineResult, int contentType, boolean isRecent, Object parent, Theme.ResourcesProvider resourcesProvider, int menuOpenDelay) {
+    public void open(TLRPC.Document document, SendMessagesHelper.ImportingSticker sticker, String emojiPath, String query, TLGen_BotInlineResult botInlineResult, int contentType, boolean isRecent, Object parent, Theme.ResourcesProvider resourcesProvider, int menuOpenDelay) {
         if (parentActivity == null || windowView == null) {
             return;
         }
@@ -1844,7 +1841,7 @@ public class ContentPreviewViewer {
             effectImage.clearImage();
             drawEffect = false;
             if (document != null) {
-                TLRPC.InputStickerSet newSet = null;
+                TLGen_InputStickerSet newSet = null;
                 for (int a = 0; a < document.attributes.size(); a++) {
                     TLRPC.DocumentAttribute attribute = document.attributes.get(a);
                     if (attribute instanceof TLRPC.TL_documentAttributeSticker && attribute.stickerset != null) {
@@ -1929,7 +1926,7 @@ public class ContentPreviewViewer {
                 if (botInlineResult.content == null) {
                     return;
                 }
-                if (botInlineResult.thumb instanceof TLRPC.TL_webDocument && "video/mp4".equals(botInlineResult.thumb.mime_type)) {
+                if (botInlineResult.thumb instanceof TLGen_WebDocument_webDocument && "video/mp4".equals(botInlineResult.thumb.mime_type)) {
                     centerImage.setImage(ImageLocation.getForWebFile(WebFile.createWithWebDocument(botInlineResult.content)), null, ImageLocation.getForWebFile(WebFile.createWithWebDocument(botInlineResult.thumb)), null, ImageLocation.getForWebFile(WebFile.createWithWebDocument(botInlineResult.thumb)), "90_90_b", null, botInlineResult.content.size, null, "gif" + botInlineResult, 1);
                 } else {
                     centerImage.setImage(ImageLocation.getForWebFile(WebFile.createWithWebDocument(botInlineResult.content)), null, ImageLocation.getForWebFile(WebFile.createWithWebDocument(botInlineResult.thumb)), "90_90_b", botInlineResult.content.size, null, "gif" + botInlineResult, 1);
@@ -1969,7 +1966,6 @@ public class ContentPreviewViewer {
             }
             WindowManager wm = (WindowManager) parentActivity.getSystemService(Context.WINDOW_SERVICE);
             wm.addView(windowView, windowLayoutParams);
-
 
             isVisible = true;
             showProgress = 0.0f;
@@ -2307,16 +2303,16 @@ public class ContentPreviewViewer {
         AndroidUtilities.runOnUIThread(showSheetRunnable, 16);
     }
 
-    private void getMyStickersRemote(TLRPC.TL_messages_getMyStickers request, List<TLRPC.StickerSetCovered> resultList) {
+    private void getMyStickersRemote(TLMethod_messages_getMyStickers request, List<TLGen_StickerSetCovered> resultList) {
         ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error != null) {
                 return;
             }
-            if (response instanceof TLRPC.TL_messages_myStickers) {
-                TLRPC.TL_messages_myStickers myStickers = (TLRPC.TL_messages_myStickers) response;
-                for (TLRPC.StickerSetCovered set : myStickers.sets) {
+            if (response instanceof TLGen_messages_MyStickers) {
+                TLGen_messages_MyStickers myStickers = (TLGen_messages_MyStickers) response;
+                for (TLGen_StickerSetCovered set : myStickers.sets) {
                     if (!set.set.emojis && !set.set.masks) {
-                        TLRPC.TL_inputStickerSetID inputStickerSetID = new TLRPC.TL_inputStickerSetID();
+                        TLGen_InputStickerSet_inputStickerSetID inputStickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
                         inputStickerSetID.id = set.set.id;
                         TLRPC.TL_messages_stickerSet fullSet = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetID, true);
                         if (fullSet == null || fullSet.documents.size() < StickersAlert.STICKERS_MAX_COUNT) {
@@ -2337,10 +2333,10 @@ public class ContentPreviewViewer {
             return null;
         }
 
-        final List<TLRPC.StickerSetCovered> stickerSetCoveredList = new ArrayList<>();
-        stickerSetCoveredList.add(new TLRPC.TL_stickerSetNoCovered());
+        final List<TLGen_StickerSetCovered> stickerSetCoveredList = new ArrayList<>();
+        stickerSetCoveredList.add(new TLGen_StickerSetCovered_stickerSetNoCovered());
 
-        final TLRPC.TL_messages_getMyStickers request = new TLRPC.TL_messages_getMyStickers();
+        final TLMethod_messages_getMyStickers request = new TLMethod_messages_getMyStickers();
         request.limit = 100;
         getMyStickersRemote(request, stickerSetCoveredList);
 
@@ -2398,7 +2394,7 @@ public class ContentPreviewViewer {
         private final BackupImageView imageView;
         private final SimpleTextView textView;
         private final Theme.ResourcesProvider resourcesProvider;
-        private TLRPC.StickerSetCovered cover;
+        private TLGen_StickerSetCovered cover;
 
         public StickerPackNameView(Context context, Theme.ResourcesProvider resourcesProvider) {
             super(context);
@@ -2412,13 +2408,13 @@ public class ContentPreviewViewer {
             addView(textView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER, 0, 0, 12, 0));
         }
 
-        public TLRPC.StickerSetCovered getCover() {
+        public TLGen_StickerSetCovered getCover() {
             return cover;
         }
 
-        public void bind(TLRPC.StickerSetCovered cover) {
+        public void bind(TLGen_StickerSetCovered cover) {
             this.cover = cover;
-            if (cover instanceof TLRPC.TL_stickerSetNoCovered) {
+            if (cover instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                 textView.setText(LocaleController.getString(R.string.NewStickerPack));
                 imageView.setImageResource(R.drawable.msg_addbot);
                 return;

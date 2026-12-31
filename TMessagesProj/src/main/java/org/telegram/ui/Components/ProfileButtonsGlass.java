@@ -31,9 +31,7 @@ import org.telegram.utils.glass.source.GlassSourceCrossfade;
 
 import me.vkryl.core.reference.ReferenceList;
 
-
 public final class ProfileButtonsGlass {
-
     private static final float PHOTO_SATURATION = .65f;
     private static final float PHOTO_BRIGHTNESS = .5f;
 
@@ -46,7 +44,6 @@ public final class ProfileButtonsGlass {
         AndroidUtilities.multiplyBrightnessColorMatrix(matrix, PHOTO_BRIGHTNESS);
         PHOTO_MATRIX = matrix.getArray();
     }
-
 
     public static final BlurredBackgroundColorProvider NO_COLORS = new BlurredBackgroundColorProvider() {
         @Override
@@ -92,7 +89,6 @@ public final class ProfileButtonsGlass {
         }
     };
 
-
     @Nullable
     private final Object captureCanvas;
     @Nullable
@@ -101,14 +97,10 @@ public final class ProfileButtonsGlass {
     private final Source actionsSource;
     private final Source headerSource;
 
-
     public final BlurredBackgroundDrawableViewFactory actionsFactory;
-
     public final BlurredBackgroundDrawableViewFactory headerFactory;
-
     public final BlurredBackgroundDrawableViewFactory menuFactory;
     public final GlassSourceCrossfade menuSource;
-
     public final BlurredBackgroundDrawableViewFactory tabsFactory;
 
     private final ReferenceList<View> views = new ReferenceList<>();
@@ -146,7 +138,7 @@ public final class ProfileButtonsGlass {
         menuFactory = createFactory(engine, menuSource);
         menuFactory.setLiquidGlassEffectAllowed(true);
 
-        tabsFactory = createFactory(engine, new TabsSource(new SettingsSource(simpleGlass.factory)));
+        tabsFactory = createFactory(engine, new SettingsSource(simpleGlass.factory));
     }
 
     private BlurredBackgroundDrawableViewFactory createFactory(GlassEngine engine, GlassSource source) {
@@ -167,7 +159,6 @@ public final class ProfileButtonsGlass {
         ((GlassCaptureSourceCanvas) captureCanvas).setFilteredColorFilter(filter);
     }
 
-
     public void setButtonColor(int color, boolean hasColorById) {
         if (buttonColor != color || this.hasColorById != hasColorById) {
             buttonColor = color;
@@ -176,7 +167,6 @@ public final class ProfileButtonsGlass {
         }
     }
 
-
     public void setColoredSource(@Nullable GlassSource source) {
         if (coloredSource != source) {
             coloredSource = source;
@@ -184,14 +174,12 @@ public final class ProfileButtonsGlass {
         }
     }
 
-
     public void setColoredProgress(float progress) {
         if (coloredProgress != progress) {
             coloredProgress = progress;
             invalidate();
         }
     }
-
 
     public void invalidateColoredSource() {
         if (coloredSource != null && hasColorById) {
@@ -203,7 +191,6 @@ public final class ProfileButtonsGlass {
         return buttonColor;
     }
 
-
     public void setPhotoProgress(float progress) {
         if (photoProgress != progress) {
             photoProgress = progress;
@@ -214,14 +201,12 @@ public final class ProfileButtonsGlass {
         }
     }
 
-
     public void setSimpleProgress(float progress) {
         if (simpleProgress != progress) {
             simpleProgress = progress;
             invalidate();
         }
     }
-
 
     private void invalidate() {
         for (BlurredBackgroundDrawable drawable : drawables) {
@@ -264,7 +249,6 @@ public final class ProfileButtonsGlass {
             }
         }
     }
-
 
     private static final class SettingsSource implements GlassSource, GlassFadeBlurredDrawable.GlassFadeDownsampledSource {
         private final BlurredBackgroundDrawableViewFactory factory;
@@ -337,7 +321,6 @@ public final class ProfileButtonsGlass {
         public void draw(@NonNull Canvas canvas, float left, float top, float right, float bottom) {
             final float simple = simpleSource != null ? simpleProgress : 0f;
             if (simple < 1f) {
-
                 final boolean photo = photoSource != null && canvas.isHardwareAccelerated();
                 if (photo) {
                     photoSource.draw(canvas, left, top, right, bottom);
@@ -360,7 +343,6 @@ public final class ProfileButtonsGlass {
                 }
             }
         }
-
 
         @Nullable
         private GlassFadeBlurredDrawable.GlassFadeDownsampledSource photoDownsampled() {
@@ -411,7 +393,6 @@ public final class ProfileButtonsGlass {
                     canvas.save();
                     canvas.scale(1f / targetDownsample, 1f / targetDownsample);
                     canvas.translate(-targetOriginX, -targetOriginY);
-
                     drawFill(canvas, boundsRelativeRoot.left, boundsRelativeRoot.top, boundsRelativeRoot.right, boundsRelativeRoot.bottom, fill, targetDownsample * 2);
                     canvas.restore();
                 }
@@ -426,7 +407,6 @@ public final class ProfileButtonsGlass {
                 }
             }
         }
-
 
         private void drawFill(Canvas canvas, float left, float top, float right, float bottom, float alpha, float outset) {
             if (hasColorById && coloredSource != null) {

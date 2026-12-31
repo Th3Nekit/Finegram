@@ -52,6 +52,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.utils.CountdownTimer;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -142,7 +143,7 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         fixNavigationBar();
         AuctionJoinSheet.initActionBar(actionBar, context, resourcesProvider, currentAccount, auction.gift);
 
-        TLRPC.User userSelf = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User userSelf = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
 
         LinearLayout linearLayout = new LinearLayout(context);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
@@ -150,7 +151,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         linearLayout.setClipToPadding(false);
         linearLayout.setClickable(true);
         headerItem = UItem.asCustom(-1, linearLayout);
-
 
         slider = new StarsReactionsSheet.StarsSlider(context, resourcesProvider) {
             @Override
@@ -189,7 +189,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         setSliderValues();
 
         linearLayout.addView(slider, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.NO_GRAVITY, 0, -40, 0, -48));
-
 
         LinearLayout horizontalLayout = new LinearLayout(context);
         horizontalLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -279,7 +278,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
             linearLayout.addView(topBidderCells[a], LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
-
         buttonView = new ButtonWithCounterView(context, resourcesProvider) {
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
@@ -301,7 +299,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
 
         });
 
-
         if (auction.auctionUserState.bid_amount > 0) {
             slider.setValue((int) auction.auctionUserState.bid_amount);
         } else {
@@ -309,7 +306,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         }
 
         updateTable(false);
-
 
         recyclerListView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         balanceCloud = new BalanceCloud(context, currentAccount, resourcesProvider);
@@ -479,7 +475,7 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
                 for (int a = 0; a < topBidders; a++) {
                     final int place = a + 1;
                     final long userId = auction.auctionStateActive.top_bidders.get(a);
-                    final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(userId);
+                    final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(userId);
                     if (user != null) {
                         topBidderCells[a].setUser(user, animated);
                     }
@@ -553,7 +549,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
             selfBidderFutureGift.invalidate();
         }
     }
-
 
     private void updateSelfBidderHeader(boolean animated) {
         boolean winning = false, outbid = false;
@@ -653,7 +648,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         updateTable(isOpenAnimationEnd);
     }
 
-
     private boolean isOpenAnimationEnd;
 
     @Override
@@ -728,7 +722,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
         }
     }
 
-
     private boolean bidIsPending;
 
     private void sendBid(int amount) {
@@ -790,7 +783,6 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
 
         bulletinContainer.setTranslationY(Math.max(0, shadowDrawable.getBounds().top + containerView.getY() - bulletinContainer.getMeasuredHeight() + dp(10)));
     }
-
 
     private void showCustomPlaceABid() {
         final Context context = getContext();
@@ -959,7 +951,7 @@ public class AuctionBidSheet extends BottomSheetWithRecyclerListView implements 
 
         private final ColoredImageSpan[] ref = new ColoredImageSpan[1];
 
-        public void setUser(TLRPC.User user, boolean animated) {
+        public void setUser(TLGen_User user, boolean animated) {
             AvatarDrawable avatarDrawable = new AvatarDrawable();
             avatarDrawable.setInfo(user);
             backupImageView.setForUserOrChat(user, avatarDrawable);

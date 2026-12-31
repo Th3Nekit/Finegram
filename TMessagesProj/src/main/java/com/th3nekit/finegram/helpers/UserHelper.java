@@ -23,7 +23,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -73,7 +73,7 @@ public class UserHelper {
     }
 
     public static CharSequence getUserTime(long userId, String regDateFromTelegram) {
-        TLRPC.User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(userId);
+        TLGen_User user = MessagesController.getInstance(UserConfig.selectedAccount).getUser(userId);
         String name = user != null ? ContactsController.formatName(user.first_name, user.last_name) : "";
 
         String formattedDateValue;
@@ -132,7 +132,7 @@ public class UserHelper {
     }
 
     public static void addBirthdayEvent(Activity parentActivity, long userID) {
-        TLRPC.UserFull userFull = MessagesController.getInstance(UserConfig.selectedAccount).getUserFull(userID);
+        TLGen_UserFull userFull = MessagesController.getInstance(UserConfig.selectedAccount).getUserFull(userID);
         if (userFull != null && userFull.birthday != null) {
             try {
                 Calendar cal = Calendar.getInstance();

@@ -16,6 +16,7 @@ import org.json.JSONObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -139,7 +140,7 @@ public class UpdateHelper extends BaseRemoteHelper {
     }
 
     private void getNewVersionMessagesCallback(Delegate delegate, Update json, HashMap<String, Integer> metadataIds, TLObject metadataResponse, HashMap<String, Integer> updateIds, TLObject updateResponse) {
-        var update = new TLRPC.TL_help_appUpdate();
+        var update = new TLGen_help_AppUpdate_appUpdate();
         update.build_flavor = json.build_flavor;
         update.release_date = json.release_date;
         update.version = json.version;
@@ -149,7 +150,7 @@ public class UpdateHelper extends BaseRemoteHelper {
             update.flags |= 4;
         }
 
-        if (metadataResponse instanceof TLRPC.messages_Messages res) {
+        if (metadataResponse instanceof TLGen_messages_Messages res) {
             getMessagesController().removeDeletedMessagesFromArray(BaseRemoteHelper.getMetadataChannelID(), res.messages);
 
             var messages = new HashMap<Integer, TLRPC.Message>();
@@ -176,7 +177,7 @@ public class UpdateHelper extends BaseRemoteHelper {
             }
         }
 
-        if (updateResponse instanceof TLRPC.messages_Messages res) {
+        if (updateResponse instanceof TLGen_messages_Messages res) {
             getMessagesController().removeDeletedMessagesFromArray(BaseRemoteHelper.getUpdateChannelID(), res.messages);
 
             var messages = new HashMap<Integer, TLRPC.Message>();
@@ -253,9 +254,9 @@ public class UpdateHelper extends BaseRemoteHelper {
                             return;
                         }
 
-                        TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                        TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
                         req.channel = inputChannel;
-                        req.id = new ArrayList<>(metadataChannelIds.values());
+                        req.id = org.telegram.messenger.MessagesController.getInputMessages(new ArrayList<>(metadataChannelIds.values()));
 
                         getConnectionsManager().sendRequest(req, (res, err) -> {
                             metadataResponse.set(res);
@@ -277,9 +278,9 @@ public class UpdateHelper extends BaseRemoteHelper {
                             return;
                         }
 
-                        TLRPC.TL_channels_getMessages req = new TLRPC.TL_channels_getMessages();
+                        TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
                         req.channel = inputChannel;
-                        req.id = new ArrayList<>(updateChannelIds.values());
+                        req.id = org.telegram.messenger.MessagesController.getInputMessages(new ArrayList<>(updateChannelIds.values()));
 
                         getConnectionsManager().sendRequest(req, (res, err) -> {
                             updateResponse.set(res);
@@ -293,27 +294,27 @@ public class UpdateHelper extends BaseRemoteHelper {
     protected void getInputChannelWithFallback(
             long channelId,
             String username,
-            Utilities.Callback<TLRPC.InputChannel> callback
+            Utilities.Callback<TLGen_InputChannel> callback
     ) {
-        TLRPC.InputChannel channel = getMessagesController().getInputChannel(channelId);
+        TLGen_InputChannel channel = getMessagesController().getInputChannel(channelId);
 
         if (channel != null && channel.access_hash != 0) {
             callback.run(channel);
             return;
         }
 
-        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = username;
 
         getConnectionsManager().sendRequest(req, (res, err) -> {
-            if (err == null && res instanceof TLRPC.TL_contacts_resolvedPeer resolvedPeer && !resolvedPeer.chats.isEmpty()) {
+            if (err == null && res instanceof TLGen_contacts_ResolvedPeer resolvedPeer && !resolvedPeer.chats.isEmpty()) {
                 getMessagesController().putUsers(resolvedPeer.users, false);
                 getMessagesController().putChats(resolvedPeer.chats, false);
                 getMessagesStorage().putUsersAndChats(resolvedPeer.users, resolvedPeer.chats, false, true);
 
-                TLRPC.Chat chat = resolvedPeer.chats.get(0);
+                TLGen_Chat chat = resolvedPeer.chats.get(0);
 
-                TLRPC.TL_inputChannel inputChannel = new TLRPC.TL_inputChannel();
+                TLGen_InputChannel_inputChannel inputChannel = new TLGen_InputChannel_inputChannel();
                 inputChannel.channel_id = chat.id;
                 inputChannel.access_hash = chat.access_hash;
 
@@ -351,8 +352,8 @@ public class UpdateHelper extends BaseRemoteHelper {
         });
     }
 
-    public static TLRPC.TL_help_appUpdate toAppUpdate(FGClientUpdates.Update update) {
-        final TLRPC.TL_help_appUpdate result = new TLRPC.TL_help_appUpdate();
+    public static TLGen_help_AppUpdate_appUpdate toAppUpdate(FGClientUpdates.Update update) {
+        final TLGen_help_AppUpdate_appUpdate result = new TLGen_help_AppUpdate_appUpdate();
         result.version = update.version;
         result.build_flavor = update.flavor;
         result.release_date = update.date;

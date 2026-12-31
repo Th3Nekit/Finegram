@@ -38,8 +38,8 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -153,7 +153,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
     public void didReceivedNotification(int id, int account, Object... args) {
         if (
             id == NotificationCenter.starOptionsLoaded
-
         ) {
             saveScrollPosition();
             if (adapter != null) {
@@ -206,7 +205,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         scrollCoordinator.setGeometry(new SiblingRecyclerPagerLayout.Geometry() {
             @Override
             public float tabsPinnedTop(SiblingRecyclerPagerLayout parent) {
-
                 return Math.max(0, BaseFragmentSimpleGlass.getPillGlassTop(contentInsetTop) - dp(9.66f));
             }
 
@@ -311,7 +309,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         buttonsLayout = new LinearLayout(getContext());
         buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
 
-
         walletWithdraw = GramEarningsWithdraw.isAvailable(currentAccount);
         if (walletWithdraw) {
             buttonsShown = true;
@@ -363,8 +360,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             starBalanceTitleView.setText(LocaleController.getString(R.string.YourTonBalance));
         }
 
-
-        final TLRPC.TL_payments_starsRevenueStats stats = BotStarsController.getInstance(currentAccount).getTONRevenueStats(getUserConfig().getClientUserId(), false);
+        final TLGen_payments_StarsRevenueStats stats = BotStarsController.getInstance(currentAccount).getTONRevenueStats(getUserConfig().getClientUserId(), false);
         if (walletWithdraw) return;
         updateButtons(stats != null && stats.status != null && stats.status.overall_revenue.positive(), true);
     }
@@ -412,10 +408,8 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         final FrameLayout captureRoot = contentView;
         getBaseSimpleGlass().setViews(captureRoot, listView, simpleActionBar, resourceProvider);
         simpleActionBar.setBackground(null);
-
         backgroundView.bringToFront();
         simpleActionBar.bringToFront();
-
         getBaseSimpleGlass().setClipView(scrollCoordinator);
         listView.setCaptureSectionsDecoratorAllowed(true);
         transactionsLayout.setGlassEngine(glassEngine);
@@ -510,7 +504,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         int marginTop = Math.min(-dp(8), contentInsetTop - dp(48));
         int marginBottom = Math.min(-dp(8), contentInsetBottom - dp(48));
         AndroidUtilities.setViewLayoutMargins(listView, 0, marginTop, 0, marginBottom);
-
         listView.setPadding(listView.getPaddingLeft(), -marginTop,
                 listView.getPaddingRight(), contentInsetBottom - marginBottom);
         scrollCoordinator.setVerticalBleed(-marginTop, -marginBottom);
@@ -542,7 +535,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         }
         return !scrollCoordinator.canStartPageSwipe() || transactionsLayout.getViewPager().isCurrentTabFirst();
     }
-
 
     public boolean attachedTransactionsLayout() {
         return scrollCoordinator != null && scrollCoordinator.areTabsPinned();
@@ -807,7 +799,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             headerView.titleView.setText(formatString(R.string.TonNeededTitle,
                 AmountUtils.Amount.fromNano(requiredAmount.asNano() - balance.asNano(), AmountUtils.Currency.TON).asFormatString()));
 
-
             headerView.subtitleView.setVisibility(View.GONE);
             actionBar.setTitle(getTitle());
 
@@ -840,7 +831,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         public void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
             items.add(UItem.asCustom(headerView));
             items.add(UItem.asCustom(footerView));
-
         }
 
         public void onItemClick(UItem item, UniversalAdapter adapter) {

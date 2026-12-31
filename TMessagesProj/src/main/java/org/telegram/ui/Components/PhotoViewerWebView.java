@@ -46,10 +46,11 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.PhotoViewer;
+import org.telegram.utils.json.SafeJson;
 import org.telegram.utils.pip.PipCoordinator;
 import org.telegram.utils.pip.PipSession;
 
@@ -92,7 +93,7 @@ public class PhotoViewerWebView extends FrameLayout {
     private List<String> youtubeStoryboards = new ArrayList<>();
     private String currentYoutubeId;
     private boolean isYouTube;
-    private TLRPC.WebPage currentWebpage;
+    private TLGen_WebPage currentWebpage;
 
     private float playbackSpeed;
     private boolean setPlaybackSpeed;
@@ -349,12 +350,12 @@ public class PhotoViewerWebView extends FrameLayout {
                             int c;
                             String str;
                             try (InputStream in = con.getResponseCode() == 200 ? con.getInputStream() : con.getErrorStream();ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-                                while ((c = in.read(buffer)) != -1) {
-                                    bos.write(buffer, 0, c);
-                                }
+                            while ((c = in.read(buffer)) != -1) {
+                                bos.write(buffer, 0, c);
+                            }
                                 str = bos.toString("UTF-8");
                             }
-                            JSONObject obj = new JSONObject(str);
+                            JSONObject obj = SafeJson.parseObject(str);
                             JSONObject storyboards = obj.optJSONObject("storyboards");
                             if (storyboards != null) {
                                 JSONObject renderer = storyboards.optJSONObject("playerStoryboardSpecRenderer");
@@ -712,7 +713,7 @@ public class PhotoViewerWebView extends FrameLayout {
     }
 
     @SuppressLint("AddJavascriptInterface")
-    public void init(int seekTime, TLRPC.WebPage webPage) {
+    public void init(int seekTime, TLGen_WebPage webPage) {
         currentWebpage = webPage;
         currentYoutubeId = WebPlayerView.getYouTubeVideoId(webPage.embed_url);
         String originalUrl = webPage.url;
@@ -750,11 +751,11 @@ public class PhotoViewerWebView extends FrameLayout {
                 }
                 String str;
                 try (InputStream in = getContext().getAssets().open("youtube_embed.html");ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-                    byte[] buffer = new byte[10240];
-                    int c;
-                    while ((c = in.read(buffer)) != -1) {
-                        bos.write(buffer, 0, c);
-                    }
+                byte[] buffer = new byte[10240];
+                int c;
+                while ((c = in.read(buffer)) != -1) {
+                    bos.write(buffer, 0, c);
+                }
                     str=bos.toString("UTF-8");
                 }
                 webView.loadDataWithBaseURL("https://messenger.telegram.org/", String.format(Locale.US, str, currentYoutubeId, seekToTime), "text/html", "UTF-8", "https://youtube.com");

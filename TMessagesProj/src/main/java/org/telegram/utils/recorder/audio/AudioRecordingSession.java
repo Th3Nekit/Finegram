@@ -23,65 +23,41 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 
-
 public final class AudioRecordingSession {
 
-
     public enum State {
-
         IDLE,
-
         STARTING,
-
         RECORDING,
-
         PAUSING,
-
         PREVIEWING,
-
         RESUMING,
-
         FINISHING,
-
         COMPLETED,
-
         ERROR,
-
         RELEASED
     }
 
-
     public enum OutputInvalidationReason {
-
         REBUILT,
-
         CANCELLED,
-
         ERROR
     }
 
-
     public enum NoiseSuppression {
-
         DISABLED,
-
         RNNOISE
     }
 
-
     public interface Listener {
-
         default void onStateChanged(@NonNull StateInfo stateInfo) {
         }
-
 
         default void onRecordingProgress(long durationMs, double amplitude) {
         }
 
-
         default void onMaximumDurationReached() {
         }
-
 
         default void onPreviewReady(
                 long durationMs,
@@ -91,33 +67,25 @@ public final class AudioRecordingSession {
         ) {
         }
 
-
         default void onPreviewPlaybackChanged(boolean playing) {
         }
-
 
         default void onPreviewProgress(long positionMs, long durationMs) {
         }
 
-
         default void onRecordingTooShort(long durationMs) {
         }
 
-
         default void onCompleted(@NonNull Result result) {
         }
-
 
         default void onError(@NonNull Exception error) {
         }
     }
 
-
     public interface OutputListener {
-
         default void onOutputStarted(long outputId, @NonNull File file) {
         }
-
 
         default void onBytesAvailable(
                 long outputId,
@@ -127,13 +95,11 @@ public final class AudioRecordingSession {
         ) {
         }
 
-
         default void onOutputInvalidated(
                 long outputId,
                 @NonNull OutputInvalidationReason reason
         ) {
         }
-
 
         default void onOutputCompleted(
                 long outputId,
@@ -143,20 +109,15 @@ public final class AudioRecordingSession {
         ) {
         }
 
-
         default void onOutputError(long outputId, @NonNull Exception error) {
         }
     }
 
-
     public interface Logger {
-
         void log(@NonNull String message);
-
 
         void error(@NonNull String message, @NonNull Throwable error);
     }
-
 
     public static final class Builder {
         private final Context context;
@@ -169,29 +130,24 @@ public final class AudioRecordingSession {
         private OutputListener outputListener;
         private Logger logger = NO_OP_LOGGER;
 
-
         public Builder(@NonNull Context context) {
             this.context = context;
         }
-
 
         public @NonNull Builder setOutputDirectory(@NonNull File directory) {
             outputDirectory = directory;
             return this;
         }
 
-
         public @NonNull Builder setMinimumDurationMs(long durationMs) {
             minimumDurationMs = durationMs;
             return this;
         }
 
-
         public @NonNull Builder setMaximumDurationMs(long durationMs) {
             maximumDurationMs = durationMs;
             return this;
         }
-
 
         public @NonNull Builder setNoiseSuppression(@NonNull NoiseSuppression value) {
             if (value == null) {
@@ -201,30 +157,25 @@ public final class AudioRecordingSession {
             return this;
         }
 
-
         public @NonNull Builder setPreviewPlaybackEnabled(boolean enabled) {
             previewPlaybackEnabled = enabled;
             return this;
         }
-
 
         public @NonNull Builder setListener(@NonNull Listener value) {
             listener = value;
             return this;
         }
 
-
         public @NonNull Builder setOutputListener(@NonNull OutputListener value) {
             outputListener = value;
             return this;
         }
 
-
         public @NonNull Builder setLogger(@Nullable Logger value) {
             logger = value == null ? NO_OP_LOGGER : value;
             return this;
         }
-
 
         public @NonNull AudioRecordingSession build() {
             if (minimumDurationMs < 0L) {
@@ -245,7 +196,6 @@ public final class AudioRecordingSession {
             return new AudioRecordingSession(this);
         }
     }
-
 
     public static final class StateInfo {
         private final State state;
@@ -277,68 +227,55 @@ public final class AudioRecordingSession {
             this.previewPlaying = previewPlaying;
         }
 
-
         public @NonNull State getState() {
             return state;
         }
-
 
         public long getRecordedDurationMs() {
             return recordedDurationMs;
         }
 
-
         public long getRecordingStartedAtRealtimeMs() {
             return recordingStartedAtRealtimeMs;
         }
-
 
         public long getMinimumDurationMs() {
             return minimumDurationMs;
         }
 
-
         public long getMaximumDurationMs() {
             return maximumDurationMs;
         }
-
 
         public long getTrimStartMs() {
             return trimStartMs;
         }
 
-
         public long getTrimEndMs() {
             return trimEndMs;
         }
-
 
         public boolean isPreviewPlaying() {
             return previewPlaying;
         }
 
-
         public boolean canPauseRecording() {
             return state == State.RECORDING;
         }
-
 
         public boolean canResumeRecording() {
             return state == State.PREVIEWING
                     && (maximumDurationMs == 0L || trimEndMs - trimStartMs < maximumDurationMs);
         }
 
-
         public boolean canControlPreview() {
             return state == State.PREVIEWING;
         }
-
 
         public boolean canFinish() {
             return state == State.RECORDING || state == State.PREVIEWING;
         }
     }
-
 
     public static final class Result {
         private final long outputId;
@@ -353,31 +290,25 @@ public final class AudioRecordingSession {
             this.waveform = waveform == null ? null : waveform.clone();
         }
 
-
         public long getOutputId() {
             return outputId;
         }
-
 
         public @NonNull File getFile() {
             return file;
         }
 
-
         public long getDurationMs() {
             return durationMs;
         }
-
 
         public @Nullable byte[] getWaveform() {
             return waveform == null ? null : waveform.clone();
         }
 
-
         public int getSampleRate() {
             return AudioCapture.SAMPLE_RATE;
         }
-
 
         public @NonNull String getMimeType() {
             return MIME_TYPE;
@@ -485,7 +416,6 @@ public final class AudioRecordingSession {
                 + ", maximumDurationMs=" + maximumDurationMs);
     }
 
-
     @MainThread
     public boolean start() {
         requireMainThread();
@@ -498,6 +428,28 @@ public final class AudioRecordingSession {
         return true;
     }
 
+    @MainThread
+    public boolean restorePreview(@NonNull File file, long durationMs) {
+        requireMainThread();
+        if (state != State.IDLE || durationMs <= 0L || !file.isFile()) return false;
+        if (!ensureOutputDirectory()) return false;
+        diagnostics.log("restore requested: file=" + file.getName() + ", durationMs=" + durationMs);
+        synchronized (temporaryFiles) {
+            temporaryFiles.add(file);
+        }
+        OutputGeneration generation = new OutputGeneration(nextOutputId++, file);
+        generation.announcedBytes = file.length();
+        synchronized (outputLock) {
+            outputGeneration = generation;
+            outputExecutor.execute(() -> outputListener.onOutputStarted(generation.id, file));
+        }
+        retainedSamples = msToSamples(durationMs);
+        trimStartMs = 0L;
+        trimEndMs = samplesToMs(retainedSamples);
+        setState(State.PAUSING);
+        preparePreview();
+        return true;
+    }
 
     @MainThread
     public boolean pauseRecording() {
@@ -509,7 +461,6 @@ public final class AudioRecordingSession {
         capture.stop();
         return true;
     }
-
 
     @MainThread
     public boolean resumeRecording() {
@@ -524,7 +475,6 @@ public final class AudioRecordingSession {
         rebuildPrefixAndResume();
         return true;
     }
-
 
     @MainThread
     public boolean setTrimRange(long startMs, long endMs) {
@@ -542,7 +492,6 @@ public final class AudioRecordingSession {
         return true;
     }
 
-
     @MainThread
     public boolean playPreview() {
         requireMainThread();
@@ -554,7 +503,6 @@ public final class AudioRecordingSession {
         return true;
     }
 
-
     @MainThread
     public boolean pausePreview() {
         requireMainThread();
@@ -564,7 +512,6 @@ public final class AudioRecordingSession {
         listener.onPreviewProgress(player.getCurrentPosition(), getRecordedDurationMs());
         return true;
     }
-
 
     @MainThread
     public boolean seekPreview(long positionMs) {
@@ -576,7 +523,6 @@ public final class AudioRecordingSession {
         return true;
     }
 
-
     @MainThread
     public boolean setPreviewVolume(float volume) {
         requireMainThread();
@@ -584,7 +530,6 @@ public final class AudioRecordingSession {
         player.setVolume(clamp(volume, 0f, 1f));
         return true;
     }
-
 
     @MainThread
     public boolean finish() {
@@ -605,7 +550,6 @@ public final class AudioRecordingSession {
         }
         return true;
     }
-
 
     @MainThread
     public @Nullable Result detachPreviewOutput() {
@@ -641,7 +585,6 @@ public final class AudioRecordingSession {
         return result;
     }
 
-
     @MainThread
     public boolean cancel() {
         requireMainThread();
@@ -660,7 +603,6 @@ public final class AudioRecordingSession {
         return true;
     }
 
-
     @MainThread
     public void release() {
         requireMainThread();
@@ -675,13 +617,11 @@ public final class AudioRecordingSession {
         logSummary("released");
     }
 
-
     @MainThread
     public @NonNull StateInfo getStateInfo() {
         requireMainThread();
         return createStateInfo();
     }
-
 
     @MainThread
     public @Nullable File getPreviewFile() {
@@ -690,13 +630,11 @@ public final class AudioRecordingSession {
         return state == State.PREVIEWING && generation != null ? generation.file : null;
     }
 
-
     @MainThread
     public @Nullable Result getResult() {
         requireMainThread();
         return result;
     }
-
 
     @MainThread
     public long getRecordedDurationMs() {
@@ -801,7 +739,6 @@ public final class AudioRecordingSession {
         if (token != captureToken) return;
         capture = null;
         if (state == State.RELEASED || state == State.ERROR) {
-
             diagnostics.error("capture error after session end", error);
             cleanupUnfinishedFiles();
             shutdownExecutors();
@@ -870,7 +807,6 @@ public final class AudioRecordingSession {
         createOutputGeneration();
         diagnostics.log("resume prefix selected: source=" + previous.file.getName()
                 + ", trim=" + selectedStartMs + ".." + selectedEndMs);
-
         startCapture(previous.file, selectedStartMs, wholeSource ? -1L : selectedEndMs);
     }
 
@@ -1092,7 +1028,6 @@ public final class AudioRecordingSession {
         if (cleanupStarted) return;
         cleanupStarted = true;
         File retainedResult = result == null ? null : result.file;
-
         Runnable deletion = () -> deleteTemporaryFiles(retainedResult);
         try {
             fileExecutor.execute(deletion);
@@ -1116,7 +1051,6 @@ public final class AudioRecordingSession {
     }
 
     private void removeScheduledCallbacks() {
-
         mainHandler.removeCallbacks(maximumDurationRunnable);
         mainHandler.removeCallbacks(previewProgressRunnable);
     }
@@ -1228,4 +1162,3 @@ public final class AudioRecordingSession {
         }
     }
 }
-

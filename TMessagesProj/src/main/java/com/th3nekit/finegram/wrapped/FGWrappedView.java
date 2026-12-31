@@ -54,6 +54,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -1423,11 +1424,11 @@ public class FGWrappedView extends View {
     }
 
     private static String nameOf(TLObject peer) {
-        if (peer instanceof TLRPC.User) {
-            return UserObject.getUserName((TLRPC.User) peer);
+        if (peer instanceof TLGen_User) {
+            return UserObject.getUserName((TLGen_User) peer);
         }
-        if (peer instanceof TLRPC.Chat) {
-            String title = ((TLRPC.Chat) peer).title;
+        if (peer instanceof TLGen_Chat) {
+            String title = ((TLGen_Chat) peer).title;
             return title == null ? "" : title;
         }
         return "";
@@ -1661,7 +1662,7 @@ public class FGWrappedView extends View {
 
     private void drawBest(Canvas canvas, float time, float alpha) {
         FGWrappedStats.Person person = stats.top.get(0);
-        int title = person.peer instanceof TLRPC.User
+        int title = person.peer instanceof TLGen_User
                 ? (stats.isYear() ? R.string.FG_Wrapped_BestYear : R.string.FG_Wrapped_BestMonth)
                 : (stats.isYear() ? R.string.FG_Wrapped_BestChatYear : R.string.FG_Wrapped_BestChatMonth);
         stagger(canvas, LocaleController.getString(title),

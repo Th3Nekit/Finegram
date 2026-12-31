@@ -53,6 +53,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.ui.iv.Latex;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -115,7 +116,7 @@ public class MarkdownParser {
         return lmime.startsWith("text/x-diff") || lmime.startsWith("text/x-patch");
     }
 
-    public static TLRPC.WebPage fromDocument(MessageObject messageObject) {
+    public static TLGen_WebPage fromDocument(MessageObject messageObject) {
         if (isDiff(messageObject)) return fromDiff(messageObject);
         return fromMarkdown(messageObject);
     }
@@ -135,14 +136,12 @@ public class MarkdownParser {
         return file;
     }
 
-
     private static final int MAX_DIFF_FILE_SIZE = 2 * 1024 * 1024;
-
     private static final int MAX_DIFF_LINE_LENGTH = 400;
     private static final int DIFF_CHUNK_LINES = 80;
     private static final int DIFF_MAX_CHUNK_LINES = 160;
 
-    public static TLRPC.WebPage fromDiff(MessageObject messageObject) {
+    public static TLGen_WebPage fromDiff(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null) return null;
         final TLRPC.Document document = messageObject.getDocument();
         if (document == null) return null;
@@ -154,7 +153,7 @@ public class MarkdownParser {
         final TLRPC.TL_documentAttributeFilename attr1 = find(document.attributes, TLRPC.TL_documentAttributeFilename.class);
         if (attr1 != null) filename = attr1.file_name;
 
-        final TLRPC.TL_webPage webpage = new TLRPC.TL_webPage();
+        final TLGen_WebPage_webPage webpage = new TLGen_WebPage_webPage();
         webpage.url = filename == null ? "" : filename;
         webpage.display_url = filename == null ? "" : filename;
         if (!TextUtils.isEmpty(filename)) {
@@ -162,7 +161,7 @@ public class MarkdownParser {
             webpage.title = filename;
         }
 
-        final TL_iv.TL_page page = new TL_iv.TL_page();
+        final TLGen_Page page = new TLGen_Page_page();
         page.local = file;
         page.url = webpage.url;
         int columns = 0;
@@ -177,7 +176,6 @@ public class MarkdownParser {
                     if (line.length() > MAX_DIFF_LINE_LENGTH) {
                         line = line.substring(0, MAX_DIFF_LINE_LENGTH) + "…";
                     }
-
                     final boolean fileStart = line.startsWith("diff ") || line.startsWith("Index: ");
                     final boolean hunkStart = line.startsWith("@@");
                     if (lines > 0 && (fileStart || lines >= DIFF_MAX_CHUNK_LINES || lines >= DIFF_CHUNK_LINES && hunkStart)) {
@@ -208,7 +206,6 @@ public class MarkdownParser {
             return null;
         }
         if (page.blocks.isEmpty()) return null;
-
         int codeLength = 0;
         for (int i = 0; i < page.blocks.size(); ++i) {
             codeLength += richTextToString(page.blocks.get(i).text).length();
@@ -236,7 +233,6 @@ public class MarkdownParser {
         blocks.add(b);
         return b;
     }
-
 
     private static String diffLanguage(String line) {
         String path = line;
@@ -284,7 +280,6 @@ public class MarkdownParser {
         return DIFF_LINE_META;
     }
 
-
     public static String maskDiff(CharSequence text) {
         final char[] chars = new char[text.length()];
         int lineStart = 0;
@@ -300,7 +295,7 @@ public class MarkdownParser {
         return new String(chars);
     }
 
-    public static TLRPC.WebPage fromMarkdown(MessageObject messageObject) {
+    public static TLGen_WebPage fromMarkdown(MessageObject messageObject) {
         if (messageObject == null || messageObject.messageOwner == null) return null;
         final TLRPC.Document document = messageObject.getDocument();
         if (document == null) return null;
@@ -312,7 +307,7 @@ public class MarkdownParser {
         final TLRPC.TL_documentAttributeFilename attr1 = find(document.attributes, TLRPC.TL_documentAttributeFilename.class);
         if (attr1 != null) filename = attr1.file_name;
 
-        final TLRPC.TL_webPage webpage = new TLRPC.TL_webPage();
+        final TLGen_WebPage_webPage webpage = new TLGen_WebPage_webPage();
 
         webpage.url = filename == null ? "" : filename;
         webpage.display_url = filename == null ? "" : filename;
@@ -321,7 +316,7 @@ public class MarkdownParser {
             webpage.title = filename;
         }
 
-        final TL_iv.TL_page page = new TL_iv.TL_page();
+        final TLGen_Page page = new TLGen_Page_page();
         page.local = file;
         page.url = webpage.url;
         try {
@@ -1132,7 +1127,7 @@ public class MarkdownParser {
             for (Node child = bulletList.getFirstChild(); child != null; child = child.getNext()) {
                 if (child instanceof ListItem) {
                     final int checkbox = stripCheckboxPrefix(child);
-                    final TL_iv.TL_pageListItemText item = new TL_iv.TL_pageListItemText();
+                    final TLGen_PageListItem_pageListItemText item = new TLGen_PageListItem_pageListItemText();
                     if (checkbox >= 0) {
                         item.checkbox = true;
                         item.checked = checkbox == 1;
@@ -1154,7 +1149,7 @@ public class MarkdownParser {
                     final String marker = useSource && !orderedMarkers.isEmpty()
                         ? orderedMarkers.poll() : String.valueOf(n++);
                     final int checkbox = stripCheckboxPrefix(child);
-                    final TL_iv.TL_pageListOrderedItemText item = new TL_iv.TL_pageListOrderedItemText();
+                    final TLGen_PageListOrderedItem_pageListOrderedItemText item = new TLGen_PageListOrderedItem_pageListOrderedItemText();
                     if (checkbox >= 0) {
                         item.checkbox = true;
                         item.checked = checkbox == 1;
@@ -1231,8 +1226,8 @@ public class MarkdownParser {
             return b;
         }
 
-        private TL_iv.pageTableRow buildTableRow(TableRow row, boolean header) {
-            final TL_iv.pageTableRow r = new TL_iv.pageTableRow();
+        private TLGen_PageTableRow buildTableRow(TableRow row, boolean header) {
+            final TLGen_PageTableRow r = new TLGen_PageTableRow();
             for (Node cell = row.getFirstChild(); cell != null; cell = cell.getNext()) {
                 if (cell instanceof TableCell) {
                     r.cells.add(buildTableCell((TableCell) cell, header));
@@ -1241,8 +1236,8 @@ public class MarkdownParser {
             return r;
         }
 
-        private TL_iv.pageTableCell buildTableCell(TableCell cell, boolean header) {
-            final TL_iv.pageTableCell c = new TL_iv.pageTableCell();
+        private TLGen_PageTableCell buildTableCell(TableCell cell, boolean header) {
+            final TLGen_PageTableCell c = new TLGen_PageTableCell();
             c.header = header || cell.isHeader();
             final TableCell.Alignment align = cell.getAlignment();
             if (align == TableCell.Alignment.CENTER) {

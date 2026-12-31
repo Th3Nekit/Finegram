@@ -52,7 +52,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -101,9 +101,9 @@ public class GeminiResultsBottomSheet extends BottomSheet {
     private ButtonWithCounterView copyButton;
 
     private static MessageObject selectedObject;
-    private static TLRPC.Chat currentChat;
+    private static TLGen_Chat currentChat;
     private final MessageObject sourceMessage = selectedObject;
-    private final TLRPC.Chat sourceChat = currentChat;
+    private final TLGen_Chat sourceChat = currentChat;
 
     public static int GEMINI_TYPE_TRANSLATE = 1;
     public static int GEMINI_TYPE_TRANSCRIBE = 2;
@@ -282,7 +282,7 @@ public class GeminiResultsBottomSheet extends BottomSheet {
         selectedObject = messageObject;
     }
 
-    public static void setCurrentChat(TLRPC.Chat chat) {
+    public static void setCurrentChat(TLGen_Chat chat) {
         currentChat = chat;
     }
 

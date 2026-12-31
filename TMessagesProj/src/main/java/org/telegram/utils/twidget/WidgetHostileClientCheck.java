@@ -20,14 +20,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-
 final class WidgetHostileClientCheck {
     private static final String TAG = "WidgetHostile";
     private static final String HTML = "<canvas id=c width=64 height=64></canvas><p>hostile client</p>"
             + "<script>var x=document.getElementById('c').getContext('2d');x.fillStyle='#0a0';x.fillRect(0,0,64,64);</script>";
     private static final long RACE_MS = 3000, CALL_LIMIT_MS = 3000;
-
-
     private static final long DRAW_LIMIT_MS = 30_000;
 
     private final Context context;
@@ -82,7 +79,6 @@ final class WidgetHostileClientCheck {
         void run() throws Exception;
     }
 
-
     private void flood(IWidgetEngineCallback client) throws InterruptedException {
         Tally t = new Tally();
         byte[] text = new byte[200 * 1024];
@@ -106,7 +102,6 @@ final class WidgetHostileClientCheck {
                 + (t.other.get() > 0 ? " (" + t.otherText + ")" : "") + ", slowest " + t.slowest + " ms");
     }
 
-
     private void signals(IWidgetEngineCallback client) throws Exception {
         Tally t = new Tally();
         byte[] cursor = "pointer".getBytes(StandardCharsets.UTF_8);
@@ -116,7 +111,6 @@ final class WidgetHostileClientCheck {
         for (int i = 0; i < 20_000; i++) t.call(() -> client.signal(8, commit));
         long took = SystemClock.uptimeMillis() - started;
         int let = t.calls.get() - t.refused.get();
-
         boolean ok = t.other.get() == 0 && t.refused.get() > 0 && let <= 2_000 + 1_000 * (took / 1000 + 1);
         Tally large = new Tally();
         byte[] piece = new byte[256 * 1024];
@@ -137,7 +131,6 @@ final class WidgetHostileClientCheck {
                 + (t.other.get() > 0 ? " (" + t.otherText + ")" : "") + " · 1.25 MB signal " + (large.refused.get() == 1 ? "refused" : "taken")
                 + " · UI ran a task " + (ui ? waited + " ms" : "never") + " after 200,000 clock answers");
     }
-
 
     private static final class Tally {
         final AtomicInteger calls = new AtomicInteger(), refused = new AtomicInteger(), other = new AtomicInteger();
@@ -164,7 +157,6 @@ final class WidgetHostileClientCheck {
         report(name, t, expectRefused, CALL_LIMIT_MS);
     }
 
-
     private void report(String name, Tally t, boolean expectRefused, long limitMs) {
         sections++;
         boolean ok = t.other.get() == 0 && t.slowest.get() < limitMs && (!expectRefused || t.refused.get() == t.calls.get());
@@ -172,7 +164,6 @@ final class WidgetHostileClientCheck {
         line(name + " · " + (ok ? "ok" : "FAIL") + " · calls " + t.calls + ", refused " + t.refused + ", other " + t.other
                 + (t.other.get() > 0 ? " (" + t.otherText + ")" : "") + ", slowest " + t.slowest + " ms");
     }
-
 
     private void canvasBatches(IWidgetEngineCallback client) {
         int max = Integer.MAX_VALUE, min = Integer.MIN_VALUE;
@@ -205,7 +196,6 @@ final class WidgetHostileClientCheck {
         t.call(() -> client.canvasRelease(901));
     }
 
-
     private void canvasRace(IWidgetEngineCallback client) throws InterruptedException {
         Tally t = new Tally();
         long until = SystemClock.uptimeMillis() + RACE_MS;
@@ -228,7 +218,6 @@ final class WidgetHostileClientCheck {
         report("canvasRead against canvasRelease and resizes", t, false);
     }
 
-
     private void json(IWidgetEngineCallback client, byte[] list) {
         StringBuilder deep = new StringBuilder();
         for (int i = 0; i < 100_000; i++) deep.append('[');
@@ -239,9 +228,7 @@ final class WidgetHostileClientCheck {
         t.call(() -> client.selectableText(nested));
         for (int kind : new int[] {3, 4, 5, 8, 12, 18, 19}) t.call(() -> client.signal(kind, kind == 8 ? storage : nested));
         report("JSON nested 100,000 deep", t, true);
-
-
-        String[] hidden = {"#\"\n", "//\"\n", "/*\"*/", "{'a':'\"',\"b\":", "['\\'', \"\", "};
+        String[] hidden = {"#\"\n", "//\"\n", "/*\"*/", "{'a':'\"',\"b\":", "['\\'', \"\", ", "[x\",", "{a=>\"' \",b:"};
         Tally lenient = new Tally();
         for (String prefix : hidden) {
             byte[] commit = (prefix + "{\"area\":\"local\",\"values\":{\"k\":" + deep + "}}").getBytes();
@@ -250,7 +237,6 @@ final class WidgetHostileClientCheck {
             for (int kind : new int[] {3, 4, 5, 8, 12, 18, 19}) lenient.call(() -> client.signal(kind, commit));
         }
         report("JSON nested behind comments and '…' strings", lenient, true);
-
         Tally plain = new Tally();
         byte[] quoted = ("{\"s\":\"" + deep.substring(0, 1000) + "\"}").getBytes();
         plain.call(() -> client.record(list, quoted, 0, 300, 100, AndroidUtilities.density, 0, 1, 1));
@@ -260,7 +246,6 @@ final class WidgetHostileClientCheck {
             line("brackets inside a JSON string · FAIL · refused");
         }
     }
-
 
     private void recordRace(IWidgetEngineCallback client, byte[] list) throws InterruptedException {
         Tally t = new Tally();
@@ -295,7 +280,6 @@ final class WidgetHostileClientCheck {
         report("record against recordLayer and parts", t, false);
     }
 
-
     private void images(IWidgetEngineCallback client) {
         Tally t = new Tally();
         t.call(() -> client.defineImage(1, 10, 10, new byte[5]));
@@ -306,7 +290,6 @@ final class WidgetHostileClientCheck {
         report("defineImage pixels", t, false);
     }
 
-
     private void pendingLayers(IWidgetEngineCallback client) {
         DisplayList list = new DisplayList();
         list.fill(0, 0, 10, 10, 0xff00aa00);
@@ -316,10 +299,8 @@ final class WidgetHostileClientCheck {
             int i = index;
             t.call(() -> client.recordLayer(i, 1, big));
         }
-
         report("256 layers of 8 MB before a record", t, false);
     }
-
 
     private void nestedFilters(IWidgetEngineCallback client, WidgetSandboxSession session) {
         for (int depth : new int[] {16, 200, 2000, 20_000, 99_000}) {
@@ -334,7 +315,6 @@ final class WidgetHostileClientCheck {
         }
     }
 
-
     private void backdrops(IWidgetEngineCallback client, WidgetSandboxSession session) {
         for (int n : new int[] {2, 1000, 10_000}) {
             DisplayList list = new DisplayList();
@@ -346,7 +326,6 @@ final class WidgetHostileClientCheck {
             report(n + " backdrops after " + n + " fills", t, false);
         }
     }
-
 
     private void sharedText(IWidgetEngineCallback client, WidgetSandboxSession session) {
         try {
@@ -362,7 +341,6 @@ final class WidgetHostileClientCheck {
         report("one 64 KB string in 100,000 text commands", t, false, DRAW_LIMIT_MS);
     }
 
-
     private void opacityGroups(IWidgetEngineCallback client, WidgetSandboxSession session) {
         DisplayList nested = new DisplayList();
         for (int k = 0; k < 50_000; k++) nested.group(0, 0, 300, 100, .5f);
@@ -374,7 +352,6 @@ final class WidgetHostileClientCheck {
         report("opacity groups nested 50,000 deep", t, false, DRAW_LIMIT_MS);
         DisplayList beside = new DisplayList();
         for (int k = 0; k < 50_000; k++) {
-
             beside.group(0, 0, 0, 0, .5f);
             beside.fill(k % 100, 0, 1, 100, 0xff00aa00);
             beside.groupPop();
@@ -384,7 +361,6 @@ final class WidgetHostileClientCheck {
         u.call(() -> drawFrame(client, session, beside.bytes()));
         report("50,000 opacity groups over the whole frame", u, false, DRAW_LIMIT_MS);
     }
-
 
     private void filterBoxes(IWidgetEngineCallback client, WidgetSandboxSession session) {
         float side = 4096 / AndroidUtilities.density;
@@ -406,7 +382,6 @@ final class WidgetHostileClientCheck {
         report("64 filters and a backdrop of 4096 x 4096 px in a frame 16,000 px high", t, false, DRAW_LIMIT_MS);
     }
 
-
     private void compositions(IWidgetEngineCallback client, WidgetSandboxSession session) {
         DisplayList content = new DisplayList();
         content.fill(0, 0, 10, 10, 0xff00aa00);
@@ -426,7 +401,6 @@ final class WidgetHostileClientCheck {
         int[] layers = new int[3];
         Tally t = new Tally();
         t.call(() -> {
-
             client.recordLayer(0, 1, layer);
             drawFrame(client, session, list, 100, ("{\"v\":1,\"l\":[" + one + "]}").getBytes());
             layers[0] = drawFrame(client, session, list, 100, many.toString().getBytes()).layers.length;
@@ -447,7 +421,6 @@ final class WidgetHostileClientCheck {
         }
     }
 
-
     private void cpuFilter() {
         Tally t = new Tally();
         boolean[] kept = new boolean[2];
@@ -458,7 +431,6 @@ final class WidgetHostileClientCheck {
                     new float[] {0, 4}, new int[] {0, 0xff000000}, 3);
             kept[0] = bitmap.getPixel(1500, 1500) == 0xff00aa00 && bitmap.getPixel(0, 0) == 0xff00aa00;
             bitmap.recycle();
-
             Bitmap small = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
             small.eraseColor(0xff00aa00);
             WidgetClientNative.filterPixels(small, new int[4096], new float[4096], new float[4096], new float[4096], new int[4096], 1);
@@ -473,7 +445,6 @@ final class WidgetHostileClientCheck {
             line("the CPU filter on a bitmap of 9 M pixels · FAIL · " + (kept[0] ? "a small bitmap was not blurred" : "filtered"));
         }
     }
-
 
     private void canvasShadows(IWidgetEngineCallback client) {
         int[] op = {
@@ -498,7 +469,6 @@ final class WidgetHostileClientCheck {
     private static int f(float value) {
         return Float.floatToRawIntBits(value);
     }
-
 
     private void canvasBudget(IWidgetEngineCallback client) throws InterruptedException {
         Tally t = new Tally();
@@ -542,11 +512,9 @@ final class WidgetHostileClientCheck {
 
     private static final byte[] EMPTY_COMPOSITION = "{\"v\":1,\"l\":[]}".getBytes();
 
-
     private void drawFrame(IWidgetEngineCallback client, WidgetSandboxSession session, byte[] list) throws Exception {
         drawFrame(client, session, list, 100, EMPTY_COMPOSITION);
     }
-
 
     private WidgetSandboxSession.Frame drawFrame(IWidgetEngineCallback client, WidgetSandboxSession session, byte[] list,
             int height, byte[] composition) throws Exception {
@@ -587,7 +555,6 @@ final class WidgetHostileClientCheck {
         @SuppressWarnings("unchecked") T value = (T) result[0];
         return value;
     }
-
 
     private static final class DisplayList {
         private int[] words = new int[1024];
@@ -636,7 +603,6 @@ final class WidgetHostileClientCheck {
             put(16);
         }
 
-
         void text(float x, float y, int font, int string) {
             command(4, x, y - 14, 300, 20);
             put(0xff000000);
@@ -645,7 +611,6 @@ final class WidgetHostileClientCheck {
             put(y);
             put(string);
         }
-
 
         void group(float x, float y, float w, float h, float opacity) {
             if (w > 0) {
@@ -673,7 +638,6 @@ final class WidgetHostileClientCheck {
         byte[] bytes() {
             return bytes(-1);
         }
-
 
         byte[] bytes(int padding) {
             int table = size;

@@ -4,6 +4,7 @@ package org.telegram.ui.Components;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.TextureView;
@@ -17,9 +18,9 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 
+import java.util.ArrayList;
 
 public abstract class InstantCameraViewBase extends FrameLayout {
-
 
     public interface Delegate {
 
@@ -36,8 +37,34 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         default boolean isInScheduleMode() {
             return false;
         }
-    }
 
+        default boolean getRecordControlsAnchor(int[] outCenterInWindow) {
+            return false;
+        }
+
+        default boolean isRecordLocked() {
+            return false;
+        }
+
+        default float getRecordButtonSlide() {
+            return 0f;
+        }
+
+        default boolean getRecordTrashAnchor(int[] outCenterInWindow) {
+            return false;
+        }
+
+        default void setRecordPlaceholderFrame(Bitmap frame) {
+        }
+
+        default void setRecordPlaceholderKeyframes(ArrayList<Bitmap> keyframes) {
+            for (Bitmap bitmap : keyframes) bitmap.recycle();
+        }
+
+        default boolean dustRecordCircle(Bitmap picture, RectF circle, Runnable onDone) {
+            return false;
+        }
+    }
 
     public interface AnimationCallback {
         void onAnimation(boolean open, boolean fromPaused);
@@ -61,13 +88,15 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         super(context);
     }
 
-
     public static InstantCameraViewBase create(
             Context context,
             Delegate delegate,
             Theme.ResourcesProvider resourcesProvider,
             boolean isNewDesign
     ) {
+        if (!com.th3nekit.finegram.core.configs.FinegramCameraConfig.INSTANCE.getRoundTelegramCamera()) {
+            return new com.th3nekit.finegram.camera.round.FGInstantCameraView(context, delegate, resourcesProvider, isNewDesign);
+        }
         return new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign);
     }
 
@@ -85,7 +114,6 @@ public abstract class InstantCameraViewBase extends FrameLayout {
     public View getEvControlView() {
         return null;
     }
-
 
     public final void setAnimationCallback(AnimationCallback animationCallback) {
         this.animationCallback = animationCallback;
@@ -172,7 +200,6 @@ public abstract class InstantCameraViewBase extends FrameLayout {
     public abstract void onPanTranslationUpdate(float translationY);
 
     public abstract static class InstantViewCameraContainer extends FrameLayout {
-
         public InstantViewCameraContainer(Context context) {
             super(context);
         }

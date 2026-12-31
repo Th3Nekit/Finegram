@@ -44,7 +44,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -77,7 +77,7 @@ public class FGDrawerView extends LinearLayout {
 
         void onAddAccount();
 
-        void onBotClick(TLRPC.TL_attachMenuBot bot);
+        void onBotClick(TLGen_AttachMenuBot bot);
     }
 
     private final Theme.ResourcesProvider resourcesProvider;
@@ -268,7 +268,7 @@ public class FGDrawerView extends LinearLayout {
     public void refresh() {
         final boolean withPhone = FinegramAppearanceConfig.INSTANCE.getSideDrawerPhone();
         final int account = UserConfig.selectedAccount;
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
         if (user != null) {
             final AvatarDrawable avatarDrawable = new AvatarDrawable(user);
             avatarView.setForUserOrChat(user, avatarDrawable);
@@ -320,10 +320,10 @@ public class FGDrawerView extends LinearLayout {
             appear(view, row++);
         }
 
-        final List<TLRPC.TL_attachMenuBot> bots = sideMenuBots(account);
+        final List<TLGen_AttachMenuBot> bots = sideMenuBots(account);
         if (!bots.isEmpty()) {
             addDivider();
-            for (TLRPC.TL_attachMenuBot bot : bots) {
+            for (TLGen_AttachMenuBot bot : bots) {
                 final RowView view = addRow(R.drawable.msg_bot, bot.short_name);
                 view.setOnClickListener(v -> {
                     if (listener != null) {
@@ -384,11 +384,11 @@ public class FGDrawerView extends LinearLayout {
         }
     }
 
-    private static List<TLRPC.TL_attachMenuBot> sideMenuBots(int account) {
-        final ArrayList<TLRPC.TL_attachMenuBot> out = new ArrayList<>();
-        final TLRPC.TL_attachMenuBots bots = MediaDataController.getInstance(account).getAttachMenuBots();
+    private static List<TLGen_AttachMenuBot> sideMenuBots(int account) {
+        final ArrayList<TLGen_AttachMenuBot> out = new ArrayList<>();
+        final TLGen_AttachMenuBots_attachMenuBots bots = MediaDataController.getInstance(account).getAttachMenuBots();
         if (bots != null && bots.bots != null) {
-            for (TLRPC.TL_attachMenuBot bot : bots.bots) {
+            for (TLGen_AttachMenuBot bot : bots.bots) {
                 if (bot.show_in_side_menu) {
                     out.add(bot);
                 }
@@ -407,7 +407,7 @@ public class FGDrawerView extends LinearLayout {
         }
         accounts.sort((a1, a2) -> Long.compare(UserConfig.getInstance(a1).loginTime, UserConfig.getInstance(a2).loginTime));
         for (int acc : accounts) {
-            final TLRPC.User user = UserConfig.getInstance(acc).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(acc).getCurrentUser();
             if (user == null) {
                 continue;
             }
@@ -675,7 +675,7 @@ public class FGDrawerView extends LinearLayout {
             updateColors();
         }
 
-        void bindAccount(TLRPC.User user, int unread) {
+        void bindAccount(TLGen_User user, int unread) {
             icon.setVisibility(GONE);
             avatar.setVisibility(VISIBLE);
             avatar.setForUserOrChat(user, new AvatarDrawable(user));

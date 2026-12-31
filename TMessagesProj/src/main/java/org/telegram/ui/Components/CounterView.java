@@ -40,12 +40,10 @@ public class CounterView extends View {
         counterDrawable.setSize(getMeasuredHeight(), getMeasuredWidth());
     }
 
-
     @Override
     protected void onDraw(Canvas canvas) {
         counterDrawable.draw(canvas);
     }
-
 
     public void setColors(int textKey, int circleKey) {
         counterDrawable.textColorKey = textKey;
@@ -81,7 +79,6 @@ public class CounterView extends View {
         public Paint circlePaint;
         public TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         public RectF rectF = new RectF();
-        public boolean addServiceGradient;
 
         int currentCount;
         CharSequence currentText;
@@ -141,11 +138,11 @@ public class CounterView extends View {
                 int count = currentCount;
                 currentCount = -1;
                 setCount(count, animationType == ANIMATION_TYPE_IN);
+                currentCount = count;
                 lastH = h;
             }
             width = w;
         }
-
 
         private void drawInternal(Canvas canvas) {
             if (currentCount <= 0 && TextUtils.isEmpty(currentText)) {
@@ -153,7 +150,6 @@ public class CounterView extends View {
             }
             float bgHeight = customHeight > 0 ? customHeight : AndroidUtilities.dp(radius * 2);
             float countTop = (lastH - bgHeight) / 2f;
-
             updateX(countWidth);
 
             float defaultBgWidth = countWidth + AndroidUtilities.dp(radius - 0.5f);
@@ -167,7 +163,6 @@ public class CounterView extends View {
             }
 
             rectF.set(bgLeft, countTop, bgLeft + bgWidth, countTop + bgHeight);
-
             if (circlePaint != null && drawBackground) {
                 boolean needRestore = false;
                 if (circleScale != 1f) {
@@ -176,11 +171,7 @@ public class CounterView extends View {
                     needRestore = true;
                 }
                 float rx = bgHeight / 2f;
-                canvas.drawRoundRect(rectF, rx, rx, circlePaint);
-                if (addServiceGradient && Theme.hasGradientService()) {
-                    canvas.drawRoundRect(rectF, rx, rx, Theme.chat_actionBackgroundGradientDarkenPaint);
-                }
-                if (needRestore) {
+                canvas.drawRoundRect(rectF, rx, rx, circlePaint);                if (needRestore) {
                     canvas.restore();
                 }
             }
@@ -269,7 +260,7 @@ public class CounterView extends View {
                         countAnimator.setDuration(380);
                         countAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                     } else {
-                        countAnimator.setDuration(220);
+                    countAnimator.setDuration(220);
                         countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                     }
                 } else if (count == 0) {
@@ -279,7 +270,7 @@ public class CounterView extends View {
                         countAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                     } else {
                         countAnimator.setDuration(220);
-                        countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                    countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                     }
                 } else {
                     animationType = ANIMATION_TYPE_REPLACE;
@@ -410,11 +401,7 @@ public class CounterView extends View {
                     }
                     if (drawBackground && circlePaint != null) {
                         float rx = bgHeight / 2f;
-                        canvas.drawRoundRect(rectF, rx, rx, circlePaint);
-                        if (addServiceGradient && Theme.hasGradientService()) {
-                            canvas.drawRoundRect(rectF, rx, rx, Theme.chat_actionBackgroundGradientDarkenPaint);
-                        }
-                    }
+                        canvas.drawRoundRect(rectF, rx, rx, circlePaint);                    }
                     if (needRestore) {
                         canvas.restore();
                     }
@@ -422,7 +409,6 @@ public class CounterView extends View {
 
                     boolean increment = reverseAnimation != countAnimationIncrement;
                     float textY = rectF.centerY() - (countLayout != null ? countLayout.getHeight() / 2f : AndroidUtilities.dp(6));
-
                     if (countAnimationInLayout != null) {
                         canvas.save();
                         canvas.translate(countLeft, textY + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
@@ -465,8 +451,7 @@ public class CounterView extends View {
             float defaultBgWidth = countWidth + AndroidUtilities.dp(11);
             float bgWidth = customWidth > 0 ? customWidth : defaultBgWidth;
             float countTop = (lastH - bgHeight) / 2f;
-
-            updateX(countWidth);
+                    updateX(countWidth);
 
             float bgLeft = customWidth > 0 ? (x + (defaultBgWidth - customWidth) / 2f) : x;
             rectF.set(bgLeft, countTop, bgLeft + bgWidth, countTop + bgHeight);
@@ -571,4 +556,5 @@ public class CounterView extends View {
     public void setBackgroundSize(float widthDp, float heightDp) {
         counterDrawable.setBackgroundSize(widthDp, heightDp);
     }
+
 }

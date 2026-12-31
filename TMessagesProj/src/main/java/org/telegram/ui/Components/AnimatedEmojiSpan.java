@@ -32,8 +32,6 @@ import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
-import org.telegram.messenger.ImageReceiver;
-import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
@@ -380,7 +378,7 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
         long time = System.currentTimeMillis();
         SpansChunk chunk = stack.groupedByLayout.get(layout);
         if (chunk != null) {
-            chunk.draw(canvas, spoilers, time, boundTop, boundBottom, drawingYOffset, alpha, colorFilter);
+                chunk.draw(canvas, spoilers, time, boundTop, boundBottom, drawingYOffset, alpha, colorFilter);
         }
 
         if (needRestore) {
@@ -418,8 +416,6 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
         public boolean insideSpoiler;
         private int rawIndex;
 
-        private ImageReceiver.BackgroundThreadDrawHolder[] backgroundDrawHolder = new ImageReceiver.BackgroundThreadDrawHolder[DrawingInBackgroundThreadDrawable.THREAD_COUNT];
-
         public AnimatedEmojiHolder(View view, boolean invalidateInParent) {
             this.view = new WeakReference<>(view);
             this.invalidateInParent = invalidateInParent;
@@ -442,32 +438,6 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
         private void releaseDrawable() {
             if (drawable != null) {
                 drawable.removeView(this);
-            }
-        }
-
-        public void prepareForBackgroundDraw(long updateTime, int threadIndex) {
-            if (drawable == null) {
-                return;
-            }
-            ImageReceiver imageReceiver = drawable.getImageReceiver();
-            drawable.update(updateTime);
-            drawable.setBounds(drawableBounds);
-            if (imageReceiver != null) {
-                if (span != null && span.document == null && drawable.getDocument() != null) {
-                    span.document = drawable.getDocument();
-                }
-                imageReceiver.setAlpha(alpha);
-                imageReceiver.setImageCoords(drawableBounds);
-                backgroundDrawHolder[threadIndex] = imageReceiver.setDrawInBackgroundThread(backgroundDrawHolder[threadIndex], threadIndex);
-                backgroundDrawHolder[threadIndex].overrideAlpha = alpha;
-                backgroundDrawHolder[threadIndex].setBounds(drawableBounds);
-                backgroundDrawHolder[threadIndex].time = updateTime;
-            }
-        }
-
-        public void releaseDrawInBackground(int threadIndex) {
-            if (backgroundDrawHolder[threadIndex] != null) {
-                backgroundDrawHolder[threadIndex].release();
             }
         }
 
@@ -795,7 +765,7 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
     public static class EmojiGroupedSpans {
         public ArrayList<AnimatedEmojiHolder> holders = new ArrayList<>();
         HashMap<Layout, SpansChunk> groupedByLayout = new HashMap<>();
-        ArrayList<SpansChunk> backgroundDrawingArray = new ArrayList<>();
+        ArrayList<SpansChunk> chunks = new ArrayList<>();
         private int rawIndex;
 
         public boolean isEmpty() {
@@ -806,9 +776,9 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
             holders.add(holder);
             SpansChunk chunkByLayout = groupedByLayout.get(layout);
             if (chunkByLayout == null) {
-                chunkByLayout = new SpansChunk(holder.view, layout, false);
+                chunkByLayout = new SpansChunk(layout);
                 groupedByLayout.put(layout, chunkByLayout);
-                backgroundDrawingArray.add(chunkByLayout);
+                chunks.add(chunkByLayout);
             }
             chunkByLayout.add(holder);
             if (holder.drawable != null) {
@@ -827,7 +797,7 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
                 chunkByLayout.remove(holder);
                 if (chunkByLayout.holders.isEmpty()) {
                     groupedByLayout.remove(layout);
-                    backgroundDrawingArray.remove(chunkByLayout);
+                    chunks.remove(chunkByLayout);
                 }
             }
             holder.releaseDrawable();
@@ -840,7 +810,7 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
                 chunkByLayout.remove(holder);
                 if (chunkByLayout.holders.isEmpty()) {
                     groupedByLayout.remove(holder.layout);
-                    backgroundDrawingArray.remove(chunkByLayout);
+                    chunks.remove(chunkByLayout);
                 }
             } else {
                 throw new RuntimeException("!!!");
@@ -893,111 +863,24 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
     private static class SpansChunk {
 
         Layout layout;
-        final WeakReference<View> view;
         ArrayList<AnimatedEmojiHolder> holders = new ArrayList<>();
-        DrawingInBackgroundThreadDrawable backgroundThreadDrawable;
-        private final boolean allowBackgroundRendering;
 
-        public SpansChunk(WeakReference<View> view, Layout layout, boolean allowBackgroundRendering) {
+        public SpansChunk(Layout layout) {
             this.layout = layout;
-            this.view = view;
-            this.allowBackgroundRendering = allowBackgroundRendering;
         }
 
         public void add(AnimatedEmojiHolder holder) {
             holders.add(holder);
             holder.spansChunk = this;
-            checkBackgroundRendering();
         }
 
         public void remove(AnimatedEmojiHolder holder) {
             holders.remove(holder);
             holder.spansChunk = null;
-            checkBackgroundRendering();
-        }
-
-        private void checkBackgroundRendering() {
-            final boolean fitsBackground = layout == null || layout.getHeight() <= Math.max(AndroidUtilities.displaySize.y, AndroidUtilities.dp(640));
-            if (allowBackgroundRendering && fitsBackground && holders.size() >= 10 && backgroundThreadDrawable == null && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_KEYBOARD)) {
-                backgroundThreadDrawable = new DrawingInBackgroundThreadDrawable() {
-
-                    private final ArrayList<AnimatedEmojiHolder> backgroundHolders = new ArrayList<>();
-
-                    @Override
-                    public void drawInBackground(Canvas canvas) {
-                        for (int i = 0; i < backgroundHolders.size(); i++) {
-                            AnimatedEmojiHolder holder = backgroundHolders.get(i);
-                            if (holder != null && holder.drawable != null && holder.backgroundDrawHolder[threadIndex] != null) {
-                                holder.drawable.draw(canvas, holder.backgroundDrawHolder[threadIndex], true);
-                            }
-                        }
-                    }
-
-                    @Override
-                    public void drawInUiThread(Canvas canvas, float alpha) {
-                        long time = System.currentTimeMillis();
-                        for (int i = 0; i < holders.size(); ++i) {
-                            AnimatedEmojiHolder holder = holders.get(i);
-                            if (!holder.span.spanDrawn || holder.skipDraw) {
-                                continue;
-                            }
-                            holder.draw(canvas, time, 0, 0, alpha, null);
-                        }
-                    }
-
-                    @Override
-                    public void prepareDraw(long time) {
-                        backgroundHolders.clear();
-                        backgroundHolders.addAll(holders);
-                        for (int i = 0; i < backgroundHolders.size(); i++) {
-                            AnimatedEmojiHolder holder = backgroundHolders.get(i);
-                            if (!holder.span.spanDrawn || holder.skipDraw) {
-                                backgroundHolders.remove(i--);
-                                continue;
-                            }
-                            holder.prepareForBackgroundDraw(time, threadIndex);
-                        }
-                    }
-
-                    @Override
-                    public void onFrameReady() {
-                        for (int i = 0; i < backgroundHolders.size(); i++) {
-                            if (backgroundHolders.get(i) != null) {
-                                backgroundHolders.get(i).releaseDrawInBackground(threadIndex);
-                            }
-                        }
-                        backgroundHolders.clear();
-                        invalidate();
-                    }
-
-                    @Override
-                    public void onPaused() {
-                        super.onPaused();
-                    }
-
-                    @Override
-                    public void onResume() {
-                        invalidate();
-                    }
-
-                    private void invalidate() {
-                        final View view = SpansChunk.this.view.get();
-                        if (view != null && view.getParent() != null) {
-                            ((View) view.getParent()).invalidate();
-                        }
-                    }
-                };
-                backgroundThreadDrawable.padding = AndroidUtilities.dp(3);
-                backgroundThreadDrawable.onAttachToWindow();
-            } else if ((holders.size() < 10 || !fitsBackground) && backgroundThreadDrawable != null) {
-                backgroundThreadDrawable.onDetachFromWindow();
-                backgroundThreadDrawable = null;
-            }
         }
 
         public void release() {
             holders.clear();
-            checkBackgroundRendering();
         }
 
         public void draw(Canvas canvas, List<SpoilerEffect> spoilers, long time, float boundTop, float boundBottom, float drawingYOffset, float alpha, ColorFilter colorFilter) {
@@ -1032,15 +915,9 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
                 if (spoilers != null && !spoilers.isEmpty() && holder.insideSpoiler) {
                     spoilerAlpha = Math.max(0, spoilers.get(0).getRippleProgress());
                 }
-
                 holder.alpha = spoilerAlpha;
 
-                if (backgroundThreadDrawable == null) {
-                    holder.draw(canvas, time, boundTop, boundBottom, alpha, colorFilter);
-                }
-            }
-            if (backgroundThreadDrawable != null) {
-                backgroundThreadDrawable.draw(canvas, time, layout.getWidth(), layout.getHeight() + AndroidUtilities.dp(2), alpha);
+                holder.draw(canvas, time, boundTop, boundBottom, alpha, colorFilter);
             }
         }
     }
@@ -1105,7 +982,6 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
                 newSpan.scale = oldSpan.scale * scale;
                 newText.setSpan(newSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else {
-
             }
         }
         return newText;

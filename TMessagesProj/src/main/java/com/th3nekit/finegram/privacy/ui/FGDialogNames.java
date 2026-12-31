@@ -9,7 +9,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,10 +22,10 @@ final class FGDialogNames {
         final MessagesController controller = MessagesController.getInstance(account);
         String name = null;
         if (dialogId > 0) {
-            final TLRPC.User user = controller.getUser(dialogId);
+            final TLGen_User user = controller.getUser(dialogId);
             if (user != null) name = UserObject.getUserName(user);
         } else {
-            final TLRPC.Chat chat = controller.getChat(-dialogId);
+            final TLGen_Chat chat = controller.getChat(-dialogId);
             if (chat != null) name = chat.title;
         }
         return TextUtils.isEmpty(name) ? String.valueOf(dialogId) : name;
@@ -44,14 +44,14 @@ final class FGDialogNames {
         if (missing.isEmpty()) return;
         final MessagesStorage storage = MessagesStorage.getInstance(account);
         storage.getStorageQueue().postRunnable(() -> {
-            final ArrayList<TLRPC.User> users = new ArrayList<>();
-            final ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            final ArrayList<TLGen_User> users = new ArrayList<>();
+            final ArrayList<TLGen_Chat> chats = new ArrayList<>();
             for (long dialogId : missing) {
                 if (dialogId > 0) {
-                    final TLRPC.User user = storage.getUser(dialogId);
+                    final TLGen_User user = storage.getUser(dialogId);
                     if (user != null) users.add(user);
                 } else {
-                    final TLRPC.Chat chat = storage.getChat(-dialogId);
+                    final TLGen_Chat chat = storage.getChat(-dialogId);
                     if (chat != null) chats.add(chat);
                 }
             }

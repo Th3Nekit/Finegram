@@ -28,9 +28,6 @@ public final class MtprotoHandshake {
     public static final int IV_LEN = 16;
     public static final int PROTO_TAG_POS = 56;
     public static final int DC_IDX_POS = 60;
-    public static final int KIND_POS = 62;
-    private static final int KIND_MAGIC = 0x46;
-    public static final int KIND_UNKNOWN = 0;
     public static final int KIND_UPLOAD = 0x55;
     public static final int KIND_DOWNLOAD = 0x44;
     public static final int KIND_GENERIC = 0x47;
@@ -67,6 +64,10 @@ public final class MtprotoHandshake {
         public final byte[] decPrekeyIv;
         public final int kind;
 
+        HandshakeResult withKind(int value) {
+            return new HandshakeResult(dcId, isMedia, protoInt, protoTag, decPrekeyIv, value);
+        }
+
         public HandshakeResult(int dcId, boolean isMedia, int protoInt, byte[] protoTag, byte[] decPrekeyIv, int kind) {
             this.dcId = dcId;
             this.isMedia = isMedia;
@@ -75,6 +76,12 @@ public final class MtprotoHandshake {
             this.decPrekeyIv = decPrekeyIv;
             this.kind = kind;
         }
+    }
+
+    public static byte[] secretForKind(byte[] secret, int kind) {
+        byte[] result = secret.clone();
+        result[result.length - 1] ^= (byte) kind;
+        return result;
     }
 
     public static HandshakeResult tryHandshake(byte[] handshake, byte[] secret) {
@@ -115,15 +122,7 @@ public final class MtprotoHandshake {
 
             int protoInt = ByteBuffer.wrap(protoTag).order(ByteOrder.LITTLE_ENDIAN).getInt();
 
-            int kind = KIND_UNKNOWN;
-            if ((decrypted[KIND_POS] & 0xFF) == KIND_MAGIC) {
-                int value = decrypted[KIND_POS + 1] & 0xFF;
-                if (value == KIND_UPLOAD || value == KIND_DOWNLOAD || value == KIND_GENERIC) {
-                    kind = value;
-                }
-            }
-
-            return new HandshakeResult(dcId, dcIdx < 0, protoInt, protoTag, decPrekeyIv, kind);
+            return new HandshakeResult(dcId, dcIdx < 0, protoInt, protoTag, decPrekeyIv, KIND_GENERIC);
         } catch (Exception e) {
             FileLog.e(e);
             return null;

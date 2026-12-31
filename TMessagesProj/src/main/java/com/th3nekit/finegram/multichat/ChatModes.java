@@ -2,7 +2,7 @@
 
 package com.th3nekit.finegram.multichat;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.AndroidUtilities;
 import android.app.Activity;
 import android.content.Intent;
@@ -266,7 +266,7 @@ public final class ChatModes {
             if (!presenter.presentFragment(picker, presenter != source.get())) cancel();
         }
 
-        void loadProfile(BaseFragment presenter, TLRPC.User user) {
+        void loadProfile(BaseFragment presenter, TLGen_User user) {
             boolean[] shown = {false};
             Runnable show = () -> {
                 if (shown[0]) return;
@@ -284,7 +284,7 @@ public final class ChatModes {
             FloatingChatData.Target target = new FloatingChatData.Target(account, owner, firstDialog, firstTopic);
             if (!profileRequested && android.os.Build.VERSION.SDK_INT >= 26 && firstDialog > 0 && !target.valid()
                     && target.unavailableReason() == R.string.FG_Floating_DataUnavailable) {
-                TLRPC.User user = MessagesController.getInstance(account).getUser(firstDialog);
+                TLGen_User user = MessagesController.getInstance(account).getUser(firstDialog);
                 if (user != null) {
                     profileRequested = true;
                     loadProfile(presenter, user);

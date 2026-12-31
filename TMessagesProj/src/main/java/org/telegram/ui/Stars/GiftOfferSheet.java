@@ -50,9 +50,8 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_payments;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.AccountFrozenAlert;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -84,7 +83,6 @@ import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.TON.TONIntroActivity;
 
 import java.util.ArrayList;
-
 
 public class GiftOfferSheet extends BottomSheet {
 
@@ -145,9 +143,9 @@ public class GiftOfferSheet extends BottomSheet {
         boolean allowTON = StarsController.getTonInstance(currentAccount).canUseTon();
 
         if (dialogId > 0) {
-            final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
+            final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(dialogId);
             if (userFull == null) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 if (user != null) {
                     MessagesController.getInstance(currentAccount).loadFullUser(user, 0, false);
                 }
@@ -187,7 +185,6 @@ public class GiftOfferSheet extends BottomSheet {
 
         starsCountEditField = new EditTextBoldCursor(context);
 
-
         if (allowTON) {
             currencyTabsView = new HorizontalRoundTabsLayout(context, resourcesProvider);
             ArrayList<CharSequence> tabs = new ArrayList<>();
@@ -205,7 +202,6 @@ public class GiftOfferSheet extends BottomSheet {
         } else {
             currencyTabsView = null;
         }
-
 
         final LinearLayout amountCard = OnchainOfferSheet.card(context, resourcesProvider);
         layout.addView(amountCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 0, 12, 0));
@@ -251,7 +247,6 @@ public class GiftOfferSheet extends BottomSheet {
         starsCountEditHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         layout.addView(starsCountEditHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 9, 24, 0));
 
-
         final LinearLayout durationCard = OnchainOfferSheet.card(context, resourcesProvider);
         durationCard.setOrientation(LinearLayout.HORIZONTAL);
         durationCard.setGravity(Gravity.CENTER_VERTICAL);
@@ -275,7 +270,6 @@ public class GiftOfferSheet extends BottomSheet {
         publishingTimeHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         ThemeBind.textColor(publishingTimeHint, Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
         layout.addView(publishingTimeHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 9, 24, 0));
-
 
         buttonView = new ButtonWithCounterView(context, resourcesProvider).setRound();
         buttonView.setOnClickListener(v -> {
@@ -304,7 +298,6 @@ public class GiftOfferSheet extends BottomSheet {
         layout.addView(buttonView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 12, 22, 12, 12));
 
         setCustomView(layout);
-
 
         balanceCloud = new BalanceCloud(context, currentAccount, resourcesProvider);
         ScaleStateListAnimator.apply(balanceCloud);
@@ -372,7 +365,6 @@ public class GiftOfferSheet extends BottomSheet {
             options.addChecked(d == selectedDuration, formatPluralString("GiftOfferHours", d / 3600), () -> setSelectedDuration(d, true));
         }
         options.setGravity(Gravity.RIGHT);
-
         showSimpleMenu(anchor, options, true);
     }
 
@@ -522,7 +514,6 @@ public class GiftOfferSheet extends BottomSheet {
             starsCountEditHint.setText(replaceTags(formatString(key, giftName)));
         }
 
-
         final boolean error = (inputAmountError & (~ERROR_FLAG_AMOUNT_NOT_ENOUGH)) != 0;
         ThemeBind.textColor(starsCountEditHint, error ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
         ThemeBind.textColor(starsCountEditField, error ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
@@ -549,11 +540,8 @@ public class GiftOfferSheet extends BottomSheet {
         }, 50);
     }
 
-
     private void openConfirmAlert() {
         final String amountFmt = inputAmount.asFormatString();
-
-
         final boolean isTon = inputAmount.currency == AmountUtils.Currency.TON;
 
         final LinearLayout topView = new LinearLayout(getContext());
@@ -625,11 +613,10 @@ public class GiftOfferSheet extends BottomSheet {
                     }
                 }
 
-
                 final Browser.Progress progress = di.makeButtonLoading(AlertDialog.BUTTON_POSITIVE);
                 progress.init();
 
-                TL_payments.TL_sendStarGiftOffer req = new TL_payments.TL_sendStarGiftOffer();
+                TLMethod_payments_sendStarGiftOffer req = new TLMethod_payments_sendStarGiftOffer();
                 req.price = inputAmount.toTl();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.duration = selectedDuration;
@@ -672,7 +659,7 @@ public class GiftOfferSheet extends BottomSheet {
             .show();
     }
 
-    public static void openOfferAcceptAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, long dialogId, int msgId, TLRPC.TL_messageActionStarGiftPurchaseOffer offer) {
+    public static void openOfferAcceptAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, long dialogId, int msgId, TLGen_MessageAction_messageActionStarGiftPurchaseOffer offer) {
         final AmountUtils.Amount amount = AmountUtils.Amount.ofSafe(offer.price);
         final AmountUtils.Amount amountWithFee = getAmountMinusFee(currentAccount, amount);
 
@@ -685,7 +672,6 @@ public class GiftOfferSheet extends BottomSheet {
         } else {
             obj = MessagesController.getInstance(currentAccount).getChat(-dialogId);
         }
-
 
         final String amountFmt = amount.asFormatString();
         final String amountMinusFeeFmt = amountWithFee.asFormatString();
@@ -711,10 +697,9 @@ public class GiftOfferSheet extends BottomSheet {
         final TableView tableView = new TableView(context, resourcesProvider);
         tableLayout.addView(tableView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
-
-        addAttributeRow(tableView, findAttribute(gift.attributes, TL_stars.starGiftAttributeModel.class));
-        addAttributeRow(tableView, findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class));
-        addAttributeRow(tableView, findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class));
+        addAttributeRow(tableView, findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class));
+        addAttributeRow(tableView, findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class));
+        addAttributeRow(tableView, findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class));
 
         topView.addView(tableLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 23, 16, 23, 4));
 
@@ -743,14 +728,13 @@ public class GiftOfferSheet extends BottomSheet {
             topView.addView(hintView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 40, 12, 40, 9));
         }
 
-
         new AlertDialog.Builder(context, resourcesProvider)
                 .setView(topView)
                 .setPositiveButton(replaceStars(isTon, formatString(R.string.GiftOfferSellFor, amountMinusFeeFmt)), (di, w) -> {
                     final Browser.Progress progress = di.makeButtonLoading(AlertDialog.BUTTON_POSITIVE);
                     progress.init();
 
-                    TL_payments.TL_resolveStarGiftOffer req = new TL_payments.TL_resolveStarGiftOffer();
+                    TLMethod_payments_resolveStarGiftOffer req = new TLMethod_payments_resolveStarGiftOffer();
                     req.offer_msg_id = msgId;
 
                     ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, (res, err) -> {

@@ -46,7 +46,7 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
@@ -412,7 +412,7 @@ public class QRCodeSheet extends BottomSheetWithRecyclerListView {
 
             byte[] decodedToken = Base64.decode(token, Base64.URL_SAFE);
 
-            TLRPC.TL_auth_acceptLoginToken request = new TLRPC.TL_auth_acceptLoginToken();
+            TLMethod_auth_acceptLoginToken request = new TLMethod_auth_acceptLoginToken();
             request.token = decodedToken;
 
             ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {

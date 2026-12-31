@@ -15,6 +15,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserObject;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.TranscribeButton;
@@ -45,9 +46,9 @@ class ChatMessageAudio {
         );
         int maxWidth;
         if (AndroidUtilities.isTablet()) {
-            cell.backgroundWidth = maxWidth = Math.min(AndroidUtilities.getMinTabletSide() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : 0)), dp(270));
+            cell.backgroundWidth = maxWidth = Math.min(AndroidUtilities.getMinTabletSide() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : cell.getCompactAvatarColumnDp())), dp(270));
         } else {
-            cell.backgroundWidth = maxWidth = Math.min(cell.getParentWidth() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : 0)), dp(270));
+            cell.backgroundWidth = maxWidth = Math.min(cell.getParentWidth() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : cell.getCompactAvatarColumnDp())), dp(270));
         }
         cell.createDocumentLayout(cell.backgroundWidth, messageObject);
 
@@ -90,10 +91,10 @@ class ChatMessageAudio {
         cell.drawName = cell.isSavedChat && !messageObject.isOutOwner() && (messageObject.getSavedDialogId() < 0 || messageObject.getSavedDialogId() == UserObject.ANONYMOUS) || (messageObject.isFromGroup() && messageObject.isSupergroup() || messageObject.isImportedForward() && messageObject.messageOwner.fwd_from.from_id == null) && (cell.currentPosition == null || (cell.currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0);
         int maxWidth;
         if (AndroidUtilities.isTablet()) {
-            maxWidth = AndroidUtilities.getMinTabletSide() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : 0));
+            maxWidth = AndroidUtilities.getMinTabletSide() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : cell.getCompactAvatarColumnDp()));
             cell.backgroundWidth = Math.min(dp(270), maxWidth);
         } else {
-            maxWidth = cell.getParentWidth() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : 0));
+            maxWidth = cell.getParentWidth() - dp(50 + (cell.isSideMenued ? ChatActivity.SIDE_MENU_WIDTH : drawAvatar ? 52 : cell.getCompactAvatarColumnDp()));
             cell.backgroundWidth = Math.min(dp(270), maxWidth);
         }
         if (cell.currentPosition != null) {
@@ -161,6 +162,11 @@ class ChatMessageAudio {
                 cell.seekBarX += dp(48);
                 cell.buttonX += dp(48);
                 cell.timeAudioX += dp(48);
+            } else {
+                final int column = cell.getCompactAvatarColumnWidth();
+                cell.seekBarX += column;
+                cell.buttonX += column;
+                cell.timeAudioX += column;
             }
         }
         if (cell.hasLinkPreview) {
@@ -282,29 +288,23 @@ class ChatMessageAudio {
 
     void drawTranscribeButton(Canvas canvas, float transcribeAlpha, float playingRoundAlpha, int seekBarX) {
         canvas.save();
-        int backgroundWidth = cell.getCurrentBackgroundRight() - cell.getCurrentBackgroundLeft() + dp(cell.pinnedBottom ? 6 : 0);
+        int backgroundWidth = Math.min(cell.getVoiceRowBackgroundWidth(seekBarX), cell.getCurrentBackgroundRight() - cell.getCurrentBackgroundLeft() + dp(cell.pinnedBottom ? 6 : 0));
         int seekBarWidth = backgroundWidth - dp(92 + (cell.hasLinkPreview ? 10 : 0) + 36);
         if (cell.transcribeButton == null) {
             cell.transcribeButton = new TranscribeButton(cell, cell.seekBarWaveform) {
                 @Override
                 public void drawGradientBackground(Canvas canvas, Rect bounds, float alpha) {
+                    cell.setServicePosition();
                     Paint paint;
                     if (cell.currentMessageObject.shouldDrawWithoutBackground()) {
-                        paint = cell.getThemedPaint(Theme.key_paint_chatActionBackground);
+                        paint = cell.getServicePaint(ServiceType.ACTION, 1f);
                     } else {
                         paint = cell.getThemedPaint(Theme.key_paint_chatTimeBackground);
                     }
                     int oldAlpha = paint.getAlpha();
                     paint.setAlpha((int) (oldAlpha * alpha));
 
-                    cell.applyServiceShaderMatrix();
                     canvas.drawRect(bounds, paint);
-                    if (paint == cell.getThemedPaint(Theme.key_paint_chatActionBackground) && cell.hasGradientService()) {
-                        int oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha2 * alpha));
-                        canvas.drawRect(bounds, Theme.chat_actionBackgroundGradientDarkenPaint);
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha2);
-                    }
                     paint.setAlpha(oldAlpha);
                 }
 
@@ -334,7 +334,6 @@ class ChatMessageAudio {
                 cell.currentMessageObject != null && cell.currentMessageObject.isOutOwner() ?
                     cell.getCurrentBackgroundLeft() - dp(32 + 8) + dp(28) * playingRoundAlpha :
                     cell.isCompactLayout() ?
-
                         Math.min(cell.getPhotoImage().getImageX2() + dp(8), cell.getCompactRight() - dp(32)) :
                         cell.getCurrentBackgroundRight() + dp(8) - dp(40) * playingRoundAlpha,
                 1f - cell.getVideoTranscriptionProgress()
@@ -358,6 +357,7 @@ class ChatMessageAudio {
             AndroidUtilities.lerp(dp(24), dp(32), 1f - cell.getVideoTranscriptionProgress()),
             AndroidUtilities.lerp(dp(8), dp(16), 1f - cell.getVideoTranscriptionProgress())
         );
+        cell.transcribeButton.setBackgroundStrength(cell.isCompactMode() ? COMPACT_PILL_STRENGTH + (cell.currentMessageObject.isOutOwner() ? 0.02f : 0f) : 0.156f);
         cell.transcribeButton.setColor(
             ColorUtils.blendARGB(
                 cell.getThemedColor(cell.isCompactLayout() ? Theme.key_chat_compact_sideButtonIcon : Theme.key_chat_serviceText),
@@ -383,4 +383,6 @@ class ChatMessageAudio {
             canvas.drawCircle(timeAudioX + cell.timeWidthAudio + dp(6), dp(51) + cell.namesOffset + cell.getMediaOffsetY(), dp(3), Theme.chat_docBackPaint);
         }
     }
+
+    private static final float COMPACT_PILL_STRENGTH = .06f;
 }

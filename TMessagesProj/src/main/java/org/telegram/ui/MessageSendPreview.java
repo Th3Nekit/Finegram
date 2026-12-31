@@ -53,6 +53,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -657,7 +658,6 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                         float r = (group.transitionParams.right + x + group.transitionParams.offsetRight);
                         float b = (group.transitionParams.bottom + group.transitionParams.offsetBottom);
 
-
                         if (t < -dp(20)) {
                             t = -dp(20);
                         }
@@ -845,7 +845,6 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     }
                 });
             }
-
 
             @Override
             public void endAnimations() {
@@ -1220,19 +1219,14 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         this.drawEditTextBackground = drawEditTextBackground;
     }
 
-
     public interface TextSource {
-
         void getTextOrigin(float[] out);
         float getTextSize();
         void setTextHidden(boolean hidden);
-
         void drawText(Canvas canvas);
     }
 
-
     public interface SendAnchor {
-
         void getCircleCenter(int[] out);
         void setHidden(boolean hidden);
     }
@@ -1244,17 +1238,14 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         textSource = source;
     }
 
-
     public void setSendAnchor(SendAnchor anchor) {
         sendAnchor = anchor;
     }
 
     private final int[] anchorTmp = new int[2];
 
-
     private void anchorPosition(int[] pos) {
         if (sendAnchor != null) {
-
             sendAnchor.getCircleCenter(anchorTmp);
             pos[0] = anchorTmp[0] - anchorSendButton.width() - dp(6) + dp(22);
             pos[1] = anchorTmp[1] - anchorSendButton.getHeight() + dp(22);
@@ -1394,7 +1385,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     }
                     onEffectChange(effectId);
                     if (!premiumLocked) {
-                        TLRPC.TL_availableEffect effect = effectId == 0 ? null : MessagesController.getInstance(currentAccount).getEffect(effectId);
+                        TLGen_AvailableEffect effect = effectId == 0 ? null : MessagesController.getInstance(currentAccount).getEffect(effectId);
                         if (effectDrawable != null) {
                             if (effectId == 0 || effect == null) {
                                 effectDrawable.set((Drawable) null, true);
@@ -1449,7 +1440,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         } else {
             NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.availableEffectsUpdate);
         }
-        if (effectSelector != null                                                                                      ) {
+        if (effectSelector != null ) {
             effectSelector.setPaused(true, true);
         }
 
@@ -1469,7 +1460,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             messageObject.messageOwner.effect = effectId;
         }
         if (effectSelector != null) {
-            TLRPC.TL_availableEffect effect = MessagesController.getInstance(currentAccount).getEffect(effectId);
+            TLGen_AvailableEffect effect = MessagesController.getInstance(currentAccount).getEffect(effectId);
             if (effect != null) {
                 effectSelector.setSelectedReactionAnimated(ReactionsLayoutInBubble.VisibleReaction.fromTL(effect));
             }
@@ -1879,7 +1870,6 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             }
         }
     }
-
 
     private MessageObject.GroupedMessages getValidGroupedMessage(MessageObject message) {
         MessageObject.GroupedMessages groupedMessages = null;

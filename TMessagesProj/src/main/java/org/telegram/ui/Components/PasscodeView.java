@@ -176,7 +176,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
             }
             try {
                 if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 }
             } catch (Exception e) {
                 FileLog.e(e);
@@ -300,7 +300,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
             }
             try {
                 if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 }
             } catch (Exception e) {
                 FileLog.e(e);
@@ -555,7 +555,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                     glassBitmap = Bitmap.createBitmap(GLASS_WIDTH, Math.max(1, Math.round(GLASS_WIDTH * h / (float) w)), Bitmap.Config.ARGB_8888);
                     glassCanvas = new Canvas(glassBitmap);
                     glassSource.setBitmap(glassBitmap);
-                    glassSource.setParentSize(w, h, 0);
+                    glassSource.setParentSize(w, h);
                 }
             }
 
@@ -578,7 +578,6 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                         backgroundDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
                         backgroundDrawable.draw(canvas);
                     } else {
-
                         final int keyboardHeight = Math.max(0, PasscodeView.this.keyboardHeight);
                         float scaleX = (float) getMeasuredWidth() / (float) backgroundDrawable.getIntrinsicWidth();
                         float scaleY = (float) (getMeasuredHeight() + keyboardHeight) / (float) backgroundDrawable.getIntrinsicHeight();
@@ -1377,8 +1376,8 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                     () -> processDone(true),
                     () -> showPin(true)
             );
-            showPin(false);
-        }
+                    showPin(false);
+                }
     }
 
     public void onShow(boolean fingerprint, boolean animated) {
@@ -1514,11 +1513,11 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                     imageView.playAnimation();
                     showPin(true);
                     if (!FinegramChatsConfig.INSTANCE.getDisableVibration()) {
-                        AndroidUtilities.runOnUIThread(() -> {
-                            try {
-                                imageView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-                            } catch (Exception ignore) {}
-                        }, 350);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        try {
+                            imageView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        } catch (Exception ignore) {}
+                    }, 350);
                     }
                     AnimatorSet animatorSet = showAnimator = new AnimatorSet();
                     ArrayList<Animator> animators = new ArrayList<>();
@@ -1535,7 +1534,6 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
 
                         for (int a = 0, N = numbersFrameLayout.getChildCount(); a < N; a++) {
                             View child = numbersFrameLayout.getChildAt(a);
-
                             child.setScaleX(0.7f);
                             child.setScaleY(0.7f);
                             child.setAlpha(0.0f);

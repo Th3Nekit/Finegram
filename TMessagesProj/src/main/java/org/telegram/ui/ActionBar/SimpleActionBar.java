@@ -58,10 +58,8 @@ import java.util.ArrayList;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
-
 public class SimpleActionBar extends FrameLayout implements FactorAnimator.Target, NotificationCenter.NotificationCenterDelegate, Theme.Colorable, MenuOverlayHost, ItemOptions.ScrimOccluder {
     static final long DURATION = 380;
-
     private static final long SEARCH_FADE_DURATION = 220;
 
     private static final int ANIMATOR_SEARCH = 0;
@@ -85,7 +83,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private LinearLayout searchFieldLayout;
     private ImageView searchCloseButton;
     private View searchCloseAnchor;
-
     private boolean searchCloseCircle;
     private final RectF searchCloseRect = new RectF();
     private LinearLayout searchFilterLayout;
@@ -101,18 +98,14 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private BlurredBackgroundDrawable glassMenu;
     private BlurredBackgroundDrawable glassDone;
     private BlurredBackgroundDrawable glassSearchClose;
-
     private BlurredBackgroundDrawable glassTitle;
     private boolean titleGlass;
-
     private final AnimatedFloat titleGlassAlpha = new AnimatedFloat(this, 0, DURATION, CubicBezierInterpolator.EASE_OUT_QUINT);
     private float glassMenuRadius = -1;
     private BlurredBackgroundDrawableViewFactory glassFactory;
     private BlurredBackgroundColorProvider glassColorProvider;
-
     @Nullable
     private BlurredBackgroundColorProvider buttonsGlassColorProvider;
-
     @Nullable
     private BlurredBackgroundDrawableViewFactory buttonsGlassFactory;
 
@@ -157,7 +150,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         addView(backButton, LayoutHelper.createFrame(46, 46, Gravity.TOP | Gravity.LEFT));
     }
 
-
     public void setupGlass(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundColorProvider colorProvider) {
         glassFactory = factory;
         glassColorProvider = colorProvider;
@@ -179,7 +171,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         invalidate();
     }
 
-
     public void setTitleGlass(boolean value) {
         if (titleGlass != value) {
             titleGlass = value;
@@ -187,14 +178,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     public void setButtonsGlass(@Nullable BlurredBackgroundDrawableViewFactory factory) {
         buttonsGlassFactory = factory;
         if (glassFactory != null) {
             createButtonsGlass();
         }
     }
-
 
     public void setButtonsGlassColorProvider(@Nullable BlurredBackgroundColorProvider provider) {
         buttonsGlassColorProvider = provider;
@@ -227,7 +216,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     @Override
     public int getButtonsGlassBackgroundColor() {
         final BlurredBackgroundColorProvider colors = buttonsGlassColorProvider != null ? buttonsGlassColorProvider : glassColorProvider;
@@ -236,7 +224,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     @Nullable
     private BlurredBackgroundColorProvider menuGlassColorProvider;
-
 
     public void setMenuGlassColorProvider(@Nullable BlurredBackgroundColorProvider provider) {
         menuGlassColorProvider = provider;
@@ -256,7 +243,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private boolean menuGlassStroke = true;
 
-
     public void setMenuGlassStroke(boolean stroke) {
         menuGlassStroke = stroke;
     }
@@ -271,12 +257,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     @Nullable
     private GlassSourceCrossfade menuGlassSource;
 
-
     public void setMenuGlass(@Nullable BlurredBackgroundDrawableViewFactory factory, @Nullable GlassSourceCrossfade source) {
         menuGlassFactory = factory;
         menuGlassSource = source;
     }
-
 
     @Override
     public void setMenuGlassFrostedProgress(float progress) {
@@ -284,7 +268,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             menuGlassSource.setProgress(progress);
         }
     }
-
 
     @Nullable
     @Override
@@ -296,7 +279,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return factory.create(owner).setColorProvider(glassColorProvider).setRadius(dp(23)).setPadding(dp(6));
     }
 
-
     public void setMenuOverlayProvider(Utilities.Callback0Return<SimpleActionBarMenuOverlay> provider) {
         menuOverlayProvider = provider;
     }
@@ -306,14 +288,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return menuOverlayProvider != null ? menuOverlayProvider.run() : null;
     }
 
-
     @Override
     public void setMenuOverlay(@Nullable SimpleActionBarMenuOverlay overlay, @Nullable ActionBarMenuItem item) {
         openMenuOverlay = overlay;
         openMenuItem = item;
         invalidate();
     }
-
 
     @Nullable
     @Override
@@ -331,35 +311,29 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return openMenuItem != null && openMenuItem.getParent() == menu;
     }
 
-
     private boolean isTitleInOverlay() {
         return openMenuOverlay != null && openMenuItem == null;
     }
-
 
     @Override
     public View getMenuView() {
         return isTitleInOverlay() && titleLayout.titleViews[0] != null ? titleLayout.titleViews[0] : menu;
     }
 
-
     @Override
     public boolean isMenuCentered(@Nullable ActionBarMenuItem item) {
         return item == null;
     }
-
 
     @Override
     public boolean keepsButtonGlassUnderMenu() {
         return true;
     }
 
-
     @Override
     public boolean hasGlassUnderMenu(@Nullable ActionBarMenuItem item) {
         return item != null || glassTitle != null;
     }
-
 
     public void openMenu(SimpleActionBarMenuItem item, ActionBarMenuItem owner) {
         final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
@@ -376,7 +350,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         overlay.open(this, item, owner.getPopupLayout());
     }
 
-
     public void openTitleMenu(ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
         final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
         if (overlay == null || titleLayout.titleViews[0] == null || getTitlesAlpha() <= 0) {
@@ -389,7 +362,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         overlay.open(this, content);
     }
 
-
     public boolean openMenu(ActionBarMenuItem item, ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
         final SimpleActionBarMenuOverlay overlay = getMenuOverlay();
         if (overlay == null || item == null || item.getParent() != menu) {
@@ -400,7 +372,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private int rowHeight = -1;
-
 
     public void setRowHeight(int rowHeight) {
         if (this.rowHeight != rowHeight) {
@@ -424,9 +395,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     private static final int TITLE_PILL_PADDING = 18;
-
 
     private float getTitlePillLeft() {
         return getTitlePillLeft(titleLayout.titleViews[0]);
@@ -445,11 +414,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return textLeft + (title != null ? title.getTextWidth() + title.getSideDrawablesSize() : 0) + dp(TITLE_PILL_PADDING);
     }
 
-
     @Override
     public boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out) {
         if (item == null) {
-
             final float cy = getRowTop() + getRowHeight() / 2f, half = dp(23);
             out.set(getTitlePillLeft(), cy - half, getTitlePillRight(), cy + half);
             return true;
@@ -481,14 +448,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
-
             final float cx = getScaledCenter(doneButton.getX(), doneButton.getWidth(), doneButton.getPivotX(), doneButton.getScaleX()), cy = getScaledCenter(doneButton.getY(), doneButton.getHeight(), doneButton.getPivotY(), doneButton.getScaleY());
             final float hw = doneButton.getWidth() / 2f * doneButton.getScaleX(), hh = doneButton.getHeight() / 2f * doneButton.getScaleY();
             glassDone.setBounds((int) (cx - hw) - p, (int) (cy - hh) - p, (int) (cx + hw) + p, (int) (cy + hh) + p);
             glassDone.setAlpha((int) (255 * doneButton.getAlpha()));
             glassDone.draw(canvas);
         }
-
 
         final float clickable = titleGlassAlpha.set(titleLayout.onClick != null && titleLayout.viewArrows[0] == TITLE_ARROW_MENU);
         if (glassTitle != null) {
@@ -519,7 +484,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         if (glassMenu != null) {
             final float alpha = computeMenuPill(menuPillRect);
-
             final boolean pillInOverlay = isMenuPillInOverlay();
             if (alpha > 0 && menuPillRect.width() > 0) {
                 final float radius = menuPillRect.height() / 2f;
@@ -542,7 +506,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         super.dispatchDraw(canvas);
     }
 
-
     private int getGlassAlphaUnderMenu(boolean inOverlay, int alpha) {
         if (!inOverlay || openMenuOverlay == null || openMenuOverlay.getGlassAlpha() < 1f) {
             return alpha;
@@ -553,7 +516,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private final RectF menuPillRect = new RectF(), titlePillRect = new RectF();
     private float menuPillAlpha = 1f;
 
-
     public void setMenuPillAlpha(float alpha) {
         if (menuPillAlpha == alpha) return;
         menuPillAlpha = alpha;
@@ -562,7 +524,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private final Path occlusionPath = new Path();
     private final RectF occlusionRect = new RectF();
-
 
     @Override
     public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
@@ -592,7 +553,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     private static float getScaledCenter(float position, int size, float pivot, float scale) {
         return position + pivot + (size / 2f - pivot) * scale;
     }
@@ -606,7 +566,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         shapes.run(occlusionPath);
     }
 
-
     public float getMenuPillLeft() {
         computeMenuPill(menuPillRect);
         return menuPillRect.left;
@@ -615,7 +574,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     public float getMenuPillAlpha() {
         return Math.max(0f, Math.min(1f, computeMenuPill(menuPillRect)));
     }
-
 
     private float computeMenuPill(RectF rect) {
         final int p = dp(6);
@@ -626,7 +584,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getPillWidth() : 0;
         final float modeWidth = actionMode != null ? actionMode.getPillWidth() : 0;
         if (menuWidth <= 0 && modeWidth <= 0) {
-
             final float sk = s * (1f - a);
             final float inset = dp(12) * (1f - sk);
             final float hh = half * lerp(0.85f, 1f, sk);
@@ -637,7 +594,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         final float width;
         final float fade;
         if (menuWidth <= 0) {
-
             width = modeWidth;
             fade = a;
         } else if (modeWidth <= 0) {
@@ -648,7 +604,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             fade = 1f;
         }
         final float sk = s * (1f - a);
-
         final float k = Math.min(1f, width / (half * 2)) * lerp(0.8f, 1f, fade);
 
         float right = getWidth() - p - getDoneButtonSpace(false);
@@ -691,7 +646,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return hasBackButton() ? dp(6 + 46 + 6) : dp(6);
     }
 
-
     private boolean computeSearchCloseGlass(RectF rect) {
         final float s = getSearchFactor() * (1f - getActionModeFactor());
         if (!searchCloseCircle || s <= 0) {
@@ -717,7 +671,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return true;
     }
 
-
     private boolean hasBackButton() {
         return backButton.drawable != null;
     }
@@ -725,7 +678,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     boolean isAnimationsAllowed() {
         return animationsAllowed && attached;
     }
-
 
     public void setOccupyStatusBar(boolean value) {
         if (occupyStatusBar != value) {
@@ -748,17 +700,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     public int getExtraHeight() {
         return extraHeight;
     }
-
-    private int titleMinSideInset;
-
-
-    public void setTitleMinSideInset(int value) {
-        if (titleMinSideInset != value) {
-            titleMinSideInset = value;
-            requestLayout();
-        }
-    }
-
 
     private int statusBarInset = -1;
 
@@ -787,9 +728,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         final float menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getTargetPillWidth() : 0;
         final float doneSpace = getDoneButtonSpace(true);
-        int titleSide = Math.max(hasBack ? dp(64) : dp(18), menuWidth > 0 || doneSpace > 0 ? (int) (menuWidth + doneSpace) + dp(6 + 12) : 0);
-        titleSide = Math.max(titleSide, titleMinSideInset);
-        titleLayout.setSideInset(titleSide);
+        measureSideChildren(width, height);
+        final int titleLeft = Math.max(hasBack ? dp(64) : dp(18), sideChildrenInsets[0]);
+        final int titleRight = Math.max(menuWidth > 0 || doneSpace > 0 ? (int) (menuWidth + doneSpace) + dp(6 + 12) : dp(18), sideChildrenInsets[1]);
+        titleLayout.setSideInsets(titleLeft, titleRight);
         setMargins(titleLayout, 0, rowTop, 0);
         titleLayout.getLayoutParams().height = rowHeight;
 
@@ -827,6 +769,22 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 
+    private final int[] sideChildrenInsets = new int[2];
+
+    private void measureSideChildren(int width, int height) {
+        sideChildrenInsets[0] = sideChildrenInsets[1] = 0;
+        for (int i = 0, N = getChildCount(); i < N; i++) {
+            final View child = getChildAt(i);
+            if (isOwnChild(child) || child.getVisibility() == GONE) continue;
+            final LayoutParams lp = (LayoutParams) child.getLayoutParams();
+            final int horizontal = Gravity.getAbsoluteGravity(lp.gravity, getLayoutDirection()) & Gravity.HORIZONTAL_GRAVITY_MASK;
+            if (lp.width == LayoutParams.MATCH_PARENT || horizontal != Gravity.LEFT && horizontal != Gravity.RIGHT) continue;
+            measureChildWithMargins(child, MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), 0, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY), 0);
+            final int side = horizontal == Gravity.LEFT ? 0 : 1;
+            sideChildrenInsets[side] = Math.max(sideChildrenInsets[side], lp.leftMargin + child.getMeasuredWidth() + lp.rightMargin + dp(6));
+        }
+    }
+
     private boolean isOwnChild(View child) {
         return child == backButton || child == titleLayout || child == menu || child == actionMode || child == actionModeTitle || child == actionModeSubtitle || child == searchLayout || child == doneButton || child == searchCloseButton;
     }
@@ -835,10 +793,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         if (doneCompact > 0) {
-
             applyDoneButtonFactors();
         }
-
         final int rowTop = getRowTop();
         final int rowHeight = getRowHeight();
         final int width = right - left;
@@ -872,7 +828,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private boolean forceSkipTouches;
 
-
     public void setForceSkipTouches(boolean value) {
         forceSkipTouches = value;
     }
@@ -883,7 +838,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         super.onTouchEvent(event);
         return !forceSkipTouches;
     }
-
 
     private int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);
@@ -997,7 +951,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     public void setBackButtonImage(int resId) {
         if (resId == R.drawable.ic_ab_back) {
             BackDrawable backDrawable = new BackDrawable(false);
@@ -1015,7 +968,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         applyFactors();
         requestLayout();
     }
-
 
     public void setBackButtonImageAnimated(int resId) {
         final Drawable drawable = ContextCompat.getDrawable(getContext(), resId).mutate();
@@ -1039,7 +991,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         backButton.setContentDescription(description);
     }
 
-
     public void setTitle(CharSequence value) {
         titleLayout.setTitle(value);
     }
@@ -1056,20 +1007,14 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         titleLayout.setTitleAnimated(title, fromBottom, duration, interpolator);
     }
 
-
     public static final int TITLE_ARROW_NONE = 0;
-
     public static final int TITLE_ARROW_MENU = 1;
-
     public static final int TITLE_ARROW_FORWARD = 2;
-
     public static final int TITLE_ARROW_BACK = 3;
-
 
     public void setTitleAnimated(CharSequence title, boolean arrow, boolean fromBottom, long duration) {
         setTitleAnimated(title, arrow ? TITLE_ARROW_MENU : TITLE_ARROW_NONE, fromBottom, duration);
     }
-
 
     public void setTitleAnimated(CharSequence title, int arrow, boolean fromBottom, long duration) {
         if (!isAnimationsAllowed()) {
@@ -1079,22 +1024,18 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
         titleLayout.arrow = arrow;
         titleLayout.setTitleAnimated(title, fromBottom, duration, CubicBezierInterpolator.EASE_OUT_QUINT);
-
         titleLayout.applyArrow(0);
     }
-
 
     public void setTitleClickListener(@Nullable Runnable onClick, boolean arrow) {
         setTitleClickListener(onClick, arrow ? TITLE_ARROW_MENU : TITLE_ARROW_NONE);
     }
-
 
     public void setTitleClickListener(@Nullable Runnable onClick, int arrow) {
         titleLayout.onClick = onClick;
         invalidate();
         if (titleLayout.arrow != arrow || titleLayout.viewArrows[0] != arrow) {
             titleLayout.arrow = arrow;
-
             titleLayout.applyArrow(0);
             titleLayout.requestLayout();
         }
@@ -1109,7 +1050,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return titleLayout.titleViews[0];
     }
 
-
     public SimpleTextView getTitleTextView2() {
         return titleLayout.titleViews[1];
     }
@@ -1122,7 +1062,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     public void setSubtitle(CharSequence value) {
         titleLayout.setSubtitle(value);
     }
-
 
     public void setSubtitleAnimated(CharSequence value) {
         if (!isAnimationsAllowed()) {
@@ -1142,7 +1081,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     private float titlesAlpha = 1f;
 
-
     public void setTitlesAlpha(float alpha) {
         if (titlesAlpha != alpha) {
             titlesAlpha = alpha;
@@ -1153,7 +1091,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     public float getTitlesAlpha() {
         return titlesAlpha;
     }
-
 
     public void setActionBarMenuOnItemClick(ActionBar.ActionBarMenuOnItemClick listener) {
         actionBarMenuOnItemClick = listener;
@@ -1186,11 +1123,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return menu;
     }
 
-
     public SimpleActionBarDoneButton createDoneButton(int id, CharSequence text) {
         return createDoneButton(id, text, null, null);
     }
-
 
     public SimpleActionBarDoneButton createDoneButton(int id, CharSequence text, @Nullable SimpleActionBarDoneButton.Style style, @Nullable SimpleActionBarDoneButton.Shape shape) {
         if (doneButton == null) {
@@ -1207,7 +1142,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return doneButton;
     }
 
-
     public void removeDoneButton() {
         if (doneButton != null) {
             removeView(doneButton);
@@ -1221,10 +1155,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         applyFactors();
     }
 
-
     private float doneCompact;
     private int doneCompactHeight, doneCompactTop;
-
 
     public void setDoneButtonCompact(float progress, int height, int top) {
         if (doneCompact == progress && doneCompactHeight == height && doneCompactTop == top) {
@@ -1246,7 +1178,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         setAlphaAndVisibility(doneButton, visible);
         float scale = doneButton.drawsGlass() ? lerp(0.6f, 1f, visible) : lerp(0.8f, 1f, hide * doneButton.getShownFactor());
         if (doneCompact > 0 && doneCompactHeight > 0) {
-
             final int h = dp(46);
             scale *= lerp(1f, Math.min(1f, doneCompactHeight / (float) h), doneCompact);
             doneButton.setPivotX(doneButton.getWidth());
@@ -1261,7 +1192,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         doneButton.setScaleY(scale);
     }
 
-
     private float getDoneButtonSpace(boolean target) {
         if (doneButton == null || doneButton.getVisibility() == GONE && target) {
             return 0;
@@ -1275,7 +1205,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             menu.onMenuButtonPressed();
         }
     }
-
 
     public SimpleActionBarMenu createActionMode() {
         if (actionMode == null) {
@@ -1312,7 +1241,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         createActionMode();
         actionModeTitle.setText(title, animated && isAnimationsAllowed() && actionModeVisible);
     }
-
 
     public void setActionModeSubtitle(CharSequence subtitle, boolean animated) {
         createActionMode();
@@ -1385,7 +1313,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     public float getActionModeFactor() {
         return actionModeAnimator.getFloatValue();
     }
-
 
     void setSearchItem(@Nullable SimpleActionBarMenuItem item) {
         if (item == null && searchItem != null && searchFieldVisible) {
@@ -1476,7 +1403,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         closeSearchField(true);
     }
 
-
     private void updateSearchInterpolator() {
         final boolean morphsFromMenu = hasMenuPill();
         searchAnimator.setInterpolator(morphsFromMenu ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.DEFAULT);
@@ -1486,7 +1412,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private boolean hasMenuPill() {
         return menu != null && menu.getVisibility() != GONE && menu.getPillWidth() > 0;
     }
-
 
     public void setSearchCloseAnchor(@Nullable View anchor) {
         if (anchor != null && !(anchor instanceof SearchCloseAnchor)) {
@@ -1500,11 +1425,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         applyFactors();
     }
 
-
     public interface SearchCloseAnchor {
-
         void getSearchCloseGlassRect(RectF out);
-
 
         void setSearchCloseMorph(float progress);
     }
@@ -1550,11 +1472,9 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     public boolean hasBackAction() {
         return openMenuOverlay != null || !actionModeVisible && searchFieldVisible;
     }
-
 
     public boolean onBackPressed() {
         if (openMenuOverlay != null) {
@@ -1576,7 +1496,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         searchLayout = new FrameLayout(context);
         searchLayout.setVisibility(INVISIBLE);
         addView(searchLayout, indexOfChild(backButton), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 46, Gravity.TOP | Gravity.LEFT));
-
 
         searchFieldLayout = new LinearLayout(context);
         searchFieldLayout.setOrientation(LinearLayout.HORIZONTAL);
@@ -1670,7 +1589,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         });
         searchLayout.addView(searchClearButton, LayoutHelper.createFrame(42, 42, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
 
-
         searchCloseButton = new ImageView(context);
         searchCloseButton.setScaleType(ImageView.ScaleType.CENTER);
         searchCloseButton.setImageResource(R.drawable.ic_close_white);
@@ -1699,13 +1617,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         searchField.setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         searchField.setHighlightColor(getThemedColor(Theme.key_chat_inTextSelectionHighlight));
         searchField.setHandlesColor(getThemedColor(Theme.key_chat_TextSelectionCursor));
-
         searchClearButton.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
         searchClearButton.setBackground(Theme.createSelectorDrawable(itemsBackgroundColor, 1));
         searchCloseButton.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
         searchCloseButton.setBackground(Theme.createSelectorDrawable(itemsBackgroundColor, 1));
     }
-
 
     public void setSearchFieldCaption(CharSequence caption) {
         createSearchLayout();
@@ -1717,7 +1633,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private boolean isSearchCaptionVisible() {
         return searchCaptionView != null && searchCaptionView.getVisibility() == VISIBLE;
     }
-
 
     public void setSearchFilter(FiltersView.MediaFilterData filter) {
         createSearchLayout();
@@ -1748,7 +1663,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
         return false;
     }
-
 
     private void removeLastSearchFilter() {
         for (int i = searchFilters.size() - 1; i >= 0; i--) {
@@ -1800,7 +1714,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             });
             searchFilterLayout.addView(view, i, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, 0, 0, 6, 0));
         }
-
         for (int i = 0; i < searchFilterLayout.getChildCount(); i++) {
             ((ActionBarMenuItem.SearchFilterView) searchFilterLayout.getChildAt(i)).setExpanded(i == searchFilterLayout.getChildCount() - 1);
         }
@@ -1841,7 +1754,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         searchClearButton.setEnabled(visible);
     }
 
-
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_SEARCH_CLEAR) {
@@ -1849,7 +1761,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 searchClearButton.setAlpha(factor);
                 searchClearButton.setScaleX(0.5f + 0.5f * factor);
                 searchClearButton.setScaleY(0.5f + 0.5f * factor);
-
                 searchClearButton.setVisibility(searchCloseCircle ? GONE : factor > 0 ? VISIBLE : INVISIBLE);
             }
             return;
@@ -1879,13 +1790,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             menu.setScaleX(scale);
             menu.setScaleY(scale);
         }
-
         final float customAlpha = (1f - s) * (1f - a);
         for (int i = 0, N = getChildCount(); i < N; i++) {
             final View child = getChildAt(i);
             if (isOwnChild(child) || child.getVisibility() == GONE) continue;
             if (child == searchCloseAnchor) {
-
                 final float morph = searchCloseCircle ? sk : 0f;
                 ((SearchCloseAnchor) child).setSearchCloseMorph(morph);
                 if (searchCloseCircle) {
@@ -1954,7 +1863,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     private class BackButtonView extends View implements FactorAnimator.Target {
         private Drawable drawable;
         private Drawable replacedDrawable;
@@ -1985,7 +1893,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             updateColors();
             invalidate();
         }
-
 
         void replaceDrawable(Drawable drawable) {
             if (this.drawable == null || !isAnimationsAllowed()) {
@@ -2020,7 +1927,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
         void setActionMode(boolean value, boolean animated) {
             if (drawable == null) {
-
                 if (value) {
                     closeAnimator.setValue(true, false);
                 }
@@ -2065,7 +1971,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             if (w <= 0 || h <= 0) {
                 w = h = dp(24);
             }
-
             d.setBounds(0, 0, w, h);
             d.setAlpha((int) (255 * alpha));
             canvas.save();
@@ -2090,18 +1995,14 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
     }
 
-
     private class TitleLayout extends FrameLayout {
         final SimpleTextView[] titleViews = new SimpleTextView[2];
         SimpleTextView subtitleView;
-
         SimpleTextView subtitleOutView;
         CharSequence subtitle;
-        private int sideInset;
+        private int leftInset, rightInset;
         Runnable onClick;
-
         int arrow;
-
         final int[] viewArrows = new int[2];
         private boolean pressed;
 
@@ -2111,7 +2012,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         private int finegramTitleLeft(int width, int childWidth) {
-            if (com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getCenterTitle()) return (width - childWidth) / 2;
+            if (com.th3nekit.finegram.core.configs.FinegramAppearanceConfig.INSTANCE.getCenterTitle()) return centeredLeft(width, childWidth);
             int inset = dp(hasBackButton() ? 64 : 18);
             return LocaleController.isRTL ? width - inset - childWidth : inset;
         }
@@ -2128,7 +2029,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             if (arrow == TITLE_ARROW_MENU) {
                 final Drawable drawable = ContextCompat.getDrawable(getContext(), R.drawable.ic_arrow_drop_down).mutate();
                 drawable.setColorFilter(new PorterDuffColorFilter(titleColor, PorterDuff.Mode.SRC_IN));
-
                 view.setRightDrawable(new InsetDrawable(drawable, -dp(7), 0, -dp(7), 0));
                 view.setRightDrawableTopPadding(-dp(1));
                 view.setDrawablePadding(dp(6));
@@ -2154,7 +2054,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 return false;
             }
             final float x = event.getX() + getX(), y = event.getY();
-
             final boolean inside = x >= getTitlePillLeft() && x <= getTitlePillRight() && y >= 0 && y <= getHeight();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -2174,9 +2073,10 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             return pressed;
         }
 
-        void setSideInset(int value) {
-            if (sideInset != value) {
-                sideInset = value;
+        void setSideInsets(int left, int right) {
+            if (leftInset != left || rightInset != right) {
+                leftInset = left;
+                rightInset = right;
                 requestLayout();
             }
         }
@@ -2212,6 +2112,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             titleViews[0].setTranslationY(0);
             titleViews[0].setText(value);
             titleViews[0].setVisibility(TextUtils.isEmpty(value) ? INVISIBLE : VISIBLE);
+            requestLayout();
         }
 
         void setTitleAnimated(CharSequence value, boolean fromBottom, long duration, Interpolator interpolator) {
@@ -2305,7 +2206,6 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 if (view != null) {
                     view.setTextColor(titleColor);
                     view.setEmojiColor(titleColor);
-
                     if (viewArrows[i] != TITLE_ARROW_NONE) {
                         final Drawable arrowDrawable = viewArrows[i] == TITLE_ARROW_BACK ? view.getLeftDrawable() : view.getRightDrawable();
                         if (arrowDrawable != null) {
@@ -2330,18 +2230,17 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             final int width = MeasureSpec.getSize(widthMeasureSpec);
             final int height = MeasureSpec.getSize(heightMeasureSpec);
-            final int available = Math.max(0, width - sideInset * 2);
+            final int available = Math.max(0, width - leftInset - rightInset);
             for (SimpleTextView view : titleViews) {
                 if (view != null && view.getVisibility() != GONE) {
-                    view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
-                        MeasureSpec.makeMeasureSpec(dp(24) + view.getPaddingTop() + view.getPaddingBottom(), MeasureSpec.AT_MOST));
+                    measureToText(view, available, dp(24) + view.getPaddingTop() + view.getPaddingBottom());
                 }
             }
             if (hasSubtitle()) {
-                subtitleView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+                measureToText(subtitleView, available, dp(20));
             }
             if (subtitleOutView != null && subtitleOutView.getVisibility() != GONE) {
-                subtitleOutView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+                measureToText(subtitleOutView, available, dp(20));
             }
             for (int i = 0, N = getChildCount(); i < N; i++) {
                 final View child = getChildAt(i);
@@ -2350,6 +2249,20 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 }
             }
             setMeasuredDimension(width, height);
+        }
+
+        private void measureToText(SimpleTextView view, int available, int maxHeight) {
+            final int heightSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+            view.forceLayout();
+            view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST), heightSpec);
+            final int fit = Math.min(available, view.getPaddingLeft() + view.getTextWidth() + view.getSideDrawablesSize() + view.getPaddingRight());
+            if (fit != view.getMeasuredWidth()) {
+                view.measure(MeasureSpec.makeMeasureSpec(fit, MeasureSpec.EXACTLY), heightSpec);
+            }
+        }
+
+        private int centeredLeft(int width, int viewWidth) {
+            return Math.max(leftInset, Math.min((width - viewWidth) / 2, width - rightInset - viewWidth));
         }
 
         @Override

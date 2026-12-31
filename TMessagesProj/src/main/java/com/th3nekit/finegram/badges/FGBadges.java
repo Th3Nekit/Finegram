@@ -24,7 +24,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -263,12 +263,12 @@ public final class FGBadges {
     private static List<FGBadge> of(TLObject peer, boolean inName) {
         if (peer == null || !FinegramAppearanceConfig.INSTANCE.getBadges()) return Collections.emptyList();
         final long id;
-        if (peer instanceof TLRPC.User) {
-            final TLRPC.User user = (TLRPC.User) peer;
+        if (peer instanceof TLGen_User) {
+            final TLGen_User user = (TLGen_User) peer;
             if (user.scam || user.fake) return Collections.emptyList();
             id = user.id;
-        } else if (peer instanceof TLRPC.Chat) {
-            final TLRPC.Chat chat = (TLRPC.Chat) peer;
+        } else if (peer instanceof TLGen_Chat) {
+            final TLGen_Chat chat = (TLGen_Chat) peer;
             if (chat.scam || chat.fake) return Collections.emptyList();
             id = -chat.id;
             if (!preferences().contains(KEY_LIST) && !hasDraft(id)
@@ -325,7 +325,7 @@ public final class FGBadges {
         final List<FGBadge> badges = of(peer, inName);
         if (fragment == null || badges.isEmpty()) return;
         final FGBadge badge = badges.get(Math.max(0, Math.min(index, badges.size() - 1)));
-        final String name = peer instanceof TLRPC.User ? UserObject.getFirstName((TLRPC.User) peer) : ((TLRPC.Chat) peer).title;
+        final String name = peer instanceof TLGen_User ? UserObject.getFirstName((TLGen_User) peer) : ((TLGen_Chat) peer).title;
         final FGBadgeDrawable icon = new FGBadgeDrawable(badge.icon, AndroidUtilities.dp(30), 0xFFFFFFFF);
         BulletinFactory.of(fragment).createSimpleBulletin(icon,
                 LocaleController.formatString(R.string.FG_Badges_Holder, name, badge.role.title()),

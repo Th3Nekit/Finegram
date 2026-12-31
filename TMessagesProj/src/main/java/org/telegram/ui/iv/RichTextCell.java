@@ -37,6 +37,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.FloatingToolbar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.messenger.FileLog;
@@ -98,7 +99,6 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
     private static final int INDENT_DP_PER_LEVEL = 24;
     private static final int BULLET_WIDTH_DP = 18;
     private static final int ORDERED_LIST_NUMBER_WIDTH_DP = 28;
-
     private static final int CODE_TOP_LANG_ROOM_DP = 24;
     private static final int CODE_BACKGROUND_OUTER_VPAD_DP = 7;
     private static final int QUOTE_BACKGROUND_OUTER_VPAD_DP = 8;
@@ -134,7 +134,6 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
     private final RectF collapseButtonBounds = new RectF();
     private boolean collapseButtonPressed;
     private int collapseExtraHeight;
-
     private CharacterStyle collapsedPart;
     private int collapsedPartStart = -1, collapsedPartEnd = -1;
     private boolean applyingCollapsedDecoration;
@@ -269,7 +268,6 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
 
             @Override
             public boolean onTab(RichEditText et, boolean shift) {
-
                 if (delegate != null && currentRow != null) return delegate.onIndent(currentRow, shift);
                 return false;
             }
@@ -372,7 +370,6 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
                 if (currentRow.block instanceof TL_iv.pageBlockPullquote) {
                     RichTextCell.this.invalidate();
                 } else if (currentRow.block instanceof TL_iv.pageBlockBlockquote) {
-
                     RichTextCell.this.invalidate();
                     if (RichTextCell.this.collapseButtonExtraHeightChanged()) {
                         RichTextCell.this.requestLayout();
@@ -494,7 +491,6 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
         this.currentRow = row;
         this.delegate = delegate;
         this.forceHint = forceHint;
-
         collapsedPartStart = collapsedPartEnd = -1;
         editText.setBlock(row.block);
         applyStyle(row.block);
@@ -1186,7 +1182,7 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
         t.title = new TL_iv.textEmpty();
         t.rows = new java.util.ArrayList<>();
         for (int r = 0; r < rowsN; r++) {
-            TL_iv.pageTableRow row = new TL_iv.pageTableRow();
+            TLGen_PageTableRow row = new TLGen_PageTableRow();
             row.cells = new java.util.ArrayList<>();
             for (int c = 0; c < colsN; c++) {
                 row.cells.add(TableModel.newEmptyCell());
@@ -1394,7 +1390,6 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
         if (!overlapX || !overlapY) {
             return 0;
         }
-
         final float neededHeight = authorBottom + dp(4) + buttonHeight + pad;
         return (int) Math.ceil(Math.max(0, neededHeight - baseHeight));
     }
@@ -1600,7 +1595,6 @@ public class RichTextCell extends FrameLayout implements Theme.Colorable, TextSe
         block.collapsed = !block.collapsed;
         updateCollapsedDecoration();
         invalidate();
-
         if (delegate != null) {
             delegate.onTextChanged(currentRow);
         }

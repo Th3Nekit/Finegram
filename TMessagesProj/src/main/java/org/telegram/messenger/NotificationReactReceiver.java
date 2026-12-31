@@ -13,6 +13,7 @@ import android.content.Intent;
 import androidx.core.app.NotificationManagerCompat;
 
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public class NotificationReactReceiver extends BroadcastReceiver {
 
@@ -33,7 +34,7 @@ public class NotificationReactReceiver extends BroadcastReceiver {
 
         final AccountInstance account = AccountInstance.getInstance(currentAccount);
 
-        TLRPC.TL_messages_sendReaction req = new TLRPC.TL_messages_sendReaction();
+        TLMethod_messages_sendReaction req = new TLMethod_messages_sendReaction();
         req.peer = account.getMessagesController().getInputPeer(dialogId);
         req.msg_id = maxId;
         if (reaction.startsWith("animated_")) {
@@ -53,8 +54,8 @@ public class NotificationReactReceiver extends BroadcastReceiver {
         }
 
         account.getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response instanceof TLRPC.Updates) {
-                account.getMessagesController().processUpdates((TLRPC.Updates) response, false);
+            if (response instanceof TLGen_Updates) {
+                account.getMessagesController().processUpdates((TLGen_Updates) response, false);
             }
         });
 

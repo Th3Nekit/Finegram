@@ -15,6 +15,7 @@ import org.telegram.messenger.LanguageDetector;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.TranslateAlert2;
 
 import java.util.ArrayList;
@@ -74,7 +75,7 @@ public class TelegramTranslator extends BaseTranslator {
             }, e -> waitDetect.countDown());
         }
         waitDetect.await(DETECT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        TLRPC.TL_messages_translateText req = new TLRPC.TL_messages_translateText();
+        TLMethod_messages_translateText req = new TLMethod_messages_translateText();
         req.flags |= 2;
         req.to_lang = tl;
         for (int i = 0; i < count; i++) {
@@ -90,9 +91,9 @@ public class TelegramTranslator extends BaseTranslator {
         }
         final int account = UserConfig.selectedAccount;
         int reqId = FGTranslation.send(account, req, req.text, (res, err) -> {
-            if (res instanceof TLRPC.TL_messages_translateResult &&
-                    ((TLRPC.TL_messages_translateResult) res).result.size() >= count) {
-                TLRPC.TL_messages_translateResult result = (TLRPC.TL_messages_translateResult) res;
+            if (res instanceof TLGen_messages_TranslatedText &&
+                    ((TLGen_messages_TranslatedText) res).result.size() >= count) {
+                TLGen_messages_TranslatedText result = (TLGen_messages_TranslatedText) res;
                 for (int i = 0; i < count; i++) {
                     results.add(new Result(TranslateAlert2.preprocess(req.text.get(i), result.result.get(i)), languages.get(i)));
                 }

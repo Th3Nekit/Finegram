@@ -89,8 +89,6 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
     float toXOffsetRtl;
 
     boolean crossfade;
-
-
     boolean aiHandoff;
     boolean changeColor;
 
@@ -365,7 +363,6 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             drawableFromTop -= dp(46);
         }
 
-
         listViewTargetBottomPadding = listView.getPaddingBottom()
             - (chatActivity.getInputIslandHeightTarget() - chatActivityEnterView.getRestingFieldHeight());
 
@@ -394,7 +391,6 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             container.invalidate();
         });
 
-
         animator.setInterpolator(new LinearInterpolator());
         animator.setDuration(ChatListItemAnimator.DEFAULT_DURATION);
 
@@ -410,6 +406,7 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
                 messageView.getTransitionParams().lastDrawingBackgroundRect.set(messageView.getBackgroundDrawableLeft(), messageView.getBackgroundDrawableTop(), messageView.getBackgroundDrawableRight(), messageView.getBackgroundDrawableBottom());
                 chatActivityEnterView.setTextTransitionIsRunning(false);
                 chatActivityEnterView.getEditField().setAlpha(1f);
+                chatActivityEnterView.onTextTransitionEnd();
                 chatActivity.getReplyNameTextView().setAlpha(1f);
                 chatActivity.getReplyObjectTextView().setAlpha(1f);
                 AnimatedEmojiSpan.release(null, animatedEmojiStack);
@@ -513,7 +510,6 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             drawable = messageView.getCurrentBackgroundDrawable(true);
         }
 
-
         if (drawable != null) {
             messageView.setBackgroundTopY(container.getTop() - listView.getTop());
             Drawable shadowDrawable = drawable.getShadowDrawable();
@@ -562,7 +558,6 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
         messageView.drawCommentLayout(canvas, alphaProgress);
         messageView.drawLinkPreview(canvas, alphaProgress);
         canvas.restore();
-
 
         if (hasReply) {
             chatActivity.getReplyNameTextView().setAlpha(0f);
@@ -880,7 +875,7 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             ViewPositionWatcher.computeCoordinatesInParent(enterView.getSendButton(), chatActivity.contentView, tmpPointF);
             canvas.save();
             canvas.translate(
-                tmpPointF.x - container.getX()                            ,
+                tmpPointF.x - container.getX() ,
                 tmpPointF.y - container.getY());
 
             View sendButton = enterView.getSendButton();

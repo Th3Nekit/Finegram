@@ -51,6 +51,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Wallet.GramWallet;
+import org.telegram.ui.Wallet.GramWalletStaking;
 import org.telegram.ui.Wallet.GramWalletStorage;
 
 import java.util.ArrayList;
@@ -157,7 +158,7 @@ public class LogoutActivity extends BaseFragment {
                                 getContext(), () -> presentFragment(new LoginActivity(finalAvailableAccount))
                         );
                     } else {
-                        presentFragment(new LoginActivity(availableAccount));
+                    presentFragment(new LoginActivity(availableAccount));
                     }
                 } else if (!UserConfig.hasPremiumOnAccounts()) {
                     LimitReachedBottomSheet limitReachedBottomSheet = new LimitReachedBottomSheet(this, getContext(), TYPE_ACCOUNTS, currentAccount, null);
@@ -217,8 +218,9 @@ public class LogoutActivity extends BaseFragment {
             long localGramBalance = 0L;
             if (MessagesController.getInstance(currentAccount).config.walletAvailable.get()) {
                 final GramWallet wallet = GramWallet.getInstance(currentAccount);
-                if (wallet.getBalance() > 0 && !wallet.isBackupEnabled() && !wallet.cantAccessWallet()) {
-                    localGramBalance += wallet.getBalance();
+                final long funds = GramWalletStaking.getInstance(currentAccount).getAllFunds();
+                if (funds > 0 && !wallet.isBackupEnabled() && !wallet.cantAccessWallet()) {
+                    localGramBalance += funds;
                 }
                 for (GramWallet.PreviousWallet w : wallet.getPreviousWallets()) {
                     if (!w.outdated && !w.loading && w.balance > 0) {
@@ -233,7 +235,7 @@ public class LogoutActivity extends BaseFragment {
     public void showLogOutDialog(long grams) {
         new AlertDialog.Builder(getContext())
             .setTitle(getString(R.string.LogOut))
-            .setMessage(AndroidUtilities.replaceTags(grams > 0 ? formatString(R.string.AreYouSureLogoutGrams, GramWallet.formatGramsWithUnit(grams)) : getString(R.string.AreYouSureLogout)))
+            .setMessage(AndroidUtilities.replaceTags(grams > 0 ? formatString(R.string.AreYouSureLogoutGrams, GramWallet.formatGramsBalanceWithUnit(grams, false)) : getString(R.string.AreYouSureLogout)))
             .setPositiveButton(getString(R.string.LogOut), (dialogInterface, i) -> {
                 MessagesController.getInstance(currentAccount).performLogout(1);
             })
@@ -372,10 +374,8 @@ public class LogoutActivity extends BaseFragment {
     public ArrayList<ThemeDescription> getThemeDescriptions() {
         ArrayList<ThemeDescription> themeDescriptions = new ArrayList<>();
 
-
         return themeDescriptions;
     }
-
 
     @Override
     public void addThemeColorKeys(HashSet<Integer> keys) {

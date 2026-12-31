@@ -9,6 +9,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.WeakHashMap;
@@ -18,7 +19,7 @@ public final class LocalPremiumEmojiStatus {
     private static final String USER_KEY = "finegramLocalEmojiStatusUserId";
 
     private final SharedPreferences preferences;
-    private final WeakHashMap<TLRPC.User, TLRPC.EmojiStatus> serverStatuses = new WeakHashMap<>();
+    private final WeakHashMap<TLGen_User, TLRPC.EmojiStatus> serverStatuses = new WeakHashMap<>();
     private TLRPC.EmojiStatus localStatus;
     private long userId;
 
@@ -72,7 +73,7 @@ public final class LocalPremiumEmojiStatus {
         }
     }
 
-    public synchronized void apply(TLRPC.User user, long accountUserId, boolean enabled) {
+    public synchronized void apply(TLGen_User user, long accountUserId, boolean enabled) {
         if (user == null || user.id != accountUserId) {
             return;
         }
@@ -87,7 +88,7 @@ public final class LocalPremiumEmojiStatus {
         }
     }
 
-    public synchronized void updateFromServer(TLRPC.User user, TLRPC.EmojiStatus status, long accountUserId, boolean enabled) {
+    public synchronized void updateFromServer(TLGen_User user, TLRPC.EmojiStatus status, long accountUserId, boolean enabled) {
         if (user == null) {
             return;
         }
@@ -97,17 +98,17 @@ public final class LocalPremiumEmojiStatus {
     }
 
     public synchronized void refresh(long accountUserId, boolean enabled) {
-        for (TLRPC.User user : new ArrayList<>(serverStatuses.keySet())) {
+        for (TLGen_User user : new ArrayList<>(serverStatuses.keySet())) {
             apply(user, accountUserId, enabled);
         }
     }
 
-    public synchronized TLRPC.EmojiStatus getServerStatus(TLRPC.User user) {
+    public synchronized TLRPC.EmojiStatus getServerStatus(TLGen_User user) {
         return serverStatuses.containsKey(user) ? serverStatuses.get(user) : user.emoji_status;
     }
 
     public synchronized void clear() {
-        for (TLRPC.User user : new ArrayList<>(serverStatuses.keySet())) {
+        for (TLGen_User user : new ArrayList<>(serverStatuses.keySet())) {
             user.emoji_status = serverStatuses.get(user);
         }
         serverStatuses.clear();

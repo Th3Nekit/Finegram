@@ -8,13 +8,11 @@ import org.telegram.messenger.broadcast.BroadcastNetwork;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.voip.NativeInstance;
-import org.telegram.tgnet.TLRPC;
-
+import org.telegram.tlgen.*;
 
 public final class BroadcastListenerSession implements BroadcastController.Host {
 
     public interface Listener {
-
         void onRejoinRequested();
     }
 
@@ -30,7 +28,7 @@ public final class BroadcastListenerSession implements BroadcastController.Host 
     private boolean stopped;
     private final BroadcastHardwareVideo hardwareVideo;
 
-    public BroadcastListenerSession(int currentAccount, TLRPC.InputGroupCall inputCall, int datacenterId, NativeInstance instance, Listener listener) {
+    public BroadcastListenerSession(int currentAccount, TLGen_InputGroupCall inputCall, int datacenterId, NativeInstance instance, Listener listener) {
         this.instance = instance;
         this.listener = listener;
         thread = new HandlerThread("BroadcastListener");
@@ -64,10 +62,8 @@ public final class BroadcastListenerSession implements BroadcastController.Host 
         });
     }
 
-
     @Override
     public long nowMs() {
-
         return System.nanoTime() / 1_000_000L;
     }
 
@@ -91,8 +87,6 @@ public final class BroadcastListenerSession implements BroadcastController.Host 
     public BroadcastController.Cancellable loadPart(BroadcastController.PartRequest request, BroadcastController.PartCallback callback) {
         return network.loadPart(request, answer -> {
             if (answer.type == BroadcastController.PartAnswer.DATA && request.videoChannel == 0) {
-
-
                 callback.onAnswer(withAudioInfo(answer));
             } else {
                 callback.onAnswer(answer);
@@ -124,7 +118,6 @@ public final class BroadcastListenerSession implements BroadcastController.Host 
         return answer.withAudioInfo(Math.max(duration, 0), channels);
     }
 
-
     public void setRequestedVideoChannels(java.util.List<BroadcastController.VideoChannelRequest> requests) {
         final java.util.ArrayList<BroadcastController.VideoChannelRequest> copy = new java.util.ArrayList<>(requests);
         handler.post(() -> {
@@ -147,7 +140,6 @@ public final class BroadcastListenerSession implements BroadcastController.Host 
                 log("segment " + segment.timestampMs + " was not queued");
             }
             for (BroadcastController.VideoPart part : segment.videoParts) {
-
                 if (!hardwareVideo.deliver(segment.timestampMs, part)) {
                     instance.deliverListenerVideo(segment.timestampMs, part.data, part.length);
                 }
@@ -179,7 +171,6 @@ public final class BroadcastListenerSession implements BroadcastController.Host 
             FileLog.d(TAG + message);
         }
     }
-
 
     private boolean isStopped() {
         synchronized (nativeLock) {

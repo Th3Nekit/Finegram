@@ -14,7 +14,11 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.MessagesStorage;
+import org.telegram.messenger.Utilities;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.Paint.Views.EditTextOutline;
 import org.telegram.ui.Dictation.DictationAsr;
@@ -24,33 +28,70 @@ import org.telegram.ui.Stories.recorder.StoryCaptions;
 import java.io.File;
 import java.util.ArrayList;
 
-
 public class VideoPlayerCaptions {
 
     public interface Host {
-
         FrameLayout getContainer();
         Theme.ResourcesProvider getResourcesProvider();
-
         long getVideoPosition();
-
         float getCaptionsBottom();
-
         int getCaptionsViewIndex();
-
         void onCaptionsStateChanged();
     }
 
     private static final String PREF = "asr_video_captions";
+    private static final String PREF_EXPLICIT = "asr_video_captions_explicit";
     private static final float TEXT_DP = 16;
+    private static final int LINES = 2;
+    private static final float MAX_LINE_DP = 460;
 
+    private static final java.util.LinkedHashSet<String> AUTOPLAY_SHOWN = new java.util.LinkedHashSet<>();
 
     public static boolean isWanted() {
         return MessagesController.getGlobalMainSettings().getBoolean(PREF, false);
     }
 
+    public static boolean isChatAutoplayWanted() {
+        final android.content.SharedPreferences prefs = MessagesController.getGlobalMainSettings();
+        return !prefs.getBoolean(PREF_EXPLICIT, false) || prefs.getBoolean(PREF, false);
+    }
+
     private static void setWanted(boolean wanted) {
-        MessagesController.getGlobalMainSettings().edit().putBoolean(PREF, wanted).apply();
+        MessagesController.getGlobalMainSettings().edit()
+            .putBoolean(PREF, wanted)
+            .putBoolean(PREF_EXPLICIT, true)
+            .apply();
+        if (!wanted) {
+            AUTOPLAY_SHOWN.clear();
+            ChatAutoplayCaptions.stopAll();
+        }
+    }
+
+    private static String autoplayKey(int account, MessageObject message) {
+        if (message == null || message.messageOwner == null) return null;
+        return account + "|" + message.getDialogId() + "|" + message.getId();
+    }
+
+    public static void markAutoplayShown(int account, MessageObject message) {
+        final String key = autoplayKey(account, message);
+        if (key == null) return;
+        synchronized (AUTOPLAY_SHOWN) {
+            AUTOPLAY_SHOWN.remove(key);
+            AUTOPLAY_SHOWN.add(key);
+            while (AUTOPLAY_SHOWN.size() > 16) {
+                final java.util.Iterator<String> it = AUTOPLAY_SHOWN.iterator();
+                it.next();
+                it.remove();
+            }
+        }
+    }
+
+    public static boolean wasAutoplayShown(int account, MessageObject message) {
+        final String key = autoplayKey(account, message);
+        if (key == null) return false;
+        synchronized (AUTOPLAY_SHOWN) {
+            return AUTOPLAY_SHOWN.contains(key);
+        }
     }
 
     private final Host host;
@@ -62,6 +103,7 @@ public class VideoPlayerCaptions {
     private ArrayList<StoryCaptions.Segment> segments;
     private StoryCaptions.Segment current;
     private boolean shown;
+    private float lineWidth;
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -75,11 +117,9 @@ public class VideoPlayerCaptions {
         this.host = host;
     }
 
-
     private static final int LOOKAHEAD_CHUNKS = 1;
 
-
-    public void setVideo(int account, StoryCaptions.Source source) {
+    public void setVideo(int account, StoryCaptions.Source source, MessageObject message) {
         if (source != null && !DictationAsr.isLocalTranscriptionAvailable(account)) source = null;
         final String key = source == null ? null : source.key();
         if (TextUtils.equals(key, video)) return;
@@ -91,27 +131,80 @@ public class VideoPlayerCaptions {
         video = key;
         if (source != null) {
             final StoryCaptions[] self = new StoryCaptions[1];
-            self[0] = captions = new StoryCaptions(source, 0, 0, () -> {
+            final long document = message != null && message.getDocument() != null ? message.getDocument().id : 0;
+            final boolean autoStart = isWanted() || (isChatAutoplayWanted() && wasAutoplayShown(account, message));
+            self[0] = captions = new StoryCaptions(source, host::getVideoPosition, heardIn(message, document), heard -> keepHeard(account, message, document, heard), () -> {
                 if (captions != self[0]) return;
-
-                if (isWanted() && captions.isModelReady()) start();
+                if (autoStart && captions.isModelReady()) start();
                 host.onCaptionsStateChanged();
             });
-            if (captions.isAvailable() && isWanted() && captions.isModelReady()) start();
+            captions.setLookahead(LOOKAHEAD_CHUNKS);
+            if (message != null) {
+                captions.setContext(DictationAsr.contextFor(account, message.getDialogId(), message));
+            }
+            final StoryCaptions.Store store = createStore(account, message, document);
+            if (store != null) captions.setStore(store);
         }
         host.onCaptionsStateChanged();
     }
 
+    static boolean isKept(MessageObject message, long document) {
+        return message != null && message.messageOwner != null && document != 0 && message.getId() > 0 && !message.scheduled;
+    }
+
+    static StoryCaptions.Store createStore(int account, MessageObject message, long document) {
+        if (!isKept(message, document)) return null;
+        final MessagesStorage storage = MessagesStorage.getInstance(account);
+        final long dialogId = message.getDialogId();
+        final int id = message.getId();
+        return new StoryCaptions.Store() {
+            @Override
+            public void load(Utilities.Callback<ArrayList<StoryCaptions.Kept>> done) {
+                storage.loadVideoCaptions(dialogId, id, document, done);
+            }
+
+            @Override
+            public void save(StoryCaptions.Kept chunk) {
+                storage.saveVideoCaption(dialogId, id, document, chunk);
+            }
+        };
+    }
+
+    private static final String EPOCH_KEY = "videoCaptionsEpoch";
+
+    private static int epoch() {
+        return MessagesController.getGlobalMainSettings().getInt(EPOCH_KEY, 0);
+    }
+
+    public static void forgetHeard() {
+        MessagesController.getGlobalMainSettings().edit().putInt(EPOCH_KEY, epoch() + 1).apply();
+        StoryCaptions.forgetHeard();
+        AUTOPLAY_SHOWN.clear();
+        ChatAutoplayCaptions.stopAll();
+    }
+
+    static String heardIn(MessageObject message, long document) {
+        if (!isKept(message, document)) return null;
+        final String kept = message.messageOwner.videoSpeechLanguage;
+        final String prefix = document + "|" + epoch() + "|";
+        return kept != null && kept.startsWith(prefix) ? kept.substring(prefix.length()) : null;
+    }
+
+    static void keepHeard(int account, MessageObject message, long document, String heard) {
+        if (!isKept(message, document)) return;
+        final String kept = document + "|" + epoch() + "|" + heard;
+        if (kept.equals(message.messageOwner.videoSpeechLanguage)) return;
+        message.messageOwner.videoSpeechLanguage = kept;
+        MessagesStorage.getInstance(account).updateMessageCustomParams(message.getDialogId(), message.messageOwner);
+    }
 
     public boolean isAvailable() {
         return captions != null && captions.isAvailable();
     }
 
-
     public boolean isActive() {
         return active;
     }
-
 
     public void toggle() {
         if (!isAvailable()) return;
@@ -130,13 +223,9 @@ public class VideoPlayerCaptions {
         active = true;
         createView();
         final StoryCaptions engine = captions;
-        engine.setPosition(host::getVideoPosition);
-        engine.setLookahead(LOOKAHEAD_CHUNKS);
-        final TextPaint linePaint = new TextPaint(textView.getPaint());
-        final float lineWidth = (host.getContainer().getWidth() > 0 ? host.getContainer().getWidth() : AndroidUtilities.displaySize.x) - dp(32) - textView.getPaddingLeft() - textView.getPaddingRight();
-        engine.setLine(text -> linePaint.measureText(text, 0, text.length()), lineWidth * .96f);
+        lineWidth = 0;
+        updateLineWidth();
         toast = new CaptionsDownloadToast(textView.getContext(), host.getContainer(), host.getResourcesProvider(), engine.languageName(), () -> {
-
             if (captions == engine && active) toggle();
         });
         final CaptionsDownloadToast thisToast = toast;
@@ -179,7 +268,6 @@ public class VideoPlayerCaptions {
         }
     }
 
-
     public void destroy() {
         setVideoNull();
         if (textView != null) {
@@ -197,12 +285,21 @@ public class VideoPlayerCaptions {
         video = null;
     }
 
+    private void updateLineWidth() {
+        final int width = host.getContainer().getWidth() > 0 ? host.getContainer().getWidth() : AndroidUtilities.displaySize.x;
+        final float line = Math.min(width - dp(32), dp(MAX_LINE_DP)) - textView.getPaddingLeft() - textView.getPaddingRight();
+        if (line == lineWidth || line <= 0) return;
+        lineWidth = line;
+        textView.setMaxWidth((int) Math.ceil(line) + textView.getPaddingLeft() + textView.getPaddingRight());
+        final TextPaint linePaint = new TextPaint(textView.getPaint());
+        if (captions != null) captions.setLines(text -> linePaint.measureText(text, 0, text.length()), line * .96f, LINES);
+    }
+
     private void createView() {
         if (textView != null) {
-            if (textView.getParent() == null) host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+            if (textView.getParent() == null) host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
             return;
         }
-
         textView = new EditTextOutline(host.getContainer().getContext()) {
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
@@ -218,19 +315,22 @@ public class VideoPlayerCaptions {
         textView.setGravity(Gravity.CENTER);
         textView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         textView.setHorizontallyScrolling(false);
-        textView.setMaxLines(3);
-        if (Build.VERSION.SDK_INT >= 23) textView.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        textView.setMaxLines(LINES + 1);
+        if (Build.VERSION.SDK_INT >= 23) {
+            textView.setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED);
+            textView.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
+        }
         textView.setPadding(dp(7), dp(7), dp(7), dp(7));
         textView.setFrameColor(0x7f000000);
         textView.setTextColor(Color.WHITE);
         textView.setTallFrame(true);
         textView.setAlpha(0f);
         textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+        host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
     }
 
-
     private void update() {
+        updateLineWidth();
         final long ms = host.getVideoPosition();
         if (captions != null) captions.isPendingAt(ms);
         StoryCaptions.Segment now = null;
@@ -257,7 +357,7 @@ public class VideoPlayerCaptions {
             textView.animate().cancel();
             textView.animate().alpha(show ? 1f : 0f).setDuration(show ? 120 : 180).start();
         }
-        final float y = host.getCaptionsBottom() - dp(8) - textView.getHeight();
+        final float y = host.getCaptionsBottom() - dp(8) - host.getContainer().getHeight();
         if (textView.getTranslationY() != y) textView.setTranslationY(y);
     }
 }

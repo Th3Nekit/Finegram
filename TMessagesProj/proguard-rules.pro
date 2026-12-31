@@ -10,7 +10,6 @@
 -keep @interface androidx.annotation.Keep
 -keep @androidx.annotation.Keep class * { *; }
 -keepclasseswithmembers class * { @androidx.annotation.Keep *; }
-
 -keepclassmembers class * extends android.graphics.Path {
     <init>(...);
 }
@@ -225,13 +224,15 @@
     public void suppressLayout(boolean);
     public boolean isLayoutSuppressed();
 }
-
 -dontwarn org.checkerframework.**
 -dontwarn javax.annotation.**
 
 -keep class io.nano.tex.** {*;}
 
 -keep class org.telegram.tgnet.** { *; }
+-keep class org.telegram.tlgen.** { *; }
+# Generated classes of all TL methods: the MTProto log writes the fields by their names, the method itself by getName()
+-keepclassmembers,allowshrinking class org.telegram.tlgen.** { !static <fields>; }
 
 # JLatexMath: macro/atom classes are loaded reflectively by Class.forName
 -keep class org.scilab.forge.jlatexmath.** { *; }

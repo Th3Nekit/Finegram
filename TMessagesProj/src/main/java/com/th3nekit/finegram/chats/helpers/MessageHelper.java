@@ -37,6 +37,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -79,11 +80,11 @@ public class MessageHelper extends BaseController {
     private OwnMessageHistorySearch ownHistorySearch;
     private int ownHistoryRequest;
 
-    public void createDeleteHistoryAlert(BaseFragment fragment, TLRPC.Chat chat, TLRPC.TL_forumTopic forumTopic, long mergeDialogId, Theme.ResourcesProvider resourcesProvider) {
+    public void createDeleteHistoryAlert(BaseFragment fragment, TLGen_Chat chat, TLRPC.TL_forumTopic forumTopic, long mergeDialogId, Theme.ResourcesProvider resourcesProvider) {
         createDeleteHistoryAlert(fragment, chat, forumTopic, mergeDialogId, -1, resourcesProvider);
     }
 
-    private void createDeleteHistoryAlert(BaseFragment fragment, TLRPC.Chat chat, TLRPC.TL_forumTopic forumTopic, long mergeDialogId, int before, Theme.ResourcesProvider resourcesProvider) {
+    private void createDeleteHistoryAlert(BaseFragment fragment, TLGen_Chat chat, TLRPC.TL_forumTopic forumTopic, long mergeDialogId, int before, Theme.ResourcesProvider resourcesProvider) {
         if (fragment == null || fragment.getParentActivity() == null || chat == null) {
             return;
         }
@@ -347,16 +348,16 @@ public class MessageHelper extends BaseController {
         if (ownHistorySearch != null) ownHistorySearch.cancel();
         if (ownHistoryRequest != 0) getConnectionsManager().cancelRequest(ownHistoryRequest, true);
         final int cutoff = before < 0 ? OwnMessageHistorySearch.cutoff(getConnectionsManager().getCurrentTime(), 0) : before;
-        final TLRPC.InputPeer myself = MessagesController.getInputPeer(getUserConfig().getCurrentUser());
+        final TLGen_InputPeer myself = MessagesController.getInputPeer(getUserConfig().getCurrentUser());
         final OwnMessageHistorySearch[] job = new OwnMessageHistorySearch[1];
         final int[] found = {0};
         job[0] = new OwnMessageHistorySearch((peerId, topic, date, offset, complete) -> {
-            TLRPC.TL_messages_search request = new TLRPC.TL_messages_search();
+            TLMethod_messages_search request = new TLMethod_messages_search();
             request.peer = getMessagesController().getInputPeer(peerId);
             request.q = "";
             request.limit = 100;
             request.offset_id = offset;
-            request.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            request.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             request.max_date = Math.max(0, date - 1);
             boolean monoForum = getMessagesStorage().isMonoForum(peerId);
             if (!monoForum) {
@@ -426,7 +427,7 @@ public class MessageHelper extends BaseController {
         return error != null && error.startsWith("FLOOD_WAIT_") ? Math.max(1, Utilities.parseInt(error)) : 0;
     }
 
-    private void searchOwnHistoryPage(OwnMessageHistorySearch job, TLRPC.TL_messages_search request, int[] found, OwnMessageHistorySearch.PageCallback complete) {
+    private void searchOwnHistoryPage(OwnMessageHistorySearch job, TLMethod_messages_search request, int[] found, OwnMessageHistorySearch.PageCallback complete) {
         ownHistoryRequest = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (ownHistorySearch != job) return;
             ownHistoryRequest = 0;
@@ -438,7 +439,7 @@ public class MessageHelper extends BaseController {
                 }, (wait + 1) * 1000L);
             } else if (error != null) {
                 complete.complete(null, error.text);
-            } else if (response instanceof TLRPC.messages_Messages page && !(page instanceof TLRPC.TL_messages_messagesNotModified)) {
+            } else if (response instanceof TLGen_messages_Messages page && !(page instanceof TLGen_messages_Messages_messagesNotModified)) {
                 ArrayList<OwnMessageHistorySearch.Entry> entries = new ArrayList<>();
                 for (TLRPC.Message message : page.messages) {
                     entries.add(new OwnMessageHistorySearch.Entry(message.id, message.date, message.out, message.post));

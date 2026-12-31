@@ -5,13 +5,12 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 
 import org.telegram.messenger.FileLog;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
-
 
 public final class ConfigRegistry {
     private final HashMap<String, ConfigEntry> entries = new HashMap<>();
@@ -28,13 +27,12 @@ public final class ConfigRegistry {
         entries.put(entry.key(), entry);
     }
 
-
-    public boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLRPC.TL_jsonObject object) {
+    public boolean apply(@NonNull SharedPreferences.Editor editor, @NonNull TLGen_JSONValue_jsonObject object) {
         final ArrayList<ConfigEntry> changed = new ArrayList<>();
         final HashSet<ConfigEntry> present = new HashSet<>();
 
         for (int a = 0, N = object.value.size(); a < N; a++) {
-            final TLRPC.TL_jsonObjectValue value = object.value.get(a);
+            final TLGen_JSONObjectValue value = object.value.get(a);
             final ConfigEntry entry = entries.get(value.key);
             if (entry == null || value.value == null) {
                 continue;
@@ -55,7 +53,6 @@ public final class ConfigRegistry {
         return !changed.isEmpty();
     }
 
-
     public void dispatchChanges() {
         final LinkedHashSet<Runnable> listeners = new LinkedHashSet<>();
         for (int a = 0, N = pendingChanges.size(); a < N; a++) {
@@ -70,7 +67,6 @@ public final class ConfigRegistry {
             }
         }
     }
-
 
     public void load(@NonNull SharedPreferences preferences) {
         for (ConfigEntry entry : entries.values()) {

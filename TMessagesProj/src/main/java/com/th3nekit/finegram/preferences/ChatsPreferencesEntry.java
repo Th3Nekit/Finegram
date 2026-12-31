@@ -25,7 +25,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.UserCell;
 import org.telegram.ui.Components.IconBackgroundColors;
@@ -68,7 +68,6 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
     private final int hideKbdSliderRow = 21;
 
     private final int voiceMessagesAutoPlay = 22, playVideoOnVolumeBtnRow = 23, autoPauseVideoRow = 24;
-    private final int multiMicRow = 33, recordInStereoRow = 34;
     private final int lastSeenExactTimeRow = 35, showIdSearchRow = 36;
     private final int glassPeerTintRow = 48;
     private final int aiCapsuleRow = 96;
@@ -469,17 +468,6 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.CP_Header_Record)));
-        items.add(SettingsHelper.asSwitchCG(multiMicRow, applyNewSpan(getString(R.string.FG_RecordMultiMic)),
-                        getString(R.string.FG_RecordMultiMic_Desc))
-                .setChecked(FinegramChatsConfig.INSTANCE.getRecordMultiMic())
-        .slug("multiMic"));
-        if (FinegramChatsConfig.INSTANCE.getRecordMultiMic()) {
-            items.add(SettingsHelper.asSwitchCG(recordInStereoRow,
-                            applyNewSpan(getString(R.string.FG_RecordInStereo)),
-                            getString(R.string.FG_RecordInStereo_Desc))
-                    .setChecked(FinegramChatsConfig.INSTANCE.getRecordInStereo())
-            .slug("recordInStereo"));
-        }
         items.add(SettingsHelper.asSwitchCG(voiceMessagesAutoPlay, applyNewSpan(getString(R.string.CP_VoiceMessagesAutoPlay)))
                 .setChecked(FinegramChatsConfig.INSTANCE.getVoiceMessagesAutoPlay())
         .slug("voiceAutoPlay"));
@@ -711,13 +699,6 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
             FinegramChatsConfig.INSTANCE.setLastSeenExactTime(exact);
             if (!exact) com.th3nekit.finegram.core.configs.FinegramDebugConfig.INSTANCE.setOldTimeStyle(false);
             SettingsHelper.updateCheckState(view, exactLastSeen());
-        } else if (item.id == multiMicRow) {
-            FinegramChatsConfig.INSTANCE.setRecordMultiMic(!FinegramChatsConfig.INSTANCE.getRecordMultiMic());
-            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getRecordMultiMic());
-            updateRows(true);
-        } else if (item.id == recordInStereoRow) {
-            FinegramChatsConfig.INSTANCE.setRecordInStereo(!FinegramChatsConfig.INSTANCE.getRecordInStereo());
-            SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getRecordInStereo());
         } else if (item.id == voiceMessagesAutoPlay) {
             FinegramChatsConfig.INSTANCE.setVoiceMessagesAutoPlay(!FinegramChatsConfig.INSTANCE.getVoiceMessagesAutoPlay());
             SettingsHelper.updateCheckState(view, FinegramChatsConfig.INSTANCE.getVoiceMessagesAutoPlay());
@@ -886,8 +867,8 @@ public class ChatsPreferencesEntry extends BaseCGPreferencesEntry {
 
         long chatId = ChatsHelper2.INSTANCE.getCustomChatID();
 
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-chatId);
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(chatId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-chatId);
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(chatId);
 
         StringBuilder status = new StringBuilder();
         status.append(getString(R.string.EP_CustomChat_Selected_Title));

@@ -5,6 +5,7 @@
 #include "VideoCapturerInterface.h"
 #include "v2/InstanceNetworking.h"
 #include "v2/Signaling.h"
+#include "group/GroupExternalAudio.h"
 #include "group/GroupOpusDred.h"
 #include "group/ScreencastSendParameters.h"
 
@@ -415,6 +416,7 @@ class InstanceV2ReferenceImplInternal : public std::enable_shared_from_this<Inst
 public:
     InstanceV2ReferenceImplInternal(Descriptor &&descriptor, std::shared_ptr<Threads> threads,
                                     std::shared_ptr<VideoStatsLineStore> videoStatsLine) :
+    _outputVolume(descriptor.mediaDevicesConfig.outputVolume),
     _signalingProtocolVersion(signalingProtocolVersion(descriptor.version)),
     _threads(threads),
     _videoStatsLine(std::move(videoStatsLine)),
@@ -555,8 +557,10 @@ public:
 
         peerConnectionFactoryDependencies.adm = _audioDeviceModule;
         
+        webrtc::BuiltinAudioProcessingBuilder audioProcessingBuilder;
+        audioProcessingBuilder.SetCapturePostProcessing(std::make_unique<AudioInjectionPostProcessor>(&_externalAudioSamples, &_externalAudioSamplesMutex));
         peerConnectionFactoryDependencies.audio_processing_builder = webrtc::CustomAudioProcessing(
-            webrtc::BuiltinAudioProcessingBuilder().Build(*peerConnectionFactoryDependencies.env));
+            audioProcessingBuilder.Build(*peerConnectionFactoryDependencies.env));
         
         // Opus only, as webrtc::CreateAudio{En,De}coderFactory<AudioEncoderOpus/AudioDecoderOpus>; with DRED the
         // encoders get its duration and the weights, the decoders the weights (group/GroupOpusDred.h).
@@ -734,6 +738,10 @@ public:
             std::string mid = transceiver->mid().value();
 
             switch (transceiver->media_type()) {
+                case webrtc::MediaType::AUDIO: {
+                    strong->applyOutputVolume(transceiver->receiver());
+                    break;
+                }
                 case webrtc::MediaType::VIDEO: {
                     if (strong->_incomingVideoTransceivers.find(mid) == strong->_incomingVideoTransceivers.end()) {
                         strong->_incomingVideoTransceivers.insert(std::make_pair(mid, transceiver));
@@ -825,7 +833,7 @@ public:
         peerConnectionDependencies.allocator = std::move(portAllocator);
 
         webrtc::PeerConnectionInterface::RTCConfiguration peerConnectionConfiguration;
-        if (_enableP2P) {
+        if (_enableP2P && !_proxy) {
             peerConnectionConfiguration.type = webrtc::PeerConnectionInterface::IceTransportsType::kAll;
         } else {
             peerConnectionConfiguration.type = webrtc::PeerConnectionInterface::IceTransportsType::kRelay;
@@ -1821,7 +1829,7 @@ public:
 
         auto videoCaptureImpl = GetVideoCaptureAssumingSameThread(videoCapture.get());
         if (videoCaptureImpl) {
-            // On iOS and Android a screen capture goes out as the camera does (this engine has no
+            // With kPrivateCallScreenAsVideo a screen capture goes out as the camera does (no
             // separate screencast channel); only its encoding differs, below.
             const bool isScreenCapture = videoCaptureImpl->isScreenCapture();
             if (!isScreenCapture || kPrivateCallScreenAsVideo) {
@@ -2143,6 +2151,22 @@ public:
     void setNetworkType(NetworkType networkType) {
     }
 
+    void applyOutputVolume(webrtc::scoped_refptr<webrtc::RtpReceiverInterface> receiver) {
+        auto track = receiver->track();
+        if (track && track->kind() == webrtc::MediaStreamTrackInterface::kAudioKind) {
+            static_cast<webrtc::AudioTrackInterface *>(track.get())->GetSource()->SetVolume(_outputVolume);
+        }
+    }
+
+    void setOutputVolume(float level) {
+        _outputVolume = level;
+        if (_peerConnection) {
+            for (const auto &receiver : _peerConnection->GetReceivers()) {
+                applyOutputVolume(receiver);
+            }
+        }
+    }
+
     void setMuteMicrophone(bool muteMicrophone) {
         if (_isMicrophoneMuted != muteMicrophone) {
             _isMicrophoneMuted = muteMicrophone;
@@ -2150,9 +2174,16 @@ public:
             if (_outgoingAudioTrack) {
                 _outgoingAudioTrack->set_enabled(!_isMicrophoneMuted);
             }
+            if (_isMicrophoneMuted) {
+                addExternalAudioSamples({});
+            }
 
             sendMediaState();
         }
+    }
+
+    void addExternalAudioSamples(std::vector<uint8_t> &&samples) {
+        addOneToOneExternalAudioSamples(_externalAudioSamples, _externalAudioSamplesMutex, samples, _isMicrophoneMuted);
     }
 
     void connectIncomingVideoSink(webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver) {
@@ -2348,6 +2379,7 @@ private:
     }
 
 private:
+    float _outputVolume;
     SignalingProtocolVersion _signalingProtocolVersion;
     std::shared_ptr<Threads> _threads;
     std::shared_ptr<VideoStatsLineStore> _videoStatsLine;
@@ -2410,6 +2442,9 @@ private:
     // The peer answered one of our offers with setup:active (see sendLocalDescription).
     bool _peerAnsweredAsDtlsClient = false;
     bool _useMtProto = false;
+
+    std::vector<float> _externalAudioSamples;
+    webrtc::Mutex _externalAudioSamplesMutex;
 
     webrtc::scoped_refptr<webrtc::AudioTrackInterface> _outgoingAudioTrack;
     webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> _outgoingAudioTransceiver;
@@ -2563,9 +2598,18 @@ void InstanceV2ReferenceImpl::setInputVolume(float level) {
 }
 
 void InstanceV2ReferenceImpl::setOutputVolume(float level) {
+    _internal->perform([level](InstanceV2ReferenceImplInternal *internal) {
+        internal->setOutputVolume(level);
+    });
 }
 
 void InstanceV2ReferenceImpl::setAudioOutputDuckingEnabled(bool enabled) {
+}
+
+void InstanceV2ReferenceImpl::addExternalAudioSamples(std::vector<uint8_t> &&samples) {
+    _internal->perform([samples = std::move(samples)](InstanceV2ReferenceImplInternal *internal) mutable {
+        internal->addExternalAudioSamples(std::move(samples));
+    });
 }
 
 void InstanceV2ReferenceImpl::setAudioOutputGainControlEnabled(bool enabled) {

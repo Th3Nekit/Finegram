@@ -99,7 +99,6 @@ public class SimpleTextView extends View implements Drawable.Callback {
     private int lastWidth;
 
     private int offsetX;
-
     private int layoutOffsetX;
     private int offsetY;
     private int textWidth;
@@ -177,6 +176,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     public float getLayoutY() {
         return layoutY;
+    }
+
+    public int getTextOffsetY() {
+        return offsetY;
     }
 
     @Override
@@ -1331,7 +1334,6 @@ public class SimpleTextView extends View implements Drawable.Callback {
     public void setRightDrawableInside(boolean inside) {
         rightDrawableInside = inside;
     }
-
 
     public boolean getRightDrawableOutside() {
         return rightDrawableOutside;

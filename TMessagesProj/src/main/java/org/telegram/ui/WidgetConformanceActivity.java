@@ -13,10 +13,10 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
+import org.telegram.tlgen.*;
 import org.telegram.utils.twidget.WidgetAttackRunner;
 import org.telegram.utils.twidget.WidgetConformanceRunner;
 import org.telegram.utils.twidget.WidgetStressRunner;
-
 
 public final class WidgetConformanceActivity extends Activity {
     private TextView log;
@@ -49,16 +49,14 @@ public final class WidgetConformanceActivity extends Activity {
         return true;
     }
 
-
     private boolean openProfile(android.content.Intent intent) {
         String file = intent.getStringExtra("profile");
         if (file == null) return false;
         long bot = intent.getLongExtra("bot", 0);
         String username = intent.getStringExtra("botUsername");
         if (bot == 0 && username != null) {
-
             TLObject known = org.telegram.messenger.MessagesController.getInstance(UserConfig.selectedAccount).getUserOrChat(username);
-            if (known instanceof org.telegram.tgnet.TLRPC.User) bot = ((org.telegram.tgnet.TLRPC.User) known).id;
+            if (known instanceof TLGen_User) bot = ((TLGen_User) known).id;
         }
         if (!org.telegram.utils.twidget.WidgetProfileDebug.set(this, file, bot)) return true;
         final long botId = bot;
@@ -70,7 +68,6 @@ public final class WidgetConformanceActivity extends Activity {
                 return;
             }
             if (fromChat) {
-
                 Bundle args = new Bundle();
                 args.putLong("user_id", botId);
                 ChatActivity chat = new ChatActivity(args);
@@ -84,7 +81,6 @@ public final class WidgetConformanceActivity extends Activity {
         }, 300);
         return true;
     }
-
 
     @Override
     protected void onNewIntent(android.content.Intent intent) {
@@ -109,7 +105,6 @@ public final class WidgetConformanceActivity extends Activity {
         }
         org.telegram.utils.twidget.WidgetSandboxSession.setInProcessEngine(intent.getBooleanExtra("inProcess", false));
         org.telegram.utils.twidget.WidgetSandboxSession.setDebugProcesses(intent.getIntExtra("processes", -1), intent.getBooleanExtra("zygote", true));
-
         org.telegram.utils.twidget.WidgetSandboxSession.setDebugNoFilter(intent.getBooleanExtra("noFilter", false));
         int width = intent.getIntExtra("width", 390);
         boolean dark = intent.getBooleanExtra("dark", false);
@@ -137,7 +132,6 @@ public final class WidgetConformanceActivity extends Activity {
                 : attacks
                 ? new WidgetAttackRunner(this, filter, progress)::run
                 : new WidgetConformanceRunner(this, width, dark, filter, progress)::run;
-
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         worker = new Thread(() -> {
             runner.run();
@@ -145,7 +139,6 @@ public final class WidgetConformanceActivity extends Activity {
         }, "WidgetConformance");
         worker.start();
     }
-
 
     private void pinRefreshRate() {
         android.view.Display display = getWindowManager().getDefaultDisplay();
@@ -161,8 +154,6 @@ public final class WidgetConformanceActivity extends Activity {
         params.preferredDisplayModeId = best.getModeId();
         params.preferredRefreshRate = best.getRefreshRate();
         getWindow().setAttributes(params);
-
-
         if (android.os.Build.VERSION.SDK_INT >= 35 && root != null) root.setRequestedFrameRate(best.getRefreshRate());
     }
 

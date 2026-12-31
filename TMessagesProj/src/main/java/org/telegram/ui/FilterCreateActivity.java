@@ -65,6 +65,7 @@ import org.telegram.messenger.support.LongSparseIntArray;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_chatlists;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarDoneButton;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -247,17 +248,17 @@ public class FilterCreateActivity extends BaseFragment {
             return;
         }
         loadingInvites = true;
-        TL_chatlists.TL_chatlists_getExportedInvites req = new TL_chatlists.TL_chatlists_getExportedInvites();
-        req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+        TLMethod_chatlists_getExportedInvites req = new TLMethod_chatlists_getExportedInvites();
+        req.chatlist = new TLGen_InputChatlist();
         req.chatlist.filter_id = filter.id;
         requestingInvitesReqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             loadingInvites = false;
-            if (res instanceof TL_chatlists.TL_chatlists_exportedInvites) {
-                TL_chatlists.TL_chatlists_exportedInvites invs = (TL_chatlists.TL_chatlists_exportedInvites) res;
+            if (res instanceof TLGen_chatlists_ExportedInvites) {
+                TLGen_chatlists_ExportedInvites invs = (TLGen_chatlists_ExportedInvites) res;
                 getMessagesController().putChats(invs.chats, false);
                 getMessagesController().putUsers(invs.users, false);
                 invites.clear();
-                invites.addAll(((TL_chatlists.TL_chatlists_exportedInvites) res).invites);
+                invites.addAll(((TLGen_chatlists_ExportedInvites) res).invites);
                 updateRows();
             }
             requestingInvitesReqId = 0;
@@ -693,11 +694,11 @@ public class FilterCreateActivity extends BaseFragment {
         save(false, () -> {
             getMessagesController().updateFilterDialogs(filter);
 
-            ArrayList<TLRPC.InputPeer> peers = new ArrayList<>();
+            ArrayList<TLGen_InputPeer> peers = new ArrayList<>();
             for (int i = 0; i < filter.alwaysShow.size(); ++i) {
                 long did = filter.alwaysShow.get(i);
                 if (did < 0) {
-                    TLRPC.Chat chat = getMessagesController().getChat(-did);
+                    TLGen_Chat chat = getMessagesController().getChat(-did);
                     if (canAddToFolder(chat)) {
                         peers.add(getMessagesController().getInputPeer(did));
                     }
@@ -711,20 +712,20 @@ public class FilterCreateActivity extends BaseFragment {
             }
 
             if (!peers.isEmpty()) {
-                TL_chatlists.TL_chatlists_exportChatlistInvite req = new TL_chatlists.TL_chatlists_exportChatlistInvite();
-                req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+                TLMethod_chatlists_exportChatlistInvite req = new TLMethod_chatlists_exportChatlistInvite();
+                req.chatlist = new TLGen_InputChatlist();
                 req.chatlist.filter_id = filter.id;
                 req.peers = peers;
                 req.title = "";
                 getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     if (
                         processErrors(err, FilterCreateActivity.this, BulletinFactory.of(FilterCreateActivity.this)) &&
-                        res instanceof TL_chatlists.TL_chatlists_exportedChatlistInvite
+                        res instanceof TLGen_chatlists_ExportedChatlistInvite
                     ) {
                         FilterCreateActivity.hideNew(0);
 
                         getMessagesController().loadRemoteFilters(true);
-                        TL_chatlists.TL_chatlists_exportedChatlistInvite inv = (TL_chatlists.TL_chatlists_exportedChatlistInvite) res;
+                        TLGen_chatlists_ExportedChatlistInvite inv = (TLGen_chatlists_ExportedChatlistInvite) res;
                         FilterChatlistActivity fragment = new FilterChatlistActivity(filter, inv.invite);
                         fragment.setOnEdit(this::onEdit);
                         fragment.setOnDelete(this::onDelete);
@@ -763,7 +764,7 @@ public class FilterCreateActivity extends BaseFragment {
         hint.showForView(doneItem, true);
     }
 
-    public static boolean canAddToFolder(TLRPC.Chat chat) {
+    public static boolean canAddToFolder(TLGen_Chat chat) {
         return ChatObject.canUserDoAdminAction(chat, ChatObject.ACTION_INVITE) || ChatObject.isPublic(chat) && !chat.join_request;
     }
 
@@ -822,10 +823,10 @@ public class FilterCreateActivity extends BaseFragment {
         temp.neverShow.addAll(newNeverShow);
 
         long selfId = getUserConfig().getClientUserId();
-        ArrayList<TLRPC.Dialog> mainDialogs = new ArrayList<>(mc.getDialogs(0));
+        ArrayList<TLGen_Dialog> mainDialogs = new ArrayList<>(mc.getDialogs(0));
         ArrayList<Long> idsToArchive = new ArrayList<>();
         for (int i = 0; i < mainDialogs.size(); i++) {
-            TLRPC.Dialog d = mainDialogs.get(i);
+            TLGen_Dialog d = mainDialogs.get(i);
             if (d == null || d.folder_id != 0 || d.pinned) continue;
             if (!DialogObject.isChatDialog(d.id) && !DialogObject.isUserDialog(d.id) && !DialogObject.isEncryptedDialog(d.id)) continue;
             if (d.id == selfId || d.id == 777000L || mc.isPromoDialog(d.id, false)) continue;
@@ -859,7 +860,7 @@ public class FilterCreateActivity extends BaseFragment {
                     progressDialog.show();
                 }
                 final AlertDialog progressDialogFinal = progressDialog;
-                TLRPC.TL_messages_updateDialogFilter req = new TLRPC.TL_messages_updateDialogFilter();
+                TLMethod_messages_updateDialogFilter req = new TLMethod_messages_updateDialogFilter();
                 req.id = filter.id;
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     try {
@@ -1032,7 +1033,7 @@ public class FilterCreateActivity extends BaseFragment {
             builder.setTitle(LocaleController.getString(R.string.FilterRemoveInclusionTitle));
             if (object instanceof String) {
                 builder.setMessage(LocaleController.formatString(R.string.FilterRemoveInclusionText, name));
-            } else if (object instanceof TLRPC.User) {
+            } else if (object instanceof TLGen_User) {
                 builder.setMessage(LocaleController.formatString(R.string.FilterRemoveInclusionUserText, name));
             } else {
                 builder.setMessage(LocaleController.formatString(R.string.FilterRemoveInclusionChatText, name));
@@ -1041,7 +1042,7 @@ public class FilterCreateActivity extends BaseFragment {
             builder.setTitle(LocaleController.getString(R.string.FilterRemoveExclusionTitle));
             if (object instanceof String) {
                 builder.setMessage(LocaleController.formatString(R.string.FilterRemoveExclusionText, name));
-            } else if (object instanceof TLRPC.User) {
+            } else if (object instanceof TLGen_User) {
                 builder.setMessage(LocaleController.formatString(R.string.FilterRemoveExclusionUserText, name));
             } else {
                 builder.setMessage(LocaleController.formatString(R.string.FilterRemoveExclusionChatText, name));
@@ -1129,7 +1130,7 @@ public class FilterCreateActivity extends BaseFragment {
         }
         fragment.getMessagesStorage().saveDialogFilter(filter, atBegin, true);
         if (atBegin) {
-            TLRPC.TL_messages_updateDialogFiltersOrder req = new TLRPC.TL_messages_updateDialogFiltersOrder();
+            TLMethod_messages_updateDialogFiltersOrder req = new TLMethod_messages_updateDialogFiltersOrder();
             ArrayList<MessagesController.DialogFilter> filters = fragment.getMessagesController().getDialogFilters();
             for (int a = 0, N = filters.size(); a < N; a++) {
                 req.order.add(filters.get(a).id);
@@ -1153,10 +1154,9 @@ public class FilterCreateActivity extends BaseFragment {
         } else {
             progressDialog = null;
         }
-        TLRPC.TL_messages_updateDialogFilter req = new TLRPC.TL_messages_updateDialogFilter();
+        TLMethod_messages_updateDialogFilter req = new TLMethod_messages_updateDialogFilter();
         req.id = filter.id;
-        req.flags |= 1;
-        req.filter = new TLRPC.TL_dialogFilter();
+        req.filter = new TLGen_DialogFilter_dialogFilter();
         req.filter.contacts = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_CONTACTS) != 0;
         req.filter.non_contacts = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_NON_CONTACTS) != 0;
         req.filter.groups = (newFilterFlags & MessagesController.DIALOG_FILTER_FLAG_GROUPS) != 0;
@@ -1204,7 +1204,7 @@ public class FilterCreateActivity extends BaseFragment {
         }
         for (int b = 0; b < 3; b++) {
             ArrayList<Long> fromArray;
-            ArrayList<TLRPC.InputPeer> toArray;
+            ArrayList<TLGen_InputPeer> toArray;
             if (b == 0) {
                 fromArray = newAlwaysShow;
                 toArray = req.filter.include_peers;
@@ -1222,23 +1222,23 @@ public class FilterCreateActivity extends BaseFragment {
                 }
                 if (!DialogObject.isEncryptedDialog(did)) {
                     if (did > 0) {
-                        TLRPC.User user = messagesController.getUser(did);
+                        TLGen_User user = messagesController.getUser(did);
                         if (user != null) {
-                            TLRPC.InputPeer inputPeer = new TLRPC.TL_inputPeerUser();
+                            TLGen_InputPeer inputPeer = new TLGen_InputPeer_inputPeerUser();
                             inputPeer.user_id = did;
                             inputPeer.access_hash = user.access_hash;
                             toArray.add(inputPeer);
                         }
                     } else {
-                        TLRPC.Chat chat = messagesController.getChat(-did);
+                        TLGen_Chat chat = messagesController.getChat(-did);
                         if (chat != null) {
                             if (ChatObject.isChannel(chat)) {
-                                TLRPC.InputPeer inputPeer = new TLRPC.TL_inputPeerChannel();
+                                TLGen_InputPeer inputPeer = new TLGen_InputPeer_inputPeerChannel();
                                 inputPeer.channel_id = -did;
                                 inputPeer.access_hash = chat.access_hash;
                                 toArray.add(inputPeer);
                             } else {
-                                TLRPC.InputPeer inputPeer = new TLRPC.TL_inputPeerChat();
+                                TLGen_InputPeer inputPeer = new TLGen_InputPeer_inputPeerChat();
                                 inputPeer.chat_id = -did;
                                 toArray.add(inputPeer);
                             }
@@ -1661,7 +1661,7 @@ public class FilterCreateActivity extends BaseFragment {
                     }
                     long id = item.did;
                     if (id > 0) {
-                        TLRPC.User user = getMessagesController().getUser(id);
+                        TLGen_User user = getMessagesController().getUser(id);
                         if (user != null) {
                             String status;
                             if (user.bot) {
@@ -1674,7 +1674,7 @@ public class FilterCreateActivity extends BaseFragment {
                             userCell.setData(user, null, status, 0, divider);
                         }
                     } else {
-                        TLRPC.Chat chat = getMessagesController().getChat(-id);
+                        TLGen_Chat chat = getMessagesController().getChat(-id);
                         if (chat != null) {
                             String status;
                             if (ChatObject.isCommunity(chat)) {
@@ -1775,7 +1775,6 @@ public class FilterCreateActivity extends BaseFragment {
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CHECKTAG, new Class[]{TextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_text_RedRegular));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CHECKTAG, new Class[]{TextCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueText4));
         themeDescriptions.add(new ThemeDescription(listView, ThemeDescription.FLAG_CHECKTAG, new Class[]{TextCell.class}, new String[]{"ImageView"}, null, null, null, Theme.key_switchTrackChecked));
-
 
         themeDescriptions.add(new ThemeDescription(listView, 0, new Class[]{UserCell.class}, new String[]{"statusOnlineColor"}, null, null, themeDelegate, Theme.key_windowBackgroundWhiteBlueText));
 
@@ -2091,8 +2090,8 @@ public class FilterCreateActivity extends BaseFragment {
                 return;
             }
 
-            TL_chatlists.TL_chatlists_editExportedInvite req = new TL_chatlists.TL_chatlists_editExportedInvite();
-            req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+            TLMethod_chatlists_editExportedInvite req = new TLMethod_chatlists_editExportedInvite();
+            req.chatlist = new TLGen_InputChatlist();
             req.chatlist.filter_id = filterId;
             req.revoked = revoke;
             req.slug = getSlug();
@@ -2113,8 +2112,8 @@ public class FilterCreateActivity extends BaseFragment {
                 return;
             }
 
-            TL_chatlists.TL_chatlists_deleteExportedInvite req = new TL_chatlists.TL_chatlists_deleteExportedInvite();
-            req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+            TLMethod_chatlists_deleteExportedInvite req = new TLMethod_chatlists_deleteExportedInvite();
+            req.chatlist = new TLGen_InputChatlist();
             req.chatlist.filter_id = filterId;
             req.slug = slug;
             Runnable update = () -> onDelete(lastInvite);
@@ -2155,14 +2154,14 @@ public class FilterCreateActivity extends BaseFragment {
                 (lastInvite != null && TextUtils.isEmpty(lastInvite.title) ? "\n\n" + lastInvite.url : "")
             );
         }
-    
+
         @Override
         public void updateColors() {
             try {
                 paint.setColor(Theme.getColor(Theme.key_featuredStickers_addButton));
                 revokedPaint.setColor(Theme.getColor(Theme.key_color_red));
                 invalidate();
-        
+
             } catch (Exception e) {
                 FileLog.e(e);
             }
@@ -2433,18 +2432,18 @@ public class FilterCreateActivity extends BaseFragment {
 
         public static void show(BaseFragment fragment, MessagesController.DialogFilter filter, Runnable onLoaded) {
             long start = System.currentTimeMillis();
-            TL_chatlists.TL_chatlists_getExportedInvites req = new TL_chatlists.TL_chatlists_getExportedInvites();
-            req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+            TLMethod_chatlists_getExportedInvites req = new TLMethod_chatlists_getExportedInvites();
+            req.chatlist = new TLGen_InputChatlist();
             req.chatlist.filter_id = filter.id;
             fragment.getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (fragment == null || fragment.getContext() == null) {
                     return;
                 }
-                if (res instanceof TL_chatlists.TL_chatlists_exportedInvites) {
-                    TL_chatlists.TL_chatlists_exportedInvites invs = (TL_chatlists.TL_chatlists_exportedInvites) res;
+                if (res instanceof TLGen_chatlists_ExportedInvites) {
+                    TLGen_chatlists_ExportedInvites invs = (TLGen_chatlists_ExportedInvites) res;
                     fragment.getMessagesController().putChats(invs.chats, false);
                     fragment.getMessagesController().putUsers(invs.users, false);
-                    new FilterCreateActivity.FilterInvitesBottomSheet(fragment, filter, ((TL_chatlists.TL_chatlists_exportedInvites) res).invites).show();
+                    new FilterCreateActivity.FilterInvitesBottomSheet(fragment, filter, ((TLGen_chatlists_ExportedInvites) res).invites).show();
                 } else if (err != null && "FILTER_ID_INVALID".equals(err.text) && !filter.isDefault()) {
                     new FilterCreateActivity.FilterInvitesBottomSheet(fragment, filter, null).show();
                 } else {
@@ -2751,11 +2750,11 @@ public class FilterCreateActivity extends BaseFragment {
         }
 
         private void createLink() {
-            ArrayList<TLRPC.InputPeer> peers = new ArrayList<>();
+            ArrayList<TLGen_InputPeer> peers = new ArrayList<>();
             for (int i = 0; i < filter.alwaysShow.size(); ++i) {
                 long did = filter.alwaysShow.get(i);
                 if (did < 0) {
-                    TLRPC.Chat chat = getBaseFragment().getMessagesController().getChat(-did);
+                    TLGen_Chat chat = getBaseFragment().getMessagesController().getChat(-did);
                     if (canAddToFolder(chat)) {
                         peers.add(getBaseFragment().getMessagesController().getInputPeer(did));
                     }
@@ -2766,21 +2765,21 @@ public class FilterCreateActivity extends BaseFragment {
                 dismiss();
                 getBaseFragment().presentFragment(new FilterChatlistActivity(filter, null));
             } else {
-                TL_chatlists.TL_chatlists_exportChatlistInvite req = new TL_chatlists.TL_chatlists_exportChatlistInvite();
-                req.chatlist = new TL_chatlists.TL_inputChatlistDialogFilter();
+                TLMethod_chatlists_exportChatlistInvite req = new TLMethod_chatlists_exportChatlistInvite();
+                req.chatlist = new TLGen_InputChatlist();
                 req.chatlist.filter_id = filter.id;
                 req.peers = peers;
                 req.title = "";
                 getBaseFragment().getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                     if (
                         processErrors(err, getBaseFragment(), BulletinFactory.of(bulletinContainer, null)) &&
-                        res instanceof TL_chatlists.TL_chatlists_exportedChatlistInvite
+                        res instanceof TLGen_chatlists_ExportedChatlistInvite
                     ) {
                         FilterCreateActivity.hideNew(0);
                         dismiss();
 
                         getBaseFragment().getMessagesController().loadRemoteFilters(true);
-                        TL_chatlists.TL_chatlists_exportedChatlistInvite inv = (TL_chatlists.TL_chatlists_exportedChatlistInvite) res;
+                        TLGen_chatlists_ExportedChatlistInvite inv = (TLGen_chatlists_ExportedChatlistInvite) res;
                         getBaseFragment().presentFragment(new FilterChatlistActivity(filter, inv.invite));
                     }
                 }));

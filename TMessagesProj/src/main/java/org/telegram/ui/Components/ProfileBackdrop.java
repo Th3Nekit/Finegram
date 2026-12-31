@@ -1,19 +1,24 @@
 package org.telegram.ui.Components;
 
+
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 
+import java.util.Arrays;
+
 import org.telegram.messenger.Utilities;
 import org.telegram.utils.glass.source.GlassSource;
-import org.telegram.utils.glass.source.GlassSourceBitmap;
 
 
 public class ProfileBackdrop {
@@ -30,7 +35,10 @@ public class ProfileBackdrop {
     private final RectF dst = new RectF();
     private final Matrix texelsMatrix = new Matrix();
     private final Matrix sectionsMatrix = new Matrix();
-    private final GlassSourceBitmap sectionsSource = new GlassSourceBitmap();
+    private final Paint shaderPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Path roundRectPath = new Path();
+    private final float[] roundRectRadii = new float[8];
+    private BitmapShader sectionsShader;
     private final float[] geom = new float[7];
     private final int[] colors = new int[3];
 
@@ -52,9 +60,8 @@ public class ProfileBackdrop {
             if (sectionsBitmap == null) {
                 return;
             }
-            sectionsSource.setMatrix(texelsMatrix);
             sourceRect.set(left, top, right, bottom);
-            sectionsSource.drawRoundRect(canvas, sourceRect, 0f, 0f, 1f);
+            drawRoundRect(canvas, texelsMatrix, sourceRect, 0f, 0f, 1f);
         }
 
         @Override
@@ -111,7 +118,8 @@ public class ProfileBackdrop {
 
         sectionsBitmap.eraseColor(0);
         new Canvas(sectionsBitmap).drawBitmap(bitmap, 0, 0, sectionsPaint);
-        sectionsSource.setBitmap(sectionsBitmap);
+        sectionsShader = new BitmapShader(sectionsBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        shaderPaint.setShader(sectionsShader);
         generation++;
 
 
@@ -148,7 +156,25 @@ public class ProfileBackdrop {
         }
         sectionsMatrix.set(texelsMatrix);
         sectionsMatrix.postTranslate(-offsetX, -offsetY);
-        sectionsSource.setMatrix(sectionsMatrix);
-        sectionsSource.drawRoundRect(canvas, rect, topRadius, bottomRadius, alpha);
+        drawRoundRect(canvas, sectionsMatrix, rect, topRadius, bottomRadius, alpha);
+    }
+
+    private void drawRoundRect(Canvas canvas, Matrix matrix, RectF rect, float topRadius, float bottomRadius, float alpha) {
+        if (sectionsShader == null || alpha <= 0f) {
+            return;
+        }
+        sectionsShader.setLocalMatrix(matrix);
+        shaderPaint.setAlpha(Math.round(0xFF * Math.min(1f, alpha)));
+        if (topRadius <= 0f && bottomRadius <= 0f) {
+            canvas.drawRect(rect, shaderPaint);
+        } else if (topRadius == bottomRadius) {
+            canvas.drawRoundRect(rect, topRadius, topRadius, shaderPaint);
+        } else {
+            Arrays.fill(roundRectRadii, 0, 4, topRadius);
+            Arrays.fill(roundRectRadii, 4, 8, bottomRadius);
+            roundRectPath.rewind();
+            roundRectPath.addRoundRect(rect, roundRectRadii, Path.Direction.CW);
+            canvas.drawPath(roundRectPath, shaderPaint);
+        }
     }
 }
